@@ -1,5 +1,14 @@
 # FileTerm GPUI 业务模块源码对照
 
+## 2027-01-01 深层入口复核
+
+[覆盖清单](../../quality/gpui-parity/README.md)按实际操作路径记录本轮对照。主线基准为 `321d4f8f`。历史交接批次的测试数只代表当时的范围。
+
+- [首页](../../quality/gpui-parity/home.md)补齐内外层按钮的键盘触发、跨屏焦点和区块排序。跨连接打开仍需继续核对。
+- [图标](../../quality/gpui-parity/file-icons.md)复核两项独立设置和文件表、传输、书签、权限及拖动预览的调用点。
+- [MCP / CLI](../../quality/gpui-parity/agent.md)修复载入期间可操作、复制反馈位置与切换页签丢失提示。保留独立注册名和扩大权限前的确认。
+- [调用记录](../../quality/gpui-parity/call-records.md)修复行键盘触发、详情分组、来源标签、执行命令和元数据滚动。新增[双端对照](../../quality/region-previews/index.html?client=compare&q=home-call-)。
+
 本分支负责五组业务模块的第一阶段源码还原、隔离回归和集成交接。以原版用户完成一次操作时看到的结果为准。入口定位、源码核对、实现、静态检查、隔离测试和实机验收分别记录。
 
 ## 第一阶段交接摘要

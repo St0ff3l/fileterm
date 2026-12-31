@@ -1,4 +1,5 @@
 use crate::Workspace;
+use gpui_kit::component::WindowExt;
 use gpui_kit::{
     App, AppContext, Context, Entity, HeadlessAppContext, InputEvent, MouseMoveEvent, ScrollDelta,
     ScrollEvent, Window, div, point,
@@ -235,6 +236,10 @@ fn mac_region_previews() {
             });
             w.render_frame(cx);
             capture(&dir, "home-overview", w, cx);
+            w.hover("recent-docs", cx);
+            w.render_frame(cx);
+            w.hover("recent-connect-docs", cx);
+            capture(&dir, "home-card-hover", w, cx);
             view.update(cx, |ws, cx| {
                 ws.store.profiles.clear();
                 cx.notify();
@@ -242,6 +247,51 @@ fn mac_region_previews() {
             w.render_frame(cx);
             w.hover("quick-commands", cx);
             capture(&dir, "home-quick-hover", w, cx);
+            w.right_click("quick-terminal", cx);
+            w.dispatch_event(
+                MouseMoveEvent {
+                    position: point(px(2.), px(2.)),
+                    ..Default::default()
+                }
+                .to_platform_input(),
+                cx,
+            );
+            w.press("tab", cx);
+            capture(&dir, "home-quick-focus", w, cx);
+            assert!(
+                w.find("overview-focus-ring")
+                    .bounds()
+                    .contains(&w.find("quick-commands").bounds().center())
+            );
+            view.update(cx, |ws, cx| {
+                ws.preview_call_records();
+                cx.notify();
+            });
+            capture(&dir, "home-call-records", w, cx);
+            for (row, scene) in [
+                ("record-0", "home-call-detail"),
+                ("record-1", "home-call-error"),
+            ] {
+                if scene == "home-call-detail" {
+                    w.right_click(row, cx);
+                    assert!(!w.has_active_dialog(cx));
+                    w.press("enter", cx);
+                } else {
+                    w.click(row, cx);
+                }
+                w.render_frame(cx);
+                assert!(w.has_active_dialog(cx));
+                capture(&dir, scene, w, cx);
+                if scene == "home-call-detail" {
+                    let before = w.find("record-detail").bounds().top();
+                    scroll(w, cx, px(-1600.));
+                    capture(&dir, "home-call-params", w, cx);
+                    assert!(w.find("record-detail").bounds().top() < before);
+                }
+                w.close_all_dialogs(cx);
+                w.render_frame(cx);
+            }
+            view.update(cx, |ws, cx| ws.navigate(crate::Page::Overview, cx));
         })
         .unwrap();
 
@@ -276,6 +326,9 @@ fn mac_region_previews() {
                 cx,
             );
             capture(&dir, "settings-file-icons", w, cx);
+            crate::settings::capture_icon_choices(&view, w, cx, |name, w, cx| {
+                capture(&dir, name, w, cx)
+            });
             crate::settings::agent::previews::capture(&view, w, cx, |name, w, cx| {
                 capture(&dir, name, w, cx)
             });

@@ -3,11 +3,10 @@ use crate::{
     Page, Palette, Workspace, chrome::HoverButton, icon, manager::ordered_profiles, summary, tr,
 };
 use gpui_kit::{
-    BoxShadow, ClickEvent, Div, FontWeight, Hsla, Pixels, Role, Size, Stateful, TestSupportExt,
-    Window, container_query, div, prelude::*,
+    ClickEvent, Div, Element, FontWeight, Hsla, KeyDownEvent, Pixels, Role, ScrollHandle, Size,
+    Stateful, TestSupportExt, Window, canvas, container_query, div, prelude::*,
 };
 use serde_json::Value;
-use std::cmp::Reverse;
 
 const COLUMN_GAP: f32 = 34.;
 
@@ -15,12 +14,24 @@ fn grid_columns(width: f32, minimum: f32) -> u16 {
     ((width + COLUMN_GAP) / (minimum + COLUMN_GAP)).max(1.) as u16
 }
 
+fn section_order(value: &Value) -> [&'static str; 4] {
+    // A partial settings update may arrive before the normalized preferences.
+    // Keep the first occurrence of each section, then append missing defaults.
+    let mut sections = ["stats", "recent", "allConnections", "quickActions"];
+    if let Some(order) = value.as_array() {
+        sections.sort_by_key(|key| order.iter().position(|id| id == key).unwrap_or(order.len()));
+    }
+    sections
+}
+
 fn recent_profiles(profiles: &[Value]) -> Vec<&Value> {
     let mut recent: Vec<_> = profiles
         .iter()
         .filter(|p| p["lastUsedAt"].is_number())
         .collect();
-    recent.sort_by_key(|p| Reverse(p["lastUsedAt"].as_i64()));
+    // Tauri sorts JavaScript timestamps as numbers, including fractional milliseconds.
+    let used = |profile: &Value| profile["lastUsedAt"].as_f64().unwrap_or_default();
+    recent.sort_by(|a, b| used(b).total_cmp(&used(a)));
     recent.truncate(6);
     recent
 }
@@ -69,6 +80,120 @@ fn section(
         )
 }
 
+#[derive(Clone)]
+enum Action {
+    Create,
+    Navigate(Page),
+    LocalTerminal,
+    Docs,
+    Card(String),
+    Connect(String),
+}
+
+impl Action {
+    fn run(&self, ws: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>) {
+        match self {
+            Self::Create => ws.edit_profile(None, false, window, cx),
+            Self::Navigate(page) => ws.navigate(*page, cx),
+            Self::LocalTerminal => ws.local_terminal(window, cx),
+            Self::Docs => ws.open_docs(cx),
+            Self::Card(id) | Self::Connect(id) => ws.open_profile(id.clone(), window, cx),
+        }
+    }
+
+    fn bind(
+        self,
+        button: Stateful<Div>,
+        scroll: &ScrollHandle,
+        w: &mut Window,
+        cx: &mut Context<Workspace>,
+    ) -> Stateful<Div> {
+        let id = Element::id(&button).expect("overview control id");
+        let state = w.with_element_namespace(id, |w| {
+            w.use_keyed_state("tab-focus", cx, |_, cx| {
+                (
+                    cx.focus_handle().tab_stop(true),
+                    std::cell::Cell::new(false),
+                )
+            })
+        });
+        let (focus, previous) = state.read(cx);
+        let focus = focus.clone();
+        let focused = focus.is_focused(w);
+        let changed = previous.replace(focused) != focused;
+        let keyboard_focus = focused && w.last_input_was_keyboard();
+        let button = button.track_focus(&focus).when(keyboard_focus, |d| {
+            // A spread shadow fills transparent cards. Paint only the outline.
+            d.child(
+                div()
+                    .id("overview-focus-ring")
+                    .absolute()
+                    .top(-unit(3.))
+                    .bottom(-unit(3.))
+                    .left(-unit(3.))
+                    .right(-unit(3.))
+                    .border_2()
+                    .border_color(cx.global::<Palette>().focus_ring)
+                    .test_support(),
+            )
+        });
+        let button = button.when(keyboard_focus && changed, |d| {
+            // Reveal once on keyboard entry, without pinning the viewport to a
+            // button when the user scrolls the page with a mouse or trackpad.
+            let scroll = scroll.clone();
+            d.child(
+                canvas(
+                    move |bounds, w, _| {
+                        let view = scroll.bounds();
+                        let target = bounds.dilate(unit(4.));
+                        let delta = if target.top() < view.top() {
+                            view.top() - target.top()
+                        } else if target.bottom() > view.bottom() {
+                            view.bottom() - target.bottom()
+                        } else {
+                            return;
+                        };
+                        let mut offset = scroll.offset();
+                        offset.y = (offset.y + delta).clamp(-scroll.max_offset().y, unit(0.));
+                        scroll.set_offset(offset);
+                        w.request_animation_frame();
+                    },
+                    |_, _, _, _| {},
+                )
+                .absolute()
+                .inset_0(),
+            )
+        });
+        let key_action = self.clone();
+        button
+            // Capture before GPUI records its default key-up click. Tauri's
+            // div[role=button] handles both keys on key-down, but only when
+            // the card itself is the target. A native button fires on Enter
+            // down and Space up, including the nested connect button.
+            .capture_key_down(cx.listener(move |ws, e: &KeyDownEvent, w, cx| {
+                let key = e.keystroke.key.as_str();
+                let activate = match &key_action {
+                    Self::Card(_) => focus.is_focused(w) && matches!(key, "enter" | "space"),
+                    _ => key == "enter" && !e.keystroke.modifiers.modified(),
+                };
+                if activate {
+                    w.prevent_default();
+                    cx.stop_propagation();
+                    key_action.run(ws, w, cx);
+                }
+            }))
+            .on_click(cx.listener(move |ws, event: &ClickEvent, w, cx| {
+                if matches!(self, Self::Connect(_)) {
+                    cx.stop_propagation();
+                }
+                if matches!(self, Self::Card(..) | Self::Connect(_)) && event.click_count() > 1 {
+                    return;
+                }
+                self.run(ws, w, cx);
+            }))
+    }
+}
+
 fn button(
     id: impl Into<gpui_kit::ElementId>,
     label: impl Into<gpui_kit::SharedString>,
@@ -81,11 +206,7 @@ fn button(
         .focusable()
         .tab_stop(true)
         .cursor_pointer()
-        .focus_visible(|d| {
-            d.opacity(1.).shadow(vec![
-                BoxShadow::new(unit(0.), unit(0.), p.focus_ring).spread_radius(unit(3.)),
-            ])
-        })
+        .focus_visible(|d| d.opacity(1.))
         .flex()
         .min_w_0()
         .border_b_1()
@@ -117,6 +238,10 @@ impl Workspace {
             // The home workspace contributes 24px on each side of the overview's 38px inset.
             let inset = 62.;
             let inner = width - 2. * inset;
+            let scroll = window
+                .use_keyed_state("overview-scroll", cx, |_, _| ScrollHandle::new())
+                .read(cx)
+                .clone();
             let mut content = div()
                 .flex()
                 .flex_col()
@@ -126,22 +251,19 @@ impl Workspace {
                 .pb(unit(44.))
                 .gap(unit(20.))
                 .text_color(p.text)
-                .child(this.entrance.section(0, this.hero(inner, window, cx)));
+                .child(
+                    this.entrance
+                        .section(0, this.hero(inner, &scroll, window, cx)),
+                );
             let mut position = 1;
 
-            // app_get_ui_preferences has already filled missing sections and removed duplicates.
-            for id in prefs["overviewSectionOrder"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(Value::as_str)
-            {
+            for id in section_order(&prefs["overviewSectionOrder"]) {
                 let block = match id {
                     "stats" if prefs["overviewShowStats"] == true => {
                         this.stats(crate::ui::design(window.viewport_size().width))
                     }
                     "quickActions" if prefs["overviewShowQuickActions"] == true => {
-                        this.quick_actions(inner, cx)
+                        this.quick_actions(inner, &scroll, window, cx)
                     }
                     "recent" | "allConnections" => {
                         let (title, items) = match id {
@@ -163,9 +285,9 @@ impl Workspace {
                             grid_columns(inner, 280.),
                             inner,
                             p.border,
-                            items
-                                .into_iter()
-                                .map(|profile| this.connection_card(id, profile, cx)),
+                            items.into_iter().map(|profile| {
+                                this.connection_card(id, profile, &scroll, window, cx)
+                            }),
                         )
                     }
                     _ => continue,
@@ -173,15 +295,26 @@ impl Workspace {
                 content = content.child(this.entrance.section(position, block));
                 position += 1;
             }
-            div().size_full().pb(unit(12.)).child(crate::scroll::pane(
-                "overview-body".to_owned(),
-                content,
-                p,
-            ))
+            let list = div()
+                .id("overview-body")
+                .size_full()
+                .overflow_y_scroll()
+                .track_scroll(&scroll)
+                .child(content);
+            div()
+                .size_full()
+                .pb(unit(12.))
+                .child(crate::scroll::vertical(list, &scroll, p))
         }))
     }
 
-    fn hero(&self, width: f32, w: &Window, cx: &Context<Self>) -> Div {
+    fn hero(
+        &self,
+        width: f32,
+        scroll: &ScrollHandle,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let p = self.palette;
         let zh = self.zh;
         let title = tr(zh, "欢迎使用 FileTerm", "Welcome to FileTerm");
@@ -193,11 +326,7 @@ impl Workspace {
         };
         // Home hides the copilot even when the session remembers it as open.
         let size = crate::ui::button::Size::Large;
-        let action = |id: &'static str,
-                      name,
-                      label: &'static str,
-                      primary,
-                      click: fn(&mut Self, &mut Window, &mut Context<Self>)| {
+        let mut action = |id: &'static str, name, label: &'static str, primary, action: Action| {
             let color = if primary { p.bg } else { p.text };
             let caption = size.label(label).strong();
             // GPUI rounds each label up. Preserve the CSS flex width without clipping the label.
@@ -214,10 +343,9 @@ impl Workspace {
                 .border_1()
                 .rounded_none()
                 .text_color(color)
-                .on_click(cx.listener(move |this, _, window, cx| click(this, window, cx)))
                 .child(icon(name, icon_size, color))
                 .child(caption);
-            HoverButton::new(base, move |d, amount| {
+            HoverButton::new(action.bind(base, scroll, w, cx), move |d, amount| {
                 let d = d.top(unit(-2. * amount));
                 if primary {
                     d.bg(p.hero)
@@ -276,14 +404,14 @@ impl Workspace {
                     .gap(unit(12.))
                     .child(
                         action("overview-new", "material-add", tr(zh, "新建连接", "New Connection"), true,
-                            |this, window, cx| this.edit_profile(None, false, window, cx)),
+                            Action::Create),
                     )
                     .child(
                         action("overview-connections", "material-settings_ethernet", tr(zh, "连接管理器", "Connection Manager"), false,
-                            |this, _, cx| this.navigate(Page::Connections, cx)),
+                            Action::Navigate(Page::Connections)),
                     )
                     .child(
-                        action("overview-terminal", "material-terminal", tr(zh, "本地终端", "Local Terminal"), false, Self::local_terminal),
+                        action("overview-terminal", "material-terminal", tr(zh, "本地终端", "Local Terminal"), false, Action::LocalTerminal),
                     ),
             )
     }
@@ -345,6 +473,9 @@ impl Workspace {
                     .enumerate()
                     .map(|(index, (name, color, value, label))| {
                         div()
+                            .id(("overview-stat", index))
+                            .aria_label(format!("{value} {label}"))
+                            .test_support()
                             .relative()
                             .flex()
                             .items_center()
@@ -401,11 +532,22 @@ impl Workspace {
             )
     }
 
-    fn quick_actions(&self, width: f32, cx: &Context<Self>) -> Div {
+    fn quick_actions(
+        &self,
+        width: f32,
+        scroll: &ScrollHandle,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let p = self.palette;
         let zh = self.zh;
-        let tile = |id: &'static str, name, label: &'static str, description: &'static str| {
-            button(id, label, p)
+        let mut tile = |id: &'static str,
+                        name,
+                        label: &'static str,
+                        description: &'static str,
+                        action: Action| {
+            action
+                .bind(button(id, label, p), scroll, w, cx)
                 .items_center()
                 .py(unit(16.))
                 .gap(unit(16.))
@@ -448,8 +590,8 @@ impl Workspace {
                         "运行本机 Shell，以及 Claude Code、Codex、OpenCode 等 CLI。",
                         "Run your local shell and CLIs such as Claude Code, Codex, or OpenCode.",
                     ),
-                )
-                .on_click(cx.listener(|this, _, window, cx| this.local_terminal(window, cx))),
+                    Action::LocalTerminal,
+                ),
                 tile(
                     "quick-commands",
                     "material-terminal",
@@ -459,8 +601,8 @@ impl Workspace {
                         "管理你的快捷命令模板",
                         "Manage your reusable command templates.",
                     ),
-                )
-                .on_click(cx.listener(|this, _, _, cx| this.navigate(Page::Commands, cx))),
+                    Action::Navigate(Page::Commands),
+                ),
                 tile(
                     "quick-connections",
                     "material-tune",
@@ -470,15 +612,15 @@ impl Workspace {
                         "管理所有连接配置",
                         "Manage all saved connection profiles.",
                     ),
-                )
-                .on_click(cx.listener(|this, _, _, cx| this.navigate(Page::Connections, cx))),
+                    Action::Navigate(Page::Connections),
+                ),
                 tile(
                     "quick-docs",
                     "material-description",
                     tr(zh, "查看文档", "Documentation"),
                     tr(zh, "获取使用帮助和指南", "Read usage guides and help docs."),
-                )
-                .on_click(cx.listener(|ws, _, _, cx| ws.open_docs(cx))),
+                    Action::Docs,
+                ),
             ]
             .map(|button| {
                 HoverButton::new(button, move |d, amount| {
@@ -488,7 +630,14 @@ impl Workspace {
         )
     }
 
-    fn connection_card(&self, section: &str, profile: &Value, cx: &Context<Self>) -> HoverButton {
+    fn connection_card(
+        &self,
+        section: &str,
+        profile: &Value,
+        scroll: &ScrollHandle,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> HoverButton {
         let p = self.palette;
         let id = profile["id"].as_str().unwrap_or_default().to_owned();
         let name = profile["name"].as_str().unwrap_or_default().to_owned();
@@ -524,24 +673,25 @@ impl Workspace {
             _ => "material-terminal",
         };
         let tooltip = detail.clone();
-        let action_id = id.clone();
+        let card_id = format!("{section}-{id}");
         let action_label = format!(
             "{} {}",
             tr(self.zh, "连接", "Connect"),
             kind.to_ascii_uppercase()
         );
-        let card = button(format!("{section}-{id}"), format!("{name}, {detail}"), p)
+        let card = Action::Card(id.clone())
+            .bind(
+                button(card_id, format!("{name}, {detail}"), p),
+                scroll,
+                window,
+                cx,
+            )
             .relative()
             .flex_col()
             // Round the whole row once rather than accumulating half-pixel losses.
             .min_h(unit(87. + home_line(15., 18.)))
             .pt(unit(16.))
             .pb(unit(18.))
-            .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
-                if event.click_count() <= 1 {
-                    this.open_profile(id.clone(), window, cx);
-                }
-            }))
             .child(
                 div()
                     .flex()
@@ -583,8 +733,10 @@ impl Workspace {
             )
             .child(
                 div()
-                    .id("connection-address")
-                    .pr(unit(30.))
+                    // .recent-card-footer is an absolute overlay. Truncation
+                    // uses the whole row even when the mouse leaves the card.
+                    .id(format!("{section}-address-{id}"))
+                    .test_support()
                     .truncate()
                     .font(crate::ui::mono(cx))
                     .text_size(crate::ui::text(12.))
@@ -594,20 +746,15 @@ impl Workspace {
                     .tooltip(move |w, cx| crate::ui::compact_tip(tooltip.clone(), w, cx))
                     .child(detail),
             );
-        let connect = button(format!("{section}-connect-{action_id}"), action_label, p)
+        let connect = button(format!("{section}-connect-{id}"), action_label, p)
             .absolute()
             .bottom(unit(16.))
             .right_0()
             .border_0()
             .items_center()
             .justify_center()
-            .size(unit(28.))
-            .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
-                cx.stop_propagation();
-                if event.click_count() <= 1 {
-                    this.open_profile(action_id.clone(), window, cx);
-                }
-            }));
+            .size(unit(28.));
+        let connect = Action::Connect(id).bind(connect, scroll, window, cx);
         HoverButton::new(card, move |d, amount| {
             d.border_color(p.hover_color(p.border, p.faint, amount))
                 .child(HoverButton::new(
@@ -625,247 +772,4 @@ impl Workspace {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{grid_columns, recent_profiles};
-    use crate::Page;
-    use gpui_kit::{px, size, test::TestWindowExt};
-    use serde_json::json;
-    use std::time::Duration;
-
-    #[test]
-    fn overview_hover_never_flashes_green_on_the_way_to_blue() {
-        for theme in ["fileterm-dark", "fileterm-light"] {
-            let p = crate::Palette::new(theme);
-            for (from, to) in [(p.border, p.outline), (p.faint, p.highlight)] {
-                for step in 0..=20 {
-                    let color = gpui_kit::Rgba::from(p.hover_color(from, to, step as f32 / 20.));
-                    assert!(color.g <= color.b + 0.001, "{theme} {step} {color:?}");
-                }
-            }
-        }
-    }
-
-    #[gpui_kit::test]
-    fn hero_hover_moves_over_120ms_and_settles_when_pointer_leaves(
-        cx: &mut gpui_kit::TestAppContext,
-    ) {
-        let (_workspace, cx, root) = crate::visual::open_workspace(cx);
-        let top = cx.update(|w, cx| {
-            cx.set_reduce_motion(true);
-            w.render_frame(cx);
-            cx.set_reduce_motion(false);
-            w.render_frame(cx);
-            let top = w.find("overview-new").bounds().top();
-            w.hover("overview-new", cx);
-            w.render_frame(cx);
-            top
-        });
-        cx.executor().advance_clock(Duration::from_millis(60));
-        cx.update(|w, cx| {
-            w.render_frame(cx);
-            let middle = w.find("overview-new").bounds().top();
-            assert!(middle < top && middle > top - px(2.));
-        });
-        cx.executor().advance_clock(Duration::from_millis(60));
-        cx.update(|w, cx| {
-            w.render_frame(cx);
-            assert_eq!(w.find("overview-new").bounds().top(), top - px(2.));
-            w.hover("overview-welcome", cx);
-            w.render_frame(cx);
-        });
-        cx.executor().advance_clock(Duration::from_millis(120));
-        cx.update(|w, cx| {
-            w.render_frame(cx);
-            assert_eq!(w.find("overview-new").bounds().top(), top);
-        });
-        std::fs::remove_dir_all(root).unwrap();
-    }
-
-    #[gpui_kit::test]
-    fn zoom_scales_home_geometry_independently_of_font_and_device_scale(
-        cx: &mut gpui_kit::TestAppContext,
-    ) {
-        let (workspace, cx, root) = crate::visual::open_workspace(cx);
-        cx.simulate_resize(size(px(2400.), px(1300.)));
-        cx.update(|w, cx| {
-            cx.set_reduce_motion(true);
-            w.set_scale_factor(1.25);
-            for (zoom, font, rem, height) in [
-                (150, 150, 32., 66.),
-                (100, 150, 24., 44.),
-                (100, 100, 16., 44.),
-            ] {
-                workspace.update(cx, |ws, cx| {
-                    ws.set_preference(
-                        serde_json::json!({"uiZoomPercent":zoom,"uiFontScalePercent":font}),
-                        w,
-                        cx,
-                    )
-                });
-                w.render_frame(cx);
-                assert_eq!(w.rem_size(), px(rem));
-                assert_eq!(
-                    crate::ui::layout(36., 32.),
-                    if zoom == 150 {
-                        46.67
-                    } else if font == 150 {
-                        52.
-                    } else {
-                        36.
-                    }
-                );
-                assert!((crate::ui::design(crate::ui::unit(127.)) - 127.).abs() < 0.001);
-                let new = w.find("overview-new").bounds();
-                let tolerance = px(1. / w.scale_factor());
-                assert!((new.size.height - px(height)).abs() <= tolerance);
-                let next = w.find("overview-connections").bounds();
-                assert!(
-                    (next.left() - new.right() - px(12. * zoom as f32 / 100.)).abs() <= tolerance
-                );
-            }
-            // The remembered session panel must not shrink buttons on Home.
-            let height = w.find("overview-new").bounds().size.height;
-            workspace.update(cx, |ws, cx| {
-                ws.sessions.copilot_open = true;
-                cx.notify();
-            });
-            w.render_frame(cx);
-            assert_eq!(w.find("overview-new").bounds().size.height, height);
-        });
-        std::fs::remove_dir_all(root).unwrap();
-    }
-
-    #[gpui_kit::test]
-    fn welcome_wraps_at_measured_font_width(cx: &mut gpui_kit::TestAppContext) {
-        let (workspace, cx, root) = crate::visual::open_workspace(cx);
-        cx.simulate_resize(size(px(724.), px(1300.)));
-        cx.update(|w, cx| {
-            cx.set_reduce_motion(true);
-            for font in [100, 150, 100] {
-                workspace.update(cx, |ws, cx| {
-                    ws.set_preference(
-                        json!({"uiZoomPercent":100,"uiFontScalePercent":font}),
-                        w,
-                        cx,
-                    );
-                    ws.zh = false;
-                });
-                w.render_frame(cx);
-                let title = w.find("overview-welcome").bounds();
-                assert_eq!(w.rem_size(), px(16. * font as f32 / 100.));
-                assert_eq!(title.size.height > px(76.), font == 150, "{title:?}");
-                assert!(title.bottom() < w.find("overview-new").bounds().top());
-            }
-        });
-        std::fs::remove_dir_all(root).unwrap();
-    }
-
-    #[gpui_kit::test]
-    fn overview_buttons_and_cards_match_reference_spacing(cx: &mut gpui_kit::TestAppContext) {
-        let (workspace, cx, root) = crate::visual::open_workspace(cx);
-        cx.simulate_resize(size(px(1522.), px(797.)));
-        cx.update(|w, cx| {
-            cx.set_reduce_motion(true);
-            w.render_frame(cx);
-            let id = workspace.read(cx).store.profiles[0]["id"]
-                .as_str()
-                .unwrap()
-                .to_owned();
-            let new = w.find("overview-new").bounds();
-            let manager = w.find("overview-connections").bounds();
-            let terminal = w.find("overview-terminal").bounds();
-            assert_eq!(manager.left() - new.right(), px(12.));
-            assert_eq!(terminal.left() - manager.right(), px(12.));
-            let recent = w.find(format!("recent-{id}")).bounds();
-            let all = w.find(format!("allConnections-{id}")).bounds();
-            let connect = w.find(format!("recent-connect-{id}")).bounds();
-            let (card_height, first, next) = if cfg!(target_os = "macos") {
-                (108., 239., 167.)
-            } else {
-                (105., 235., 160.)
-            };
-            assert_eq!(recent.size, size(px(370.), px(card_height)));
-            assert_eq!(recent.top() - new.top(), px(first));
-            assert_eq!(all.top() - recent.top(), px(next));
-            assert_eq!(connect.size, size(px(28.), px(28.)));
-            assert_eq!(connect.right(), recent.right());
-            cx.set_reduce_motion(true);
-            w.hover("overview-new", cx);
-            w.render_frame(cx);
-            assert_eq!(w.find("overview-new").bounds().top(), new.top() - px(2.));
-            w.hover("overview-welcome", cx);
-            w.set_scale_factor(1.25);
-            w.render_frame(cx);
-            let action = w.find("overview-new").bounds();
-            let recent = w.find(format!("recent-{id}")).bounds();
-            let all = w.find(format!("allConnections-{id}")).bounds();
-            assert!((recent.top() - action.top() - px(first)).abs() <= px(1.));
-            assert!((all.top() - recent.top() - px(next)).abs() <= px(1.));
-        });
-        std::fs::remove_dir_all(root).unwrap();
-    }
-
-    #[gpui_kit::test]
-    fn empty_overview_keeps_quick_actions_in_narrow_window(cx: &mut gpui_kit::TestAppContext) {
-        let (workspace, cx, root) = crate::visual::open_workspace(cx);
-        cx.simulate_resize(size(px(630.), px(1080.)));
-        cx.update(|w, cx| {
-            workspace.update(cx, |ws, cx| {
-                ws.zh = false;
-                ws.set_navigation(360.);
-                ws.store.preferences["overviewShowStats"] = false.into();
-                ws.store.preferences["overviewShowQuickActions"] = true.into();
-                ws.store.preferences["maskConnectionAddresses"] = true.into();
-                ws.store.preferences["overviewSectionOrder"] =
-                    json!(["recent", "quickActions", "allConnections", "stats"]);
-                cx.notify();
-            });
-            w.render_frame(cx);
-            assert_eq!(workspace.read(cx).sidebar_width, 190.);
-            let id = workspace.read(cx).store.profiles[0]["id"]
-                .as_str()
-                .unwrap()
-                .to_owned();
-            let recent = w.find(format!("recent-{id}"));
-            let manager = w.find("overview-connections").bounds();
-            assert!(manager.left() >= px(190.) && manager.right() <= px(630.));
-            assert!(!recent.label().unwrap_or_default().contains("example.test"));
-            assert!(recent.bounds().bottom() <= w.find("quick-terminal").bounds().top());
-            workspace.update(cx, |ws, cx| {
-                ws.store.profiles.clear();
-                cx.notify();
-            });
-            w.render_frame(cx);
-            assert!(w.try_find(format!("recent-{id}")).is_none());
-            assert!(w.try_find(format!("allConnections-{id}")).is_none());
-            let first = w.find("quick-terminal").bounds();
-            let second = w.find("quick-commands").bounds();
-            assert!(first.bottom() <= second.top());
-            assert!(first.left() >= px(190.) && first.right() <= px(630.));
-            w.click("quick-commands", cx);
-            assert_eq!(workspace.read(cx).page, Page::Commands);
-        });
-        std::fs::remove_dir_all(root).unwrap();
-    }
-
-    #[test]
-    fn recent_is_stable_limited_to_six_and_ignores_unused_profiles() {
-        let mut profiles = vec![json!({}), json!({"lastUsedAt": null})];
-        profiles.extend([0, 6, 2, 6, 3, 4, 5].map(|t| json!({"lastUsedAt": t})));
-        let recent = recent_profiles(&profiles);
-        assert_eq!(
-            recent.iter().map(|p| &p["lastUsedAt"]).collect::<Vec<_>>(),
-            [6, 6, 5, 4, 3, 2]
-        );
-        assert!(std::ptr::eq(recent[0], &profiles[3]));
-        assert!(recent_profiles(&profiles[..2]).is_empty());
-    }
-
-    #[test]
-    fn grids_respect_card_width_and_inter_column_gap() {
-        assert_eq!(grid_columns(200., 280.), 1);
-        assert_eq!(grid_columns(593., 280.), 1);
-        assert_eq!(grid_columns(594., 280.), 2);
-        assert_eq!(grid_columns(1062., 240.), 4);
-    }
-}
+mod tests;

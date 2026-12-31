@@ -1,5 +1,14 @@
 # FileTerm 原生 GPUI 前端迁移
 
+## 2027-01-01 深层入口复核
+
+[覆盖清单](../../quality/gpui-parity/README.md)按实际操作路径记录本轮对照。主线基准为 `321d4f8f`。历史交接批次的测试数只代表当时的范围。
+
+- [首页](../../quality/gpui-parity/home.md)补齐内外层按钮的键盘触发、跨屏焦点和区块排序。跨连接打开仍需继续核对。
+- [图标](../../quality/gpui-parity/file-icons.md)复核两项独立设置和文件表、传输、书签、权限及拖动预览的调用点。
+- [MCP / CLI](../../quality/gpui-parity/agent.md)修复载入期间可操作、复制反馈位置与切换页签丢失提示。保留独立注册名和扩大权限前的确认。
+- [调用记录](../../quality/gpui-parity/call-records.md)修复行键盘触发、详情分组、来源标签、执行命令和元数据滚动。新增[双端对照](../../quality/region-previews/index.html?client=compare&q=home-call-)。
+
 Tauri 和 GPUI 独立维护，默认开发、构建和发布入口保留 Tauri。根目录执行 `npm run dev:gpui`、`npm run build:gpui` 和 `npm run test:gpui` 分别启动、构建和测试 GPUI。两端共用 Rust 服务与数据格式，默认数据目录隔离，详见[架构](../../architecture.md)。
 
 本轮将本地与 SSH 版本控制、SVN 连接和打包传输接入 GPUI。优先验收首页和成功连接后的工作区。原生代码对比视图、历史图、键盘操作与 React 版的视觉和交互一致性仍需逐项验收。下文记录各阶段工作。

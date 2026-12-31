@@ -365,7 +365,7 @@ impl Render for Bookmarks {
                     .gap(unit(8.))
                     .p(unit(6.))
                     .rounded(unit(4.))
-                    .child(icon(entry.icon(), 16., p.muted))
+                    .child(p.file_icon(&entry.path, entry.folder, false, 15.))
                     .child(
                         div()
                             .flex_1()

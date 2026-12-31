@@ -1,4 +1,4 @@
-use super::{Entry, Operation, Panel, Side, Side::*, actions::Change, icon, tr};
+use super::{Entry, Operation, Panel, Side, Side::*, actions::Change, tr};
 use crate::ui::unit;
 use gpui_kit::{
     component::{
@@ -409,12 +409,23 @@ impl Render for Permissions {
                     .items_center()
                     .child(
                         div()
-                            .p(unit(9.))
+                            .id("permission-file-icon")
+                            .test_support()
+                            .size(unit(42.))
+                            .flex_none()
+                            .flex()
+                            .items_center()
+                            .justify_center()
                             .rounded(unit(8.))
                             .border_1()
                             .border_color(p.border)
                             .bg(p.input)
-                            .child(icon(self.source.item.icon(), 22., p.highlight)),
+                            .child(p.file_icon(
+                                &self.source.item.name,
+                                self.source.item.folder,
+                                false,
+                                24.,
+                            )),
                     )
                     .child(
                         div()
@@ -590,6 +601,9 @@ mod tests {
             });
             w.render_frame(cx);
             assert!(w.has_active_dialog(cx));
+            let icon = w.find("permission-file-icon").bounds();
+            assert_eq!(icon.size.width, super::unit(42.));
+            assert_eq!(icon.size.height, super::unit(42.));
             w.click("permission-recursive", cx);
             w.render_frame(cx);
             w.click(("permission-target", 1usize), cx);

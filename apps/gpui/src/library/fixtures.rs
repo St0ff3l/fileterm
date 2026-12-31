@@ -2,6 +2,15 @@ use crate::{Page, Workspace};
 use serde_json::json;
 
 impl Workspace {
+    #[cfg(target_os = "macos")]
+    pub(crate) fn preview_call_records(&mut self) {
+        self.set_library_fixture(Page::Records);
+        let entries: Vec<serde_json::Value> =
+            serde_json::from_str(include_str!("../visual/record_regions.json")).unwrap();
+        let total = entries.len();
+        self.library.accept_records(entries, None, total, false);
+    }
+
     #[cfg(windows)]
     pub(crate) fn preview_library_dialog(
         &mut self,

@@ -561,3 +561,157 @@ fn overview_sort_buttons_do_not_toggle_the_card(cx: &mut gpui_kit::TestAppContex
     });
     cleanup(root);
 }
+
+#[gpui_kit::test]
+fn icon_theme_controls_distinguish_scopes_persist_and_follow_external_changes(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    use gpui_kit::{px, size, test::TestQueryExt};
+    let (view, cx, root) = open_workspace(cx);
+    for term in [
+        "jetbrains",
+        "file icon theme",
+        "版本控制图标主题",
+        "文件图标主题",
+        "单色",
+    ] {
+        assert!(
+            TABS.iter()
+                .any(|tab| tab.key == "interface" && tab.matches(term, true))
+        );
+    }
+    cx.simulate_resize(size(px(1440.), px(1480.)));
+    cx.update(|w, cx| {
+        view.update(cx, |ws, cx| {
+            ws.navigate(Page::Settings, cx);
+            ws.set_preference(json!({"locale":"zhCN"}), w, cx);
+        });
+        w.render_frame(cx);
+        let files = w.find_by_label("文件区域图标主题");
+        let vcs = w.find_by_label("版本控制图标主题");
+        assert_eq!(files.author_id(), Some("fileIconTheme"));
+        assert_eq!(vcs.author_id(), Some("versionControlFileIconTheme"));
+        assert_eq!(files.value(), Some("FileTerm（单色）"));
+        assert_eq!(vcs.value(), Some("JetBrains（彩色）"));
+        w.click("versionControlFileIconTheme", cx);
+        w.render_frame(cx);
+        w.render_frame(cx);
+        assert_eq!(w.find_by_label("版本控制图标主题").expanded(), Some(true));
+        assert!(
+            w.find(("dropdown-option", 1usize))
+                .bounds()
+                .contains(&w.find("dropdown-checked").bounds().center())
+        );
+    });
+    cx.simulate_keystrokes("escape");
+    cx.update(|w, cx| {
+        w.render_frame(cx);
+        assert_eq!(w.find_by_label("版本控制图标主题").expanded(), Some(false));
+        assert_eq!(
+            view.read(cx).store.preferences["versionControlFileIconTheme"],
+            "jetbrains"
+        );
+        w.click("fileIconTheme", cx);
+        w.render_frame(cx);
+        w.render_frame(cx);
+        w.click(("dropdown-option", 1usize), cx);
+    });
+    cx.run_until_parked();
+    cx.update(|w, cx| {
+        w.render_frame(cx);
+        assert!(view.read(cx).palette.jetbrains_icons);
+        for label in ["文件区域图标主题", "版本控制图标主题"] {
+            assert_eq!(w.find_by_label(label).value(), Some("JetBrains（彩色）"));
+        }
+        w.click("versionControlFileIconTheme", cx);
+        w.render_frame(cx);
+        w.render_frame(cx);
+    });
+    cx.simulate_keystrokes("home enter");
+    cx.run_until_parked();
+    cx.update(|w, cx| {
+        view.update(cx, |ws, cx| {
+            assert!(ws.palette.jetbrains_icons);
+            let stored = json!(
+                fileterm_lib::commands::app_get_ui_preferences(ws.store.app.clone()).unwrap()
+            );
+            assert_eq!(stored["fileIconTheme"], "jetbrains");
+            assert_eq!(stored["versionControlFileIconTheme"], "fileterm");
+            ws.navigate(Page::Overview, cx);
+            ws.navigate(Page::Settings, cx);
+        });
+        w.render_frame(cx);
+        assert_eq!(
+            w.find_by_label("版本控制图标主题").value(),
+            Some("FileTerm（单色）")
+        );
+        let ws = view.read(cx);
+        let _runtime = ws.store.runtime.enter();
+        fileterm_lib::commands::app_set_ui_preferences(
+            ws.store.app.clone(),
+            serde_json::from_value(json!({"fileIconTheme":"fileterm", "locale":"enUS"})).unwrap(),
+        )
+        .unwrap();
+    });
+    cx.run_until_parked();
+    cx.update(|w, cx| {
+        w.render_frame(cx);
+        assert!(!view.read(cx).palette.jetbrains_icons);
+        for label in ["File panel icon theme", "Version control icon theme"] {
+            assert_eq!(
+                w.find_by_label(label).value(),
+                Some("FileTerm (monochrome)")
+            );
+        }
+    });
+    cleanup(root);
+}
+
+#[gpui_kit::test]
+fn icon_theme_save_errors_restore_selection_without_touching_another_field(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    use gpui_kit::{component::WindowExt, px, size, test::TestQueryExt};
+    let (view, cx, root) = open_workspace(cx);
+    cx.simulate_resize(size(px(1440.), px(1480.)));
+    let path = cx.update(|_, cx| {
+        view.update(cx, |ws, cx| {
+            ws.navigate(Page::Settings, cx);
+            fileterm_lib::storage::state_path(&ws.store.app).unwrap()
+        })
+    });
+    cx.run_until_parked();
+    // A malformed preferences file in the isolated fixture fails the real command
+    // on all platforms, including where read-only flags are unreliable.
+    assert!(path.starts_with(&root));
+    std::fs::write(&path, "{").unwrap();
+    for (key, index, failures) in [
+        ("fileIconTheme", 0usize, 0),
+        ("fileIconTheme", 1, 1),
+        ("versionControlFileIconTheme", 0, 2),
+    ] {
+        cx.update(|w, cx| {
+            w.click(key, cx);
+            w.render_frame(cx);
+            w.render_frame(cx);
+            w.click(("dropdown-option", index), cx);
+        });
+        cx.run_until_parked();
+        cx.update(|w, cx| {
+            w.render_frame(cx);
+            assert_eq!(w.notifications(cx).len(), failures);
+            assert_eq!(
+                w.find_by_label("文件区域图标主题").value(),
+                Some("FileTerm（单色）")
+            );
+            assert_eq!(
+                w.find_by_label("版本控制图标主题").value(),
+                Some("JetBrains（彩色）")
+            );
+            assert!(view.read(cx).error.is_none());
+            assert!(!view.read(cx).palette.jetbrains_icons);
+        });
+    }
+    assert_eq!(std::fs::read_to_string(path).unwrap(), "{");
+    cleanup(root);
+}

@@ -45,6 +45,12 @@ impl Confirmation {
         self
     }
 
+    // A scrolling body owns its padding so the scroll track meets the header and footer.
+    pub fn scroll_body(mut self, content: impl IntoElement) -> Self {
+        self.dialog = self.dialog.gap(unit(0.)).child(content);
+        self
+    }
+
     pub fn keyboard(mut self, enabled: bool) -> Self {
         self.dialog = self.dialog.keyboard(enabled);
         self
@@ -119,6 +125,10 @@ impl Confirmation {
 }
 
 pub(crate) fn group(p: Palette, title: &'static str) -> Div {
+    fieldset(p, title, 14.)
+}
+
+pub(crate) fn fieldset(p: Palette, title: &'static str, font_size: f32) -> Div {
     div()
         .relative()
         .flex()
@@ -145,7 +155,7 @@ pub(crate) fn group(p: Palette, title: &'static str) -> Div {
                 .max_w_full()
                 .px(unit(8.))
                 .bg(p.modal)
-                .text_size(text(14.))
+                .text_size(text(font_size))
                 .line_height(text(18.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(title)

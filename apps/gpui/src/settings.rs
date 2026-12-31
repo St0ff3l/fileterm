@@ -1,6 +1,8 @@
 mod about;
 pub(crate) mod agent;
 mod appearance;
+#[cfg(all(test, target_os = "macos"))]
+pub(crate) use appearance::capture_icon_choices;
 mod bindings;
 mod colors;
 mod controls;
@@ -61,7 +63,7 @@ const TABS: &[Tab] = &[
         glyph: "material-palette",
         zh: "外观与布局",
         en: "Appearance & Layout",
-        terms: "appearance theme follow system 跟随系统 浅色 深色 color font ui window startup size menu bar tray icon macos layout tab tabs host group row compact height titlebar file panel 外观 界面 主题 颜色 字体 窗口 启动 大小 菜单栏 托盘 图标 布局 标签 标签页 二级 主机 分组 单行 紧凑 高度 标题栏 文件区域 interface 缩放 字号",
+        terms: "appearance theme follow system 跟随系统 浅色 深色 color font ui window startup size menu bar tray icon macos layout tab tabs host group row compact height titlebar file panel file icon theme fileterm monochrome jetbrains version control git svn 外观 界面 主题 颜色 字体 窗口 启动 大小 菜单栏 托盘 图标 布局 标签 标签页 二级 主机 分组 单行 紧凑 高度 标题栏 文件区域 文件图标主题 版本控制 版本控制图标主题 单色 彩色 interface 缩放 字号",
     },
     Tab {
         key: "workspace",
@@ -329,27 +331,33 @@ impl Workspace {
         if self.store.locked {
             return false;
         }
-        let local = events::LocalEdit::from_patch(&patch);
-        let result = serde_json::from_value(patch)
-            .map_err(|e| e.to_string())
-            .and_then(|input| {
-                // Saving Exec or monitoring defaults also schedules backend
-                // monitor cleanup. The GPUI foreground is outside Tokio.
-                let _runtime = self.store.runtime.enter();
-                commands::app_set_ui_preferences(self.store.app.clone(), input)
-                    .map_err(|e| e.to_string())
-            })
-            .and_then(|prefs| serde_json::to_value(prefs).map_err(|e| e.to_string()));
-        match result {
-            Ok(value) => {
-                self.apply_settings_preferences(value, local, w, cx);
-                true
-            }
+        match self.try_persist_preference(patch, w, cx) {
+            Ok(()) => true,
             Err(error) => {
                 self.show_error(error, cx);
                 false
             }
         }
+    }
+
+    fn try_persist_preference(
+        &mut self,
+        patch: Value,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<(), String> {
+        let local = events::LocalEdit::from_patch(&patch);
+        let input = serde_json::from_value(patch).map_err(|e| e.to_string())?;
+        let prefs = {
+            // Saving Exec or monitoring defaults also schedules backend
+            // monitor cleanup. The GPUI foreground is outside Tokio.
+            let _runtime = self.store.runtime.enter();
+            commands::app_set_ui_preferences(self.store.app.clone(), input)
+                .map_err(|e| e.to_string())?
+        };
+        let value = serde_json::to_value(prefs).map_err(|e| e.to_string())?;
+        self.apply_settings_preferences(value, local, w, cx);
+        Ok(())
     }
 
     pub fn settings(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {

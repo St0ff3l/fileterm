@@ -1,3 +1,7 @@
+mod file_icons;
+#[cfg(all(test, target_os = "macos"))]
+pub(crate) use file_icons::capture_icon_choices;
+
 use super::{controls::*, *};
 use crate::ui::PanelButton as _;
 use crate::ui::presets;
@@ -422,44 +426,6 @@ impl Workspace {
             )
             .child(picker)
     }
-    fn icon_theme_fields(&self, w: &Window, cx: &Context<Self>) -> Div {
-        let zh = self.zh;
-        let stacked = crate::ui::design(w.viewport_size().width) <= 560.;
-        let field = |key, label| {
-            self.select_field(
-                key,
-                appearance_field(self.palette, label),
-                vec![
-                    (
-                        json!("fileterm"),
-                        tr(zh, "FileTerm（单色）", "FileTerm (monochrome)").into(),
-                    ),
-                    (
-                        json!("jetbrains"),
-                        tr(zh, "JetBrains（彩色）", "JetBrains (color)").into(),
-                    ),
-                ],
-                cx,
-            )
-            .when(!stacked, |d| d.w_auto().flex_1())
-        };
-        div()
-            .flex()
-            .flex_none()
-            .min_w_0()
-            .items_start()
-            .gap(unit(12.))
-            .when(stacked, |d| d.flex_col())
-            .child(field(
-                "fileIconTheme",
-                tr(zh, "文件区域图标主题", "File panel icon theme"),
-            ))
-            .child(field(
-                "versionControlFileIconTheme",
-                tr(zh, "版本控制图标主题", "Version control icon theme"),
-            ))
-    }
-
     pub(super) fn appearance_settings(&mut self, w: &mut Window, cx: &mut Context<Self>) -> Div {
         let zh = self.zh;
         let p = self.palette;

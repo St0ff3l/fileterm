@@ -57,7 +57,7 @@ fn masked(profile: &Value) -> String {
 }
 
 fn matches_filter(profile: &Value, q: &str) -> bool {
-    let haystack = ["name", "host", "type", "port", "devicePath"]
+    let haystack = ["name", "host", "type", "port"]
         .map(|key| {
             let v = &profile[key];
             v.as_str()
@@ -75,8 +75,8 @@ fn client_launch(setup: &Value, id: &str) -> Option<AgentLaunch> {
         .as_array()?
         .iter()
         .find(|c| c["id"] == id && c["available"] == true)?;
-    let command = client["launchCommand"].as_str()?.trim();
-    if command.is_empty() || command.chars().any(char::is_control) {
+    let command = client["launchCommand"].as_str()?;
+    if command.trim().is_empty() || command.chars().any(char::is_control) {
         return None;
     }
     Some(AgentLaunch {
@@ -104,6 +104,7 @@ impl Workspace {
         let Some(ticket) = self.settings.begin("agent-load") else {
             return;
         };
+        self.settings.draft["message"] = Value::Null;
         if cfg!(test) {
             return;
         }
@@ -111,17 +112,30 @@ impl Workspace {
             .store
             .runtime
             .spawn_blocking(commands::gpui_mcp_agent_setup);
+        // Like useAgentSettingsController, read a fresh public library on each
+        // visit. Never replace a newer workspace snapshot with this tab's data.
+        let library = self
+            .store
+            .runtime
+            .spawn(commands::app_get_connection_library(self.store.app.clone()));
         cx.spawn(async move |view, cx| {
-            let data = job
-                .await
-                .ok()
-                .and_then(Result::ok)
-                .map(|setup| json!(setup));
+            let data = async {
+                let setup = job.await.ok()?.ok()?;
+                let mut library = library.await.ok()?.ok()?;
+                let profiles = library.get_mut("profiles")?.take();
+                profiles.is_array().then(|| (json!(setup), profiles))
+            }
+            .await;
             let _ = view.update(cx, |ws, cx| ws.agent_loaded(ticket, data, cx));
         })
         .detach();
     }
-    fn agent_loaded(&mut self, ticket: Ticket, value: Option<Value>, cx: &mut Context<Self>) {
+    fn agent_loaded(
+        &mut self,
+        ticket: Ticket,
+        value: Option<(Value, Value)>,
+        cx: &mut Context<Self>,
+    ) {
         if ticket.action != "agent-load" || self.settings.pending.get("agent") != Some(&ticket) {
             return;
         }
@@ -130,10 +144,27 @@ impl Workspace {
         if !current || !self.agent_page(ticket.generation) {
             return;
         }
-        self.settings.draft["setup"] = value
-            .filter(|v| v["clients"].is_array() && v["filetermCommand"].is_string())
-            .unwrap_or(Value::Null);
+        if let Some((setup, profiles)) = value.filter(|(v, profiles)| {
+            v["clients"].is_array()
+                && v["filetermCommand"]
+                    .as_str()
+                    .is_some_and(|s| !s.trim().is_empty())
+                && profiles.is_array()
+        }) {
+            self.settings.draft["setup"] = setup;
+            self.settings.draft["profiles"] = profiles;
+        } else {
+            self.settings.draft["setup"] = Value::Null;
+            self.settings.draft["message"] =
+                tr(self.zh, "客户端检测失败。", "Client detection failed.").into();
+        }
         self.settings.draft["loaded"] = true.into();
+    }
+
+    fn agent_library(&self) -> &[Value] {
+        self.settings.draft["profiles"]
+            .as_array()
+            .unwrap_or(&self.store.profiles)
     }
 
     fn save_agent(
@@ -145,16 +176,20 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         if !self.agent_page(self.settings.generation)
+            || self.settings.pending()
             || previous != &self.store.preferences["mcpAgent"]
             || previous[key] == next
         {
             return;
         }
+        self.settings.draft["message"] = Value::Null;
         if self.persist_preference(json!({"mcpAgent":{(key):next}}), w, cx) {
-            self.settings.feedback =
-                Some(tr(self.zh, "已保存访问设置。", "Access settings saved.").into());
-            cx.notify();
+            self.settings.draft["message"] =
+                tr(self.zh, "MCP / CLI 设置已保存", "MCP / CLI settings saved").into();
+        } else if let Some(error) = self.error.take() {
+            self.settings.draft["message"] = error.into();
         }
+        cx.notify();
     }
 
     fn choose_agent(
@@ -171,6 +206,7 @@ impl Workspace {
             _ => return,
         };
         if !allowed.iter().any(|v| value == *v)
+            || self.settings.pending()
             || previous[key] == value
             || !self.agent_page(self.settings.generation)
         {
@@ -213,7 +249,8 @@ impl Workspace {
     ) {
         let previous = self.store.preferences["mcpAgent"].clone();
         if previous["connectionScope"] != "selected-connections"
-            || !self.store.profiles.iter().any(|v| v["id"] == id)
+            || id.is_empty()
+            || !self.agent_library().iter().any(|v| v["id"] == id)
         {
             return;
         }
@@ -234,23 +271,30 @@ impl Workspace {
 
     fn agent_options<const N: usize>(
         &self,
-        key: &'static str,
-        id: &'static str,
+        (key, id): (&'static str, &'static str),
         values: [&'static str; N],
         titles: [&'static str; N],
         details: [&'static str; N],
+        narrow: bool,
         cx: &Context<Self>,
     ) -> impl IntoElement + use<N> {
         let p = self.palette;
         let generation = self.settings.generation;
         let current = &self.store.preferences["mcpAgent"][key];
         let selected = values.iter().position(|v| current == *v);
+        let disabled = self.settings.pending();
+        let mut radio_palette = p;
+        radio_palette.highlight = p.outline;
         gpui_kit::base::RadioGroup::new(format!("mcpAgent.{key}"))
-            .axis(Axis::Horizontal)
+            .axis(if narrow {
+                Axis::Vertical
+            } else {
+                Axis::Horizontal
+            })
             .flex()
+            .when(narrow, |group| group.flex_col())
             .gap(unit(6.))
             .w_full()
-            .flex_wrap()
             .children(titles.into_iter().enumerate().map(|(i, title)| {
                 let checked = selected == Some(i);
                 let change = cx.listener(move |ws, _: &ClickEvent, w, cx| {
@@ -262,9 +306,11 @@ impl Workspace {
                     .set_position(i + 1, titles.len())
                     .accessibility_label(title)
                     .checked(checked)
+                    .disabled(disabled)
+                    .relative()
                     .flex()
-                    .flex_1()
-                    .min_w(unit(160.))
+                    .when_else(narrow, |card| card.w_full(), |card| card.flex_1())
+                    .min_w_0()
                     .min_h(unit(58.))
                     .gap(unit(9.))
                     .p(unit(9.))
@@ -272,16 +318,32 @@ impl Workspace {
                     .border_1()
                     .border_color(p.border)
                     .bg(p.card)
-                    .cursor_pointer()
-                    .hover(move |d| {
-                        d.border_color(p.border.blend(p.highlight.opacity(0.65)))
-                            .bg(p.card.blend(p.highlight.opacity(0.06)))
+                    .when(!disabled, |card| {
+                        card.cursor_pointer()
+                            .hover(move |d| {
+                                d.border_color(p.border.blend(p.outline.opacity(0.65)))
+                                    .bg(p.card.blend(p.outline.opacity(0.06)))
+                            })
+                            .focus_visible(move |d| {
+                                d.border_color(p.outline).shadow(vec![
+                                    BoxShadow::new(unit(0.), unit(0.), p.focus_ring)
+                                        .spread_radius(unit(3.)),
+                                ])
+                            })
                     })
                     .when(checked, |card| {
-                        card.border_color(p.highlight)
-                            .bg(p.card.blend(p.highlight.opacity(0.10)))
+                        card.border_color(p.outline)
+                            .bg(p.card.blend(p.outline.opacity(0.10)))
+                            .child(
+                                div()
+                                    .absolute()
+                                    .inset_0()
+                                    .rounded(unit(7.))
+                                    .border_1()
+                                    .border_color(p.outline.opacity(0.24)),
+                            )
                     })
-                    .child(radio_mark(p, checked))
+                    .child(radio_mark(radio_palette, checked).mt(unit(1.)))
                     .child(
                         div()
                             .flex_1()
@@ -293,7 +355,7 @@ impl Workspace {
                                 div()
                                     .text_size(text(11.))
                                     .line_height(text(16.))
-                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .font_weight(FontWeight(650.))
                                     .child(title),
                             )
                             .child(
@@ -312,9 +374,10 @@ impl Workspace {
 
     fn agent_policy(&self, w: &Window, cx: &Context<Self>) -> Div {
         let (p, zh) = (self.palette, self.zh);
+        let narrow = w.viewport_size().width <= unit(720.);
         let policy = self.store.preferences["mcpAgent"]["operationPolicy"].clone();
         let titles = [
-            tr(zh, "只读", "Read only"),
+            tr(zh, "只读", "Read-only"),
             tr(zh, "基础安全操作", "Basic safe operations"),
             tr(zh, "完全访问", "Full access"),
         ];
@@ -322,29 +385,29 @@ impl Workspace {
             tr(
                 zh,
                 "仅查询状态；不执行命令、提权、变更或传输。",
-                "Query state only. No commands, privilege escalation, changes or transfers.",
+                "Query state only; no commands, privilege escalation, changes or transfers.",
             ),
             tr(
                 zh,
                 "普通安全命令和查询自动执行；危险/提权命令、会话或文件变更、传输、隧道及未知操作回主窗口确认。",
-                "Safe commands and queries run automatically. Other operations require confirmation in the main window.",
+                "Ordinary safe commands and queries run automatically; dangerous/privileged commands, session or file changes, transfers, tunnels and unknown operations return to the main-window approval.",
             ),
             tr(
                 zh,
                 "在已授权的连接上，所有支持的操作均免审批，包括使用 sudo/su 和删除文件。",
-                "All supported actions on authorized connections skip approval, including sudo/su and file deletion.",
+                "All supported operations on authorized connections run without approval, including sudo/su and file deletion.",
             ),
         ];
         let cards = self.agent_options(
-            "operationPolicy",
-            "agent-policy",
+            ("operationPolicy", "agent-policy"),
             POLICY,
             titles,
             details,
+            narrow,
             cx,
         );
         let full = policy == "full-access";
-        let notice = if full { p.warning } else { p.highlight };
+        let notice = if full { p.warning } else { p.outline };
         let header = section(p, "MCP / CLI")
             .child(tools_hint(w,
                 p,
@@ -359,13 +422,13 @@ impl Workspace {
             tr(
                 zh,
                 "Agent 只能访问已授权的连接，无法通过 MCP 或 CLI 导出 FileTerm 保存的登录密码和私钥。需要凭据时，FileTerm 会提示你输入。",
-                "Agents can only access authorized connections. FileTerm prompts for credentials when needed and never exports saved passwords or private keys.",
+                "Agents can only access authorized connections. MCP and CLI do not export saved login passwords or private keys. FileTerm prompts you for credentials when needed.",
             )
         } else {
             tr(
                 zh,
                 "FileTerm 不会向 MCP 或 CLI 返回已保存的登录密码或私钥。",
-                "FileTerm never returns saved passwords or private keys to MCP or CLI.",
+                "FileTerm does not return saved login passwords or private keys to MCP or CLI clients.",
             )
         };
         let row = || {
@@ -377,7 +440,21 @@ impl Workspace {
                 .line_height(text(13.))
                 .py(unit(6.))
         };
-        let cell = || div().flex_1().min_w(unit(68.)).flex().justify_center();
+        let cell = || {
+            div()
+                .flex_1()
+                .min_w(unit(if narrow { 44. } else { 68. }))
+                .flex()
+                .justify_center()
+                .text_center()
+        };
+        let label = || {
+            div()
+                .w(relative(if narrow { 1. / 2.2 } else { 2. / 3.95 }))
+                .min_w_0()
+                .px(unit(if narrow { 6. } else { 8. }))
+        };
+        let headers = [titles[0], tr(zh, "基础安全操作", "Basic safe"), titles[2]];
         let mut matrix = div()
             .rounded(unit(7.))
             .border_1()
@@ -389,14 +466,10 @@ impl Workspace {
                     .test_support()
                     .min_h(unit(30.))
                     .text_size(text(9.))
-                    .bg(p.card)
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(div().w(relative(2. / 3.95)).px(unit(8.)).child(tr(
-                        zh,
-                        "能力",
-                        "Capability",
-                    )))
-                    .children(titles.map(|title| cell().child(title))),
+                    .text_color(p.faint)
+                    .font_weight(FontWeight(650.))
+                    .child(label().child(tr(zh, "能力", "Capability")))
+                    .children(headers.map(|title| cell().child(title))),
             );
         for (name, min) in [
             (
@@ -412,7 +485,7 @@ impl Workspace {
                 tr(
                     zh,
                     "文件/目录变更与上传/下载",
-                    "File and directory changes and transfers",
+                    "File/directory changes and uploads/downloads",
                 ),
                 1,
             ),
@@ -424,7 +497,7 @@ impl Workspace {
                 tr(
                     zh,
                     "危险/提权命令（sudo、rm、reboot 等）",
-                    "Dangerous or privileged commands (sudo, rm, reboot)",
+                    "Dangerous/privileged commands (sudo, rm, reboot, etc.)",
                 ),
                 2,
             ),
@@ -441,7 +514,7 @@ impl Workspace {
                 row()
                     .border_t_1()
                     .border_color(p.border)
-                    .child(div().w(relative(2. / 3.95)).px(unit(8.)).child(name))
+                    .child(label().child(name))
                     .children((0..3).map(|n| {
                         let (label, glyph, color) = if n >= min {
                             (tr(zh, "已允许", "Allowed"), "app-check", p.success)
@@ -449,21 +522,21 @@ impl Workspace {
                             (
                                 tr(zh, "未允许", "Not allowed"),
                                 "material-close",
-                                p.muted.opacity(0.7),
+                                p.faint.opacity(0.7),
                             )
                         };
                         cell()
                             .id((name, n))
-                            .aria_label(format!("{name} · {} · {label}", titles[n]))
+                            .aria_label(format!("{name} · {} · {label}", headers[n]))
                             .child(icon(glyph, 13., color))
                     })),
             );
         }
         let summary = column(4.)
-            .child(title(p, tr(zh, "MCP / CLI 共用执行权限", "MCP / CLI execution permissions")))
+            .child(title(p, tr(zh, "MCP / CLI 共用执行权限", "Shared MCP / CLI execution permissions")))
             .child(caption(p,tr(zh,
                 "MCP 和 CLI 共用此设置。只能在已授权的连接上执行该协议支持的操作。",
-                "Both clients share this policy. Operations require an authorized connection and protocol support."
+                "MCP and CLI share this setting. They can only use authorized connections and operations supported by each protocol."
             )).line_height(text(15.)));
         let warning = line()
             .items_start()
@@ -509,18 +582,21 @@ impl Workspace {
     fn agent_profiles(&mut self, w: &mut Window, cx: &mut Context<Self>) -> Div {
         let (p, zh) = (self.palette, self.zh);
         let generation = self.settings.generation;
+        let narrow = w.viewport_size().width <= unit(720.);
+        let disabled = self.settings.pending();
         let all = self.store.preferences["mcpAgent"]["connectionScope"] == SCOPE[0];
-        let options=self.agent_options("connectionScope","agent-scope",SCOPE,
-            [tr(zh,"所有连接","All connections"),tr(zh,"指定连接","Selected connections")],
-            [tr(zh,"自动包含当前和以后新增的已保存连接。","Automatically include current and future saved connections."),
-             tr(zh,"只允许明确勾选的已保存连接；以后新建的连接不会自动开放。","Only explicitly selected connections are available. New connections are excluded.")],cx);
+        let options=self.agent_options(("connectionScope","agent-scope"),SCOPE,
+            [tr(zh,"所有连接","All connections"),tr(zh,"指定连接","Specified connections")],
+            [tr(zh,"自动包含当前和以后新增的已保存连接。","Automatically includes current and future saved connections."),
+             tr(zh,"只允许明确勾选的已保存连接；以后新建的连接不会自动开放。","Only explicitly checked saved connections are allowed; newly saved connections are not opened automatically.")],narrow,cx);
         let heading=column(4.).flex_shrink_1()
-            .child(title(p,tr(zh,"允许 MCP / CLI 访问的连接","Connections available to MCP / CLI")))
-            .child(caption(p,tr(zh,"选择 MCP 和 CLI 可以使用的已保存连接。即使开启完全访问，未授权的连接也会被拒绝。","Select saved connections for MCP and CLI. Unauthorized connections are denied even with full access.")).line_height(text(15.)));
+            .child(title(p,tr(zh,"允许 MCP / CLI 访问的连接","Connections allowed for MCP / CLI")))
+            .child(caption(p,tr(zh,"选择 MCP 和 CLI 可以使用的已保存连接。即使开启完全访问，未授权的连接也会被拒绝。","Choose which saved connections MCP and CLI can use. Full access still blocks connections outside this scope.")).line_height(text(15.)));
         let section = |count: String| {
             card(p, 12., 9.)
                 .child(
                     line()
+                        .when(narrow, |d| d.flex_col())
                         .items_start()
                         .justify_between()
                         .gap(unit(12.))
@@ -541,11 +617,16 @@ impl Workspace {
         };
         if all {
             return section(
-                tr(zh, "自动包含以后新增的连接", "Includes future connections").to_owned(),
+                tr(
+                    zh,
+                    "自动包含以后新增的连接",
+                    "Automatically includes future connections",
+                )
+                .to_owned(),
             );
         }
         let label = tr(zh, "允许访问的连接", "Allowed connections");
-        let search = self.field_control("mcp-filter", label, "", false, false, w, cx);
+        let search = self.settings_input("mcp-filter", label, "", false, w, cx);
         let q = self.settings.text("mcp-filter", cx);
         let ids = self.store.preferences["mcpAgent"]["allowedProfileIds"].as_array();
         let mut list = column(4.)
@@ -556,7 +637,7 @@ impl Workspace {
             .rounded(unit(7.));
         let mut selected = 0;
         let mut shown = 0;
-        for (i, profile) in self.store.profiles.iter().enumerate() {
+        for (i, profile) in self.agent_library().iter().enumerate() {
             let Some(id) = profile["id"]
                 .as_str()
                 .filter(|id| !id.is_empty())
@@ -579,7 +660,7 @@ impl Workspace {
             let status = if profile["hasSavedPassword"] == true {
                 tr(zh, "凭据已保存", "Credentials saved")
             } else {
-                tr(zh, "需要在 FileTerm 中输入", "Enter in FileTerm")
+                tr(zh, "需要在 FileTerm 中输入", "Prompt in FileTerm")
             };
             let target = format!("{protocol} · {} · {status}", masked(profile));
             let change = cx.listener(move |ws, v: &bool, w, cx| {
@@ -590,6 +671,7 @@ impl Workspace {
             list = list.child(
                 crate::ui::selection::SelectionControl::new(("agent-profile", i))
                     .checked(checked)
+                    .disabled(disabled)
                     .label(name.clone())
                     .into_checkbox(w, cx, change)
                     .w_full()
@@ -599,7 +681,9 @@ impl Workspace {
                     .px(unit(7.))
                     .py(unit(5.))
                     .rounded(unit(5.))
-                    .hover(move |d| d.bg(p.highlight.opacity(0.08)))
+                    .when(!disabled, |d| {
+                        d.hover(move |d| d.bg(p.outline.opacity(0.08)))
+                    })
                     .child(
                         column(2.)
                             .flex_1()
@@ -615,7 +699,7 @@ impl Workspace {
                     ),
             );
         }
-        let total = self.store.profiles.len();
+        let total = self.agent_library().len();
         let count = if zh {
             format!("{selected}/{total} 条连接已选择")
         } else {
@@ -653,7 +737,7 @@ impl Workspace {
                             tr(
                                 zh,
                                 "当前没有选择连接；外部客户端请求将被拒绝。",
-                                "No connections selected. External client requests will be denied.",
+                                "No connection is selected; external client requests will be denied.",
                             ),
                         )
                         .line_height(text(14.5)),

@@ -7,6 +7,7 @@ import { VersionPreview, versionApi, svnProfile } from './version-preview'
 import { WorkspacePreview, fileMenuScenes, workspaceApi } from './workspace-preview'
 import { withParentRow } from '../../../src/renderer/app/app-utils'
 import { FileManager } from '../../../src/renderer/features/files/file-manager'
+import callEntries from '../../../../gpui/src/visual/record_regions.json'
 import agentSetup from '../../../../gpui/src/visual/agent_regions.json'
 import sessionRegions from '../../../../gpui/src/visual/session_regions.json'
 import sessionFixture from '../../../../gpui/src/session/fixture.json'
@@ -95,26 +96,6 @@ const networkSnapshot = {
     }
   ]
 }
-const callLogEntry = {
-  id: 'preview-call-01',
-  ts: '2026-11-28T09:14:35.000Z',
-  source: 'mcp',
-  action: 'read_file',
-  approval: 'user',
-  status: 'call-succeeded',
-  durationMs: 138,
-  bridgeSessionId: 'session-preview-8f12',
-  params: { path: '/srv/config/app.yaml', tab_id: 'tab-preview' },
-  target: {
-    profileId: 'production',
-    tabId: 'tab-preview',
-    host: 'server.example',
-    port: 22
-  },
-  command: 'cat /srv/config/app.yaml',
-  result: 'server:\n  port: 8080\n',
-  execution: { exitCode: 0 }
-}
 
 const previewFileterm = {
   platform: 'browser',
@@ -148,7 +129,7 @@ const previewFileterm = {
     }
   ],
   getNetworkConnections: async () => networkSnapshot,
-  readMcpCallLog: async () => ({ items: [callLogEntry], total: 1, hasMore: false, nextCursor: null }),
+  readMcpCallLog: async () => ({ items: [callEntries[0]], total: 1, hasMore: false, nextCursor: null }),
   deleteSshTunnel: async () => [],
   createSshTunnel: async () => [],
   logRendererError: async () => undefined
@@ -164,7 +145,7 @@ function shared() {
   }
 }
 
-function settings(theme, initialTab, inline = false) {
+function settings(theme, initialTab, inline = false, preferences = {}) {
   return (
     <SettingsModal
       theme={theme}
@@ -173,7 +154,7 @@ function settings(theme, initialTab, inline = false) {
       locale="zhCN"
       inline={inline}
       workspaceMode={inline ? 'server-management' : 'standard'}
-      uiPreferences={initialTab === 'local-terminal' ? { localTerminalShells: { win32: 'pwsh.exe' } } : {}}
+      uiPreferences={initialTab === 'local-terminal' ? { localTerminalShells: { win32: 'pwsh.exe' } } : preferences}
       initialTab={initialTab}
       onLaunchLocalAgent={initialTab === 'agent' ? noop : undefined}
       onSetTheme={noop}
@@ -192,7 +173,11 @@ function renderContent(id, theme) {
       <div className="fs-shell is-home-active">
         <div style={{ gridArea: '1 / 1 / -1 / -1', minHeight: 0 }}>
           <HomeWorkspace
-            profiles={id === 'home-overview' ? [...sessionFixture.profiles, { ...svnProfile, lastUsedAt: 122 }] : []}
+            profiles={
+              id === 'home-overview' || id === 'home-card-hover'
+                ? [...sessionFixture.profiles, { ...svnProfile, lastUsedAt: 122 }]
+                : []
+            }
             backgroundTabs={[]}
             sessions={{}}
             theme={theme}
@@ -713,12 +698,20 @@ function renderContent(id, theme) {
         onDeleteCommand={asyncNoop}
       />
     )
-  if (id === 'settings' || id === 'settings-file-icons') return settings(theme, 'interface')
+  if (id === 'settings' || id.startsWith('settings-file-icons')) return settings(theme, 'interface')
   if (id === 'settings-local-terminal') return settings(theme, 'local-terminal')
   if (id === 'settings-security' || id === 'settings-security-actions') return settings(theme, 'security')
   if (id === 'settings-sync') return settings(theme, 'sync')
   if (id === 'settings-updates') return settings(theme, 'updates')
-  if (id.startsWith('settings-agent')) return settings(theme, 'agent')
+  if (id.startsWith('settings-agent')) {
+    const mcpAgent =
+      id === 'settings-agent-full'
+        ? { operationPolicy: 'full-access' }
+        : id === 'settings-agent-profiles'
+          ? { connectionScope: 'selected-connections', allowedProfileIds: ['agent-ssh'] }
+          : {}
+    return settings(theme, 'agent', false, { mcpAgent })
+  }
   if (id === 'settings-ai' || id === 'settings-ai-actions') return settings(theme, 'ai')
   if (id === 'error-dialog')
     return (
@@ -821,8 +814,8 @@ window.renderPreview = (id, mode, shape) => {
   window.fileterm =
     id.startsWith('server-') ||
     id.startsWith('settings-agent') ||
+    id.startsWith('settings-file-icons') ||
     [
-      'settings-file-icons',
       'settings-security',
       'settings-security-actions',
       'settings-local-terminal',
@@ -832,9 +825,40 @@ window.renderPreview = (id, mode, shape) => {
       ? {
           ...previewFileterm,
           ...serverApi,
-          platform: id === 'settings-file-icons' || id.startsWith('settings-agent') ? 'darwin' : serverApi.platform,
+          // macOS presents an OS-owned select outside the captured DOM.
+          platform:
+            id.startsWith('settings-file-icons') && id.endsWith('-open')
+              ? 'linux'
+              : id.startsWith('settings-file-icons') || id.startsWith('settings-agent')
+                ? 'darwin'
+                : serverApi.platform,
           getMcpAgentSetup: async () => agentSetup,
-          getConnectionLibrary: async () => ({ profiles: [], folders: [] }),
+          setUiPreferences: async (patch) => patch,
+          writeClipboardText: async () => {},
+          getConnectionLibrary: async () => ({
+            profiles:
+              id === 'settings-agent-profiles'
+                ? [
+                    {
+                      id: 'agent-ssh',
+                      name: 'Demo SSH',
+                      type: 'ssh',
+                      host: 'demo.example',
+                      port: 22,
+                      hasSavedPassword: true
+                    },
+                    {
+                      id: 'agent-ftp',
+                      name: 'Archive FTP',
+                      type: 'ftp',
+                      host: 'archive.example',
+                      port: 2121,
+                      hasSavedPassword: false
+                    }
+                  ]
+                : [],
+            folders: []
+          }),
           getWebDavSyncConfig: async () => ({
             enabled: true,
             url: 'https://dav.example.invalid',
@@ -866,6 +890,7 @@ window.renderPreview = (id, mode, shape) => {
       ...serverApi,
       platform: 'darwin',
       appVersion: version,
+      readMcpCallLog: async () => ({ items: callEntries, total: callEntries.length, hasMore: false, nextCursor: null }),
       getUpdateStatus: async () => ({ state: 'idle' })
     }
   }

@@ -24,6 +24,9 @@ file_menu_scenes = {"workspace-file-menu", "workspace-file-archive", "workspace-
 wide_cases = {
     "settings",
     "settings-file-icons",
+    "settings-file-icons-open",
+    "settings-file-icons-vcs-open",
+    "settings-file-icons-swapped",
     "settings-local-terminal",
     "settings-security",
     "settings-sync",
@@ -189,6 +192,32 @@ with sync_playwright() as playwright:
 
                 if case_id == "home-quick-hover":
                     page.locator(".overview-actions .action-card").nth(1).hover()
+                elif case_id == "home-quick-focus":
+                    actions = page.locator(".overview-actions .action-card")
+                    actions.first.focus()
+                    page.keyboard.press("Tab")
+                    assert actions.nth(1).evaluate("el => el.matches(':focus-visible')")
+                elif case_id.startswith("home-call-"):
+                    page.get_by_text("调用记录", exact=True).first.click()
+                    rows = page.locator(".mcp-call-log-row")
+                    rows.nth(1).wait_for()
+                    if case_id in {"home-call-detail", "home-call-params"}:
+                        rows.first.press("Enter")
+                    elif case_id == "home-call-error":
+                        rows.nth(1).click()
+                    if case_id != "home-call-records":
+                        page.locator(".mcp-call-log-dialog").wait_for()
+                    if case_id == "home-call-params":
+                        page.locator(".mcp-call-log-dialog .external-operation-confirmation__content").evaluate(
+                            "el => el.scrollTop = el.scrollHeight"
+                        )
+                    page.mouse.move(0, 0)
+                    page.wait_for_timeout(320)
+                elif case_id == "home-card-hover":
+                    card = page.locator(".overview-recent .recent-card:has(.recent-icon-svn)").first
+                    card.hover()
+                    card.locator(".recent-action").hover()
+                    page.wait_for_timeout(320)
                 elif case_id.startswith("version-"):
                     page.locator('.svn-workspace[aria-busy="false"]').wait_for()
                     if case_id.endswith("-diff") or case_id == "version-git-inline":
@@ -224,25 +253,43 @@ with sync_playwright() as playwright:
                     page.locator('.ssh-field-hint[role="status"]').evaluate(
                         'el => el.scrollIntoView({block:"end"})'
                     )
-                elif case_id == "settings-file-icons":
+                elif case_id.startswith("settings-file-icons"):
                     label = page.get_by_text("文件区域图标主题", exact=True)
                     label.evaluate('el => el.scrollIntoView({block:"center"})')
-                    page.get_by_text("版本控制图标主题", exact=True).wait_for()
+                    files = page.get_by_label("文件区域图标主题", exact=True)
+                    versions = page.get_by_label("版本控制图标主题", exact=True)
+                    versions.wait_for()
+                    if case_id.endswith("-open"):
+                        (files if case_id == "settings-file-icons-open" else versions).click()
+                        page.get_by_role("menuitem").first.wait_for()
+                    elif case_id.endswith("-swapped"):
+                        files.select_option("jetbrains")
+                        versions.select_option("fileterm")
+                        versions.blur()
+                    page.mouse.move(0, 0)
+                    page.wait_for_timeout(320)
                 elif case_id.startswith("settings-agent"):
                     page.locator(".agent-mcp-clients .agent-mcp-client-card").nth(4).wait_for()
-                    if case_id == "settings-agent-cli":
+                    if case_id == "settings-agent-full":
+                        page.locator(".agent-mcp-policy-notice.is-warning").wait_for()
+                    if case_id == "settings-agent-profiles":
+                        page.locator(".agent-mcp-profile-option input:checked").wait_for()
+                    if case_id in {"settings-agent-cli", "settings-agent-copied"}:
                         page.locator("#agent-mcp-tab-cli").click()
                         page.locator(".agent-mcp-direct-cli-card").wait_for()
-                    if case_id != "settings-agent":
+                    if case_id not in {"settings-agent", "settings-agent-full"}:
                         page.locator(".ft-subtab-bar").evaluate("""(bar, name) => {
                             let pane = bar.parentElement
                             while (pane && !(pane.scrollHeight > pane.clientHeight && /auto|scroll/.test(getComputedStyle(pane).overflowY))) pane = pane.parentElement
                             if (!pane) throw Error("Missing agent settings scroll region")
                             const y = el => el.getBoundingClientRect().top - bar.closest(".settings-modal").getBoundingClientRect().top
-                            if (name === "settings-agent-scope") pane.scrollTop += y(document.querySelector(".agent-mcp-connection-options")) - 130
+                            if (name === "settings-agent-scope" || name === "settings-agent-profiles") pane.scrollTop += y(document.querySelector(".agent-mcp-connection-options")) - 130
                             else if (name === "settings-agent-mcp") pane.scrollTop += y(bar) - 68
                             else pane.scrollTop = pane.scrollHeight
                         }""", case_id)
+                    if case_id == "settings-agent-copied":
+                        page.locator(".agent-mcp-persistent-agent-command button").click()
+                        page.get_by_text("常驻 CLI JSONL 命令已复制", exact=True).scroll_into_view_if_needed()
                     page.mouse.move(0,0)
                     page.wait_for_timeout(320)
                 elif case_id.startswith("server-") or case_id in {"settings-local-terminal","settings-security-actions","settings-sync"}:

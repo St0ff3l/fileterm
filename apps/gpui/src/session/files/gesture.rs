@@ -1,6 +1,6 @@
 //! A name starts a transfer. Dragging a different cell extends the selection
 //! in visible order. Both operations belong to the listing where they began.
-use super::{Entry, FileScope, Panel, Side, Side::*, icon, tr};
+use super::{Entry, FileScope, Panel, Side, Side::*, tr};
 use crate::{
     Palette,
     ui::{text, unit},
@@ -168,7 +168,8 @@ impl Drag {
 
 pub(super) struct Preview {
     names: String,
-    glyph: &'static str,
+    first_name: String,
+    first_is_folder: bool,
     hint: Option<String>,
     offset: Point<Pixels>,
     palette: Palette,
@@ -193,7 +194,11 @@ impl Preview {
         }
         Self {
             names,
-            glyph: entries.first().map_or("app-file", |e| e.icon()),
+            first_name: entries
+                .first()
+                .map(|entry| entry.name.clone())
+                .unwrap_or_default(),
+            first_is_folder: entries.first().is_some_and(|entry| entry.folder),
             hint: None,
             offset,
             palette,
@@ -228,7 +233,7 @@ impl Render for Preview {
                     .gap(unit(7.))
                     .font_family(super::table::mono())
                     .text_size(text(12.))
-                    .child(icon(self.glyph, 14., p.muted).flex_shrink_0())
+                    .child(p.file_icon(&self.first_name, self.first_is_folder, false, 14.))
                     .child(div().truncate().child(self.names.clone())),
             )
             .when_some(self.hint.clone(), |d, hint| {
@@ -276,6 +281,8 @@ mod tests {
                 Drag::new(p, Remote, &p.remote.picked()[0].path)
             });
             let preview = drag.start(&panel, point(px(3.), px(9.)), cx);
+            assert_eq!(preview.read(cx).first_name, "logs");
+            assert!(preview.read(cx).first_is_folder);
             assert!(preview.read(cx).names.starts_with("logs, projects"));
             assert!(preview.read(cx).names.contains('3'));
             panel.update(cx, |p, cx| {

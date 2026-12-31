@@ -83,8 +83,29 @@ fn mono(name: &str, folder: bool, expanded: bool) -> &'static str {
 }
 
 impl Palette {
-    // Shared entry point for the independently migrated file panes.
+    // Only FileTable's .file-name-cell applies --folder-accent, and only for
+    // the FileTerm scope. A missing JetBrains asset keeps --text-secondary.
+    pub(crate) fn table_file_icon(self, name: &str, folder: bool) -> AnyElement {
+        let tint = if self.jetbrains_icons {
+            self.muted
+        } else {
+            self.folder
+        };
+        self.render_file_icon(name, folder, false, 14., tint)
+    }
+
     pub fn file_icon(self, path: &str, folder: bool, expanded: bool, size: f32) -> AnyElement {
+        self.render_file_icon(path, folder, expanded, size, self.muted)
+    }
+
+    fn render_file_icon(
+        self,
+        path: &str,
+        folder: bool,
+        expanded: bool,
+        size: f32,
+        tint: Hsla,
+    ) -> AnyElement {
         let name = path
             .rsplit(['/', '\\'])
             .next()
@@ -101,7 +122,7 @@ impl Palette {
         let data = asset(mono(&name, folder, expanded)).unwrap();
         svg()
             .data(data.as_bytes())
-            .text_color(if folder { self.folder } else { self.muted })
+            .text_color(tint)
             .size(unit(size))
             .flex_shrink_0()
             .into_any_element()
@@ -162,5 +183,17 @@ mod tests {
         assert_eq!(mono("disk.iso", false, false), "File");
         assert_eq!(mono("a.ps1", false, false), "FileCode");
         assert_eq!(mono("a", true, true), "FolderOpen");
+        for path in [
+            "dockerfile",
+            ".gitignore",
+            "app.ts",
+            "app.cts",
+            "app.mts",
+            "app.cjs",
+        ] {
+            assert_eq!(mono(path, false, false), "FileCode", "{path}");
+        }
+        assert_eq!(mono("a.7z", false, false), "FileZip");
+        assert_eq!(mono("file.ts", true, false), "Folder");
     }
 }

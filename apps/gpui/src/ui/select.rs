@@ -53,6 +53,7 @@ impl SelectItem for OptionItem {
     }
 }
 pub(crate) struct MenuItems {
+    theme_config: bool,
     options: Vec<OptionItem>,
     font: Option<f32>,
 }
@@ -60,6 +61,7 @@ pub(crate) struct MenuItems {
 impl From<Vec<Choice>> for MenuItems {
     fn from(items: Vec<Choice>) -> Self {
         Self {
+            theme_config: false,
             options: items
                 .into_iter()
                 .map(|choice| OptionItem(choice, false, None))
@@ -110,7 +112,14 @@ impl SelectDelegate for MenuItems {
         cx: &mut App,
     ) -> Option<AnyElement> {
         let p = *cx.global::<Palette>();
-        let color = p.menu_text;
+        // The context-menu skins override the generic selected color. Only
+        // light-skin.css restores --accent-highlight on the checked option.
+        let color = if self.theme_config && checked && !p.dark {
+            p.highlight
+        } else {
+            p.menu_text
+        };
+        let font = self.font.unwrap_or_else(|| super::field_font_size(p, w));
         Some(
             div()
                 .id(("dropdown-option", ix.section))
@@ -121,12 +130,13 @@ impl SelectDelegate for MenuItems {
                 .items_center()
                 .h(unit(18.))
                 .gap(unit(8.))
-                .text_size(super::text(
-                    self.font
-                        .unwrap_or_else(|| super::field_font_size(p, w))
-                        .min(12.),
-                ))
+                .text_size(super::text(if self.theme_config {
+                    font
+                } else {
+                    font.min(12.)
+                }))
                 .text_color(color)
+                .when(self.theme_config, |row| row.font_weight(FontWeight::NORMAL))
                 .when(checked, |row| row.font_weight(FontWeight::MEDIUM))
                 .when(item.disabled(), |row| row.opacity(0.45))
                 .child(div().size(unit(14.)).flex_none().when(checked, |slot| {
@@ -182,6 +192,7 @@ struct Model {
 #[derive(Clone, Copy, PartialEq)]
 enum FieldStyle {
     Standard,
+    ThemeConfig,
     Pane,
     Compact,
     Inline {
@@ -195,6 +206,7 @@ enum FieldStyle {
 #[derive(IntoElement)]
 pub(crate) struct Dropdown {
     autofocus: bool,
+    aria_label: Option<&'static str>,
     header: Option<(String, String)>,
     style: FieldStyle,
     disabled: bool,
@@ -207,6 +219,16 @@ pub(crate) struct Dropdown {
 }
 
 impl Dropdown {
+    pub(crate) fn aria_label(mut self, label: &'static str) -> Self {
+        self.aria_label = Some(label);
+        self
+    }
+
+    pub(crate) fn theme_config(mut self) -> Self {
+        self.style = FieldStyle::ThemeConfig;
+        self
+    }
+
     pub(crate) fn autofocus(mut self) -> Self {
         self.autofocus = true;
         self
@@ -271,6 +293,7 @@ impl RenderOnce for Dropdown {
             (self.style == FieldStyle::Compact).then_some(12.)
         };
         let items = || MenuItems {
+            theme_config: self.style == FieldStyle::ThemeConfig,
             font,
             options: self
                 .options
@@ -347,10 +370,11 @@ impl RenderOnce for Dropdown {
             }
             model.picker.clone()
         });
-        let aria = self
-            .header
-            .as_ref()
-            .map_or_else(|| title.clone(), |(_, aria)| format!("{aria} · {title}"));
+        let aria = match (self.aria_label, &self.header) {
+            (Some(label), _) => label.into(),
+            (_, Some((_, aria))) => format!("{aria} · {title}").into(),
+            _ => SharedString::from(title.clone()),
+        };
         Trigger {
             font,
             id: self.id.into(),
@@ -360,7 +384,7 @@ impl RenderOnce for Dropdown {
             style: self.style,
             disabled: self.disabled,
             title: title.into(),
-            aria: aria.into(),
+            aria,
         }
     }
 }
@@ -430,6 +454,11 @@ impl RenderOnce for Trigger {
         let leading = inline.and_then(|(_, icon)| icon);
         let standard = header.is_none() && !compact && inline.is_none();
         let p = self.palette;
+        let hover_border = if self.style == FieldStyle::ThemeConfig {
+            p.outline
+        } else {
+            p.field_hover_border()
+        };
         let (height, inset, arrow) = if pane {
             (22., 6., 12.)
         } else if panel {
@@ -478,7 +507,7 @@ impl RenderOnce for Trigger {
                     .border_color(p.border)
                     .bg(if toolbar { p.card } else { p.input })
                     .when(!self.disabled && !focused, |d| {
-                        d.hover(move |s| s.border_color(p.field_hover_border()))
+                        d.hover(move |s| s.border_color(hover_border))
                     })
                     .when(focused, |d| p.focused_field(d, "dropdown-focus-inset"))
             })
@@ -637,6 +666,7 @@ pub(crate) fn select<T: 'static, F: Fn(&mut T, Value, &mut Window, &mut Context<
     let view = cx.weak_entity();
     Dropdown {
         autofocus: false,
+        aria_label: None,
         header: None,
         style: FieldStyle::Standard,
         unavailable: vec![],
