@@ -1,7 +1,7 @@
 use crate::ui::PanelButton as _;
 use crate::ui::unit;
 use gpui_kit::{
-    Animation, AnimationExt, Context, Div, FontWeight, KeyDownEvent, Role, Window,
+    Animation, AnimationExt, Context, Div, FontWeight, KeyDownEvent, Role, TestSupportExt, Window,
     base::FocusTrapElement,
     component::{
         Disableable,
@@ -184,16 +184,22 @@ impl Workspace {
         } else {
             tr(zh, "保存", "Save")
         };
-        let feedback = div()
+        let feedback = editor.feedback.as_ref().filter(|_| !editor.testing);
+        let success = div()
+            .id("editor-success")
+            .test_support()
+            .role(Role::Status)
             .flex_1()
             .min_w_0()
-            .max_h(unit(72.))
-            .text_size(crate::ui::text(12.))
-            .when_some(editor.feedback.as_ref(), |d, feedback| match feedback {
-                Err(error) => d.text_color(p.danger).child(error.clone()),
-                Ok(message) => d.text_color(p.success).child(message.clone()),
-            })
-            .overflow_y_scrollbar();
+            .text_color(p.success)
+            .text_size(crate::ui::text(11.5))
+            .line_height(crate::ui::text(18.))
+            .when_some(feedback.and_then(|f| f.as_ref().ok()), |d, message| {
+                d.child(message.clone())
+            });
+        let error = feedback
+            .and_then(|f| f.as_ref().err())
+            .map(|message| super::feedback::error(message, p, zh, window, cx));
         let action = |id: &'static str, title: &'static str, primary: bool| {
             let hover = if primary { p.accent_hover } else { p.hover };
             p.action_button(id)
@@ -221,7 +227,9 @@ impl Workspace {
         };
         let footer = crate::form_window::connection_footer(p)
             .flex_shrink_0()
-            .child(feedback)
+            .relative()
+            .child(success)
+            .children(error)
             .child(
                 action("editor-cancel", tr(zh, "取消", "Cancel"), false)
                     .disabled(editor.testing)

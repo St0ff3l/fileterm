@@ -7,6 +7,8 @@ use self::setup::{caption, card, column, title};
 use crate::ui::text;
 use gpui_kit::component::Disableable;
 
+#[cfg(all(test, any(windows, target_os = "macos")))]
+pub(crate) mod previews;
 #[cfg(test)]
 mod tests;
 

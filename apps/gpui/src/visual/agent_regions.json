@@ -1,0 +1,45 @@
+{
+  "filetermCommand": "'/opt/FileTerm Demo/fileterm'",
+  "clients": [
+    {
+      "id": "claude-code",
+      "label": "Claude Code",
+      "command": "claude",
+      "launchCommand": "claude",
+      "available": true,
+      "setupText": "claude mcp add-json --scope user fileterm '{\"type\":\"stdio\",\"command\":\"/opt/FileTerm Demo/fileterm\",\"args\":[\"mcp\"],\"timeout\":600000}'"
+    },
+    {
+      "id": "codex-cli",
+      "label": "Codex CLI",
+      "command": "codex",
+      "launchCommand": "codex",
+      "available": true,
+      "setupText": "[mcp_servers.fileterm]\ncommand = \"/opt/FileTerm Demo/fileterm\"\nargs = [\"mcp\"]\ntool_timeout_sec = 600"
+    },
+    {
+      "id": "dsh",
+      "label": "DeepSeek Harness (dsh)",
+      "command": "dsh",
+      "launchCommand": "dsh web",
+      "available": false,
+      "setupText": "- insert:\n    - id: mcp-fileterm\n      name: '@deepseek-ai/dsh-mcp-client'\n      config:\n        serverName: fileterm\n        transport: stdio\n        toolCallTimeoutMs: 600000\n        command: \"/opt/FileTerm Demo/fileterm\"\n        args: [mcp]"
+    },
+    {
+      "id": "opencode",
+      "label": "OpenCode",
+      "command": "opencode",
+      "launchCommand": "opencode",
+      "available": true,
+      "setupText": "{\"mcp\":{\"servers\":{\"fileterm\":{\"type\":\"local\",\"command\":[\"/opt/FileTerm Demo/fileterm\",\"mcp\"],\"timeout\":{\"execution\":600000}}}}}"
+    },
+    {
+      "id": "agy",
+      "label": "Antigravity CLI",
+      "command": "agy",
+      "launchCommand": "agy",
+      "available": false,
+      "setupText": "{\"mcpServers\":{\"fileterm\":{\"command\":\"/opt/FileTerm Demo/fileterm\",\"args\":[\"mcp\"],\"timeoutSeconds\":600}}}"
+    }
+  ]
+}

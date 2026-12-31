@@ -674,6 +674,14 @@ impl Handler for ClientHandler {
         };
         match decision.as_str() {
             "accept-and-save" if crate::services::workspace::is_temporary_ssh(&self.tab_id) => Ok(true),
+            // An unsaved test target has no profile yet. Both editors carry the
+            // accepted key in the draft until Save. Config-only jumps also lack
+            // an ID but must still use their own OpenSSH trust store.
+            "accept-and-save" if defer_host_key_to_form(
+                &self.tab_id,
+                &self.profile_id,
+                self.interaction.authentication_target,
+            ) => Ok(true),
             "accept-and-save" => {
                 // Persist the trusted fingerprint so future connects
                 // short-circuit the prompt.

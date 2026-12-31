@@ -1,5 +1,7 @@
 #[cfg(windows)]
 mod dialogs;
+#[cfg(target_os = "macos")]
+mod region_previews;
 #[cfg(windows)]
 pub(crate) struct PreviewDialogs;
 #[cfg(windows)]

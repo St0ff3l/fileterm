@@ -220,7 +220,7 @@ const customControls = [
     'MCP / CLI · 授权策略',
     'custom-policy',
     [21, 23, 77, 12],
-    [['Radio', 'settings/agent.rs:271', '审批策略单选卡片']],
+    [['Radio', 'settings/agent.rs:261', '审批策略单选卡片']],
     [24, 31, 74, 14],
     'settings-agent'
   ],

@@ -36,6 +36,8 @@ wide_cases = {
 
 
 def viewport_for(case_id):
+    if case_id in {"connection-saved", "connection-test-error"}:
+        return {"width": 860, "height": 680}
     if case_id.startswith("server-"):
         return {"width": 1280, "height": 756}
     if case_id.startswith("workspace-"):
@@ -44,7 +46,7 @@ def viewport_for(case_id):
         return {"width": 1200, "height": 800}
     if case_id == "ai-composer":
         return {"width": 1200, "height": 700}
-    if case_id in wide_cases:
+    if case_id in wide_cases or case_id.startswith("settings-agent-"):
         return {"width": 1440, "height": 760}
     if case_id in {"network-toolbar", "network-toolbar-hover"}:
         return {"width": 1120, "height": 720}
@@ -179,7 +181,24 @@ with sync_playwright() as playwright:
                 page.evaluate("async () => { await document.fonts.ready; return true; }")
                 page.wait_for_timeout(100)
 
-                if case_id.startswith("server-") or case_id in {"settings-local-terminal","settings-security-actions","settings-sync"}:
+                if case_id.startswith("settings-agent"):
+                    page.locator(".agent-mcp-clients .agent-mcp-client-card").nth(4).wait_for()
+                    if case_id == "settings-agent-cli":
+                        page.locator("#agent-mcp-tab-cli").click()
+                        page.locator(".agent-mcp-direct-cli-card").wait_for()
+                    if case_id != "settings-agent":
+                        page.locator(".ft-subtab-bar").evaluate("""(bar, name) => {
+                            let pane = bar.parentElement
+                            while (pane && !(pane.scrollHeight > pane.clientHeight && /auto|scroll/.test(getComputedStyle(pane).overflowY))) pane = pane.parentElement
+                            if (!pane) throw Error("Missing agent settings scroll region")
+                            const y = el => el.getBoundingClientRect().top - bar.closest(".settings-modal").getBoundingClientRect().top
+                            if (name === "settings-agent-scope") pane.scrollTop += y(document.querySelector(".agent-mcp-connection-options")) - 130
+                            else if (name === "settings-agent-mcp") pane.scrollTop += y(bar) - 68
+                            else pane.scrollTop = pane.scrollHeight
+                        }""", case_id)
+                    page.mouse.move(0,0)
+                    page.wait_for_timeout(320)
+                elif case_id.startswith("server-") or case_id in {"settings-local-terminal","settings-security-actions","settings-sync"}:
                     if case_id == "server-topology":
                         page.locator(".server-topology__node").first.click()
                         page.locator(".server-topology__identity").wait_for()
@@ -272,6 +291,12 @@ with sync_playwright() as playwright:
                 elif case_id == "runtime-tunnel":
                     page.locator(".ssh-tunnel-empty button").click()
                     page.locator(".ssh-tunnel-dialog").wait_for(state="visible")
+                elif case_id == "connection-saved":
+                    page.locator(".ssh-actions .primary-button").click()
+                    page.mouse.move(0, 0)
+                    page.locator(".connection-test-feedback").wait_for()
+                elif case_id == "connection-test-error":
+                    page.locator(".connection-error-bubble").wait_for()
                 elif case_id == "connection-network":
                     page.locator(".ssh-modal-nav button").filter(has_text="网络与代理").click()
                     page.locator(".ssh-modal-nav button.active").filter(has_text="网络与代理").wait_for()

@@ -1,5 +1,6 @@
 mod credentials;
 mod draft;
+pub(crate) mod feedback;
 pub(crate) mod fields;
 mod forwards;
 mod indicator;
@@ -468,7 +469,13 @@ impl Workspace {
                 input,
             ))
         });
-        let success = if editor.form["type"] == "ssh" {
+        let success = if matches!(editor.form["type"].as_str(), Some("rdp" | "vnc")) {
+            tr(
+                zh,
+                "已通过连接检查。打开会话时将验证账号密码。",
+                "Connection check passed. Credentials are verified when you open the session.",
+            )
+        } else if editor.form["type"] == "ssh" {
             tr(
                 zh,
                 "SSH 认证成功。终端将在打开连接时验证。",

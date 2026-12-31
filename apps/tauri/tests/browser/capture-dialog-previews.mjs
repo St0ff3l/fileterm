@@ -45,11 +45,17 @@ const inventory = [
         'batch-command',
         'batch-history',
         'settings-updates',
-        'settings-agent'
+        'settings-agent',
+        'settings-agent-scope',
+        'settings-agent-mcp',
+        'settings-agent-config',
+        'settings-agent-cli',
+        'connection-saved',
+        'connection-test-error'
       ])
   )
 ].sort()
-assert.equal(inventory.length, 94, `Expected 94 preview images, found ${inventory.length}`)
+assert.equal(inventory.length, 100, `Expected 100 preview images, found ${inventory.length}`)
 const onlyIndex = process.argv.indexOf('--only')
 const selectedCases = onlyIndex >= 0 ? process.argv.slice(onlyIndex + 1).filter((value) => !value.startsWith('--')) : []
 const captureInventory = selectedCases.length ? inventory.filter((name) => selectedCases.includes(name)) : inventory
@@ -97,6 +103,8 @@ const captureTargets = {
   'batch-command': '.server-command-batch-dialog',
   'batch-history': '.server-command-batch-dialog',
   'connection-editor': '.ssh-modal',
+  'connection-saved': '.ssh-modal',
+  'connection-test-error': '.ssh-modal',
   'connection-network': '.ssh-modal',
   'connection-import': '.connection-import-preview',
   'key-import': '.ssh-key-import-dialog',
@@ -116,6 +124,10 @@ const captureTargets = {
   'settings-security': '.settings-modal',
   'settings-sync': '.settings-modal',
   'settings-agent': '.settings-modal',
+  'settings-agent-scope': '.settings-modal',
+  'settings-agent-mcp': '.settings-modal',
+  'settings-agent-config': '.settings-modal',
+  'settings-agent-cli': '.settings-modal',
   'settings-updates': '.settings-modal',
   'settings-ai': '.settings-modal',
   'settings-ai-actions': '.settings-modal',

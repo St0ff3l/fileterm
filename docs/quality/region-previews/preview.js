@@ -8,6 +8,7 @@ const state = {
 
 const controls = document.querySelector('#native-controls')
 const search = document.querySelector('#preview-search')
+if (search) search.value = query.get('q') ?? ''
 const cards = document.querySelectorAll('[data-preview-id]')
 const samples = [
   ['proxy-profile', '文本输入、下拉框和操作按钮'],
@@ -21,7 +22,7 @@ const samples = [
   ['close-confirm-danger-hover', '危险操作悬停']
 ]
 
-// The Tauri captures are at 100%, the Windows GPUI captures at 125%.
+// The Tauri captures are at 100%, the GPUI captures at 125%.
 function fitPair(container) {
   const images = [...container.querySelectorAll('a img')]
   if (images.length !== 2 || images.some((img) => !img.complete || !img.naturalWidth)) return

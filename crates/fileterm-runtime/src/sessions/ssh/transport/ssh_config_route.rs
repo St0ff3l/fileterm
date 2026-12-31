@@ -251,6 +251,16 @@ fn ssh_config_known_hosts_match(
     }
 }
 
+fn defer_host_key_to_form(
+    tab_id: &str,
+    profile_id: &str,
+    target: SshAuthenticationTarget,
+) -> bool {
+    profile_id.is_empty()
+        && tab_id.starts_with("connection-test-")
+        && matches!(target, SshAuthenticationTarget::Direct | SshAuthenticationTarget::Target(_))
+}
+
 fn ssh_config_learn_known_host(
     files: &[std::path::PathBuf],
     host: &str,

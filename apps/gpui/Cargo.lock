@@ -2649,6 +2649,7 @@ dependencies = [
  "flate2",
  "futures-lite",
  "gpui-kit",
+ "gpui_platform_apple",
  "gpui_platform_linux",
  "gpui_platform_windows",
  "gpui_renderer_wgpu",

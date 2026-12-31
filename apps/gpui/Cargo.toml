@@ -44,6 +44,9 @@ objc2-core-graphics = { version = "0.3.2", default-features = false, features = 
 [dev-dependencies]
 gpui-kit = { version = "1.2.0", features = ["test-support"] }
 
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+gpui_platform_apple = { version = "=0.3.0", features = ["font-kit", "test-support"] }
+
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 gpui_renderer_wgpu = "=0.3.0"
 

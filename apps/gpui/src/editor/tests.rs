@@ -448,6 +448,20 @@ fn edit_and_save_a_profile(cx: &mut gpui_kit::TestAppContext) {
         assert_eq!(profiles[0]["id"], id);
         assert_eq!(profiles[0]["host"], "new.example.test");
         assert!(profiles[0]["trustedHostFingerprint"].is_null());
+    });
+    cx.run_until_parked();
+    cx.executor().advance_clock(Duration::from_millis(2400));
+    cx.run_until_parked();
+    cx.update(|_, cx| {
+        assert!(matches!(
+            view.read(cx).editor.as_ref().unwrap().feedback,
+            Some(Ok(_))
+        ));
+    });
+    cx.executor().advance_clock(Duration::from_millis(100));
+    cx.run_until_parked();
+    cx.update(|window, cx| {
+        assert!(view.read(cx).editor.as_ref().unwrap().feedback.is_none());
         window.click("editor-cancel", cx);
         assert!(view.read(cx).editor.is_none());
     });
@@ -633,5 +647,48 @@ fn serial_refresh_reentry_selection_limits_and_rts(cx: &mut gpui_kit::TestAppCon
         w.press("escape", cx);
         assert!(view.read(cx).editor.is_none());
     });
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[gpui_kit::test]
+fn connection_error_floats_above_actions_and_can_be_dismissed(cx: &mut gpui_kit::TestAppContext) {
+    let (view, cx, dir) = crate::visual::open_workspace(cx);
+    let save = cx.update(|w, cx| {
+        view.update(cx, |ws, cx| ws.edit_profile(None, false, w, cx));
+        w.render_frame(cx);
+        let save = w.find("editor-save").bounds();
+        w.click("editor-save", cx);
+        w.render_frame(cx);
+        let bubble = w.find("editor-error-bubble").bounds();
+        assert!(bubble.bottom() < save.top(), "{bubble:?} {save:?}");
+        assert!(bubble.size.width <= gpui_kit::px(400.));
+        assert_eq!(bubble.right(), save.right());
+        assert_eq!(w.find("editor-save").bounds(), save);
+        w.hover("editor-error-bubble", cx);
+        save
+    });
+    cx.run_until_parked();
+    cx.executor().advance_clock(Duration::from_secs(11));
+    cx.run_until_parked();
+    cx.update(|w, cx| {
+        assert!(view.read(cx).editor.as_ref().unwrap().feedback.is_some());
+        w.click("editor-dismiss-error", cx);
+    });
+    cx.run_until_parked();
+    cx.executor().advance_clock(Duration::from_millis(200));
+    cx.run_until_parked();
+    cx.update(|w, cx| {
+        assert!(view.read(cx).editor.as_ref().unwrap().feedback.is_none());
+        w.render_frame(cx);
+        assert_eq!(w.find("editor-save").bounds(), save);
+        w.click("editor-save", cx);
+        w.render_frame(cx);
+    });
+    cx.run_until_parked();
+    cx.executor().advance_clock(Duration::from_secs(10));
+    cx.run_until_parked();
+    cx.executor().advance_clock(Duration::from_millis(200));
+    cx.run_until_parked();
+    cx.update(|_, cx| assert!(view.read(cx).editor.as_ref().unwrap().feedback.is_none()));
     std::fs::remove_dir_all(dir).unwrap();
 }

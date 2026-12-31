@@ -220,7 +220,9 @@ fn dialog_previews() {
                                     if tab == "sync" {
                                         assert!(w.try_find("cancel-sync").is_none());
                                     }
-                                    if !matches!(tab,"terminal"|"sync") {
+                                    if tab == "agent" {
+                                        crate::settings::agent::previews::capture(&view, w, cx, &mut shot);
+                                    } else if !matches!(tab,"terminal"|"sync") {
                                         shot(&format!("settings-{tab}"), w, cx);
                                     }
                                     if matches!(tab, "terminal" | "security" | "ai" | "sync") {
@@ -264,6 +266,7 @@ fn dialog_previews() {
                     if kind == "editor" {
                         child
                             .update(cx, |_, w, cx| {
+                                crate::editor::feedback::capture(&view, w, cx, &mut shot);
                                 w.resize(size(px(900.), px(688.)));
                                 w.click("editor-section-network", cx);
                             })
@@ -560,7 +563,7 @@ fn dialog_previews() {
                 }
                 if !sync_only && !server_only {workspace::record(window, &view, cx, &mut shot).await;}
                 if !sync_only && !host_only {server::record(window,&view,cx,&mut shot).await;}
-                assert_eq!(recorded.len(), if sync_only {1} else if host_only {18} else if server_only {8} else if regions_only {35} else {93});
+                assert_eq!(recorded.len(), if sync_only {1} else if host_only {18} else if server_only {8} else if regions_only {35} else {99});
                 }
             }
             window

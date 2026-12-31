@@ -4,6 +4,7 @@ import { ServerPreview, serverApi, updatePreviews } from './server-preview'
 import { WorkspacePreview, workspaceApi } from './workspace-preview'
 import { withParentRow } from '../../../src/renderer/app/app-utils'
 import { FileManager } from '../../../src/renderer/features/files/file-manager'
+import agentSetup from '../../../../gpui/src/visual/agent_regions.json'
 import sessionRegions from '../../../../gpui/src/visual/session_regions.json'
 import sessionFixture from '../../../../gpui/src/session/fixture.json'
 import { createRoot } from 'react-dom/client'
@@ -170,6 +171,7 @@ function settings(theme, initialTab, inline = false) {
       workspaceMode={inline ? 'server-management' : 'standard'}
       uiPreferences={initialTab === 'local-terminal' ? { localTerminalShells: { win32: 'pwsh.exe' } } : {}}
       initialTab={initialTab}
+      onLaunchLocalAgent={initialTab === 'agent' ? noop : undefined}
       onSetTheme={noop}
       onSetThemeConfig={noop}
       onSetCustomThemes={noop}
@@ -442,19 +444,32 @@ function renderContent(id, theme) {
     )
   if (id === 'batch-history')
     return <ServerCommandBatchDialog mode={{ type: 'history' }} folders={[]} templates={[]} onClose={noop} />
-  if (id === 'connection-editor' || id === 'connection-network' || id === 'connection-standalone')
+  if (
+    [
+      'connection-editor',
+      'connection-network',
+      'connection-standalone',
+      'connection-saved',
+      'connection-test-error'
+    ].includes(id)
+  )
     return (
       <ConnectionModal
-        errorMessage={null}
+        errorMessage={
+          id === 'connection-test-error' ? 'SSH hop 1 (Production): SSH connect failed: Connection refused' : null
+        }
         groupOptions={['Production', 'Staging']}
         connectionDefaults={{}}
         defaultTransferSidebarCollapsedByDefault={false}
         mode="create"
-        standalone={id === 'connection-standalone'}
+        standalone={id === 'connection-standalone' || id === 'connection-test-error' || id === 'connection-saved'}
         form={{ ...defaultForm, name: 'Production', host: 'server.example', username: 'deploy' }}
         setForm={noop}
         onClose={noop}
-        onSubmit={noop}
+        onSubmit={async (event) => {
+          event.preventDefault()
+          return id === 'connection-saved'
+        }}
         onTestConnection={async () => true}
       />
     )
@@ -646,7 +661,7 @@ function renderContent(id, theme) {
   if (id === 'settings-security' || id === 'settings-security-actions') return settings(theme, 'security')
   if (id === 'settings-sync') return settings(theme, 'sync')
   if (id === 'settings-updates') return settings(theme, 'updates')
-  if (id === 'settings-agent') return settings(theme, 'agent')
+  if (id.startsWith('settings-agent')) return settings(theme, 'agent')
   if (id === 'settings-ai' || id === 'settings-ai-actions') return settings(theme, 'ai')
   if (id === 'error-dialog')
     return (
@@ -749,6 +764,7 @@ window.renderPreview = (id, mode, shape) => {
   previewFileterm.listSshTunnels = async () => (id === 'session-tunnel-list' ? sessionRegions.tunnels : [])
   window.fileterm =
     id.startsWith('server-') ||
+    id.startsWith('settings-agent') ||
     [
       'settings-security',
       'settings-security-actions',
@@ -759,6 +775,8 @@ window.renderPreview = (id, mode, shape) => {
       ? {
           ...previewFileterm,
           ...serverApi,
+          getMcpAgentSetup: async () => agentSetup,
+          getConnectionLibrary: async () => ({ profiles: [], folders: [] }),
           getWebDavSyncConfig: async () => ({
             enabled: true,
             url: 'https://dav.example.invalid',
@@ -777,5 +795,8 @@ window.renderPreview = (id, mode, shape) => {
         : /^(workspace|tools|copilot)-/.test(id)
           ? { ...previewFileterm, ...workspaceApi }
           : previewFileterm
+  if (id === 'connection-saved' || id === 'connection-test-error') {
+    window.fileterm = { ...previewFileterm, platform: 'darwin' }
+  }
   flushSync(() => reactRoot.render(<React.Fragment key={`${id}-${mode}`}>{renderContent(id, theme)}</React.Fragment>))
 }

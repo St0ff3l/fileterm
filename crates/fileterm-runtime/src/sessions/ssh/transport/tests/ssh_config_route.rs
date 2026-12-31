@@ -439,3 +439,102 @@ fn strict_host_key_policy_cannot_be_overridden_by_saved_fingerprints() {
         None
     );
 }
+
+#[test]
+fn unsaved_connection_test_defers_only_the_destination_key_to_the_editor() {
+    use super::SshAuthenticationTarget::{Direct, JumpHost, Target};
+    let test = "connection-test-fixture";
+    for target in [Direct, Target(2)] {
+        assert!(super::defer_host_key_to_form(test, "", target));
+        assert!(!super::defer_host_key_to_form(test, "saved", target));
+        assert!(!super::defer_host_key_to_form("ordinary", "", target));
+    }
+    assert!(!super::defer_host_key_to_form(test, "", JumpHost(1)));
+    let key = ed25519_test_key(8);
+    assert!(super::ssh_config_learn_known_host(&[], "jump", 22, &key).is_err());
+    let (home, _) = ssh_config_test_environment("");
+    let files = [home.join(".ssh/known_hosts")];
+    super::ssh_config_learn_known_host(&files, "jump", 22, &key).unwrap();
+    assert_eq!(
+        super::ssh_config_known_hosts_match(&files, "jump", 22, &key),
+        super::KnownHostsMatch::Trusted
+    );
+    std::fs::remove_dir_all(home).unwrap();
+}
+
+#[tokio::test]
+async fn accepting_a_new_target_in_a_connection_test_continues_to_ssh_authentication() {
+    use crate::commands::{
+        app_get_connection_library, app_resolve_ssh_interaction, app_test_connection,
+    };
+    use crate::runtime::{AppHandle, StandaloneRuntime};
+    use serde_json::json;
+
+    let (root, _) = ssh_config_test_environment("");
+    let runtime = StandaloneRuntime::new(root.clone(), root.clone(), root.clone());
+    #[cfg(feature = "remote-desktop")]
+    let app = AppHandle::from_gpui(runtime.clone());
+    #[cfg(not(feature = "remote-desktop"))]
+    let app = AppHandle::from_web(runtime.clone());
+    let (tx, _rx) = mpsc::channel(8);
+    runtime.register_client("test".into(), "main".into(), tx);
+    let mut events = runtime.subscribe_events();
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let key =
+        PrivateKey::random(&mut rand::rng(), russh::keys::ssh_key::Algorithm::Ed25519).unwrap();
+    let fingerprint = super::fingerprint_sha256_base64(key.public_key());
+    let server = tokio::spawn(async move {
+        let config = server::Config {
+            keys: vec![key],
+            ..Default::default()
+        };
+        let (socket, _) = listener.accept().await.unwrap();
+        let handler = NetworkDeviceProtocolServer {
+            state: NetworkDeviceProtocolState::new(),
+        };
+        let session = server::run_stream(Arc::new(config), socket, handler)
+            .await
+            .unwrap();
+        let _ = session.await;
+    });
+    let test = app_test_connection(
+        app.clone(),
+        "main".into(),
+        None,
+        json!({
+            "type":"ssh", "name":"test", "host":"127.0.0.1", "port":port,
+            "username":"test", "authType":"password", "password":"fixture"
+        }),
+    );
+    let accept = async {
+        loop {
+            let event = events.recv().await.unwrap();
+            if event.event != "ssh:interaction" {
+                continue;
+            }
+            let request = event.payload;
+            assert_eq!(request["kind"], "host-verification");
+            assert_eq!(request["profileId"], "");
+            assert_eq!(request["fingerprint"], fingerprint);
+            return app_resolve_ssh_interaction(
+                app.clone(),
+                request["requestId"].as_str().unwrap().to_owned(),
+                json!({"kind":"host-verification", "decision":"accept-and-save"}),
+            )
+            .await;
+        }
+    };
+    timeout(Duration::from_secs(10), async {
+        tokio::try_join!(test, accept).unwrap();
+        server.await.unwrap();
+    })
+    .await
+    .unwrap();
+    assert_eq!(
+        app_get_connection_library(app).await.unwrap()["profiles"],
+        json!([])
+    );
+    assert!(!root.join(".ssh/known_hosts").exists());
+    std::fs::remove_dir_all(root).unwrap();
+}
