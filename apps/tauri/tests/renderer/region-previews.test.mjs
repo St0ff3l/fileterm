@@ -9,6 +9,11 @@ test('the region gallery indexes both clients in every theme and button shape', 
   assert.equal(new Set(ids).size, ids.length)
   assert.ok(html.includes(`${ids.length} 个场景`))
 
+  const editor = new URL('../../../gpui/src/visual/editor_regions.json', import.meta.url)
+  assert.deepEqual(
+    ids.filter((id) => id.startsWith('profile-')),
+    JSON.parse(readFileSync(editor, 'utf8')).scenes.sort()
+  )
   const versions = new URL('../../../gpui/src/visual/version_regions.json', import.meta.url)
   assert.deepEqual(
     ids.filter((id) => id.startsWith('version-')),

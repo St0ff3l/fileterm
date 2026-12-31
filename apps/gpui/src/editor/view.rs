@@ -153,7 +153,17 @@ impl Workspace {
                     .disabled(editor.testing)
                     .on_click(cx.listener(move |view, _, _, cx| {
                         if let Some(editor) = &mut view.editor {
+                            let aliases =
+                                editor.section != key && protocol(&editor.form) == "ssh-config";
                             editor.section = key;
+                            if key != "general" {
+                                editor.show_low_resource_help = false;
+                                if aliases {
+                                    editor.retire_aliases();
+                                }
+                            } else if aliases {
+                                view.watch_endpoints(cx);
+                            }
                             if key == "network" {
                                 view.refresh_interfaces(cx);
                                 view.run_route(super::routing::Action::Read, cx);
@@ -330,6 +340,22 @@ impl Workspace {
     }
 }
 
+impl super::Editor {
+    pub(super) fn low_resource(&self) -> bool {
+        self.form["type"] == "ssh"
+            && self.form["deviceMode"] != "network-device"
+            && self.form["sftpEnabled"] == false
+            && ["enableExecChannel", "enableResourceMonitoring"]
+                .iter()
+                .all(|&key| {
+                    !self.form[key]
+                        .as_bool()
+                        .unwrap_or(self.defaults[key] != false)
+                })
+            && super::draft::number(&self.form["connectTimeoutSeconds"]).unwrap_or(30) >= 60
+    }
+}
+
 impl Form<'_, '_> {
     fn general(
         &mut self,
@@ -343,21 +369,23 @@ impl Form<'_, '_> {
         // the remainder into alternate rows instead of losing it on each row.
         let scale = self.window.scale_factor();
         let gap_remainder = px((2. * (f32::from(unit(10.)) * scale).fract()).round() / scale);
-        let mut groups = vec![Choice("默认".into(), tr(zh, "默认", "Default").into())];
-        for name in folders.iter().filter_map(|folder| folder["name"].as_str()) {
-            if !groups.iter().any(|option| option.0 == name) {
-                groups.push(Choice(name.into(), name.into()));
-            }
-        }
+        let groups = super::tags::group_names(zh, folders, self.profiles, &self.editor.form)
+            .into_iter()
+            .map(|name| Choice(name.clone(), name))
+            .collect();
+        let stacked = self.window.viewport_size().width <= unit(560.);
         let section = |title| group(p, title).when(standalone, |d| d.mt(unit(10.)).pt(unit(20.)));
         let mut identity = section(tr(zh, "常规", "General"))
             .pb(unit(if standalone { 21. } else { 23. }) - gap_remainder)
             .child(self.input("name", tr(zh, "名称", "Name"), ""))
             .child(
                 row()
+                    .id("editor-taxonomy")
+                    .test_support()
+                    .when(stacked, |d| d.flex_col().items_stretch().gap(unit(10.)))
                     .child(
                         self.choices("group", tr(zh, "分组", "Group"), groups)
-                            .flex_1(),
+                            .when_else(stacked, |d| d.w_full().flex_none(), |d| d.flex_1()),
                     )
                     .child(
                         self.select(
@@ -366,26 +394,25 @@ impl Form<'_, '_> {
                             &[
                                 ("server", tr(zh, "服务器", "Server")),
                                 ("vm", tr(zh, "虚拟机", "Virtual machine")),
-                                ("workstation", tr(zh, "工作站", "Workstation")),
+                                ("workstation", tr(zh, "个人电脑", "Workstation")),
                                 ("router", tr(zh, "路由器", "Router")),
                                 ("switch", tr(zh, "交换机", "Switch")),
                                 ("firewall", tr(zh, "防火墙", "Firewall")),
                                 ("database", tr(zh, "数据库", "Database")),
-                                ("storage", tr(zh, "存储", "Storage")),
+                                ("storage", tr(zh, "存储设备", "Storage")),
                             ],
                         )
-                        .flex_1(),
+                        .when_else(
+                            stacked,
+                            |d| d.w_full().flex_none(),
+                            |d| d.flex_1(),
+                        ),
                     ),
             )
             .child(self.tags().mt(gap_remainder));
         let kind = protocol(&self.editor.form);
         if kind == "ssh-config" {
-            identity = identity.child(self.endpoint_picker());
-            identity = identity.child(self.input(
-                "host",
-                tr(zh, "SSH 别名", "SSH Alias"),
-                "~/.ssh/config · Host",
-            ));
+            identity = identity.child(self.alias_field());
         } else if !matches!(kind, "serial" | "svn") {
             identity = identity
                 .child(self.input(
@@ -401,22 +428,26 @@ impl Form<'_, '_> {
         }
         let mut connection = section(tr(zh, "端口与凭据", "Ports and credentials"))
             .child(self.protocol_buttons().mb(unit(4.) + gap_remainder));
+        // The protocol section separates grids by 14px, versus 10px within a grid.
         if !matches!(kind, "ssh" | "rdp" | "vnc" | "telnet") {
-            connection = connection.child(self.select(
-                "protocol",
-                tr(zh, "其他协议", "Other protocols"),
-                &[
-                    ("ssh-config", "SSH Config"),
-                    ("sftp", "SFTP"),
-                    ("ftp", "FTP / FTPS"),
-                    ("svn", tr(zh, "SVN 仓库", "SVN repository")),
-                    ("serial", tr(zh, "串口", "Serial")),
-                ],
-            ));
+            connection = connection.child(
+                self.select(
+                    "protocol",
+                    tr(zh, "其他协议", "Other protocols"),
+                    &[
+                        ("ssh-config", "SSH Config"),
+                        ("sftp", "SFTP"),
+                        ("ftp", "FTP / FTPS"),
+                        ("svn", tr(zh, "SVN 仓库", "SVN repository")),
+                        ("serial", tr(zh, "串口", "Serial")),
+                    ],
+                )
+                .mb(unit(4.) + gap_remainder),
+            );
         }
         if kind == "svn" {
             connection = connection
-                .child(div().flex().flex_col().gap(unit(4.)).mt(unit(4.))
+                .child(div().flex().flex_col().gap(unit(4.))
                     .child(self.input("remotePath", tr(zh, "仓库地址", "Repository URL"), "https://example.com/svn/project/trunk"))
                     .child(self.hint(tr(zh,
                         "需要本机 SVN 1.10+ 命令行客户端。支持 https://、http://、svn:// 和本机 file:///。",
@@ -508,21 +539,21 @@ impl Form<'_, '_> {
                         ("generic", tr(zh, "通用", "Generic")),
                         ("cisco", "Cisco"),
                         ("huawei", "Huawei"),
-                        ("h3c-comware", "H3C / Comware"),
+                        ("h3c-comware", "H3C/Comware"),
                         ("custom", tr(zh, "自定义", "Custom")),
                     ],
                 ));
                 let hint = if self.editor.form["deviceMode"] == "network-device" {
                     tr(
                         zh,
-                        "适用于交换机、路由器等设备。仅保留终端，不执行服务器探测，也不开启 SFTP、目录跟随或资源监控。",
-                        "For switches and routers. Terminal only, with no server probes, SFTP, directory following or resource monitoring.",
+                        "适用于交换机、路由器等设备；仅保留终端，不执行服务器探测，也不开启 SFTP、目录跟随或资源监控。",
+                        "For switches, routers, and similar devices. Terminal only: skips server probes, SFTP, directory following, and resource monitoring.",
                     )
                 } else {
                     tr(
                         zh,
-                        "自动识别服务器或网络设备。无法确定时按普通服务器连接，可用厂商族辅助识别。",
-                        "Detect servers or network devices automatically. Unknown targets use server mode. The vendor family can help detection.",
+                        "自动识别服务器或网络设备；无法确定时按普通服务器连接，可用厂商族辅助识别。",
+                        "Detects servers or network devices automatically. Unrecognized targets use server mode; a vendor-family hint can help detection.",
                     )
                 };
                 device = device.child(
@@ -533,12 +564,6 @@ impl Form<'_, '_> {
             }
             connection = connection.child(device);
             if self.editor.form["deviceMode"] != "network-device" {
-                let low = self.editor.form["sftpEnabled"] == false
-                    && self.editor.form["enableExecChannel"] == false
-                    && self.editor.form["enableResourceMonitoring"] == false
-                    && super::draft::number(&self.editor.form["connectTimeoutSeconds"])
-                        .unwrap_or_default()
-                        >= 60;
                 let low_mode = tr(
                     zh,
                     "开启后仅保留终端，连接超时至少 60 秒",
@@ -546,7 +571,7 @@ impl Form<'_, '_> {
                 );
                 let follow = tr(
                     zh,
-                    "开启后远程文件目录跟随终端，关闭后使用下方远程路径。",
+                    "开启后远程文件目录跟随终端；关闭后使用下方远程路径。",
                     "Follow the terminal directory, or turn off to use the remote path below.",
                 );
                 connection = connection
@@ -556,9 +581,9 @@ impl Form<'_, '_> {
                             .child(self.check(
                                 "lowResource",
                                 tr(zh, "低占用模式", "Low usage"),
-                                low,
+                                self.editor.low_resource(),
                             ))
-                            .child(self.hint(low_mode))
+                            .child(self.hint(low_mode).min_w_0().whitespace_normal())
                             .child(self.low_resource_help()),
                     )
                     .when(self.editor.show_low_resource_help, |d| {
@@ -566,7 +591,7 @@ impl Form<'_, '_> {
                             zh,
                             "适合低内存或响应慢的主机。开启后关闭资源监控、后台命令通道和 SFTP，连接超时至少为 60 秒。手动开启任一功能或将超时调低后，模式自动熄灭。关闭模式恢复连接默认功能和 30 秒超时；保存并重新连接后生效。",
                             "For hosts with limited memory or slow responses. Disables resource monitoring, background commands and SFTP, with a connection timeout of at least 60 seconds. Enabling any of these features or lowering the timeout turns the mode off. Turning it off restores default features and a 30-second timeout. Save and reconnect to apply.",
-                        )).ml(unit(78.)))
+                        )).ml(unit(78.)).mt(unit(-6.)).whitespace_normal())
                     })
                     .child(
                         row()
@@ -575,9 +600,9 @@ impl Form<'_, '_> {
                             .child(self.check(
                                 "followShellCwd",
                                 tr(zh, "跟随终端", "Follow terminal"),
-                                true,
+                                super::draft::default_follow_shell_cwd(&self.editor.form),
                             ))
-                            .child(self.hint(follow)),
+                            .child(self.hint(follow).min_w_0().whitespace_normal()),
                     );
             }
         }
@@ -586,14 +611,14 @@ impl Form<'_, '_> {
                 && self.editor.form["deviceMode"] != "network-device")
         {
             connection = connection
-                .child(self.input("remotePath", tr(zh, "远程路径", "Remote path"), ""))
+                .child(self.input("remotePath", tr(zh, "远程路径", "Remote Path"), ""))
                 .child(self.input(
                     "localPath",
-                    tr(zh, "本地目录", "Local path"),
+                    tr(zh, "本地目录", "Local Path"),
                     tr(
                         zh,
                         "此连接默认打开的本地目录，留空使用系统默认目录",
-                        "Leave empty to use the system default directory",
+                        "Local directory opened for this connection; leave empty to use the system default",
                     ),
                 ));
         }
@@ -618,20 +643,20 @@ impl Form<'_, '_> {
     fn low_resource_help(&self) -> Button {
         let p = self.palette;
         let text = tr(self.zh, "说明", "Description");
-        Button::new("editor-low-resource-help")
+        p.action_button("editor-low-resource-help")
             .custom(
                 ButtonCustomVariant::new(self.cx)
                     .foreground(p.text)
                     .hover(p.hover),
             )
             .h(unit(24.))
-            .px(unit(5.))
+            .px(unit(4.))
             .gap(unit(6.))
             .flex_shrink_0()
             .child(icon("app-info", 13., p.text))
-            .toolbar_label(text)
+            .sized_label(crate::ui::button::Size::Panel, text)
             .accessibility_label(text)
-            .toggled(self.editor.show_low_resource_help)
+            .aria_expanded(self.editor.show_low_resource_help)
             .on_click(self.cx.listener(move |view, _, _, cx| {
                 if let Some(editor) = &mut view.editor {
                     editor.show_low_resource_help = !editor.show_low_resource_help;
@@ -640,3 +665,6 @@ impl Form<'_, '_> {
             }))
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -135,6 +135,7 @@ const captureTargets = {
   'batch-history': '.server-command-batch-dialog',
   'connection-editor': '.ssh-modal',
   'connection-saved': '.ssh-modal',
+  ...Object.fromEntries(inventory.filter((id) => id.startsWith('profile-')).map((id) => [id, '.ssh-modal'])),
   'connection-test-error': '.ssh-modal',
   'connection-network': '.ssh-modal',
   'connection-import': '.connection-manager-modal',

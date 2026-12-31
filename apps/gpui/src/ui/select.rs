@@ -192,6 +192,7 @@ struct Model {
 #[derive(Clone, Copy, PartialEq)]
 enum FieldStyle {
     Standard,
+    IconPicker(Pixels),
     ThemeConfig,
     Pane,
     Compact,
@@ -220,6 +221,15 @@ pub(crate) struct Dropdown {
 }
 
 impl Dropdown {
+    /// Keep the trigger square while allowing the popup to show the full option labels.
+    pub(crate) fn icon_picker(mut self, w: &Window) -> Self {
+        let width = self.options.iter().fold(unit(144.), |width, (_, option)| {
+            width.max(label_width(w, option, 12.) + unit(14. + 8. + 16. + 8.) + px(2.))
+        });
+        self.style = FieldStyle::IconPicker(width.min(w.viewport_size().width - unit(16.)));
+        self
+    }
+
     pub(crate) fn aria_label(mut self, label: &'static str) -> Self {
         self.aria_label = Some(label);
         self
@@ -324,13 +334,17 @@ impl RenderOnce for Dropdown {
                     OptionItem(
                         Choice(v.to_string(), label.clone()),
                         self.unavailable.contains(v),
-                        self.header.as_ref().map(|(name, _)| {
-                            if matches!(v.as_str(), Some("name-asc" | "name-desc")) {
-                                label.clone()
-                            } else {
-                                name.clone()
-                            }
-                        }),
+                        if matches!(self.style, FieldStyle::IconPicker(_)) {
+                            Some(String::new())
+                        } else {
+                            self.header.as_ref().map(|(name, _)| {
+                                if matches!(v.as_str(), Some("name-asc" | "name-desc")) {
+                                    label.clone()
+                                } else {
+                                    name.clone()
+                                }
+                            })
+                        },
                     )
                 })
                 .collect::<Vec<_>>(),
@@ -465,7 +479,11 @@ impl RenderOnce for Trigger {
         });
         let open = state.update(cx, |(trigger, previous), cx| {
             let open = focus != *trigger;
-            if open && !*previous && !self.disabled {
+            if open
+                && !*previous
+                && !self.disabled
+                && !matches!(self.style, FieldStyle::IconPicker(_))
+            {
                 w.defer(cx, move |w, cx| {
                     if focus.contains_focused(w, cx) {
                         focus.dispatch_action(&gpui_kit::base::actions::SelectFirst, w, cx);
@@ -476,6 +494,10 @@ impl RenderOnce for Trigger {
             open
         });
         let header = self.header.as_ref();
+        let icon_picker = match self.style {
+            FieldStyle::IconPicker(width) => Some(width),
+            _ => None,
+        };
         let compact = self.style == FieldStyle::Compact;
         let panel = self.style == FieldStyle::Panel;
         let transfer = self.style == FieldStyle::TransferToolbar;
@@ -493,7 +515,9 @@ impl RenderOnce for Trigger {
         } else {
             p.field_hover_border()
         };
-        let (height, inset, arrow) = if pane {
+        let (height, inset, arrow) = if icon_picker.is_some() {
+            (36., 9., 16.)
+        } else if pane {
             (22., 6., 12.)
         } else if panel {
             (32., 10., 16.)
@@ -550,6 +574,9 @@ impl RenderOnce for Trigger {
                     .when(focused, |d| p.focused_field(d, "dropdown-focus-inset"))
             })
             .when(compact || toolbar, |d| d.flex_1())
+            .when(icon_picker.is_some(), |d| {
+                d.flex_none().min_w_0().w(unit(36.))
+            })
             .when_some(inline, |d, (max, icon)| {
                 let width = label_width(w, &self.title, font);
                 d.w((width + unit(if icon.is_some() { 34. } else { 8. })).min(unit(max as f32)))
@@ -592,7 +619,10 @@ impl RenderOnce for Trigger {
                         component::Icon::new(component::IconName::ChevronDown)
                             .invisible()
                             .min_w(unit(arrow + if standard { 4. } else { 0. }))
-                            .when(inline.is_some() || header.is_some(), |i| i.hidden()),
+                            .when(
+                                inline.is_some() || header.is_some() || icon_picker.is_some(),
+                                |i| i.hidden(),
+                            ),
                     )
                     .text_size(super::text(font))
                     // Select wraps the input in an auto-height div. A percentage height
@@ -602,6 +632,9 @@ impl RenderOnce for Trigger {
                             .py_0()
                             .h(unit(height) - px(2.))
                             .bg(transparent_black())
+                    })
+                    .when_some(icon_picker, |s, width| {
+                        s.min_w_0().px_0().gap_0().menu_width(width)
                     })
                     .when(pane, |s| {
                         s.min_w_0()

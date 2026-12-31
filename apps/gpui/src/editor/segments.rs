@@ -86,7 +86,7 @@ impl Form<'_, '_> {
             disabled: [self.editor.testing; 5],
         }
         .layout_control(
-            tr(self.zh, "协议", "Protocol"),
+            tr(self.zh, "类型", "Type"),
             [
                 "editor-protocol-ssh",
                 "editor-protocol-rdp",

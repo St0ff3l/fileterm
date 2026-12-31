@@ -24,7 +24,7 @@ impl Form<'_, '_> {
                 tr(zh, "(必填)", "(Required)")
             }
             ("password", _) => tr(zh, "(可留空)", "(Optional)"),
-            ("certificateFingerprint", _) => "",
+            ("certificateFingerprint" | "securityMode" | "transferMode", _) => "",
             _ => tr(zh, "(可选)", "(optional)"),
         };
         div()
@@ -104,6 +104,32 @@ impl Form<'_, '_> {
         )
     }
 
+    fn auth_hint(&self, message: &'static str) -> Div {
+        let p = self.palette;
+        row()
+            .items_start()
+            .gap(unit(10.))
+            .px(unit(14.))
+            .py(unit(10.))
+            .border_1()
+            .border_color(p.border.blend(p.info.opacity(0.22)))
+            .rounded(unit(6.))
+            .bg(p.panel.blend(p.info.opacity(0.07)))
+            .child(
+                div()
+                    .flex_none()
+                    .mt(unit(2.))
+                    .child(crate::icon("app-info", 15., p.info)),
+            )
+            .child(
+                self.hint(message)
+                    .flex_1()
+                    .min_w_0()
+                    .whitespace_normal()
+                    .line_height(crate::ui::text(18.6)),
+            )
+    }
+
     pub(super) fn credentials(&mut self, mut body: Div) -> Div {
         let zh = self.zh;
         let form = &self.editor.form;
@@ -142,7 +168,7 @@ impl Form<'_, '_> {
                 tr(
                     zh,
                     "留空使用 SSH config 中的 User",
-                    "Use User from SSH config if empty",
+                    "Leave empty to use User from SSH config",
                 )
             } else {
                 tr(zh, "输入用户名", "Enter username")
@@ -158,7 +184,17 @@ impl Form<'_, '_> {
             );
         }
         if !matches!(kind, "serial" | "telnet") {
-            body = body.child(accounts.when(kind == "svn", |d| d.mt(unit(4.))));
+            body = body.child(
+                accounts.when(matches!(kind, "ssh-config" | "ftp" | "svn"), |d| {
+                    d.mt(unit(4.))
+                }),
+            );
+        }
+        if kind == "ssh-config" {
+            body = body.child(self.auth_hint(tr(zh,
+                "HostName、Port、User、IdentityFile、IdentitiesOnly、IdentityAgent 与 ProxyJump 都在连接时从 ~/.ssh/config 读取。IdentityFile 可以只指向 .pub 公钥，私钥留在 SSH agent（如 Bitwarden）里完成签名，无需提供私钥内容。",
+                "HostName, Port, User, IdentityFile, IdentitiesOnly, IdentityAgent and ProxyJump are read from ~/.ssh/config when connecting. IdentityFile may point to a .pub public key; the private key stays in the SSH agent (for example Bitwarden), which signs the login, so no private key content is needed.",
+            )));
         }
         if matches!(kind, "ssh" | "sftp") && form["authType"] == "privateKey" {
             if form["privateKeyId"].as_str().is_none_or(str::is_empty)
@@ -176,34 +212,40 @@ impl Form<'_, '_> {
         }
         match kind {
             "ftp" => body
-                .child(self.select(
+                .child(row().child(self.select(
                     "securityMode",
-                    tr(zh, "安全模式", "Security"),
+                    tr(zh, "传输安全", "Transport security"),
                     &[
-                        ("none", "FTP"),
-                        ("explicit", "Explicit FTPS"),
-                        ("implicit", "Implicit FTPS"),
+                        ("none", tr(zh,"FTP（不加密）","FTP (unencrypted)")),
+                        ("explicit", tr(zh,"FTPS（显式 TLS，推荐）","FTPS (explicit TLS, recommended)")),
+                        ("implicit", tr(zh,"FTPS（隐式 TLS，兼容旧服务器）","FTPS (implicit TLS, legacy)")),
                     ],
-                ))
-                .child(self.select(
+                )).child(self.select(
                     "transferMode",
-                    tr(zh, "传输模式", "Transfer"),
+                    tr(zh, "数据通道模式", "Data channel mode"),
                     &[
-                        ("passive", tr(zh, "被动", "Passive")),
-                        ("active", tr(zh, "主动", "Active")),
+                        ("passive", tr(zh, "被动模式（推荐）", "Passive (recommended)")),
+                        ("active", tr(zh, "主动模式", "Active")),
                     ],
-                ))
+                )))
+                .child(self.hint(tr(zh,
+                    "被动模式更适合 NAT、防火墙和云服务器；主动模式要求服务器能反向连接本机。",
+                    "Passive mode works better with NAT, firewalls, and cloud servers; active mode requires the server to connect back to this computer.",
+                )).line_height(crate::ui::text(19.2)).mt(unit(2.)))
                 .when(form["securityMode"] != "none", |d| {
                     d.child(self.input(
                         "certificateFingerprint",
-                        tr(zh, "证书指纹", "Certificate"),
-                        tr(
-                            zh,
-                            "可选，SHA-256 十六进制或 Base64",
-                            "Optional SHA-256 in hex or Base64",
-                        ),
-                    ))
-                }),
+                        tr(zh, "FTPS 证书指纹（可选）", "FTPS certificate fingerprint (optional)"),
+                        "sha256:...",
+                    )).child(self.hint(tr(zh,
+                        "填写 SHA-256 指纹后，除系统证书校验外还会强制匹配该证书。支持 sha256: 前缀、冒号分隔十六进制或 Base64。",
+                        "When set, the SHA-256 certificate pin must match in addition to normal system certificate validation. Accepts sha256:, colon-separated hex, or Base64.",
+                    )).line_height(crate::ui::text(19.2)).mt(unit(-2.)))
+                })
+                .child(self.auth_hint(tr(zh,
+                    "FTP/FTPS 与 SSH/SFTP 是不同协议。若服务器只开了 SSH 或 SFTP，请选择 SSH / SFTP，不要选 FTP / FTPS。",
+                    "FTP/FTPS is a separate protocol from SSH/SFTP. If the server only exposes SSH or SFTP, choose SSH / SFTP instead of FTP / FTPS.",
+                ))),
             "ssh" | "ssh-config" | "sftp" => {
                 if form["deviceMode"] != "network-device" {
                     body = body.child(
@@ -224,7 +266,7 @@ impl Form<'_, '_> {
                 }
                 body.child(
                     group(self.palette, tr(zh,"二次验证（可选）","Second-factor authentication (optional)"))
-                        .mt(unit(12.))
+                        .mt(unit(14.))
                         .child(self.input("otpSecret", tr(zh, "OTP 密钥", "OTP secret"), ""))
                         .child(self.input(
                             "otpPrompt",

@@ -275,7 +275,7 @@ pub struct Palette {
     pub input: Hsla,
     pub input_focus: Hsla,
     pub(crate) input_focus_inset: Hsla,
-    input_focus_outer: Hsla,
+    pub(crate) input_focus_outer: Hsla,
     pub overlay: Hsla,
     pub border_default: Hsla,
     pub accent_hover: Hsla,

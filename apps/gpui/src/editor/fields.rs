@@ -1,3 +1,5 @@
+mod alias;
+
 use crate::ui::PanelButton as _;
 use crate::ui::unit;
 use gpui_kit::{
@@ -248,7 +250,11 @@ impl Form<'_, '_> {
         let index = self.rule_index;
         let disabled = self.editor.testing
             || cleared
-            || (key == "remotePath" && form["type"] == "ssh" && form["followShellCwd"] == true)
+            || (key == "remotePath"
+                && form["type"] == "ssh"
+                && form["followShellCwd"]
+                    .as_bool()
+                    .unwrap_or_else(|| super::draft::default_follow_shell_cwd(form)))
             || (key == "password"
                 && matches!(form["authType"].as_str(), Some("password" | "kubernetes"))
                 && form["useEmptyPassword"] == true);
@@ -469,8 +475,20 @@ impl Form<'_, '_> {
             .position(|item| item.0 == value)
             .or_else(|| (!serial && value.is_empty() && !items.is_empty()).then_some(0));
         let view = self.cx.weak_entity();
+        // SelectState captures its options on creation. Refresh group labels and
+        // selection when a snapshot or a locale change replaces the option set.
+        let picker_key = if key == "group" {
+            use std::hash::{DefaultHasher, Hash, Hasher};
+            let mut signature = DefaultHasher::new();
+            for Choice(id, label) in &items {
+                (id, label).hash(&mut signature);
+            }
+            format!("{}-{}", self.key(key), signature.finish()).into()
+        } else {
+            self.key(key)
+        };
         let state = self.window.use_keyed_state(
-            self.key(key),
+            picker_key,
             self.cx,
             |window, cx: &mut Context<SelectState<MenuItems>>| {
                 cx.subscribe_self(move |_, event: &SelectEvent<MenuItems>, cx| {
@@ -538,7 +556,16 @@ impl Form<'_, '_> {
             } else {
                 value
             };
-        let field = if key == "protocol" {
+        let ftp = matches!(key, "securityMode" | "transferMode");
+        let field = if ftp {
+            div()
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_w_0()
+                .gap(unit(6.))
+                .child(self.credential_label(key, label, false))
+        } else if key == "protocol" {
             field("").mx(unit(-2.))
         } else if key == "routeMode" {
             div()
@@ -560,7 +587,7 @@ impl Form<'_, '_> {
         };
         field.child(
             div()
-                .when(key != "routeMode", |d| d.flex_1())
+                .when(key != "routeMode" && !ftp, |d| d.flex_1())
                 .min_w_0()
                 .child(crate::ui::select::form_field(
                     &state,
@@ -593,7 +620,11 @@ impl Form<'_, '_> {
         let p = self.palette;
         let stacked = matches!(key, "lowResource" | "followShellCwd");
         let clipboard = key == "desktopClipboard";
-        let checked = self.values()[key].as_bool().unwrap_or(fallback);
+        let checked = if key == "lowResource" {
+            fallback
+        } else {
+            self.values()[key].as_bool().unwrap_or(fallback)
+        };
         let index = self.rule_index;
         let revision = self.editor.revision.clone();
         let serial = key == "sshInputCompatibility" || key.starts_with("sessionLog");
@@ -612,31 +643,35 @@ impl Form<'_, '_> {
             }))
             .p_0()
             .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(unit(if clipboard || serial { LABEL_GAP } else { 8. }))
-                    .child(
+                if stacked {
+                    field_with_label(label, true, true).flex_none()
+                } else {
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(unit(if clipboard || serial { LABEL_GAP } else { 8. }))
+                }
+                .child(
+                    div()
+                        .flex()
+                        .when(clipboard, |d| d.w(unit(LABEL_WIDTH)))
+                        .child(self.selection_mark(checked)),
+                )
+                .when(!stacked, |d| {
+                    d.child(
                         div()
-                            .flex()
-                            .when(clipboard, |d| d.w(unit(LABEL_WIDTH)))
-                            .child(self.selection_mark(checked)),
+                            .font_weight(if compact {
+                                FontWeight::MEDIUM
+                            } else {
+                                FontWeight::NORMAL
+                            })
+                            .text_size(crate::ui::text(13.))
+                            .line_height(crate::ui::text(15.))
+                            .child(label)
+                            .id(format!("editor-label-{}", self.field_id(key)))
+                            .test_support(),
                     )
-                    .when(!stacked, |d| {
-                        d.child(
-                            div()
-                                .font_weight(if compact {
-                                    FontWeight::MEDIUM
-                                } else {
-                                    FontWeight::NORMAL
-                                })
-                                .text_size(crate::ui::text(13.))
-                                .line_height(crate::ui::text(15.))
-                                .child(label)
-                                .id(format!("editor-label-{}", self.field_id(key)))
-                                .test_support(),
-                        )
-                    }),
+                }),
             )
             .accessibility_label(label)
             .toggled(checked)
@@ -650,14 +685,7 @@ impl Form<'_, '_> {
                     cx.notify();
                 }
             }));
-        let line = if stacked {
-            field_with_label(label, true, true)
-                .flex_grow(0.)
-                .flex_shrink_0()
-        } else {
-            div().flex()
-        };
-        line.child(button)
+        div().flex().when(stacked, |d| d.flex_none()).child(button)
     }
 
     pub(super) fn selection_mark(&self, checked: bool) -> Div {

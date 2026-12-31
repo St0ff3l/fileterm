@@ -43,7 +43,7 @@ def viewport_for(case_id):
         return {"width": 600 if case_id.endswith("-narrow") else 1040, "height": 680}
     if case_id in {"command-manager", "connection-manager"} or case_id.startswith("manage-"):
         return {"width": 1040, "height": 680}
-    if case_id in {"connection-saved", "connection-test-error", "connection-svn", "connection-svn-edit"}:
+    if case_id.startswith("profile-") or case_id in {"connection-saved", "connection-test-error", "connection-svn", "connection-svn-edit"}:
         return {"width": 860, "height": 680}
     if case_id.startswith(("home-", "tool-", "tasks-")):
         return {"width": 1280, "height": 820}
@@ -62,6 +62,71 @@ def viewport_for(case_id):
     if case_id in {"network-toolbar", "network-toolbar-hover"}:
         return {"width": 1120, "height": 720}
     return {"width": 1200, "height": 900}
+
+
+def show_profile_case(page, case_id):
+    state = case_id.removeprefix("profile-")
+    page.locator(".connection-protocol").wait_for()
+
+    def segment(title):
+        page.locator(".ft-segmented-control__option").filter(has_text=title).click()
+
+    if state in ("tags", "tagged"):
+        field = page.locator(".ft-tag-input__field")
+        field.fill("pro")
+        field.press("ArrowDown")
+        page.locator(".ft-tag-input__option.is-active").wait_for()
+        if state == "tagged":
+            field.press("Enter")
+            page.locator(".ft-tag-input__chip").wait_for()
+            field.blur()
+    elif state in ("device", "vendor", "auto"):
+        segment("网络设备")
+        if state != "device":
+            page.locator(".ssh-device-mode select").select_option("cisco")
+            if state == "auto":
+                segment("自动识别")
+    elif state == "low":
+        page.locator('label[for="connection-low-resource-mode"]').click()
+        page.locator(".ssh-low-resource-mode__help").click()
+        page.locator(".ssh-low-resource-mode__details").wait_for()
+        assert page.locator("#connection-low-resource-mode").is_checked()
+    elif state == "paths":
+        page.locator('label[for="connection-follow-shell-cwd"]').click()
+        assert not page.locator("#connection-follow-shell-cwd").is_checked()
+        path = page.locator(".ssh-grid-default-paths input:not([type=checkbox])").first
+        path.evaluate("""el => {
+            while (el.scrollHeight <= el.clientHeight) el = el.parentElement
+            el.scrollTop = 164
+        }""")
+        path.fill("/srv/data")
+        assert path.input_value() == "/srv/data"
+    elif state in ("alias", "alias-manual", "alias-chosen", "alias-auth", "sftp", "ftp", "ftp-auth", "ftps"):
+        segment("其他")
+        page.locator(".ssh-config-host-picker").wait_for()
+        if state == "alias-manual":
+            field = page.locator(".ssh-config-host-field input")
+            field.fill("  gateway  ")
+            field.blur()
+            assert field.input_value() == "gateway"
+        if state in ("alias-chosen", "alias-auth"):
+            page.locator(".ssh-config-host-picker select").select_option("demo")
+            page.get_by_text("将连接到", exact=False).wait_for()
+        if state in ("sftp", "ftp", "ftp-auth", "ftps"):
+            protocol = page.locator(".connection-protocol__body > .ft-select-shell select").first
+            protocol.select_option("ftp" if state.startswith("ftp") else state)
+            page.locator(".ssh-config-host-field").wait_for(state="detached")
+        if state == "ftps":
+            page.locator(".ssh-grid-auth select").first.select_option("implicit")
+            page.locator(".ssh-grid-auth select").last.select_option("active")
+            page.locator("#connection-ftp-certificate-fingerprint").wait_for()
+        if state in ("alias-auth", "ftp-auth", "ftps"):
+            page.locator(".ssh-auth-hint").evaluate("""el => {
+                while (el.scrollHeight <= el.clientHeight) el = el.parentElement
+                el.scrollTop = el.scrollHeight
+            }""")
+    page.mouse.move(0, 0)
+    page.wait_for_timeout(300)
 
 
 def show_import_case(page, case_id):
@@ -597,6 +662,8 @@ with sync_playwright() as playwright:
                 elif case_id == "runtime-tunnel":
                     page.locator(".ssh-tunnel-empty button").click()
                     page.locator(".ssh-tunnel-dialog").wait_for(state="visible")
+                elif case_id.startswith("profile-"):
+                    show_profile_case(page, case_id)
                 elif case_id == "connection-saved":
                     page.locator(".ssh-actions .primary-button").click()
                     page.mouse.move(0, 0)

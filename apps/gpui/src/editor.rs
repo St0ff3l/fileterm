@@ -13,6 +13,8 @@ pub(crate) mod network;
 mod options;
 mod picker;
 mod preferences;
+#[cfg(all(test, target_os = "macos"))]
+pub(crate) mod profile_previews;
 pub(crate) mod routing;
 mod segments;
 pub(crate) mod shared_routes;
@@ -94,9 +96,7 @@ impl Editor {
     pub(crate) fn accept_test_fingerprint(&mut self, request: &Value) {
         let rdp = request["protocol"] == "rdp";
         let profile = request["profileId"].as_str().unwrap_or_default();
-        let port = self.form["port"]
-            .as_u64()
-            .or_else(|| self.form["port"].as_str()?.trim().parse().ok());
+        let port = draft::effective_port(&self.form);
         let Ok(address) = normalize_host(self.form["host"].as_str().unwrap_or_default()) else {
             return;
         };
@@ -156,9 +156,6 @@ impl Editor {
         self.feedback = None;
         if matches!(key, "authType" | "protocol" | "privateKeyId") {
             self.key_import = None;
-        }
-        if key == "host" && protocol(&self.form) == "ssh-config" && !self.endpoints.is_empty() {
-            self.endpoint_version = storage::new_id("aliases");
         }
         if key == "host"
             && protocol(&self.form) == "ssh-config"
@@ -231,6 +228,9 @@ impl Editor {
         if key == "securityMode" {
             let port = draft::number(&self.form["port"]);
             self.form["secure"] = (value != "none").into();
+            if value == "none" {
+                self.form["certificateFingerprint"] = "".into();
+            }
             if value == "implicit" && port == Some(21) {
                 self.form["port"] = 990.into();
             } else if value != "implicit" && port == Some(990) {
@@ -252,9 +252,7 @@ impl Editor {
                 self.form[field] = Value::Null;
             }
         }
-        if matches!(key, "host" | "port" | "jumpProfileId" | "jumpProfileIds")
-            && value != self.form[key]
-        {
+        if draft::endpoint_changed(&self.form, key, &value) {
             forget_test_fingerprints(&mut self.form);
             if self.form["type"] == "ftp"
                 && self.form["certificateFingerprint"]
@@ -314,7 +312,9 @@ impl Workspace {
             };
             saved_form(profile, &defaults)
         } else {
-            new_form("ssh", &defaults)
+            let mut form = new_form("ssh", &defaults);
+            form["group"] = tr(self.zh, "默认", "Default").into();
+            form
         };
         if copy {
             draft::prepare_copy(&mut form, self.zh);
@@ -407,41 +407,19 @@ impl Workspace {
             return;
         }
         let zh = self.zh;
+        // The modal checks the jump route before starting a test. Only
+        // failures after that point count towards the retry delay.
+        if let Some(error) = editor.jump_error(&self.store.profiles, zh) {
+            editor.section = "network";
+            editor.feedback = Some(Err(error));
+            cx.notify();
+            return;
+        }
         let id = editor
             .editing_id()
             .filter(|_| !test || !editor.svn_credentials_changed(&self.store.profiles))
             .map(str::to_owned);
-        if !test
-            && editor.form["type"] == "svn"
-            && ["name", "group"].iter().any(|key| {
-                editor.form[*key]
-                    .as_str()
-                    .is_none_or(|s| s.trim().is_empty())
-            })
-        {
-            editor.feedback = Some(Err(tr(
-                zh,
-                "请填写连接名称并选择分组。",
-                "Enter a connection name and select a group.",
-            )
-            .into()));
-            cx.notify();
-            return;
-        }
-        let payload = match editor.jump_error(&self.store.profiles, zh) {
-            Some(error) => Err(error),
-            None => editor.payload(zh),
-        };
-        if payload.is_err()
-            && (!network::jumps(&editor.form).is_empty()
-                || (editor.form["type"] == "ssh"
-                    && editor.form["forwards"]
-                        .as_array()
-                        .is_some_and(|a| !a.is_empty()))
-                || network::proxy_mode(&editor.form) != "none")
-        {
-            editor.section = "network";
-        }
+        let payload = editor.submission(&self.store.profiles, test, zh);
         if !test {
             match payload.and_then(|input| self.store.save_profile(id.as_deref(), input)) {
                 Err(error) => editor.feedback = Some(Err(error)),
@@ -487,6 +465,8 @@ impl Workspace {
             Ok(input) => input,
             Err(error) => {
                 editor.feedback = Some(Err(error));
+                editor.cooldown = true;
+                Self::reset_test_cooldown(editor.focus.clone(), cx);
                 cx.notify();
                 return;
             }
@@ -524,7 +504,6 @@ impl Workspace {
                 "Connection test succeeded. You can save it.",
             )
         };
-        let focus = editor.focus.clone();
         cx.spawn(async move |view, cx| {
             let result = match task {
                 Some(task) => task.await.unwrap_or_else(|error| Err(error.to_string())),
@@ -538,9 +517,19 @@ impl Workspace {
                         result.map(|_| success.to_owned()),
                     )
                 {
+                    if editor.cooldown {
+                        Self::reset_test_cooldown(editor.focus.clone(), cx);
+                    }
                     cx.notify();
                 }
             });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    fn reset_test_cooldown(focus: FocusHandle, cx: &mut Context<Self>) {
+        cx.spawn(async move |view, cx| {
             cx.background_executor().timer(Duration::from_secs(5)).await;
             let _ = view.update(cx, |view, cx| {
                 if let Some(editor) = &mut view.editor
@@ -552,7 +541,6 @@ impl Workspace {
             });
         })
         .detach();
-        cx.notify();
     }
 }
 

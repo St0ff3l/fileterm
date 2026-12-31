@@ -1,0 +1,41 @@
+{
+  "scenes": [
+    "profile-ssh",
+    "profile-tags",
+    "profile-tagged",
+    "profile-device",
+    "profile-vendor",
+    "profile-auto",
+    "profile-low",
+    "profile-paths",
+    "profile-alias",
+    "profile-alias-manual",
+    "profile-alias-chosen",
+    "profile-alias-auth",
+    "profile-sftp",
+    "profile-ftp",
+    "profile-ftp-auth",
+    "profile-ftps"
+  ],
+  "tags": ["Production", "Linux", "Proxmox", "Staging"],
+  "aliases": [
+    {
+      "alias": "demo",
+      "hostname": "server.example",
+      "user": "deploy",
+      "port": 2222,
+      "proxyJump": "jump"
+    },
+    {
+      "alias": "staging",
+      "hostname": "staging.example",
+      "user": "tester",
+      "port": 22
+    }
+  ],
+  "fields": {
+    "name": "Production",
+    "host": "server.example",
+    "username": "deploy"
+  }
+}

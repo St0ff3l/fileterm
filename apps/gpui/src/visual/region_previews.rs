@@ -14,7 +14,7 @@ use gpui_kit::{
 use serde_json::Value;
 use std::{path::Path, sync::Arc, time::Duration};
 
-fn scroll(w: &mut Window, cx: &mut App, dy: gpui_kit::Pixels) {
+pub(crate) fn scroll(w: &mut Window, cx: &mut App, dy: gpui_kit::Pixels) {
     w.dispatch_event(
         ScrollEvent {
             position: point(px(710.), px(400.)),
@@ -503,6 +503,23 @@ fn mac_region_previews() {
         .unwrap();
         app.simulate_window_scale_factor_change(editor, 1.25);
         app.run_until_parked();
+        crate::editor::profile_previews::capture(&mut app, &view, editor, |name, w, cx| {
+            park_mouse(w, cx);
+            w.render_frame(cx);
+            if matches!(
+                name,
+                "profile-alias-auth" | "profile-ftp-auth" | "profile-ftps"
+            ) {
+                scroll(w, cx, px(-1600.));
+            }
+            capture(&dir, name, w, cx);
+            if matches!(
+                name,
+                "profile-alias-auth" | "profile-ftp-auth" | "profile-ftps" | "profile-paths"
+            ) {
+                scroll(w, cx, px(1600.));
+            }
+        });
         app.update_window(editor, |_, w, cx| {
             crate::editor::feedback::capture(&view, w, cx, |name, w, cx| {
                 capture(&dir, name, w, cx)

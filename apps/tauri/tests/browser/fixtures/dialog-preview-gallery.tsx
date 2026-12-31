@@ -20,6 +20,8 @@ import { createRoot } from 'react-dom/client'
 import { flushSync } from 'react-dom'
 import { applyThemeVariables } from '../../../src/renderer/app/theme-config.ts'
 import { formatAppError } from '../../../src/renderer/app/app-error-utils'
+import { DEFAULT_SSH_CONNECTION_DEFAULTS } from '@fileterm/core'
+import editorRegions from '../../../../gpui/src/visual/editor_regions.json'
 import { defaultForm } from '../../../src/renderer/app/app-data.ts'
 import { createDefaultThemeConfig } from '../../../../../packages/core/src/index.ts'
 import { setLocale, t } from '../../../src/renderer/i18n.ts'
@@ -172,7 +174,31 @@ function settings(theme, initialTab, inline = false, preferences = {}) {
   )
 }
 
+function ProfilePreview() {
+  const [form, setForm] = React.useState({ ...defaultForm, ...editorRegions.fields, group: t.defaultGroup })
+  return (
+    <ConnectionModal
+      standalone
+      mode="create"
+      groupOptions={[t.defaultGroup]}
+      profiles={[{ ...svnProfile, tags: editorRegions.tags }]}
+      form={form}
+      setForm={setForm}
+      connectionDefaults={DEFAULT_SSH_CONNECTION_DEFAULTS}
+      defaultTransferSidebarCollapsedByDefault={false}
+      hasSavedPassword={false}
+      onClose={noop}
+      onSubmit={async (event) => {
+        event.preventDefault()
+        return false
+      }}
+      onTestConnection={async () => true}
+    />
+  )
+}
+
 function renderContent(id, theme) {
+  if (editorRegions.scenes.includes(id)) return <ProfilePreview />
   if (id.startsWith('tool-') || id.startsWith('tasks-')) return <ToolPreview id={id} />
   if (id.startsWith('home-')) {
     const background = id.startsWith('home-background')
@@ -858,6 +884,14 @@ window.renderPreview = (id, mode, shape) => {
     id === 'connection-test-error'
   ) {
     window.fileterm = { ...previewFileterm, platform: 'darwin' }
+  }
+  if (editorRegions.scenes.includes(id)) {
+    window.fileterm = {
+      ...previewFileterm,
+      platform: 'darwin',
+      isDesktop: true,
+      listSshConfigHosts: async () => editorRegions.aliases
+    }
   }
   if (id.startsWith('home-')) {
     window.fileterm = {

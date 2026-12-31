@@ -22,6 +22,7 @@ pub(crate) struct HoverButton {
     button: Stateful<Div>,
     selected: Option<bool>,
     selected_only: bool,
+    fast: bool,
     style: Box<dyn FnOnce(Stateful<Div>, f32) -> Stateful<Div>>,
 }
 
@@ -34,6 +35,7 @@ impl HoverButton {
             button,
             selected: None,
             selected_only: false,
+            fast: false,
             style: Box::new(style),
         }
     }
@@ -41,6 +43,13 @@ impl HoverButton {
     pub(crate) fn selected_only(mut self, active: bool) -> Self {
         self.selected_only = true;
         self.selected = Some(active);
+        self
+    }
+
+    /// Interactive options using --transition-fast, including keyboard selection.
+    pub(crate) fn fast_transition(mut self, selected: bool) -> Self {
+        self.fast = true;
+        self.selected = Some(selected);
         self
     }
 
@@ -61,7 +70,9 @@ impl RenderOnce for HoverButton {
                 } else {
                     0.
                 };
-            let policy = if self.selected.is_some() && !self.selected_only {
+            let policy = if self.fast {
+                base::Transition::new(std::time::Duration::from_millis(100)).ease(motion::ease_out)
+            } else if self.selected.is_some() && !self.selected_only {
                 motion::movement()
             } else {
                 motion::hover()
