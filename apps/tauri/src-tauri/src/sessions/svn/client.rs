@@ -176,7 +176,8 @@ impl<'a> Client<'a> {
                             .write_all(self.password.as_bytes())
                             .await
                             .map_err(|e| e.to_string())?;
-                        input.write_all(b"\n").await.map_err(|e| e.to_string())?;
+                        // End stdin at EOF. SVN reads APR_EOL_STR (CRLF on Windows),
+                        // so a lone LF can become part of the password.
                     }
                     Ok(())
                 },

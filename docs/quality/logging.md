@@ -361,7 +361,7 @@ SSH、FTP、本地终端、Telnet 和串口的状态更新仅在状态实际改�
 随后为 `local-checksum` / `remote-checksum`，或 `checksum` 跳过原因，最后为
 `size-verification` 与 `commit`。阶段起止记录不包含文件内容、凭据或命令输出。
 
-`download-read` 开始时的 `sftp_concurrent_reads` 表示本次是否开启并发预读，完成时记录字节数。
+`download-read` 开始时的 `sftp_concurrent_reads` 表示本次是否开启并发预读，`max_read_bytes` 是综合客户端包长和服务端声明限制得到的单次读取上限。完成时记录字节数。
 读取失败包含已传输与期望字节数，并区分超时、
 权限错误和提前 EOF。普通 SFTP 未确认支持 SSH exec SHA-256 时跳过可选哈希校验，
 继续验证文件大小；这不能证明文件内容完全一致。root 校验要求不受该能力判断放宽。

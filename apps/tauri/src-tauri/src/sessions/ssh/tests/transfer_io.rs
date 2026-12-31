@@ -151,6 +151,17 @@ impl russh_sftp::server::Handler for LegacyEofServer {
     }
 }
 
+#[test]
+fn download_ranges_fit_packet_and_memory_limits() {
+    assert_eq!(download_window(256 * 1024), (128 * 1024, 16));
+    assert_eq!(download_window(64 * 1024), (64 * 1024, 32));
+    assert_eq!(download_window(32 * 1024), (32 * 1024, 32));
+    for limit in [1, 4096, 65527, 98304, 131071, u32::MAX] {
+        let (chunk, depth) = download_window(limit);
+        assert!(chunk <= limit as usize && depth <= 32 && chunk * depth <= 2 * 1024 * 1024);
+    }
+}
+
 #[tokio::test]
 async fn sftp_resume_does_not_request_eof_from_a_server_that_never_answers_it() {
     let reads = Arc::new(StdMutex::new(Vec::new()));

@@ -297,6 +297,14 @@ async fn local_svnserve_accepts_stdin_credentials_only() {
         .as_std()
         .get_args()
         .all(|arg| !arg.to_string_lossy().contains(&password)));
+    #[cfg(unix)]
+    {
+        let mut echo = Command::new("cat");
+        echo.stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        assert_eq!(client.execute(&mut echo, 5).await.unwrap(), password);
+    }
     test_connection(&profile).await.unwrap();
     profile["password"] = json!("incorrect-test-password");
     let err = test_connection(&profile).await.unwrap_err();

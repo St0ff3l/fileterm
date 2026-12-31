@@ -6,7 +6,7 @@ import { AppIcon } from '../common/app-icon'
 import { DropdownSelect } from '../common/dropdown-select'
 import { ConnectionSecretField } from './connection-secret-field'
 import { SshPrivateKeyField } from './ssh-private-key-field'
-import { effectiveConnectionSetting, type ConnectionFormSetter } from './connection-modal-utils'
+import { editSvnIdentity, effectiveConnectionSetting, type ConnectionFormSetter } from './connection-modal-utils'
 
 export function ConnectionSshAuthSection({
   connectionDefaults,
@@ -122,11 +122,7 @@ export function ConnectionSshAuthSection({
               value={form.username}
               onChange={(event) => {
                 const username = event.target.value
-                setForm((prev) => ({
-                  ...prev,
-                  username,
-                  password: prev.type === 'svn' && prev.password ? '' : prev.password
-                }))
+                setForm((prev) => (prev.type === 'svn' ? editSvnIdentity(prev, { username }) : { ...prev, username }))
               }}
             />
           </div>

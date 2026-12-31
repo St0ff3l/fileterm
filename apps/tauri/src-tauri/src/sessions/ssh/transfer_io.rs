@@ -141,6 +141,11 @@ async fn ensure_transfer_parent_dir(sftp: &SftpSession, path: &str) -> Result<()
     Ok(())
 }
 
+fn download_window(max_read: u32) -> (usize, usize) {
+    let chunk = (max_read as usize).clamp(1, 128 * 1024);
+    (chunk, (2 * 1024 * 1024 / chunk).min(32))
+}
+
 // Keep up to 2 MiB in flight on one handle. Only contiguous ranges may reach the checkpoint.
 fn download_reader(
     file: &russh_sftp::client::fs::File,
@@ -150,13 +155,14 @@ fn download_reader(
     use futures_util::{stream, StreamExt};
     use tokio_util::{bytes::Bytes, io::StreamReader};
 
-    const CHUNK: usize = 128 * 1024;
-    let reads = stream::iter((start..end).step_by(CHUNK))
+    // Match one range to one READ, avoiding serial suffix requests on small-packet servers.
+    let (chunk, depth) = download_window(file.max_read_len());
+    let reads = stream::iter((start..end).step_by(chunk))
         .map(move |offset| async move {
-            let len = (end - offset).min(CHUNK as u64) as u32;
+            let len = (end - offset).min(chunk as u64) as u32;
             file.read_exact_at(offset, len).await.map(Bytes::from)
         })
-        .buffered(16);
+        .buffered(depth);
     StreamReader::new(reads)
 }
 
@@ -347,6 +353,7 @@ async fn download_remote_file(
         .open(remote_path)
         .await
         .map_err(|error| sftp_transfer_error("OPEN download", remote_path, error))?;
+    let max_read_bytes = file.max_read_len();
     let mut source = if sftp_concurrent_reads {
         tokio_util::either::Either::Left(download_reader(&file, resume_offset, total))
     } else {
@@ -369,7 +376,7 @@ async fn download_remote_file(
     let mut transferred = resume_offset;
     let mut buffer = vec![0_u8; crate::sessions::TRANSFER_IO_BUFFER_BYTES];
     crate::services::transfers::report_progress(app, transfer_id, transferred, total).await;
-    tracing::info!(category = "transfer", scope = "transfer", %transfer_id, stage = "download-read", total_bytes = total, resume_offset, sftp_concurrent_reads, "SFTP download stage started");
+    tracing::info!(category = "transfer", scope = "transfer", %transfer_id, stage = "download-read", total_bytes = total, resume_offset, sftp_concurrent_reads, max_read_bytes, "SFTP download stage started");
     loop {
         let read = read_remote_transfer_chunk(
             &mut source,

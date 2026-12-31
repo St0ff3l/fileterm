@@ -125,7 +125,7 @@ export function FeedbackBubble({
   return null
 }
 
-function FeedbackBubbleItem({ notice }: { notice: FeedbackBubbleNotice }) {
+export function FeedbackBubbleItem({ notice }: { notice: Omit<FeedbackBubbleNotice, 'id'> & { id?: number } }) {
   const scrollRef = useRef<HTMLDivElement>(null)
   const exitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const isExitingRef = useRef(false)
@@ -139,7 +139,7 @@ function FeedbackBubbleItem({ notice }: { notice: FeedbackBubbleNotice }) {
     setIsExiting(true)
     exitTimerRef.current = setTimeout(() => {
       exitTimerRef.current = null
-      dismissNotice(notice.id)
+      if (notice.id !== undefined) dismissNotice(notice.id)
       notice.onClose?.()
     }, 180)
   }, [notice])

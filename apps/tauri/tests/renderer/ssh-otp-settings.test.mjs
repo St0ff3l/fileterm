@@ -164,6 +164,7 @@ test('connection target hints are contextual and low-resource help expands separ
       '../common/dropdown-select': { DropdownSelect: () => null },
       '../common/selection-control': { SelectionControl: () => null },
       '../common/stable-button-content': { StableButtonContent: () => null },
+      './connection-modal-utils': connectionModalUtils,
       './connection-low-resource-mode': loadComponent(
         '../../src/renderer/features/connections/connection-low-resource-mode.ts',
         {}

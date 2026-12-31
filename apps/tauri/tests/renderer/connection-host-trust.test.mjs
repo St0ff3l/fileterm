@@ -7,6 +7,7 @@ import * as shared from '@fileterm/shared'
 import { createTabLayout, getConnectionCapabilities } from '@fileterm/core'
 import {
   changeConnectionProtocol,
+  editSvnIdentity,
   svnProfileInput,
   switchConnectionProtocolDraft
 } from '../../src/renderer/features/connections/connection-modal-utils.ts'
@@ -314,6 +315,17 @@ async function saveForm(form, editingProfileId = null, saveAgain = false) {
 
 test('saving an open new connection twice creates once and updates the returned profile ID', async () => {
   await saveForm(draft, null, true)
+})
+
+test('SVN keeps a newly entered password only for the same normalized endpoint and username', () => {
+  const form = { ...draft, type: 'svn', remotePath: 'svn://repo.test/研', username: 'reader', password: 'new' }
+  assert.equal(editSvnIdentity(form, { remotePath: ' svn://repo.test:3690/%E7%A0%94 ' }).password, 'new')
+  assert.equal(editSvnIdentity(form, { username: ' reader ' }).password, 'new')
+  for (const remotePath of ['', 'svn://other.test/研', 'svn://repo.test/other', 'svn://repo.test:3691/研']) {
+    assert.equal(editSvnIdentity(form, { remotePath }).password, '')
+  }
+  assert.equal(editSvnIdentity(form, { username: 'other' }).password, '')
+  assert.equal(editSvnIdentity({ ...form, password: null }, { username: 'other' }).password, null)
 })
 
 test('SVN saves derive the endpoint from the repository URL and isolate unrelated protocol settings', async () => {
