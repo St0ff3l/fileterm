@@ -54,8 +54,7 @@ impl Workspace {
         self.store.reload()?;
         self.shortcuts.model = bindings;
         self.shortcuts.recording = None;
-        self.store.preferences = prefs;
-        self.sessions.refresh_history_limit(&self.store.preferences);
+        self.replace_preferences(prefs, cx);
         self.load_fonts(cx);
         self.refresh_palette(w, cx);
         let zh = self.store.preferences["locale"] != "enUS";

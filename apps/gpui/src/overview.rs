@@ -504,7 +504,7 @@ impl Workspace {
             ]
             .map(|button| {
                 HoverButton::new(button, move |d, amount| {
-                    d.border_color(p.border.lerp(&p.highlight, amount))
+                    d.border_color(p.hover_highlight(p.border, amount))
                 })
             }),
         )
@@ -629,7 +629,7 @@ impl Workspace {
             d.border_color(p.border.lerp(&p.faint, amount))
                 .child(HoverButton::new(
                     connect.opacity(amount),
-                    move |d, hover| d.child(icon(action, 16., p.faint.lerp(&p.highlight, hover))),
+                    move |d, hover| d.child(icon(action, 16., p.hover_highlight(p.faint, hover))),
                 ))
         })
     }
@@ -642,6 +642,19 @@ mod tests {
     use gpui_kit::{px, size, test::TestWindowExt};
     use serde_json::json;
     use std::time::Duration;
+
+    #[test]
+    fn overview_hover_never_flashes_green_on_the_way_to_blue() {
+        for theme in ["fileterm-dark", "fileterm-light"] {
+            let p = crate::Palette::new(theme);
+            for from in [p.border, p.faint] {
+                for step in 0..=20 {
+                    let color = gpui_kit::Rgba::from(p.hover_highlight(from, step as f32 / 20.));
+                    assert!(color.g <= color.b + 0.001, "{theme} {step} {color:?}");
+                }
+            }
+        }
+    }
 
     #[gpui_kit::test]
     fn hero_hover_moves_over_120ms_and_settles_when_pointer_leaves(

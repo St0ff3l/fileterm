@@ -154,6 +154,8 @@ fn initialize(cx: &mut App, store: &Store) -> WindowOptions {
     #[cfg(target_os = "linux")]
     cx.set_app_identity(fileterm_lib::runtime::GPUI_APP_IDENTIFIER, "FileTerm GPUI");
     gpui_kit::init(cx);
+    #[cfg(target_os = "macos")]
+    cx.set_window_appearance(native_appearance(&store.preferences));
     services::register(cx);
     // Avoid RGB fringes on dark surfaces regardless of the display's subpixel order.
     #[cfg(any(windows, target_os = "linux"))]
@@ -239,17 +241,24 @@ struct Workspace {
     lock_ui: lock_screen::LockUi,
 }
 
-fn palette_for(prefs: &Value, window: &Window) -> (Palette, ui::TerminalColors) {
-    let light = if prefs["followSystemTheme"] == true {
-        matches!(
-            window.appearance(),
-            WindowAppearance::Light | WindowAppearance::VibrantLight
-        )
+fn native_appearance(prefs: &Value) -> Option<WindowAppearance> {
+    if prefs["followSystemTheme"] == true {
+        None
+    } else if prefs["theme"]
+        .as_str()
+        .is_some_and(|name| name.ends_with("light"))
+    {
+        Some(WindowAppearance::Light)
     } else {
-        prefs["theme"]
-            .as_str()
-            .is_some_and(|s| s.ends_with("light"))
-    };
+        Some(WindowAppearance::Dark)
+    }
+}
+
+fn palette_for(prefs: &Value, window: &Window) -> (Palette, ui::TerminalColors) {
+    let light = matches!(
+        native_appearance(prefs).unwrap_or_else(|| window.appearance()),
+        WindowAppearance::Light | WindowAppearance::VibrantLight
+    );
     let mode = if light { "light" } else { "dark" };
     let config = ui::presets::resolve(prefs, ui::presets::selected(prefs), mode);
     let family = config["baseThemeId"].as_str().unwrap_or("fileterm");
@@ -258,6 +267,16 @@ fn palette_for(prefs: &Value, window: &Window) -> (Palette, ui::TerminalColors) 
 }
 
 impl Workspace {
+    fn replace_preferences(&mut self, prefs: Value, _cx: &App) {
+        // AppKit owns the traffic lights. Clear its override when returning to system mode.
+        #[cfg(target_os = "macos")]
+        if native_appearance(&self.store.preferences) != native_appearance(&prefs) {
+            _cx.set_window_appearance(native_appearance(&prefs));
+        }
+        self.store.preferences = prefs;
+        self.sessions.refresh_history_limit(&self.store.preferences);
+    }
+
     fn refresh_palette(&mut self, w: &Window, cx: &mut App) {
         (self.palette, self.terminal_colors) = palette_for(&self.store.preferences, w);
         self.palette.install(&self.store.preferences, cx);

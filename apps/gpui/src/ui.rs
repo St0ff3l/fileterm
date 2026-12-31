@@ -382,6 +382,11 @@ impl Palette {
         )
     }
 
+    pub(crate) fn hover_highlight(self, from: Hsla, amount: f32) -> Hsla {
+        // HSL hue interpolation sweeps through green when starting from gray.
+        theme::mix(from, self.highlight, amount)
+    }
+
     pub(crate) fn field_hover_border(self) -> Hsla {
         theme::mix(self.border, self.text, 0.35)
     }

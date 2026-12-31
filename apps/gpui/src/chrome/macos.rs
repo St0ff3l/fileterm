@@ -62,6 +62,17 @@ mod tests {
     use gpui_kit::{Pixels, px, size, test::TestWindowExt};
     use serde_json::json;
 
+    #[test]
+    fn appkit_appearance_tracks_explicit_theme_and_releases_system_mode() {
+        use gpui_kit::WindowAppearance::{Dark, Light};
+        for (theme, expected) in [("fileterm-light", Light), ("fileterm-dark", Dark)] {
+            let mut prefs = serde_json::json!({"theme":theme, "followSystemTheme":false});
+            assert_eq!(crate::native_appearance(&prefs), Some(expected));
+            prefs["followSystemTheme"] = true.into();
+            assert_eq!(crate::native_appearance(&prefs), None);
+        }
+    }
+
     #[gpui_kit::test]
     fn title_bar_and_wordmark_follow_home_geometry(cx: &mut gpui_kit::TestAppContext) {
         let (view, cx, root) = crate::visual::open_workspace(cx);
