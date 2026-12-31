@@ -77,6 +77,17 @@ export function svnProfileInput(form: CreateProfileInput): CreateProfileInput | 
   }
 }
 
+export function editSvnIdentity(form: CreateProfileInput, change: { remotePath: string } | { username: string }) {
+  const next = { ...form, ...change }
+  if (!form.password) return next
+  const before = svnProfileInput(form)
+  const after = svnProfileInput(next)
+  if (!before || !after || before.remotePath !== after.remotePath || before.username !== after.username) {
+    next.password = ''
+  }
+  return next
+}
+
 export function changeConnectionProtocol(
   prev: CreateProfileInput,
   value: string,

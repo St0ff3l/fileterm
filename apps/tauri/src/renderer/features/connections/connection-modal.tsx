@@ -17,6 +17,7 @@ import { isUsedAsJumpHost } from '../../app/ssh-network-interface'
 import './connection-modal.css'
 import { useSelectionIndicator } from '../common/use-selection-indicator'
 import { CloseButton } from '../common/close-button'
+import { FeedbackBubbleItem } from '../../components/common/feedback-bubble/feedback-bubble'
 import { FeedbackText } from '../common/feedback-text'
 import { StableButtonContent } from '../common/stable-button-content'
 import { waitForMinimumBusyDuration } from '../common/operation-timing'
@@ -112,6 +113,7 @@ export function ConnectionModal({
   const [isLoadingSerialPorts, setIsLoadingSerialPorts] = useState(false)
   const [serialPortLoadError, setSerialPortLoadError] = useState<string | null>(null)
   const [serialValidationError, setSerialValidationError] = useState<string | null>(null)
+  const [dismissedError, setDismissedError] = useState<string | null>(null)
   const [isTestingConnection, setIsTestingConnection] = useState(false)
   const [isTestRetryCoolingDown, setIsTestRetryCoolingDown] = useState(false)
   const [saveConfirmation, setSaveConfirmation] = useState<number | null>(null)
@@ -211,7 +213,13 @@ export function ConnectionModal({
         tone: 'error' as const
       }
     : errorMessage
-      ? { message: errorMessage, tone: 'error' as const }
+      ? {
+          message:
+            form.type === 'svn' && /E170001:.*Password incorrect/i.test(errorMessage)
+              ? t.svnPasswordRejected
+              : errorMessage,
+          tone: 'error' as const
+        }
       : connectionTestSucceeded
         ? {
             message: graphical
@@ -224,6 +232,7 @@ export function ConnectionModal({
         : null
 
   const handleTestConnection = async () => {
+    setDismissedError(null)
     if (form.type === 'ssh' && (jumpRouteError || (routingMode === 'jump' && !jumpRoute.jumpHosts.length))) {
       setSection('network')
       setSerialValidationError(jumpRouteError ?? t.selectJumpHost)
@@ -324,6 +333,7 @@ export function ConnectionModal({
   }, [saveConfirmation])
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    setDismissedError(null)
     if (isFormBusy) {
       event.preventDefault()
       return
@@ -574,6 +584,20 @@ export function ConnectionModal({
             <div className="form-actions ssh-actions">
               {saveConfirmation !== null ? (
                 <FeedbackText className="connection-test-feedback" message={t.connectionSaved} tone="success" />
+              ) : connectionTestFeedback?.tone === 'error' ? (
+                !isFormBusy &&
+                dismissedError !== connectionTestFeedback.message && (
+                  <div className="connection-error-bubble">
+                    <FeedbackBubbleItem
+                      key={connectionTestFeedback.message}
+                      notice={{
+                        ...connectionTestFeedback,
+                        duration: 10000,
+                        onClose: () => setDismissedError(connectionTestFeedback.message)
+                      }}
+                    />
+                  </div>
+                )
               ) : connectionTestFeedback ? (
                 <FeedbackText
                   className="connection-test-feedback"

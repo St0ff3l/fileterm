@@ -9,7 +9,7 @@ import { AppIcon } from '../common/app-icon'
 import { DropdownSelect } from '../common/dropdown-select'
 import { SelectionControl } from '../common/selection-control'
 import { StableButtonContent } from '../common/stable-button-content'
-import type { ConnectionFormSetter } from './connection-modal-utils'
+import { editSvnIdentity, type ConnectionFormSetter } from './connection-modal-utils'
 import { isLowResourceSshMode, toggleLowResourceSshMode } from './connection-low-resource-mode'
 
 export function ConnectionSshGeneralSection({
@@ -57,7 +57,7 @@ export function ConnectionSshGeneralSection({
               value={form.remotePath}
               onChange={(event) => {
                 const remotePath = event.target.value
-                setForm((prev) => ({ ...prev, remotePath, password: prev.password ? '' : prev.password }))
+                setForm((prev) => editSvnIdentity(prev, { remotePath }))
               }}
             />
           </label>
