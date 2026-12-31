@@ -1,5 +1,6 @@
 mod credentials;
 mod diagnostics;
+pub(crate) use diagnostics::localize as localize_connection_error;
 mod draft;
 pub(crate) mod feedback;
 pub(crate) mod fields;
@@ -15,6 +16,7 @@ mod preferences;
 pub(crate) mod routing;
 mod segments;
 pub(crate) mod shared_routes;
+mod svn;
 mod tags;
 mod terminal;
 mod view;
@@ -45,6 +47,7 @@ pub(crate) struct Editor {
     keys: Vec<Value>,
     key_import: Option<key_import::KeyImport>,
     alias_revision: u64,
+    svn_password_revision: u64,
     proxies: Vec<Value>,
     interfaces: interfaces::Interfaces,
     tunnels: Vec<Value>,
@@ -160,6 +163,10 @@ impl Editor {
         {
             self.form["name"] = value.clone();
             self.alias_revision = self.alias_revision.wrapping_add(1);
+        }
+        if self.form["type"] == "svn" && matches!(key, "remotePath" | "username") {
+            self.edit_svn_identity(key, value);
+            return;
         }
         if self.change_network(key, &value) {
             return;
@@ -337,6 +344,7 @@ impl Workspace {
             keys,
             key_import: None,
             alias_revision: 0,
+            svn_password_revision: 0,
             proxies,
             interfaces: Default::default(),
             tunnels,
@@ -393,7 +401,27 @@ impl Workspace {
             return;
         }
         let zh = self.zh;
-        let id = editor.editing_id().map(str::to_owned);
+        let id = editor
+            .editing_id()
+            .filter(|_| !test || !editor.svn_credentials_changed(&self.store.profiles))
+            .map(str::to_owned);
+        if !test
+            && editor.form["type"] == "svn"
+            && ["name", "group"].iter().any(|key| {
+                editor.form[*key]
+                    .as_str()
+                    .is_none_or(|s| s.trim().is_empty())
+            })
+        {
+            editor.feedback = Some(Err(tr(
+                zh,
+                "请填写连接名称并选择分组。",
+                "Enter a connection name and select a group.",
+            )
+            .into()));
+            cx.notify();
+            return;
+        }
         let payload = match editor.jump_error(&self.store.profiles, zh) {
             Some(error) => Err(error),
             None => editor.payload(zh),

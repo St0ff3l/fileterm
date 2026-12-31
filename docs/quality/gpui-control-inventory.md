@@ -13,8 +13,8 @@
 ## 按等级统计
 
 - 违规 0 处
-- 复核 950 处
-- 正常 1602 处
+- 复核 1036 处
+- 正常 1703 处
 
 ## 按模块统计
 
@@ -24,7 +24,7 @@
 | chrome      |        1 |        6 |          0 |       40 |
 | close       |        2 |        0 |          0 |        0 |
 | commands    |       16 |        3 |          0 |       88 |
-| editor      |       29 |        6 |          0 |      169 |
+| editor      |       29 |        6 |          0 |      168 |
 | file_editor |        5 |        2 |          0 |       28 |
 | form_window |        4 |        0 |          0 |       10 |
 | interaction |        5 |        0 |          0 |       41 |
@@ -32,9 +32,9 @@
 | lock_screen |        2 |        1 |          0 |       17 |
 | main        |        0 |        0 |          0 |        2 |
 | manager     |       28 |        7 |          0 |      195 |
-| overview    |        0 |        0 |          0 |       38 |
+| overview    |        0 |        0 |          0 |       31 |
 | prompts     |        2 |        1 |          0 |       17 |
-| session     |      131 |       19 |          0 |      768 |
+| session     |      149 |       20 |          0 |      942 |
 | settings    |       77 |        3 |          0 |      385 |
 | status      |        1 |        0 |          0 |        6 |
 | tabs        |        3 |        0 |          0 |        0 |
@@ -42,7 +42,8 @@
 | tray        |        0 |        1 |          0 |        0 |
 | ui          |        2 |        1 |         15 |       38 |
 | updates     |        1 |        0 |          0 |        6 |
-| 总计        |      380 |       50 |         15 |     2107 |
+| visual      |        0 |        0 |          0 |        2 |
+| 总计        |      398 |       51 |         15 |     2275 |
 
 ## 按符号统计
 
@@ -56,34 +57,34 @@
 | `FileField::path`        |        2 |        0 |          0 |        0 |
 | `Input::new`             |        0 |        7 |          2 |        0 |
 | `Menu::new`              |        0 |        6 |          0 |        0 |
-| `Popover::new`           |        0 |        9 |          0 |        0 |
+| `Popover::new`           |        0 |       10 |          0 |        0 |
 | `Radio::new`             |        0 |        2 |          1 |        0 |
-| `Segments`               |       10 |        0 |          0 |        0 |
+| `Segments`               |       11 |        0 |          0 |        0 |
 | `Select::new`            |        0 |        0 |          1 |        0 |
-| `SelectionControl::new`  |       33 |        0 |          0 |        0 |
+| `SelectionControl::new`  |       35 |        0 |          0 |        0 |
 | `Slider::new`            |        0 |        1 |          0 |        0 |
 | `Textarea::new`          |        0 |        4 |          1 |        0 |
 | `Toggle`                 |        6 |        0 |          0 |        0 |
 | `Tree::new`              |        0 |        5 |          0 |        0 |
-| `action_button`          |      130 |        0 |          2 |        0 |
+| `action_button`          |      137 |        0 |          2 |        0 |
 | `close_button`           |       14 |        0 |          2 |        0 |
 | `confirm::action`        |       33 |        0 |          0 |        0 |
 | `confirm::dialog_button` |        8 |        0 |          0 |        0 |
-| `form_input`             |       27 |        0 |          1 |        0 |
-| `gap`                    |        0 |        0 |          0 |      533 |
-| `icon_button`            |       50 |        0 |          1 |        0 |
-| `menu_item`              |        3 |        0 |          0 |        0 |
-| `p`                      |        0 |        0 |          0 |       78 |
-| `panel_button`           |        9 |        0 |          0 |        0 |
-| `pb`                     |        0 |        0 |          0 |       52 |
-| `pl`                     |        0 |        0 |          0 |       44 |
-| `pr`                     |        0 |        0 |          0 |       36 |
-| `pt`                     |        0 |        0 |          0 |       64 |
-| `px`                     |        0 |        0 |          0 |      264 |
-| `py`                     |        0 |        0 |          0 |      119 |
+| `form_input`             |       29 |        0 |          1 |        0 |
+| `gap`                    |        0 |        0 |          0 |      573 |
+| `icon_button`            |       51 |        0 |          1 |        0 |
+| `menu_item`              |        4 |        0 |          0 |        0 |
+| `p`                      |        0 |        0 |          0 |       74 |
+| `panel_button`           |       11 |        0 |          0 |        0 |
+| `pb`                     |        0 |        0 |          0 |       55 |
+| `pl`                     |        0 |        0 |          0 |       49 |
+| `pr`                     |        0 |        0 |          0 |       40 |
+| `pt`                     |        0 |        0 |          0 |       70 |
+| `px`                     |        0 |        0 |          0 |      286 |
+| `py`                     |        0 |        0 |          0 |      126 |
 | `rgb`                    |        0 |        0 |          0 |       19 |
 | `rgba`                   |        0 |        0 |          0 |        4 |
-| `rounded`                |        0 |        0 |          0 |      213 |
-| `select`                 |       49 |        0 |          0 |        0 |
+| `rounded`                |        0 |        0 |          0 |      226 |
+| `select`                 |       51 |        0 |          0 |        0 |
 | `select::form_field`     |        5 |        0 |          0 |        0 |
-| `text`                   |        0 |        0 |          0 |      681 |
+| `text`                   |        0 |        0 |          0 |      753 |

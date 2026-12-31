@@ -13,6 +13,7 @@ impl Form<'_, '_> {
         let p = self.palette;
         let annotation = match (key, form["authType"].as_str()) {
             ("username" | "password", _) if form["type"] == "ftp" => "",
+            ("username" | "password", _) if form["type"] == "svn" => tr(zh, "(可选)", "(optional)"),
             ("username", Some("sshConfig")) => tr(zh, "(留空用配置)", "(SSH config)"),
             ("username", Some("password" | "kubernetes")) => tr(zh, "(可留空)", "(Optional)"),
             ("password", _) if form["useEmptyPassword"] == true => {
@@ -157,7 +158,7 @@ impl Form<'_, '_> {
             );
         }
         if !matches!(kind, "serial" | "telnet") {
-            body = body.child(accounts);
+            body = body.child(accounts.when(kind == "svn", |d| d.mt(unit(4.))));
         }
         if matches!(kind, "ssh" | "sftp") && form["authType"] == "privateKey" {
             if form["privateKeyId"].as_str().is_none_or(str::is_empty)

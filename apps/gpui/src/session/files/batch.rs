@@ -22,7 +22,7 @@ pub(super) struct Batch {
 }
 
 impl Batch {
-    fn from_paths(
+    pub(super) fn from_paths(
         from: Side,
         paths: Vec<String>,
         remote: &Pane,

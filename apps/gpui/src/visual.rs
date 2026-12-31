@@ -77,7 +77,12 @@ pub(crate) fn open_workspace(
     &mut gpui_kit::VisualTestContext,
     PathBuf,
 ) {
-    let (store, root) = fixture();
+    let (mut store, root) = fixture();
+    // Tokio must only wake GPUI's deterministic scheduler on the test thread.
+    store.runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
     cx.update(gpui_kit::init);
     let mut workspace = None;
     let (_, cx) = cx.add_window_view(|w, cx| {
@@ -91,6 +96,29 @@ pub(crate) fn open_workspace(
     });
     cx.simulate_accessibility_activation();
     (workspace.unwrap(), cx, root)
+}
+
+// Drive both queues until the command has also delivered its result to the view.
+pub(crate) fn run_until(
+    view: &gpui_kit::Entity<Workspace>,
+    cx: &mut gpui_kit::VisualTestContext,
+    timeout: std::time::Duration,
+    mut done: impl FnMut(&mut Window, &mut App) -> bool,
+) {
+    let start = std::time::Instant::now();
+    loop {
+        cx.update(|_, cx| {
+            view.read(cx)
+                .store
+                .runtime
+                .block_on(tokio::task::yield_now())
+        });
+        cx.run_until_parked();
+        if cx.update(&mut done) {
+            return;
+        }
+        assert!(start.elapsed() < timeout, "workspace command timed out");
+    }
 }
 
 pub(crate) fn connected_workspace(
@@ -424,6 +452,30 @@ fn sidebar_rows_grow_with_text(cx: &mut gpui_kit::TestAppContext) {
                 "{percent}: {row:?}"
             );
         }
+    });
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[gpui_kit::test]
+fn version_control_replaces_home_but_keeps_the_server_rail(cx: &mut gpui_kit::TestAppContext) {
+    let (view, cx, root) = open_workspace(cx);
+    cx.simulate_resize(size(px(1280.), px(820.)));
+    cx.update(|w, cx| {
+        w.render_frame(cx);
+        let version = w.find("sidebar-app-svn").bounds();
+        assert!(w.find("sidebar-app-transfer").bounds().bottom() < version.top());
+        assert!(version.bottom() < w.find("sidebar-material-settings").bounds().top());
+        w.click("sidebar-app-svn", cx);
+        w.render_frame(cx);
+        assert!(w.try_find("nav").is_none());
+        assert_eq!(w.find("version-workspace").bounds().left(), px(0.));
+        view.update(cx, |ws, cx| {
+            ws.store.preferences["workspaceMode"] = "server-management".into();
+            cx.notify();
+        });
+        w.render_frame(cx);
+        assert_eq!(w.find("sidebar-app-svn").selected(), Some(true));
+        assert!(w.find("version-workspace").bounds().left() >= w.find("nav").bounds().right());
     });
     std::fs::remove_dir_all(root).unwrap();
 }

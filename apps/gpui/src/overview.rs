@@ -1,11 +1,10 @@
-use crate::ui::unit;
+use crate::ui::{typography::TrackedLabel, unit};
 use crate::{
     Page, Palette, Workspace, chrome::HoverButton, icon, manager::ordered_profiles, summary, tr,
 };
 use gpui_kit::{
-    App, BoxShadow, ClickEvent, Div, FontWeight, Hsla, Pixels, RenderOnce, Role, SharedString,
-    Size, Stateful, TestSupportExt, Window, base::animation::Lerp, container_query, div,
-    prelude::*,
+    BoxShadow, ClickEvent, Div, FontWeight, Hsla, Pixels, Role, Size, Stateful, TestSupportExt,
+    Window, container_query, div, prelude::*,
 };
 use serde_json::Value;
 use std::cmp::Reverse;
@@ -26,37 +25,12 @@ fn recent_profiles(profiles: &[Value]) -> Vec<&Value> {
     recent
 }
 
-// GPUI has no letter-spacing property. Shape these short, static labels as one
-// line to retain kerning and avoid rounding each advance at fractional scales.
-#[derive(IntoElement)]
-struct TrackedLabel(SharedString, f32, Option<Pixels>);
-
-impl RenderOnce for TrackedLabel {
-    fn render(self, window: &mut Window, _: &mut App) -> impl IntoElement {
-        let Self(text, em, limit) = self;
-        let style = window.text_style();
-        let run = style.to_run(text.len());
-        let size = style.font_size.to_pixels(window.rem_size());
-        let spacing = size * em;
-        let line = window
-            .text_system()
-            .shape_line(text.clone(), size, &[run], None);
-        let width = line.width() + spacing * text.chars().count() as f32;
-        if limit.is_some_and(|available| width > available) {
-            return div().w_full().child(text);
-        }
-        div()
-            .relative()
-            .flex_none()
-            .text_left()
-            .w(width)
-            .h(style.line_height_in_pixels(window.rem_size()))
-            .children(text.char_indices().enumerate().map(|(index, (byte, c))| {
-                div()
-                    .absolute()
-                    .left(line.x_for_index(byte) + spacing * index as f32)
-                    .child(c.to_string())
-            }))
+// The default macOS CSS stack also uses PingFang metrics for Latin headings.
+fn home_line(size: f32, fallback: f32) -> f32 {
+    if cfg!(target_os = "macos") {
+        (size * 1.4).round()
+    } else {
+        fallback
     }
 }
 
@@ -78,9 +52,9 @@ fn section(
                 .aria_level(2)
                 .aria_label(title)
                 .text_size(crate::ui::text(20.))
-                .line_height(crate::ui::text(24.))
+                .line_height(crate::ui::text(home_line(20., 24.)))
                 // Keep the title, 10px gap and 1px divider on one pixel grid.
-                .min_h(unit(35.))
+                .min_h(unit(home_line(20., 24.) + 11.))
                 .border_b_1()
                 .border_color(border)
                 .font_weight(FontWeight::NORMAL)
@@ -152,7 +126,7 @@ impl Workspace {
                 .pb(unit(44.))
                 .gap(unit(20.))
                 .text_color(p.text)
-                .child(this.entrance.section(0, this.hero(inner, cx)));
+                .child(this.entrance.section(0, this.hero(inner, window, cx)));
             let mut position = 1;
 
             // app_get_ui_preferences has already filled missing sections and removed duplicates.
@@ -207,7 +181,7 @@ impl Workspace {
         }))
     }
 
-    fn hero(&self, width: f32, cx: &Context<Self>) -> Div {
+    fn hero(&self, width: f32, w: &Window, cx: &Context<Self>) -> Div {
         let p = self.palette;
         let zh = self.zh;
         let title = tr(zh, "欢迎使用 FileTerm", "Welcome to FileTerm");
@@ -225,20 +199,24 @@ impl Workspace {
                       primary,
                       click: fn(&mut Self, &mut Window, &mut Context<Self>)| {
             let color = if primary { p.bg } else { p.text };
+            let caption = size.label(label).strong();
+            // GPUI rounds each label up. Preserve the CSS flex width without clipping the label.
+            let advance = caption.advance(p, w);
+            let (padding, icon_size, gap) = (24., 18., 8.);
             let base = button(id, label, p)
                 .relative()
                 .items_center()
                 .justify_center()
                 .flex_none()
-                .gap(unit(8.))
+                .gap(unit(gap))
                 .h(unit(44.))
-                .px(unit(24.))
+                .w(advance + unit(2. * (padding + 1.) + icon_size + gap))
                 .border_1()
                 .rounded_none()
                 .text_color(color)
                 .on_click(cx.listener(move |this, _, window, cx| click(this, window, cx)))
-                .child(icon(name, 18., color))
-                .child(size.label(label).strong());
+                .child(icon(name, icon_size, color))
+                .child(caption);
             HoverButton::new(base, move |d, amount| {
                 let d = d.top(unit(-2. * amount));
                 if primary {
@@ -248,7 +226,7 @@ impl Workspace {
                         .active(|d| d.bg(p.active).opacity(1.).top_0())
                 } else {
                     d.bg(p.hover.opacity(amount))
-                        .border_color(p.border.lerp(&p.faint, amount))
+                        .border_color(p.hover_color(p.border, p.faint, amount))
                         .active(|d| d.bg(p.hover).opacity(0.8).top_0())
                 }
             })
@@ -270,7 +248,7 @@ impl Workspace {
                     .when(zh && cfg!(target_os = "windows"), |d| d.relative().top(unit(0.8)))
                     .text_size(crate::ui::text(32.))
                     .font_weight(FontWeight::NORMAL)
-                    .line_height(crate::ui::text(38.))
+                    .line_height(crate::ui::text(home_line(32., 38.)))
                     .text_center()
                     .mb(unit(12.))
                     .flex().justify_center().child(TrackedLabel(title.into(), tracking, Some(unit(width))))
@@ -392,7 +370,7 @@ impl Workspace {
                                     .child(
                                         div()
                                             .text_size(crate::ui::text(13.))
-                                            .line_height(crate::ui::text(15.))
+                                            .line_height(crate::ui::text(home_line(13., 15.)))
                                             .text_color(p.faint)
                                             .child(label),
                                     ),
@@ -504,7 +482,7 @@ impl Workspace {
             ]
             .map(|button| {
                 HoverButton::new(button, move |d, amount| {
-                    d.border_color(p.hover_highlight(p.border, amount))
+                    d.border_color(p.hover_color(p.border, p.outline, amount))
                 })
             }),
         )
@@ -522,12 +500,13 @@ impl Workspace {
         let color = match kind {
             "ssh" => p.success,
             "telnet" | "sftp" | "vnc" => p.cyan,
-            "ftp" => p.purple,
+            "ftp" | "svn" => p.purple,
             "serial" => p.folder,
             _ => p.total,
         };
         let device = match profile["deviceRole"].as_str() {
             _ if kind == "serial" => "material-usb",
+            _ if kind == "svn" => "app-svn",
             Some("vm") => "app-vm",
             Some("workstation") => "app-workstation",
             Some("router" | "switch") => "app-connections",
@@ -555,7 +534,7 @@ impl Workspace {
             .relative()
             .flex_col()
             // Round the whole row once rather than accumulating half-pixel losses.
-            .min_h(unit(105.))
+            .min_h(unit(87. + home_line(15., 18.)))
             .pt(unit(16.))
             .pb(unit(18.))
             .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
@@ -569,7 +548,11 @@ impl Workspace {
                     .items_center()
                     .justify_between()
                     .text_size(crate::ui::text(10.))
-                    .line_height(crate::ui::text(12.))
+                    .line_height(crate::ui::text(if cfg!(target_os = "macos") {
+                        11.
+                    } else {
+                        12.
+                    }))
                     .font(crate::ui::mono(cx))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(color)
@@ -592,7 +575,7 @@ impl Workspace {
                 div()
                     .truncate()
                     .text_size(crate::ui::text(15.))
-                    .line_height(crate::ui::text(18.))
+                    .line_height(crate::ui::text(home_line(15., 18.)))
                     .font_weight(FontWeight::MEDIUM)
                     .mb(unit(6.))
                     .when(cfg!(target_os = "windows"), |d| d.relative().top(unit(0.8)))
@@ -626,10 +609,16 @@ impl Workspace {
                 }
             }));
         HoverButton::new(card, move |d, amount| {
-            d.border_color(p.border.lerp(&p.faint, amount))
+            d.border_color(p.hover_color(p.border, p.faint, amount))
                 .child(HoverButton::new(
                     connect.opacity(amount),
-                    move |d, hover| d.child(icon(action, 16., p.hover_highlight(p.faint, hover))),
+                    move |d, hover| {
+                        d.child(icon(
+                            action,
+                            16.,
+                            p.hover_color(p.faint, p.highlight, hover),
+                        ))
+                    },
                 ))
         })
     }
@@ -647,9 +636,9 @@ mod tests {
     fn overview_hover_never_flashes_green_on_the_way_to_blue() {
         for theme in ["fileterm-dark", "fileterm-light"] {
             let p = crate::Palette::new(theme);
-            for from in [p.border, p.faint] {
+            for (from, to) in [(p.border, p.outline), (p.faint, p.highlight)] {
                 for step in 0..=20 {
-                    let color = gpui_kit::Rgba::from(p.hover_highlight(from, step as f32 / 20.));
+                    let color = gpui_kit::Rgba::from(p.hover_color(from, to, step as f32 / 20.));
                     assert!(color.g <= color.b + 0.001, "{theme} {step} {color:?}");
                 }
             }
@@ -790,9 +779,14 @@ mod tests {
             let recent = w.find(format!("recent-{id}")).bounds();
             let all = w.find(format!("allConnections-{id}")).bounds();
             let connect = w.find(format!("recent-connect-{id}")).bounds();
-            assert_eq!(recent.size, size(px(370.), px(105.)));
-            assert_eq!(recent.top() - new.top(), px(235.));
-            assert_eq!(all.top() - recent.top(), px(160.));
+            let (card_height, first, next) = if cfg!(target_os = "macos") {
+                (108., 239., 167.)
+            } else {
+                (105., 235., 160.)
+            };
+            assert_eq!(recent.size, size(px(370.), px(card_height)));
+            assert_eq!(recent.top() - new.top(), px(first));
+            assert_eq!(all.top() - recent.top(), px(next));
             assert_eq!(connect.size, size(px(28.), px(28.)));
             assert_eq!(connect.right(), recent.right());
             cx.set_reduce_motion(true);
@@ -805,8 +799,8 @@ mod tests {
             let action = w.find("overview-new").bounds();
             let recent = w.find(format!("recent-{id}")).bounds();
             let all = w.find(format!("allConnections-{id}")).bounds();
-            assert!((recent.top() - action.top() - px(235.)).abs() <= px(1.));
-            assert!((all.top() - recent.top() - px(160.)).abs() <= px(1.));
+            assert!((recent.top() - action.top() - px(first)).abs() <= px(1.));
+            assert!((all.top() - recent.top() - px(next)).abs() <= px(1.));
         });
         std::fs::remove_dir_all(root).unwrap();
     }

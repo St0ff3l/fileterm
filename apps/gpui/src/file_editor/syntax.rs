@@ -36,6 +36,11 @@ fn token_color(dark: bool, language: &str, name: &str) -> gpui_kit::Hsla {
         ("yaml", "field") => (0x3dc9b0, 0x008080),
         ("yaml", "string") | ("json", "string" | "keyword") => (0xce9178, 0x0451a5),
         ("json", "field") => (0x9cdcfe, 0xa31515),
+        // Monaco's editorColorRegistry and the built-in vs / vs-dark bracket cycle.
+        (_, "bracket1") => (0xffd700, 0x0431fa),
+        (_, "bracket2") => (0xda70d6, 0x319331),
+        (_, "bracket3") => (0x179fff, 0x7b3814),
+        (_, "indent") => (0x404040, 0xd3d3d3),
         (_, "number") => (0xb5cea8, 0x098658),
         (_, "comment") => (0x608b4e, 0x008000),
         (_, "string") => (0xce9178, 0xa31515),
@@ -44,6 +49,160 @@ fn token_color(dark: bool, language: &str, name: &str) -> gpui_kit::Hsla {
         _ => (0x569cd6, 0x0000ff),
     };
     gpui_kit::rgb(if dark { night } else { day }).into()
+}
+
+/// Lex both revisions in the background so comments and bracket colors survive scrolling.
+#[derive(Default, PartialEq)]
+pub(crate) struct DiffSyntax {
+    lang: &'static str,
+    offsets: Vec<usize>,
+    spans: Vec<Span>,
+}
+
+fn diff_spans(lang: &str, source: &str) -> Vec<Span> {
+    let mut spans = Vec::new();
+    let mut depth = 0usize;
+    let mut start = 0;
+    let code = !matches!(lang, "markdown" | "mdx" | "html" | "xml" | "yaml" | "ini");
+    let brackets = ["bracket1", "bracket2", "bracket3"];
+    for (range, kind) in runs(lang, source).chain([(source.len()..source.len(), "")]) {
+        if code {
+            for (offset, byte) in source.as_bytes()[start..range.start].iter().enumerate() {
+                let open = match byte {
+                    b'{' | b'(' | b'[' => true,
+                    b'}' | b')' | b']' => false,
+                    _ => continue,
+                };
+                if !open {
+                    depth = depth.saturating_sub(1);
+                }
+                let i = start + offset;
+                spans.push((i..i + 1, brackets[depth % 3]));
+                depth += usize::from(open);
+            }
+        }
+        start = range.end;
+        if range.is_empty() {
+            continue;
+        }
+        // TypeScript's Monarch grammar leaves object members and assignments as identifiers.
+        if kind == "field" && matches!(lang, "typescript" | "javascript") {
+            continue;
+        }
+        spans.push((range, kind));
+    }
+    spans
+}
+
+impl DiffSyntax {
+    pub(crate) fn new(path: &str, source: &str) -> Self {
+        let lang = if path.rsplit_once('.').is_some_and(|(_, ext)| {
+            ["svelte", "astro", "vue"]
+                .iter()
+                .any(|lang| ext.eq_ignore_ascii_case(lang))
+        }) {
+            "html"
+        } else {
+            super::languages::detect(path, source)
+        };
+        let mut syntax = Self {
+            lang,
+            ..Default::default()
+        };
+        // Keep the editor's compact behavior for large documents and color their visible rows.
+        if lang != "plaintext" && source.len() <= 512 * 1024 {
+            syntax.offsets.push(0);
+            syntax
+                .offsets
+                .extend(source.match_indices('\n').map(|(i, _)| i + 1));
+            syntax.spans = diff_spans(lang, source);
+        }
+        syntax
+    }
+
+    pub(crate) fn indent(&self, dark: bool) -> gpui_kit::Hsla {
+        token_color(dark, self.lang, "indent")
+    }
+
+    fn row(&self, number: usize, source: &str) -> Vec<Span> {
+        if self.lang == "plaintext" || source.len() > SYNC_LIMIT {
+            return vec![];
+        }
+        let mut row: Vec<_> = if let Some(&start) = self.offsets.get(number - 1) {
+            let end = start + source.len();
+            let i = self.spans.partition_point(|(r, _)| r.end <= start);
+            self.spans[i..]
+                .iter()
+                .take_while(|(r, _)| r.start < end)
+                .map(|(r, kind)| (r.start.saturating_sub(start)..r.end.min(end) - start, *kind))
+                .collect()
+        } else {
+            diff_spans(self.lang, source)
+        };
+        if matches!(self.lang, "markdown" | "mdx") {
+            let text = source.trim_start();
+            let marker = text.trim_start_matches(|c: char| c.is_ascii_digit());
+            if ["- ", "* ", "+ "]
+                .iter()
+                .any(|prefix| text.starts_with(prefix))
+                || (marker.len() < text.len() && marker.starts_with(". "))
+            {
+                let from = source.len() - text.len();
+                let to = from + 1 + text.len() - marker.len();
+                if row
+                    .first()
+                    .is_some_and(|(range, kind)| range.start == from && *kind == "number")
+                {
+                    row.remove(0);
+                }
+                if row.first().is_none_or(|(range, _)| range.start >= to) {
+                    row.insert(0, (from..to, "keyword"));
+                }
+            }
+        }
+        row
+    }
+
+    pub(crate) fn line(
+        &self,
+        number: usize,
+        source: &str,
+        dark: bool,
+        changed: impl Iterator<Item = (Range<usize>, HighlightStyle)>,
+    ) -> gpui_kit::StyledText {
+        let tokens = self.row(number, source).into_iter().map(|(range, name)| {
+            (
+                range,
+                HighlightStyle {
+                    color: Some(token_color(dark, self.lang, name)),
+                    ..Default::default()
+                },
+            )
+        });
+        gpui_kit::StyledText::new(source.to_owned())
+            .with_highlights(gpui_kit::combine_highlights(tokens, changed))
+    }
+}
+
+#[test]
+fn diff_highlighting_keeps_language_context_across_lines() {
+    let source = "const value = {\r\n  port: 22, /* }\r\n  still a comment */\r\n}";
+    let syntax = DiffSyntax::new("settings.ts", source);
+    assert_eq!(
+        syntax.row(2, "  port: 22, /* }"),
+        [(8..10, "number"), (12..16, "comment")]
+    );
+    assert_eq!(syntax.row(3, "  still a comment */"), [(0..20, "comment")]);
+    assert_eq!(syntax.row(4, "}"), [(0..1, "bracket1")]);
+    assert_eq!(
+        DiffSyntax::new("README.md", "- 项").row(1, "- 项"),
+        [(0..1, "keyword")]
+    );
+    assert_eq!(
+        DiffSyntax::new("README.md", "12. 项").row(1, "12. 项"),
+        [(0..3, "keyword")]
+    );
+    assert_eq!(DiffSyntax::new("App.vue", "").lang, "html");
 }
 
 struct Syntax {

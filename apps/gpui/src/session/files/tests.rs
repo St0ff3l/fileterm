@@ -312,6 +312,49 @@ fn shared_split_drag_survives_switching_from_files_to_commands_and_back(
 }
 
 #[gpui_kit::test]
+fn archive_menu_rechecks_session_and_preserves_download_format(cx: &mut gpui_kit::TestAppContext) {
+    use super::{Operation, Side::Remote};
+    let (ws, cx, root) = crate::visual::open_workspace(cx);
+    cx.update(|w, cx| {
+        fixture_panel(&ws, w, cx).update(cx, |panel, _| {
+            let path = panel
+                .remote
+                .items
+                .iter()
+                .find(|e| e.regular())
+                .unwrap()
+                .path
+                .clone();
+            let download = |panel: &super::Panel, format| {
+                panel.transfer_operation(Remote, vec![path.clone()], "target".into(), format)
+            };
+            for gzip in [false, true] {
+                assert!(matches!(download(panel, Some(gzip)),
+                    Some(Operation::Archive(Remote, paths, directory, compressed))
+                    if compressed == gzip && paths.as_slice() == std::slice::from_ref(&path) && directory == "target"));
+            }
+            panel.root = true;
+            assert!(download(panel, Some(false)).is_none());
+            assert!(matches!(
+                download(panel, None),
+                Some(Operation::Transfer(_))
+            ));
+            panel.root = false;
+            panel.shell_integration = false;
+            assert!(download(panel, Some(true)).is_none());
+            panel.shell_integration = true;
+            panel.ssh = false;
+            assert!(download(panel, Some(false)).is_none());
+            panel.ssh = true;
+            panel.remote.loading = true;
+            assert!(download(panel, Some(true)).is_none());
+            assert!(download(panel, None).is_none());
+        });
+    });
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[gpui_kit::test]
 fn file_context_menu_disables_single_item_edits_for_a_batch(cx: &mut gpui_kit::TestAppContext) {
     let (ws, cx, root) = crate::visual::open_workspace(cx);
     cx.simulate_resize(gpui_kit::size(gpui_kit::px(1500.), gpui_kit::px(920.)));
@@ -336,6 +379,10 @@ fn file_context_menu_disables_single_item_edits_for_a_batch(cx: &mut gpui_kit::T
         let zh = ws.read(cx).zh;
         let menu = w.within("popup-menu");
         assert_eq!(
+            menu.find_by_label(crate::tr(zh, "打开", "Open")).disabled(),
+            None
+        );
+        assert_eq!(
             menu.find_by_label(crate::tr(zh, "重命名", "Rename"))
                 .disabled(),
             Some(true)
@@ -350,6 +397,28 @@ fn file_context_menu_disables_single_item_edits_for_a_batch(cx: &mut gpui_kit::T
                 .disabled(),
             None
         );
+        use gpui_kit::test::{TestEventExt, TestQueryExt};
+        for title in [
+            crate::tr(zh, "下载", "Download"),
+            crate::tr(zh, "压缩下载", "Compressed Download"),
+        ] {
+            let target = w
+                .find_all_by_role(gpui_kit::Role::MenuItem)
+                .into_iter()
+                .find(|e| e.label().is_some_and(|s| s.starts_with(title)))
+                .unwrap()
+                .bounds()
+                .center();
+            w.pointer_move(target, None, cx);
+            w.render_frame(cx);
+        }
+        for label in [
+            crate::tr(zh, "选择位置…", "Choose Destination…"),
+            crate::tr(zh, "当前本地目录", "Current Local Folder"),
+            crate::tr(zh, "系统下载目录", "Downloads Folder"),
+        ] {
+            w.find_by_label(label);
+        }
         w.press("escape", cx);
     });
     cx.run_until_parked();

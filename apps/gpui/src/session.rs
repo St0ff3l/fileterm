@@ -498,7 +498,7 @@ impl Workspace {
                 .store
                 .profiles
                 .iter()
-                .any(|p| p["id"] == id && matches!(p["type"].as_str(), Some("rdp" | "vnc")))
+                .any(|p| p["id"] == id && matches!(p["type"].as_str(), Some("rdp" | "vnc" | "svn")))
         {
             return self.open_profile(id, w, cx);
         }

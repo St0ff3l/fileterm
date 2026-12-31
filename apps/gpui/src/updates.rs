@@ -575,16 +575,10 @@ mod tests {
                 w.render_frame(cx);
                 assert!(w.try_find(feedback).is_none());
             });
-            for _ in 0..100 {
-                cx.run_until_parked();
-                if cx.update(|w, cx| {
-                    w.render_frame(cx);
-                    w.try_find(feedback).is_some()
-                }) {
-                    break;
-                }
-                std::thread::sleep(std::time::Duration::from_millis(5));
-            }
+            crate::visual::run_until(&view, cx, std::time::Duration::from_millis(500), |w, cx| {
+                w.render_frame(cx);
+                w.try_find(feedback).is_some()
+            });
             cx.update(|w, _| {
                 let alert = w.find(feedback);
                 let label = alert.label().unwrap();

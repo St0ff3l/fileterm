@@ -1,6 +1,6 @@
 //! Shared command surface for the server inspector, host tree and topology.
 //! An action captures the session it was offered for and is revalidated on use.
-use super::super::actions::RowAction;
+use super::super::actions::{DesktopProtocol, RowAction};
 use crate::ui::PanelButton as _;
 use crate::{Page, Workspace, summary, tr, ui::unit};
 use gpui_kit::{
@@ -25,7 +25,7 @@ enum Action {
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Target {
     profile: String,
-    desktop: bool,
+    desktop: Option<DesktopProtocol>,
     connected: Option<String>,
     pending: Option<String>,
     remembered: Option<String>,
@@ -69,7 +69,7 @@ impl Target {
             .or_else(|| connected.clone());
         Self {
             profile: id.to_string(),
-            desktop: matches!(profile["type"].as_str(), Some("rdp" | "vnc")),
+            desktop: DesktopProtocol::from_kind(profile["type"].as_str().unwrap_or_default()),
             connected,
             pending,
             remembered,
@@ -83,7 +83,7 @@ impl Target {
         let mut buttons = vec![];
         if self.connected.is_some() {
             buttons.push((Action::Disconnect, tr(zh, "断开", "Disconnect"), true));
-        } else if !self.desktop || include_desktop_connect {
+        } else if self.desktop.is_none() || include_desktop_connect {
             buttons.push((
                 Action::Connect,
                 if self.pending.is_some() {
@@ -96,12 +96,12 @@ impl Target {
         }
         buttons.push((
             Action::Activate,
-            if self.desktop {
-                tr(zh, "桌面", "Desktop")
-            } else {
-                tr(zh, "终端", "Terminal")
+            match self.desktop {
+                Some(DesktopProtocol::Svn) => tr(zh, "仓库", "Repository"),
+                Some(_) => tr(zh, "桌面", "Desktop"),
+                None => tr(zh, "终端", "Terminal"),
             },
-            self.desktop || self.connected.is_some(),
+            self.desktop.is_some() || self.connected.is_some(),
         ));
         buttons.push((Action::Edit, tr(zh, "编辑", "Edit"), true));
         buttons
@@ -169,12 +169,10 @@ impl Workspace {
         };
         match action {
             Action::Activate => {
-                let tab = target
-                    .remembered
-                    .or(if target.desktop { target.pending } else { None });
+                let tab = target.remembered.or(target.desktop.and(target.pending));
                 if let Some(tab) = tab {
                     self.activate_session(tab, w, cx);
-                } else if target.desktop {
+                } else if target.desktop.is_some() {
                     self.open_profile(id.to_owned(), w, cx);
                 }
             }
@@ -232,18 +230,20 @@ impl Workspace {
                     .border_color(self.palette.border)
                     .child(crate::icon(
                         match action {
-                            Action::Edit => "manager-app-edit",
-                            Action::Activate => "manager-app-terminal",
-                            Action::Disconnect => "power",
-                            _ => "manager-app-connections",
+                            Action::Edit => "material-edit",
+                            Action::Activate => target
+                                .desktop
+                                .map_or("material-terminal", DesktopProtocol::icon),
+                            Action::Disconnect => "material-stop",
+                            _ => "material-cloud_sync",
                         },
-                        13.,
+                        14.,
                         self.palette.text,
                     ))
                     .panel_label(title)
                     .h(unit(32.))
                     .min_w_0()
-                    .px(unit(3.))
+                    .px(unit(4.))
                     .gap(unit(4.))
                     .disabled(!enabled || self.store.locked)
                     .on_click(cx.listener(move |ws, _, w, cx| {
@@ -377,5 +377,21 @@ mod tests {
             (Action::Activate, "Desktop", true)
         );
         assert_eq!(desktop.buttons(false, true)[0].0, Action::Connect);
+        let svn = json!({"id":"p","type":"svn"});
+        let repository = Target::for_profile(&svn, &tabs, &json!({}), [None, None]);
+        assert_ne!(repository, desktop);
+        assert_eq!(
+            repository.buttons(true, false),
+            [
+                (Action::Activate, "仓库", true),
+                (Action::Edit, "编辑", true)
+            ]
+        );
+        let menu = repository.buttons(false, true);
+        assert_eq!(menu[0], (Action::Connect, "Connecting", false));
+        assert_eq!(menu[1], (Action::Activate, "Repository", true));
+        let online = Target::for_profile(&svn, &tabs, &sessions, [Some("recent"), None]);
+        assert_eq!(online.buttons(false, false)[0].0, Action::Disconnect);
+        assert_eq!(online.remembered.as_deref(), Some("recent"));
     }
 }

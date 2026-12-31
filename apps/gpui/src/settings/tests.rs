@@ -361,6 +361,32 @@ fn connection_defaults_radio_keyboard_and_socket_preserve_other_values(
 }
 
 #[gpui_kit::test]
+fn icon_theme_fields_stack_at_560_logical_pixels(cx: &mut gpui_kit::TestAppContext) {
+    use gpui_kit::{px, size};
+    let (view, cx, root) = open_workspace(cx);
+    cx.update(|_, cx| view.update(cx, |ws, cx| ws.navigate(Page::Settings, cx)));
+    for scale in [1., 1.25, 1.5, 2.] {
+        cx.simulate_scale_factor_change(scale);
+        for width in [560., 561.] {
+            cx.simulate_resize(size(px(width), px(1630.)));
+            cx.update(|w, cx| {
+                w.render_frame(cx);
+                let files = w.find("fileIconTheme").bounds();
+                let version = w.find("versionControlFileIconTheme").bounds();
+                if width == 560. {
+                    assert_eq!(files.left(), version.left());
+                    assert!(files.bottom() < version.top());
+                } else {
+                    assert_eq!(files.top(), version.top());
+                    assert!(files.right() < version.left());
+                }
+            });
+        }
+    }
+    cleanup(root);
+}
+
+#[gpui_kit::test]
 fn settings_use_full_width_fields_and_inline_languages(cx: &mut gpui_kit::TestAppContext) {
     let (view, cx, root) = open_workspace(cx);
     cx.simulate_resize(gpui_kit::size(gpui_kit::px(1440.), gpui_kit::px(1450.)));
@@ -369,7 +395,13 @@ fn settings_use_full_width_fields_and_inline_languages(cx: &mut gpui_kit::TestAp
         w.render_frame(cx);
         let zoom = w.find("uiZoomPercent").bounds();
         assert!(zoom.size.width > gpui_kit::px(400.));
-        assert_eq!(zoom.size.width, w.find("fileIconTheme").bounds().size.width);
+        let files = w.find("fileIconTheme").bounds();
+        let version = w.find("versionControlFileIconTheme").bounds();
+        assert_eq!(zoom.left(), files.left());
+        assert_eq!(zoom.right(), version.right());
+        assert_eq!(files.top(), version.top());
+        assert_eq!(version.left() - files.right(), gpui_kit::px(12.));
+        assert!((files.size.width - version.size.width).abs() <= gpui_kit::px(1.));
         let old = view.read(cx).store.preferences["uiZoomLocked"] == true;
         w.click("uiZoomLocked", cx);
         assert_eq!(view.read(cx).store.preferences["uiZoomLocked"], !old);

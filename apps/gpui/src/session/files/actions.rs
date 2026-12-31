@@ -363,6 +363,16 @@ impl Panel {
         cx.notify();
     }
     pub(super) fn run(&mut self, action: Operation, w: &mut Window, cx: &mut Context<Self>) {
+        self.run_with_destination(action, None, w, cx)
+    }
+
+    fn run_with_destination(
+        &mut self,
+        action: Operation,
+        selected: Option<String>,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if self.busy {
             return;
         }
@@ -447,6 +457,13 @@ impl Panel {
                 }
                 if pasted && result.is_ok() {
                     panel.clipboard = None;
+                }
+                if let Some(path) = selected
+                    && scope == panel.file_scope()
+                    && (matches!(&result, Ok(ResultData::Snapshot(_)))
+                        || matches!(&result, Ok(ResultData::Queued { errors, .. }) if errors.is_empty()))
+                {
+                    panel.open_path(Local, path, w, cx);
                 }
                 match result {
                     Ok(ResultData::Snapshot(snapshot)) => {
@@ -540,8 +557,11 @@ impl Panel {
                             .collect();
                         if uploading {
                             panel.transfer_with_format(Local, paths, current, archive, w, cx);
-                        } else if let Some(path) = paths.into_iter().next() {
-                            panel.transfer_with_format(Remote, selected, path, archive, w, cx);
+                        } else if let Some(path) = paths.into_iter().next()
+                            && let Some(download) =
+                                panel.transfer_operation(Remote, selected, path.clone(), archive)
+                        {
+                            panel.run_with_destination(download, Some(path), w, cx);
                         }
                     }
                     Ok(Err(e)) => {

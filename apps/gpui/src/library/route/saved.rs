@@ -90,7 +90,7 @@ mod tests {
                 .unwrap();
         });
         cx.run_until_parked();
-        cx.update(|_, cx| {
+        let before = cx.update(|_, cx| {
             view.update(cx, |ws, cx| {
                 let before = ws.library.revision;
                 ws.store.locked = false;
@@ -99,9 +99,13 @@ mod tests {
                 assert_eq!(ws.library.revision, before + 1);
                 ws.resume_library(cx);
                 assert_eq!(ws.library.revision, before + 1);
+                before
             })
         });
-        cx.run_until_parked();
+        crate::visual::run_until(&view, cx, std::time::Duration::from_secs(3), |_, cx| {
+            !view.read(cx).library.loading
+        });
+        cx.update(|_, cx| assert_eq!(view.read(cx).library.revision, before + 1));
         std::fs::remove_dir_all(root).unwrap();
     }
 }

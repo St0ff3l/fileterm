@@ -78,7 +78,10 @@ impl Routes {
                     .push(json!({"from":a,"to":b,"direction":"forward","kind":kind}));
             }
         };
-        for target in profiles.iter().filter(|p| p["type"] != "serial") {
+        for target in profiles
+            .iter()
+            .filter(|p| !matches!(p["type"].as_str(), Some("serial" | "svn")))
+        {
             let Some(path) = chain(target, &map) else {
                 continue;
             };
@@ -200,6 +203,7 @@ mod tests {
             json!({"id":"b","type":"ssh","jumpProfileId":"a"}),
             json!({"id":"c","type":"ssh","jumpProfileIds":["a","b"]}),
             json!({"id":"d","type":"ssh","jumpProfileIds":["d"]}),
+            json!({"id":"repo","type":"svn","proxyProfileId":"edge"}),
         ];
         let routes = Routes::build(
             &profiles,
@@ -208,6 +212,7 @@ mod tests {
         );
         assert_eq!(routes.links.len(), 3);
         assert!(!routes.ids.contains("d"));
+        assert!(!routes.ids.contains("repo"));
         assert_eq!(routes.names.values().next().unwrap(), "••••");
         let mut board = Board::default();
         routes.place(&mut board, 1.);

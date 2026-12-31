@@ -165,6 +165,8 @@ fn initialize(cx: &mut App, store: &Store) -> WindowOptions {
     cx.text_system()
         .add_fonts(include!(concat!(env!("OUT_DIR"), "/fonts.rs")))
         .expect("FileTerm fonts");
+    #[cfg(target_os = "macos")]
+    ui::detect_ui_family(cx.text_system());
     let (bounds, minimum) = window_geometry::initial(store, cx);
     WindowOptions {
         #[cfg(target_os = "linux")]
@@ -734,7 +736,12 @@ impl Render for Workspace {
                         .flex()
                         .flex_1()
                         .min_h_0()
-                        .when(self.page != Page::Transfers, |d| d.child(self.sidebar(cx)))
+                        .when(
+                            self.page != Page::Transfers
+                                && (self.server_mode()
+                                    || !matches!(self.page, Page::VersionControl(_))),
+                            |d| d.child(self.sidebar(cx)),
+                        )
                         .child(
                             div()
                                 .flex()

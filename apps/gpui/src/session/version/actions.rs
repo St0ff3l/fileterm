@@ -1,4 +1,41 @@
 use super::*;
+
+impl Board {
+    fn cancel_poll(&mut self) {
+        if self.refreshing {
+            self.token = new_id("vc");
+            self.busy = false;
+            self.refreshing = false;
+        }
+    }
+
+    fn next_log_page(&self) -> Option<Value> {
+        if !self.more {
+            return None;
+        }
+        if self.repo {
+            let revision = self.logs.last()?["revision"].as_u64()?.checked_sub(1)?;
+            let target = if self.file.is_empty() {
+                &self.directory
+            } else {
+                &self.file
+            };
+            return (revision > 0)
+                .then(|| json!({"action":"log","path":target,"revision":revision}));
+        }
+        self.history
+            .then(|| json!({"action":"log","limit":200,"skip":self.logs.len()}))
+    }
+
+    fn staged_patch(&self) -> bool {
+        let changes = list(&self.status["changes"]);
+        self.staged
+            || (self.selected.is_empty()
+                && changes.iter().any(|r| r["staged"] == true)
+                && !changes.iter().any(|r| r["unstaged"] == true))
+    }
+}
+
 impl Workspace {
     pub(super) fn version_action(
         &mut self,
@@ -15,10 +52,16 @@ impl Workspace {
             .sessions
             .versions
             .get_mut(key)
-            .filter(|b| !b.busy && !b.confirming)
+            .filter(|b| !b.foreground_busy() && b.transfer.is_none())
         else {
             return;
         };
+        if action == "comparison" {
+            b.cancel_poll();
+            b.leave_history();
+            cx.notify();
+            return;
+        }
         if action != "locate" && action != "repo" && b.editing(cx) {
             return;
         }
@@ -28,20 +71,33 @@ impl Workspace {
             "repo" | "copy" => {
                 b.repo = action == "repo";
                 b.preview = Value::Null;
-                b.logs.clear();
-                b.history = false;
+                b.leave_history();
+                b.error = None;
+                b.notice.clear();
                 request = if b.repo {
-                    json!({"action":"list","path":b.directory})
+                    let Ok(revision) = b.revision_number(self.zh, cx) else {
+                        return;
+                    };
+                    json!({"action":"list","path":b.directory,"revision":revision})
                 } else {
+                    // Re-entering SVN's working-copy tab runs the initial preview again.
+                    b.status = Value::Null;
+                    b.selected.clear();
+                    b.staged = false;
                     json!({"action":"locate"})
                 };
                 cx.notify();
             }
-            "history" | "more" => {
-                b.history = true;
-                request = json!({"action":"log","limit":200,"skip":if action=="more"{b.logs.len()}else{0}});
+            "history" => {
+                request = json!({"action":"log","limit":200,"skip":0});
             }
-            "list" | "up" | "checkout" | "export" => {
+            "more" => {
+                let Some(next) = b.next_log_page() else {
+                    return;
+                };
+                request = next;
+            }
+            "list" | "up" => {
                 let Ok(revision) = b.revision_number(self.zh, cx) else {
                     return;
                 };
@@ -53,12 +109,8 @@ impl Workspace {
                         request["action"] = "list".into();
                         b.directory.rsplit_once('/').map_or("", |x| x.0)
                     }
-                    "export" if !b.file.is_empty() => &b.file,
                     _ => &b.directory,
                 });
-                if matches!(action, "export" | "checkout") {
-                    request["destination"] = json!(b.destination.read(cx).value().trim());
-                }
             }
             "select" => {
                 let filter = b.filter.read(cx).value().to_lowercase();
@@ -75,15 +127,7 @@ impl Workspace {
                 request["branch"] = b.status["branch"].clone();
                 request["upstream"] = b.status["upstream"].clone();
             }
-            "status" => {
-                b.history = false;
-            }
-            "compare" => {
-                request["path"] = json!(b.selected.first());
-                if !matches!(b.source, Source::Repository(_)) {
-                    request["staged"] = b.staged.into();
-                }
-            }
+            "status" => b.notice.clear(),
             "commit" | "add" | "delete" | "revert" | "unstage" | "diff" => {
                 request["paths"] = if action == "commit" && git {
                     json!(b.staged_paths())
@@ -95,42 +139,88 @@ impl Workspace {
                     if message.trim().is_empty() {
                         return;
                     }
-                    request["message"] = json!(message.trim());
+                    request["message"] = json!(message.to_string());
                 }
                 if action == "diff" && !matches!(b.source, Source::Repository(_)) {
-                    request["staged"] = b.staged.into();
+                    request["staged"] = b.staged_patch().into();
                 }
             }
-            _ => {}
+            "update" | "locate" => {}
+            _ => return,
         }
-        if !matches!(
-            action,
-            "commit" | "push" | "update" | "revert" | "delete" | "checkout" | "export"
-        ) {
+        if !matches!(action, "commit" | "push" | "revert" | "delete") {
             return self.run_version(key, request, false, w, cx);
         }
-        let mut details = vec![b.root.clone()];
-        if let Source::Remote(id, _) = &b.source
-            && let Some(tab) = self.sessions.tabs.iter().find(|tab| tab["id"] == *id)
-        {
-            details.insert(0, string(&tab["title"]).into());
-        }
-        for name in ["path", "destination", "message", "branch", "upstream"] {
-            if let Some(s) = request[name].as_str() {
-                details.push(s.into())
+        let zh = self.zh;
+        let host = b.source.host_label(
+            &self.sessions.tabs,
+            self.store.preferences["maskConnectionAddresses"] == true,
+            zh,
+        );
+        let location = format!("{host} · {}", b.root);
+        let branch = git.then(|| {
+            let branch = string(&b.status["branch"]);
+            if action == "push" {
+                format!("{branch} → {}", string(&b.status["upstream"]))
+            } else {
+                branch.to_owned()
             }
+        });
+        let hint = match action {
+            "commit" if git => tr(
+                zh,
+                "仅提交下列文件已暂存的内容，未暂存的修改会保留。",
+                "Only staged changes in these files will be committed. Unstaged changes will be kept.",
+            ),
+            "commit" => tr(
+                zh,
+                "将以下更改提交到仓库",
+                "Commit these changes to the repository",
+            ),
+            "revert" if git => tr(
+                zh,
+                "所选文件会恢复到暂存区版本，未暂存的修改将丢失。",
+                "Restore these files from the index. Unstaged changes will be lost.",
+            ),
+            "revert" => tr(
+                zh,
+                "所选项目的未提交修改将丢失，无法撤销。",
+                "Discard uncommitted changes to the selected items. This cannot be undone.",
+            ),
+            "push" => tr(
+                zh,
+                "将当前分支的提交推送到其上游分支。",
+                "Push commits on the current branch to its upstream branch.",
+            ),
+            _ => tr(
+                zh,
+                "提交后才会从仓库删除。保留本地文件。",
+                "A commit will delete the file from the repository. Keep the local file.",
+            ),
+        };
+        let relative_path = tr(
+            zh,
+            "相对工作副本的文件路径",
+            "File path relative to the working copy",
+        );
+        let deleted_path = (action == "delete" && !git && b.selected.is_empty())
+            .then(|| cx.new(|cx| InputState::new(w, cx).placeholder(relative_path)));
+        if let Some(input) = &deleted_path {
+            cx.subscribe(input, |_, _, _: &InputEvent, cx| cx.notify())
+                .detach();
         }
-        details.extend(list(&request["paths"]).iter().map(|p| string(p).to_owned()));
-        if let Some(rev) = request["revision"].as_u64() {
-            details.push(format!("r{rev}"));
-        }
-        let details = details.join("\n");
+        let focus = deleted_path.clone();
+        let paths = list(&request["paths"])
+            .iter()
+            .map(string)
+            .collect::<Vec<_>>()
+            .join("\n");
+        b.cancel_poll();
         b.confirming = true;
         let token = b.token.clone();
         let key = key.to_string();
         let owner = cx.weak_entity();
-        let zh = self.zh;
-        w.open_alert_dialog(cx, move |dlg, _, cx| {
+        w.open_alert_dialog(cx, move |dlg, w, cx| {
             let cancel = owner.clone();
             let id = key.clone();
             let ticket = token.clone();
@@ -138,52 +228,94 @@ impl Workspace {
             let key = key.clone();
             let token = token.clone();
             let request = request.clone();
-            crate::ui::confirm::action(
-                dlg,
-                cx,
-                label,
-                Some(crate::scroll::bounded(
-                    "vc-confirm",
-                    260.,
-                    div().child(details.clone()),
-                    *cx.global::<crate::Palette>(),
-                )),
-            )
-            .ok_text(label)
-            .cancel_text(tr(zh, "取消", "Cancel"))
-            .when(matches!(action, "delete" | "revert"), |d| {
-                d.ok_variant(ButtonVariant::Danger)
-            })
-            .on_cancel(move |_, _, cx| {
-                let _ = cancel.update(cx, |ws, cx| {
-                    if let Some(b) = ws
-                        .sessions
-                        .versions
-                        .get_mut(&id)
-                        .filter(|b| b.token == ticket)
-                    {
-                        b.confirming = false;
-                        cx.notify()
+            let field = deleted_path.clone();
+            let p = *cx.global::<crate::Palette>();
+            let max_height = crate::ui::design(w.viewport_size().height) * 0.20;
+            let strong = |id, s: String| {
+                crate::scroll::bounded(
+                    id,
+                    max_height,
+                    div().font_weight(FontWeight::BOLD).child(s),
+                    p,
+                )
+            };
+            let details = div()
+                .flex()
+                .flex_col()
+                .min_w_0()
+                .gap(unit(12.))
+                .child(strong("vc-confirm-target", location.clone()))
+                .children(branch.clone().map(|s| strong("vc-confirm-branch", s)))
+                .child(hint)
+                .when_some(field.as_ref(), |d, input| {
+                    d.child(crate::ui::form_input(input, p, w, cx).aria_label(relative_path))
+                })
+                .when(!paths.is_empty(), |d| {
+                    d.child(crate::scroll::bounded(
+                        "vc-confirm-files",
+                        crate::ui::design(w.viewport_size().height) * 0.30,
+                        div().child(paths.clone()),
+                        p,
+                    ))
+                })
+                .children(
+                    request["message"]
+                        .as_str()
+                        .map(|s| strong("vc-confirm-message", s.to_owned())),
+                );
+            crate::ui::confirm::action(dlg, cx, label, Some(details))
+                .in_window(w)
+                .ok_disabled(
+                    field
+                        .as_ref()
+                        .is_some_and(|s| s.read(cx).value().trim().is_empty()),
+                )
+                .ok_text(label)
+                .cancel_text(tr(zh, "取消", "Cancel"))
+                .when(matches!(action, "delete" | "revert"), |d| {
+                    d.ok_variant(ButtonVariant::Danger)
+                })
+                .on_cancel(move |_, _, cx| {
+                    let _ = cancel.update(cx, |ws, cx| {
+                        if let Some(b) = ws
+                            .sessions
+                            .versions
+                            .get_mut(&id)
+                            .filter(|b| b.token == ticket)
+                        {
+                            b.confirming = false;
+                            cx.notify()
+                        }
+                    });
+                    true
+                })
+                .on_ok(move |_, w, cx| {
+                    let mut request = request.clone();
+                    if let Some(input) = &field {
+                        let path = input.read(cx).value();
+                        if path.trim().is_empty() || input.read(cx).is_composing() {
+                            return false;
+                        }
+                        request["paths"] = json!([path.to_string()]);
                     }
-                });
-                true
-            })
-            .on_ok(move |_, w, cx| {
-                let _ = owner.update(cx, |ws, cx| {
-                    if let Some(b) = ws
-                        .sessions
-                        .versions
-                        .get_mut(&key)
-                        .filter(|b| b.token == token && b.confirming)
-                    {
-                        b.confirming = false;
-                        ws.run_version(&key, request.clone(), false, w, cx);
-                        cx.notify()
-                    }
-                });
-                true
-            })
+                    let _ = owner.update(cx, |ws, cx| {
+                        if let Some(b) = ws
+                            .sessions
+                            .versions
+                            .get_mut(&key)
+                            .filter(|b| b.token == token && b.confirming)
+                        {
+                            b.confirming = false;
+                            ws.run_version(&key, request, false, w, cx);
+                            cx.notify()
+                        }
+                    });
+                    true
+                })
         });
+        if let Some(input) = focus {
+            input.update(cx, |s, cx| s.focus(w, cx));
+        }
     }
     pub(super) fn pick_copy(&mut self, key: String, w: &mut Window, cx: &mut Context<Self>) {
         let Some(b) = self.sessions.versions.get(&key) else {
@@ -219,5 +351,169 @@ impl Workspace {
             }
         })
         .detach();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Board, Response, Source, not_a_repository};
+    use gpui_kit::TestAppContext;
+    use serde_json::json;
+
+    #[test]
+    fn confirm_target_respects_address_mask_and_empty_start_hides_only_detection_errors() {
+        let source = Source::Remote("demo".into(), "rev".into());
+        let tabs = [json!({"id":"demo","title":"example.invalid"})];
+        assert_eq!(source.host_label(&tabs, true, true), "SSH");
+        assert_eq!(
+            source.host_label(&tabs, false, true),
+            "SSH · example.invalid"
+        );
+        assert_eq!(Source::Local.host_label(&[], false, true), "本机");
+        assert!(not_a_repository("fatal: not a git repository"));
+        assert!(not_a_repository("SVN: '.' is not a working copy"));
+        assert!(!not_a_repository("Working copy is too old"));
+    }
+
+    #[gpui_kit::test]
+    fn working_copy_patch_and_history_keep_the_review_side(cx: &mut TestAppContext) {
+        let (view, cx, dir) = crate::visual::open_workspace(cx);
+        cx.update(|w, cx| {
+            view.update(cx, |ws, cx| {
+                let mut b = Board::new(Source::Local, true, String::new(), &ws.store.app, w, cx);
+                b.kind = "git".into();
+                b.status = json!({"changes":[{"path":"a","staged":true}]});
+                assert!(b.staged_patch());
+                b.status["changes"][0]["unstaged"] = true.into();
+                assert!(!b.staged_patch());
+                b.staged = true;
+                assert!(b.staged_patch());
+                b.preview = json!({"action":"compare","path":"a","staged":true});
+                b.apply(
+                    Response::Data(json!({"logs":[{"hash":"a"}],"hasMore":true})),
+                    &json!({"action":"log","skip":0}),
+                    &ws.store,
+                    true,
+                    w,
+                    cx,
+                );
+                let next = b.next_log_page().unwrap();
+                assert_eq!(next, json!({"action":"log","skip":1,"limit":200}));
+                b.apply(
+                    Response::Data(json!({"logs":[{"hash":"a"},{"hash":"b"}],"hasMore":true})),
+                    &next,
+                    &ws.store,
+                    true,
+                    w,
+                    cx,
+                );
+                assert_eq!(b.logs.len(), 2);
+                b.apply(
+                    Response::Data(json!({"logs":[],"hasMore":true})),
+                    &next,
+                    &ws.store,
+                    true,
+                    w,
+                    cx,
+                );
+                assert!(b.next_log_page().is_none());
+                b.leave_history();
+                assert!(!b.history && b.logs.is_empty());
+                assert_eq!(b.preview["path"], "a");
+                b.busy = true;
+                assert!(b.foreground_busy());
+                b.refreshing = true;
+                assert!(!b.foreground_busy());
+                let pending = b.token.clone();
+                b.cancel_poll();
+                assert!(!b.busy && !b.refreshing && b.token != pending);
+                let text = "Subject\n\n  indented body\n";
+                b.message.update(cx, |s, cx| s.set_value(text, w, cx));
+                for submitted in [text.trim(), text] {
+                    b.apply(
+                        Response::Data(json!({"output":"ok"})),
+                        &json!({"action":"commit","message":submitted}),
+                        &ws.store,
+                        true,
+                        w,
+                        cx,
+                    );
+                    // A draft changed during the commit must survive the response.
+                    assert_eq!(b.message.read(cx).value().is_empty(), submitted == text);
+                }
+            });
+        });
+        cx.run_until_parked();
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[gpui_kit::test]
+    fn svn_revision_and_checkout_follow_the_current_selection(cx: &mut TestAppContext) {
+        let (view, cx, dir) = crate::visual::open_workspace(cx);
+        cx.update(|w, cx| {
+            view.update(cx, |ws, cx| {
+                let mut b = Board::new(
+                    Source::Repository("demo".into()),
+                    true,
+                    String::new(),
+                    &ws.store.app,
+                    w,
+                    cx,
+                );
+                b.file = "README.md".into();
+                let follow = b.apply(
+                    Response::Data(json!({"entries":[]})),
+                    &json!({"action":"list","path":"","revision":204}),
+                    &ws.store,
+                    true,
+                    w,
+                    cx,
+                );
+                assert_eq!(
+                    follow,
+                    Some(json!({"action":"cat","path":"README.md","revision":204}))
+                );
+                assert_eq!(b.revision_number(true, cx), Ok(Some(204)));
+                let logs: Vec<_> = (105..=204).rev().map(|r| json!({"revision":r})).collect();
+                b.apply(
+                    Response::Data(json!({"logs":logs})),
+                    &json!({"action":"log"}),
+                    &ws.store,
+                    true,
+                    w,
+                    cx,
+                );
+                let next = b.next_log_page().unwrap();
+                assert_eq!(
+                    next,
+                    json!({"action":"log","path":"README.md","revision":104})
+                );
+                b.apply(
+                    Response::Data(json!({"logs":[{"revision":104}]})),
+                    &next,
+                    &ws.store,
+                    true,
+                    w,
+                    cx,
+                );
+                assert_eq!(b.logs.len(), 101);
+                assert!(b.next_log_page().is_none());
+                b.transfer = Some("checkout");
+                let follow = b.apply(
+                    Response::Data(json!({"output":""})),
+                    &json!({"action":"checkout","destination":"/work/docs"}),
+                    &ws.store,
+                    true,
+                    w,
+                    cx,
+                );
+                assert_eq!(follow, Some(json!({"action":"status"})));
+                assert!(!b.repo && b.transfer.is_none() && !b.editing(cx));
+                assert_eq!(b.root, "/work/docs");
+                assert_eq!(b.notice, "/work/docs");
+            });
+        });
+        cx.run_until_parked();
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }

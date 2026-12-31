@@ -20,8 +20,10 @@ titles = config["titles"]
 capture_targets = config["captureTargets"]
 metrics = []
 errors = []
+file_menu_scenes = {"workspace-file-menu", "workspace-file-archive", "workspace-file-upload"}
 wide_cases = {
     "settings",
+    "settings-file-icons",
     "settings-local-terminal",
     "settings-security",
     "settings-sync",
@@ -36,11 +38,15 @@ wide_cases = {
 
 
 def viewport_for(case_id):
-    if case_id in {"connection-saved", "connection-test-error"}:
+    if case_id in {"connection-saved", "connection-test-error", "connection-svn", "connection-svn-edit"}:
         return {"width": 860, "height": 680}
+    if case_id.startswith("home-"):
+        return {"width": 1280, "height": 820}
     if case_id.startswith("server-"):
         return {"width": 1280, "height": 756}
-    if case_id.startswith("workspace-"):
+    if case_id in file_menu_scenes:
+        return {"width": 1280, "height": 744}
+    if case_id.startswith(("workspace-", "version-")):
         return {"width": 1608 if case_id == "workspace-ai" else 1280, "height": 720}
     if case_id == "file-editor":
         return {"width": 1200, "height": 800}
@@ -181,7 +187,48 @@ with sync_playwright() as playwright:
                 page.evaluate("async () => { await document.fonts.ready; return true; }")
                 page.wait_for_timeout(100)
 
-                if case_id.startswith("settings-agent"):
+                if case_id == "home-quick-hover":
+                    page.locator(".overview-actions .action-card").nth(1).hover()
+                elif case_id.startswith("version-"):
+                    page.locator('.svn-workspace[aria-busy="false"]').wait_for()
+                    if case_id.endswith("-diff") or case_id == "version-git-inline":
+                        page.locator(".vc-review-path .vc-added").wait_for()
+                        page.locator(".monaco-diff-editor .view-line").first.wait_for()
+                        if case_id == "version-git-inline":
+                            page.get_by_role("button", name="并排对比", exact=True).click()
+                            page.locator(".monaco-diff-editor .inline-deleted-margin-view-zone").first.wait_for()
+                        elif case_id == "version-ssh-diff":
+                            page.locator(".vc-source strong", has_text="SSH · 开发服务器").wait_for()
+                    elif case_id == "version-git-history":
+                        page.locator(".vc-review-path").wait_for()
+                        page.locator(".vc-tab").nth(1).click()
+                        page.locator(".vc-graph-virtual-item").nth(1).wait_for()
+                    elif case_id in {"version-svn-preview", "version-svn-export"}:
+                        page.locator(".svn-row", has_text="README.md").click()
+                        page.locator(".svn-pane pre").wait_for()
+                        if case_id == "version-svn-export":
+                            page.get_by_role("button", name="导出", exact=True).click()
+                            page.locator(".svn-destination", has_text="README.md").wait_for()
+                    elif case_id == "version-svn-checkout":
+                        page.get_by_role("button", name="检出", exact=True).click()
+                        page.locator(".svn-destination").wait_for()
+                    elif case_id == "version-svn-repository":
+                        page.locator(".svn-log").first.wait_for()
+                    else:
+                        page.locator(".svn-empty").wait_for()
+                    page.locator("img.ft-file-icon").evaluate_all(
+                        "icons => Promise.all(icons.map(icon => icon.decode()))"
+                    )
+                    page.mouse.move(0, 0)
+                elif case_id == "connection-svn-edit":
+                    page.locator('.ssh-field-hint[role="status"]').evaluate(
+                        'el => el.scrollIntoView({block:"end"})'
+                    )
+                elif case_id == "settings-file-icons":
+                    label = page.get_by_text("文件区域图标主题", exact=True)
+                    label.evaluate('el => el.scrollIntoView({block:"center"})')
+                    page.get_by_text("版本控制图标主题", exact=True).wait_for()
+                elif case_id.startswith("settings-agent"):
                     page.locator(".agent-mcp-clients .agent-mcp-client-card").nth(4).wait_for()
                     if case_id == "settings-agent-cli":
                         page.locator("#agent-mcp-tab-cli").click()
@@ -248,9 +295,16 @@ with sync_playwright() as playwright:
                         elif case_id == "workspace-file-mode":
                             page.locator(".file-pane-mode-select.dropdown-select-trigger").first.click()
                             page.locator(".dropdown-select-menu").wait_for()
-                        elif case_id == "workspace-file-menu":
+                        elif case_id in file_menu_scenes:
                             page.locator(".remote-pane tbody tr", has_text="backup").first.click(button="right")
                             page.locator(".file-context-menu").wait_for()
+                            if case_id == "workspace-file-archive":
+                                page.get_by_text("下载", exact=True).last.hover()
+                                page.get_by_text("压缩下载", exact=True).hover()
+                                page.get_by_text("系统下载目录", exact=True).wait_for()
+                            elif case_id == "workspace-file-upload":
+                                page.get_by_text("上传", exact=True).last.hover()
+                                page.get_by_text("打包上传", exact=True).nth(1).wait_for()
                         elif case_id == "workspace-sftp":
                             page.locator(".remote-capability-panel summary").click()
                             page.locator(".remote-capability-panel__body").wait_for()
@@ -269,7 +323,8 @@ with sync_playwright() as playwright:
                         elif case_id != "copilot-history":
                             page.locator(".ai-copilot-conversation-list-item-open").click()
                             page.locator(".ai-copilot-panel pre").first.wait_for()
-                    page.mouse.move(800, 0)
+                    if case_id not in {"workspace-file-archive", "workspace-file-upload"}:
+                        page.mouse.move(800, 0)
                     if case_id == "workspace-file-mode":
                         page.locator(".dropdown-select-menu button").nth(1).hover()
                     if case_id == "workspace-process-tip":
@@ -386,8 +441,17 @@ if partial and metrics_path.exists():
     existing_metrics = json.loads(metrics_path.read_text(encoding="utf-8"))
     captured_ids = set(inventory)
     metrics = [entry for entry in existing_metrics if entry["id"] not in captured_ids] + metrics
-expected_total = len(full_inventory) * 4
-if len(metrics) != expected_total:
-    raise RuntimeError(f"Expected {expected_total} total metrics entries, got {len(metrics)}")
+expected_keys = {
+    (case_id, variant, shape)
+    for case_id in full_inventory
+    for variant in ("dark", "light")
+    for shape in ("pill", "classic")
+}
+actual_keys = {(entry["id"], entry["variant"], entry["shape"]) for entry in metrics}
+if expected_keys != actual_keys or len(metrics) != len(actual_keys):
+    raise RuntimeError(
+        f"Preview metrics do not match index.html. Missing {sorted(expected_keys - actual_keys)}, "
+        f"unexpected {sorted(actual_keys - expected_keys)}, duplicates {len(metrics) - len(actual_keys)}"
+    )
 metrics_path.write_text(json.dumps(metrics, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 print(f"Captured {expected_count} renderer previews.")

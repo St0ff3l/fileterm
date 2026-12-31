@@ -5664,26 +5664,6 @@
     }
   },
   {
-    "id": "workspace-file-menu",
-    "title": "SSH 交互 · 远程目录右键菜单",
-    "variant": "dark",
-    "shape": "pill",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1280,
-    "height": 720,
-    "background": "rgb(36, 36, 36)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1280,
-      "height": 720
-    }
-  },
-  {
     "id": "workspace-filter-focus",
     "title": "SSH 交互 · 远程筛选聚焦",
     "variant": "dark",
@@ -5728,26 +5708,6 @@
     "title": "SSH 交互 · 进程完整命令提示",
     "variant": "dark",
     "shape": "pill",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1280,
-    "height": 720,
-    "background": "rgb(36, 36, 36)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1280,
-      "height": 720
-    }
-  },
-  {
-    "id": "workspace-file-menu",
-    "title": "SSH 交互 · 远程目录右键菜单",
-    "variant": "dark",
-    "shape": "classic",
     "target": ".workspace-preview-region",
     "x": 0,
     "y": 0,
@@ -5824,26 +5784,6 @@
     }
   },
   {
-    "id": "workspace-file-menu",
-    "title": "SSH 交互 · 远程目录右键菜单",
-    "variant": "light",
-    "shape": "pill",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1280,
-    "height": 720,
-    "background": "rgb(240, 240, 242)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1280,
-      "height": 720
-    }
-  },
-  {
     "id": "workspace-filter-focus",
     "title": "SSH 交互 · 远程筛选聚焦",
     "variant": "light",
@@ -5888,26 +5828,6 @@
     "title": "SSH 交互 · 进程完整命令提示",
     "variant": "light",
     "shape": "pill",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1280,
-    "height": 720,
-    "background": "rgb(240, 240, 242)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1280,
-      "height": 720
-    }
-  },
-  {
-    "id": "workspace-file-menu",
-    "title": "SSH 交互 · 远程目录右键菜单",
-    "variant": "light",
-    "shape": "classic",
     "target": ".workspace-preview-region",
     "x": 0,
     "y": 0,
@@ -6206,86 +6126,6 @@
   {
     "id": "workspace-sftp",
     "title": "SSH 交互 · SFTP 能力详情",
-    "variant": "light",
-    "shape": "classic",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1280,
-    "height": 720,
-    "background": "rgb(240, 240, 242)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1280,
-      "height": 720
-    }
-  },
-  {
-    "id": "workspace-file-mode",
-    "title": "SSH 交互 · 文件区域模式下拉框",
-    "variant": "dark",
-    "shape": "pill",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1280,
-    "height": 720,
-    "background": "rgb(36, 36, 36)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1280,
-      "height": 720
-    }
-  },
-  {
-    "id": "workspace-file-mode",
-    "title": "SSH 交互 · 文件区域模式下拉框",
-    "variant": "dark",
-    "shape": "classic",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1280,
-    "height": 720,
-    "background": "rgb(36, 36, 36)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1280,
-      "height": 720
-    }
-  },
-  {
-    "id": "workspace-file-mode",
-    "title": "SSH 交互 · 文件区域模式下拉框",
-    "variant": "light",
-    "shape": "pill",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1280,
-    "height": 720,
-    "background": "rgb(240, 240, 242)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1280,
-      "height": 720
-    }
-  },
-  {
-    "id": "workspace-file-mode",
-    "title": "SSH 交互 · 文件区域模式下拉框",
     "variant": "light",
     "shape": "classic",
     "target": ".workspace-preview-region",
@@ -7981,6 +7821,1526 @@
     "viewport": {
       "width": 860,
       "height": 680
+    }
+  },
+  {
+    "id": "connection-svn",
+    "title": "版本控制 · 新建 SVN 连接",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "connection-svn-edit",
+    "title": "版本控制 · 更改 SVN 仓库地址",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "home-quick-hover",
+    "title": "首页 · 快速操作悬停",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".home-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "settings-file-icons",
+    "title": "设置 · 文件区域和版本控制图标主题",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".settings-modal",
+    "x": 200,
+    "y": 40,
+    "width": 1040,
+    "height": 680,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1440,
+      "height": 760
+    }
+  },
+  {
+    "id": "version-empty",
+    "title": "版本控制 · 选择工作副本",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".svn-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "version-svn-checkout",
+    "title": "版本控制 · SVN 检出",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".svn-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "version-svn-diff",
+    "title": "版本控制 · SVN 工作副本差异",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".svn-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "version-svn-preview",
+    "title": "版本控制 · SVN 文件预览",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".svn-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "version-svn-repository",
+    "title": "版本控制 · SVN 仓库目录",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".svn-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "connection-svn",
+    "title": "版本控制 · 新建 SVN 连接",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "connection-svn-edit",
+    "title": "版本控制 · 更改 SVN 仓库地址",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "home-quick-hover",
+    "title": "首页 · 快速操作悬停",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".home-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "settings-file-icons",
+    "title": "设置 · 文件区域和版本控制图标主题",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".settings-modal",
+    "x": 200,
+    "y": 40,
+    "width": 1040,
+    "height": 680,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1440,
+      "height": 760
+    }
+  },
+  {
+    "id": "version-empty",
+    "title": "版本控制 · 选择工作副本",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".svn-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "version-svn-checkout",
+    "title": "版本控制 · SVN 检出",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".svn-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "version-svn-diff",
+    "title": "版本控制 · SVN 工作副本差异",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".svn-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "version-svn-preview",
+    "title": "版本控制 · SVN 文件预览",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".svn-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "version-svn-repository",
+    "title": "版本控制 · SVN 仓库目录",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".svn-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "connection-svn",
+    "title": "版本控制 · 新建 SVN 连接",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "connection-svn-edit",
+    "title": "版本控制 · 更改 SVN 仓库地址",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "home-quick-hover",
+    "title": "首页 · 快速操作悬停",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".home-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "settings-file-icons",
+    "title": "设置 · 文件区域和版本控制图标主题",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".settings-modal",
+    "x": 200,
+    "y": 40,
+    "width": 1040,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 1440,
+      "height": 760
+    }
+  },
+  {
+    "id": "version-empty",
+    "title": "版本控制 · 选择工作副本",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".svn-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "version-svn-checkout",
+    "title": "版本控制 · SVN 检出",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".svn-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "version-svn-diff",
+    "title": "版本控制 · SVN 工作副本差异",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".svn-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "version-svn-preview",
+    "title": "版本控制 · SVN 文件预览",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".svn-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "version-svn-repository",
+    "title": "版本控制 · SVN 仓库目录",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".svn-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "connection-svn",
+    "title": "版本控制 · 新建 SVN 连接",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "connection-svn-edit",
+    "title": "版本控制 · 更改 SVN 仓库地址",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "home-quick-hover",
+    "title": "首页 · 快速操作悬停",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".home-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "settings-file-icons",
+    "title": "设置 · 文件区域和版本控制图标主题",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".settings-modal",
+    "x": 200,
+    "y": 40,
+    "width": 1040,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 1440,
+      "height": 760
+    }
+  },
+  {
+    "id": "version-empty",
+    "title": "版本控制 · 选择工作副本",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".svn-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "version-svn-checkout",
+    "title": "版本控制 · SVN 检出",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".svn-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "version-svn-diff",
+    "title": "版本控制 · SVN 工作副本差异",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".svn-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "version-svn-preview",
+    "title": "版本控制 · SVN 文件预览",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".svn-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "version-svn-repository",
+    "title": "版本控制 · SVN 仓库目录",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".svn-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "version-git-diff",
+    "title": "版本控制 · Git 变更与差异",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".svn-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "version-git-history",
+    "title": "版本控制 · Git 提交历史",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".svn-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "version-git-diff",
+    "title": "版本控制 · Git 变更与差异",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".svn-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "version-git-history",
+    "title": "版本控制 · Git 提交历史",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".svn-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "version-git-diff",
+    "title": "版本控制 · Git 变更与差异",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".svn-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "version-git-history",
+    "title": "版本控制 · Git 提交历史",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".svn-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "version-git-diff",
+    "title": "版本控制 · Git 变更与差异",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".svn-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "version-git-history",
+    "title": "版本控制 · Git 提交历史",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".svn-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "home-overview",
+    "title": "首页 · 最近使用与全部连接",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".home-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "home-overview",
+    "title": "首页 · 最近使用与全部连接",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".home-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "home-overview",
+    "title": "首页 · 最近使用与全部连接",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".home-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "home-overview",
+    "title": "首页 · 最近使用与全部连接",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".home-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "version-git-inline",
+    "title": "版本控制 · Git 单栏差异",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".svn-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "version-ssh-diff",
+    "title": "版本控制 · SSH 远程工作副本",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".svn-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "version-svn-export",
+    "title": "版本控制 · SVN 导出",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".svn-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "version-git-inline",
+    "title": "版本控制 · Git 单栏差异",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".svn-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "version-ssh-diff",
+    "title": "版本控制 · SSH 远程工作副本",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".svn-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "version-svn-export",
+    "title": "版本控制 · SVN 导出",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".svn-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "version-git-inline",
+    "title": "版本控制 · Git 单栏差异",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".svn-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "version-ssh-diff",
+    "title": "版本控制 · SSH 远程工作副本",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".svn-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "version-svn-export",
+    "title": "版本控制 · SVN 导出",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".svn-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "version-git-inline",
+    "title": "版本控制 · Git 单栏差异",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".svn-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "version-ssh-diff",
+    "title": "版本控制 · SSH 远程工作副本",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".svn-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "version-svn-export",
+    "title": "版本控制 · SVN 导出",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".svn-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-file-archive",
+    "title": "SSH 文件菜单 · TAR + GZIP 压缩下载",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 744,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 744
+    }
+  },
+  {
+    "id": "workspace-file-menu",
+    "title": "SSH 交互 · 远程目录右键菜单",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 744,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 744
+    }
+  },
+  {
+    "id": "workspace-file-mode",
+    "title": "SSH 交互 · 文件区域模式下拉框",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(36, 36, 36)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-file-upload",
+    "title": "SSH 文件菜单 · 打包上传",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 744,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 744
+    }
+  },
+  {
+    "id": "workspace-file-archive",
+    "title": "SSH 文件菜单 · TAR + GZIP 压缩下载",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 744,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 744
+    }
+  },
+  {
+    "id": "workspace-file-menu",
+    "title": "SSH 交互 · 远程目录右键菜单",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 744,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 744
+    }
+  },
+  {
+    "id": "workspace-file-mode",
+    "title": "SSH 交互 · 文件区域模式下拉框",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(36, 36, 36)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-file-upload",
+    "title": "SSH 文件菜单 · 打包上传",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 744,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 744
+    }
+  },
+  {
+    "id": "workspace-file-archive",
+    "title": "SSH 文件菜单 · TAR + GZIP 压缩下载",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 744,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 744
+    }
+  },
+  {
+    "id": "workspace-file-menu",
+    "title": "SSH 交互 · 远程目录右键菜单",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 744,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 744
+    }
+  },
+  {
+    "id": "workspace-file-mode",
+    "title": "SSH 交互 · 文件区域模式下拉框",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(240, 240, 242)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-file-upload",
+    "title": "SSH 文件菜单 · 打包上传",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 744,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 744
+    }
+  },
+  {
+    "id": "workspace-file-archive",
+    "title": "SSH 文件菜单 · TAR + GZIP 压缩下载",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 744,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 744
+    }
+  },
+  {
+    "id": "workspace-file-menu",
+    "title": "SSH 交互 · 远程目录右键菜单",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 744,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 744
+    }
+  },
+  {
+    "id": "workspace-file-mode",
+    "title": "SSH 交互 · 文件区域模式下拉框",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(240, 240, 242)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-file-upload",
+    "title": "SSH 文件菜单 · 打包上传",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 744,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 744
     }
   }
 ]

@@ -117,10 +117,6 @@ impl Workspace {
             .unwrap_or_default();
         if kind == "svn" {
             let connected = tab.is_some_and(|t| t["status"] == "connected");
-            let error = self.sessions.snapshot["sessions"][&id]["summary"]
-                .as_str()
-                .unwrap_or_default()
-                .to_owned();
             return div()
                 .flex()
                 .flex_1()
@@ -129,7 +125,7 @@ impl Workspace {
                 .child(if connected {
                     self.svn_page(&id, w, cx)
                 } else {
-                    div().flex_1().p(unit(16.)).child(error)
+                    self.svn_disconnected(&id, cx)
                 });
         }
         if matches!(kind, "rdp" | "vnc") {
