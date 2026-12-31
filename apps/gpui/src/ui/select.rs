@@ -192,6 +192,7 @@ struct Model {
 #[derive(Clone, Copy, PartialEq)]
 enum FieldStyle {
     Standard,
+    PromptLabel,
     IconPicker(Pixels),
     ThemeConfig,
     Pane,
@@ -437,7 +438,7 @@ impl RenderOnce for Dropdown {
 }
 
 #[derive(IntoElement)]
-struct Trigger {
+pub(crate) struct Trigger {
     font: Option<f32>,
     id: SharedString,
     picker: Entity<Picker>,
@@ -455,7 +456,7 @@ pub(crate) fn form_field<T: Into<SharedString>>(
     label: &'static str,
     placeholder: T,
     disabled: bool,
-) -> impl IntoElement + use<T> {
+) -> Trigger {
     Trigger {
         font: None,
         id: format!("form-select-{}", picker.entity_id()).into(),
@@ -469,9 +470,20 @@ pub(crate) fn form_field<T: Into<SharedString>>(
     }
 }
 
+impl Trigger {
+    /// Render an unmatched value as a normal trigger label. Keep selection
+    /// empty so opening the popup never checks a synthetic option.
+    pub(crate) fn prompt_label(mut self) -> Self {
+        self.style = FieldStyle::PromptLabel;
+        self
+    }
+}
+
 impl RenderOnce for Trigger {
     fn render(self, w: &mut Window, cx: &mut App) -> impl IntoElement {
         let picker = self.picker;
+        let prompt =
+            self.style == FieldStyle::PromptLabel && picker.read(cx).selected_value().is_none();
         // SelectState exposes the list focus handle only while its popup is open.
         let focus = picker.read(cx).focus_handle(cx);
         let state = w.use_keyed_state(("dropdown-focus", picker.entity_id()), cx, |_, _| {
@@ -612,7 +624,11 @@ impl RenderOnce for Trigger {
                 field(&picker, self.palette)
                     .accessibility_id(self.id)
                     .accessibility_label(self.aria)
-                    .placeholder(self.title)
+                    .placeholder(if prompt {
+                        SharedString::default()
+                    } else {
+                        self.title.clone()
+                    })
                     .disabled(self.disabled)
                     // Select forces an XSmall muted icon. Reserve its slot and paint FileTerm's arrow above it.
                     .icon(
@@ -685,6 +701,29 @@ impl RenderOnce for Trigger {
                             .menu_width(unit(190.))
                     }),
             )
+            .when(prompt, |d| {
+                d.child(
+                    div()
+                        .id("dropdown-prompt")
+                        .aria_label(self.title.clone())
+                        .test_support()
+                        .absolute()
+                        .left(unit(inset))
+                        .right(unit(inset + arrow + 8.))
+                        .top_0()
+                        .bottom_0()
+                        .flex()
+                        .items_center()
+                        .min_w_0()
+                        .overflow_hidden()
+                        .text_color(p.text)
+                        .text_size(super::text(font))
+                        .font_weight(FontWeight::NORMAL)
+                        .line_height(super::text(15.6))
+                        .when(self.disabled, |d| d.opacity(0.55))
+                        .child(div().truncate().child(AlignedText::field(self.title))),
+                )
+            })
             .when_some(leading, |d, name| {
                 d.child(
                     div()

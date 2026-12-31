@@ -177,7 +177,7 @@ function settings(theme, initialTab, inline = false, preferences = {}) {
 
 function AuthPreview({ id }) {
   const type = id.split('-')[1]
-  const profile = { ...authRegions.base, ...authRegions[type], type }
+  const profile = { ...authRegions.base, ...authRegions[type], ...authRegions.overrides[id.split('-')[2]], type }
   const [form, setForm] = React.useState(() => profileToForm(profile))
   const [busy, setBusy] = React.useState(false)
   return (
@@ -924,7 +924,13 @@ window.renderPreview = (id, mode, shape) => {
       ...previewFileterm,
       platform: 'darwin',
       isDesktop: true,
-      listSerialPorts: async () => [],
+      listSerialPorts: async () => {
+        if (id === 'auth-serial-scanning') return new Promise(() => {})
+        if (id === 'auth-serial-failure') throw new Error('Device busy')
+        return ['auth-serial-identified', 'auth-serial-anonymous', 'auth-serial-manual'].includes(id)
+          ? authRegions.ports
+          : []
+      },
       onSerialPortsChanged: () => noop,
       listSshConfigHosts: async () => editorRegions.aliases
     }

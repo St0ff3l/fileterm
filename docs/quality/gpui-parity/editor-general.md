@@ -25,4 +25,4 @@
 
 ## 从凭据预览继续追踪
 
-[串口预览](../region-previews/index.html?client=compare&q=auth-serial)的密码行已显示。其上方还有差异。[原版设备选择与串口配置](../../../apps/tauri/src/renderer/features/connections/connection-ssh-general-section.tsx#L313)并排显示流控与 RS-485，按平台给出校验位和半双工提示。GPUI 的[设备选择器](../../../apps/gpui/src/editor/picker.rs)、[常规页](../../../apps/gpui/src/editor/view.rs)和[半双工选项](../../../apps/gpui/src/editor/terminal.rs)仍需核对无设备占位、刷新按钮、选项禁用和提示。
+从[串口密码行](../region-previews/index.html?client=compare&q=auth-serial)上方追到[设备扫描与选择](editor-serial-picker.md)、[常规页参数](editor-serial-mode.md)、[输入与保存](editor-serial-data.md)和[终端设置](editor-serial-terminal.md)。旧版无设备占位与原版不符、流控和 RS-485 分行、缺少平台提示及重连次数只在自动模式出现的问题已调整。实机驱动和设备通信待验。

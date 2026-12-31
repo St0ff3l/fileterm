@@ -27,6 +27,15 @@ pub(crate) fn capture(
             .as_object_mut()
             .unwrap()
             .extend(data[kind].as_object().unwrap().clone());
+        if let Some(fields) = data["overrides"][state].as_object() {
+            profile.as_object_mut().unwrap().extend(fields.clone());
+        }
+        let serial = kind == "serial";
+        let terminal = serial
+            && matches!(
+                state,
+                "terminal" | "lines" | "pacing" | "retry" | "enter" | "auto"
+            );
         let bounds = if state == "narrow" {
             size(px(660.), px(680.))
         } else {
@@ -46,6 +55,21 @@ pub(crate) fn capture(
                 e.feedback = None;
                 e.pin_clearing = false;
                 e.revision = storage::new_id("draft");
+                if serial {
+                    e.retire_aliases();
+                    match state {
+                        "failure" | "scanning" => {
+                            let ticket = e.begin_scan().unwrap();
+                            if state == "failure" {
+                                assert!(e.finish_scan(&ticket, Err("Device busy".into())));
+                            }
+                        }
+                        "identified" | "anonymous" | "manual" => {
+                            ws.serial_ports_changed(&data["ports"], cx)
+                        }
+                        _ => {}
+                    }
+                }
                 ws.store.profiles = vec![profile];
                 cx.notify();
             });
@@ -84,7 +108,16 @@ pub(crate) fn capture(
                 }
             }
         }
-        if !advanced || state == "prompt" {
+        if terminal {
+            step(&|w, cx| w.click("editor-section-terminal", cx));
+            step(&|w, cx| scroll(w, cx, px(3000.)));
+        }
+        if terminal && state == "pacing" {
+            step(&|w, cx| {
+                let y = w.find("editor-input-serialCharDelayMs").bounds().top();
+                scroll(w, cx, px(78.) - y);
+            });
+        } else if (!advanced || state == "prompt") && !matches!(state, "terminal" | "lines") {
             step(&|w, cx| scroll(w, cx, px(-1800.)));
         }
         if kind == "ssh" && matches!(state, "clear" | "undo" | "reveal") {
@@ -94,6 +127,24 @@ pub(crate) fn capture(
             });
         }
         match state {
+            "identified" | "anonymous" | "manual" => {
+                step(&|w, cx| w.click("editor-select-endpoint", cx));
+                step(&|w, cx| w.click(("dropdown-option", usize::from(state == "anonymous")), cx));
+                if state == "manual" {
+                    step(&|w, cx| w.click("editor-input-devicePath", cx));
+                    step(&|w, cx| w.press("cmd-a", cx));
+                    step(&|w, cx| w.input("/dev/cu.manual", cx));
+                }
+            }
+            "software" => {
+                step(&|w, cx| w.click("editor-select-flowControl", cx));
+                step(&|w, cx| w.click(("dropdown-option", 2usize), cx));
+            }
+            "lines" => {
+                step(&|w, cx| w.click("lineMode", cx));
+                step(&|w, cx| w.click("localEcho", cx));
+            }
+            "enter" | "auto" => step(&|w, cx| w.click(format!("editor-reconnect-{state}"), cx)),
             "reset" if kind == "sftp" => step(&|w, cx| w.click("verify-host-again", cx)),
             "reset" | "busy" if kind == "ssh" => {
                 // Keep the gallery side-effect free. The persistence test clicks
@@ -126,6 +177,9 @@ pub(crate) fn capture(
             "clipboard" => step(&|w, cx| w.click("desktopClipboard", cx)),
             _ => {}
         }
+        if serial && !matches!(state, "terminal" | "lines" | "pacing") {
+            step(&|w, cx| scroll(w, cx, px(-3000.)));
+        }
         if state != "reveal" {
             step(&|w, cx| w.blur(cx));
         }
@@ -138,6 +192,17 @@ pub(crate) fn capture(
             let ws = view.read(cx);
             let e = ws.editor.as_ref().unwrap();
             match state {
+                "identified" => assert_eq!(e.form["deviceSerialNumber"], "TEST-2"),
+                "anonymous" => assert_eq!(e.form["devicePath"], "/dev/cu.demo10"),
+                "manual" => {
+                    assert_eq!(e.form["devicePath"], "/dev/cu.manual");
+                    assert!(e.form["deviceVendorId"].is_null());
+                }
+                "lines" => assert!(e.form["localEcho"] == true && e.form["lineMode"] == true),
+                "software" => assert_eq!(e.form["flowControl"], "software"),
+                "failure" => assert!(e.endpoint_error.is_some()),
+                "scanning" => assert!(e.scan.is_some()),
+                "enter" | "auto" => assert_eq!(e.form["reconnectMode"], state),
                 "pin" | "narrow" | "hover" => assert!(e.pin(&ws.store.profiles).is_some()),
                 "reset" | "busy" => assert!(e.pin(&ws.store.profiles).is_none()),
                 "login" | "standard" => assert_eq!(e.form["rdpStandardSecurity"], true),
@@ -159,6 +224,7 @@ pub(crate) fn capture(
         view.update(cx, |ws, cx| {
             ws.store.profiles = profiles;
             let e = ws.editor.as_mut().unwrap();
+            e.retire_aliases();
             e.form = original;
             e.editing = None;
             e.section = "general";

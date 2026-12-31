@@ -17,6 +17,7 @@ use serde_json::Value;
 
 use super::{
     Editor,
+    draft::serial,
     network::{proxy_field, proxy_mode},
     protocol,
 };
@@ -220,11 +221,16 @@ impl Form<'_, '_> {
         let field_value = proxy_field(key)
             .map(|field| &form["proxy"][field])
             .unwrap_or(&form[key]);
+        let serial_number =
+            form["type"] == "serial" && (key == "baudRate" || serial::range(key).is_some());
         let value = match field_value {
+            Value::Number(n) if key == "baudRate" && n.as_u64() == Some(0) => String::new(),
             Value::Number(n) => n.to_string(),
             Value::String(s) => s.clone(),
             _ => String::new(),
         };
+        let serial_value =
+            (serial_number && key == "serialTransferMaxBatchBytes").then(|| value.clone());
         let view = self.cx.weak_entity();
         let revision = self.editor.revision.clone();
         let index = self.rule_index;
@@ -240,32 +246,60 @@ impl Form<'_, '_> {
         let input =
             self.window
                 .use_keyed_state(key_id, self.cx, |window, cx: &mut Context<InputState>| {
-                    cx.subscribe_self(move |input, event: &InputEvent, cx| {
-                        let _ = view.update(cx, |view, cx| {
-                            if let Some(editor) = &mut view.editor
-                                && !editor.busy()
-                                && !view.store.locked
-                                && editor.revision == revision
-                            {
-                                match event {
-                                    InputEvent::Change => {
-                                        editor.change_field(
-                                            index,
-                                            key,
-                                            input.value().to_string().into(),
-                                        );
-                                        cx.notify();
+                    cx.subscribe_in(
+                        &cx.entity(),
+                        window,
+                        move |input, _, event: &InputEvent, w, cx| {
+                            let mut normalized = None;
+                            let _ = view.update(cx, |view, cx| {
+                                if let Some(editor) = &mut view.editor
+                                    && !editor.busy()
+                                    && !view.store.locked
+                                    && editor.revision == revision
+                                {
+                                    match event {
+                                        InputEvent::Change if serial_number => {
+                                            if !input.is_composing() {
+                                                editor.serial_input(key, &input.value());
+                                                let value = &editor.form[key];
+                                                normalized =
+                                                    Some(if key == "baudRate" && value == 0 {
+                                                        String::new()
+                                                    } else {
+                                                        value.to_string()
+                                                    });
+                                                cx.notify();
+                                            }
+                                        }
+                                        InputEvent::Change => {
+                                            editor.change_field(
+                                                index,
+                                                key,
+                                                input.value().to_string().into(),
+                                            );
+                                            cx.notify();
+                                        }
+                                        InputEvent::PressEnter { .. } => {
+                                            view.submit_editor(false, cx)
+                                        }
+                                        InputEvent::Focus | InputEvent::Blur => cx.notify(),
                                     }
-                                    InputEvent::PressEnter { .. } => view.submit_editor(false, cx),
-                                    InputEvent::Focus | InputEvent::Blur => cx.notify(),
                                 }
+                            });
+                            if let Some(value) = normalized
+                                && input.value().as_str() != value
+                            {
+                                input.set_value(value, w, cx);
                             }
-                        });
-                    })
+                        },
+                    )
                     .detach();
                     let mut input = InputState::new(window, cx).masked(masked);
                     if key == "otpPrompt" {
                         input = input.validate(|s, _| s.encode_utf16().count() <= 128);
+                    }
+                    if serial_number {
+                        input = input.validate(move |s, _| serial::accepts(key, s));
                     }
                     input.default_value(value).placeholder(hint)
                 });
@@ -273,9 +307,19 @@ impl Form<'_, '_> {
             .read(self.cx)
             .focus_handle(self.cx)
             .is_focused(self.window);
+        // The batch field can change when the user edits the single-file
+        // limit. Never overwrite keystrokes awaiting their change callback.
+        if let Some(value) = serial_value
+            && !focused
+            && !input.read(self.cx).is_composing()
+            && input.read(self.cx).value().as_str() != value
+        {
+            input.update(self.cx, |s, cx| s.set_value(value, self.window, cx));
+        }
         if masked && !focused && !input.read(self.cx).presentation().is_masked() {
             input.update(self.cx, |state, cx| state.set_masked(true, self.window, cx));
         }
+        let stepper = (serial_number && key != "baudRate" && !disabled).then(|| input.clone());
         let p = self.palette;
         let input = crate::ui::form_input(&input, p, self.window, self.cx)
             .id(format!("editor-input-{}", self.field_id(key)))
@@ -284,8 +328,44 @@ impl Form<'_, '_> {
             .readonly(key == "sessionLogDirectory")
             .when(masked && focused, |input| input.mask_toggle())
             .disabled(disabled);
-        let input = div().flex_1().min_w_0().child(input);
-        if stacked {
+        let input = div()
+            .flex_1()
+            .min_w_0()
+            .child(input)
+            .when_some(stepper, |d, input| {
+                let revision = self.editor.revision.clone();
+                d.capture_key_down(self.cx.listener(
+                    move |ws, e: &gpui_kit::KeyDownEvent, w, cx| {
+                        if ws.store.locked
+                            || input.read(cx).is_composing()
+                            || !input.read(cx).focus_handle(cx).is_focused(w)
+                        {
+                            return;
+                        }
+                        let Some(editor) = ws
+                            .editor
+                            .as_mut()
+                            .filter(|e| !e.busy() && e.revision == revision)
+                        else {
+                            return;
+                        };
+                        let current = super::draft::number(&editor.form[key]).unwrap_or_default();
+                        let next = match e.keystroke.key.as_str() {
+                            "up" => current.saturating_add(1),
+                            "down" => current.saturating_sub(1),
+                            _ => return,
+                        };
+                        editor.serial_input(key, &next.to_string());
+                        input.update(cx, |s, cx| s.set_value(editor.form[key].to_string(), w, cx));
+                        w.prevent_default();
+                        cx.stop_propagation();
+                        cx.notify();
+                    },
+                ))
+            });
+        if serial_number && !label.is_empty() {
+            super::terminal::rs485::serial_field(label).child(input)
+        } else if stacked {
             div()
                 .flex()
                 .flex_col()
@@ -360,6 +440,14 @@ impl Form<'_, '_> {
 
     pub fn choices(&mut self, key: &'static str, label: &'static str, items: Vec<Choice>) -> Div {
         let serial = key == "endpoint" && self.editor.form["type"] == "serial";
+        // The disabled empty device option has value "". It only matches an
+        // empty path. A manually typed, unmatched path uses the prompt.
+        let empty_port = serial
+            && items.is_empty()
+            && self.editor.form["devicePath"]
+                .as_str()
+                .unwrap_or_default()
+                .is_empty();
         let value = if serial {
             self.editor.serial_selection().unwrap_or_default()
         } else if key == "protocol" {
@@ -464,21 +552,20 @@ impl Form<'_, '_> {
         } else {
             label
         };
-        let placeholder =
-            if serial && self.editor.endpoints.is_empty() && self.editor.scan.is_none() {
-                tr(
-                    self.zh,
-                    "未检测到串口设备，可手动输入路径",
-                    "No serial ports detected. Enter a path manually.",
-                )
-                .to_owned()
-            } else if serial {
-                aria_label.to_owned()
-            } else if value.is_empty() {
-                tr(self.zh, "请选择", "Select").to_owned()
-            } else {
-                value
-            };
+        let placeholder = if empty_port {
+            tr(
+                self.zh,
+                "未检测到串口设备，可手动输入路径",
+                "No serial ports detected; enter a path manually",
+            )
+            .to_owned()
+        } else if serial {
+            aria_label.to_owned()
+        } else if value.is_empty() {
+            tr(self.zh, "请选择", "Select").to_owned()
+        } else {
+            value
+        };
         let ftp = matches!(key, "securityMode" | "transferMode");
         let field = if ftp {
             div()
@@ -508,22 +595,27 @@ impl Form<'_, '_> {
         } else {
             super::terminal::select_field(key, label)
         };
+        let select = crate::ui::select::form_field(
+            &state,
+            self.palette,
+            aria_label,
+            placeholder,
+            self.editor.busy()
+                || (serial && self.editor.serial_picker_disabled())
+                || ((key.starts_with("route") || key.starts_with("jump"))
+                    && self.editor.routing.busy())
+                || (key == "resourceMonitoringIntervalSeconds"
+                    && self.editor.form["enableResourceMonitoring"] == false),
+        );
         field.child(
             div()
                 .when(key != "routeMode" && !ftp, |d| d.flex_1())
                 .min_w_0()
-                .child(crate::ui::select::form_field(
-                    &state,
-                    self.palette,
-                    aria_label,
-                    placeholder,
-                    self.editor.busy()
-                        || (serial && self.editor.serial_picker_disabled())
-                        || ((key.starts_with("route") || key.starts_with("jump"))
-                            && self.editor.routing.busy())
-                        || (key == "resourceMonitoringIntervalSeconds"
-                            && self.editor.form["enableResourceMonitoring"] == false),
-                ))
+                .child(if serial {
+                    select.prompt_label()
+                } else {
+                    select
+                })
                 .id(format!("editor-select-{}", self.field_id(key)))
                 .test_support(),
         )

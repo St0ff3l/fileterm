@@ -267,12 +267,8 @@ impl Editor {
             if self.form[key] != value {
                 self.endpoint_version = storage::new_id("endpoints");
             }
-            for field in [
-                "deviceSerialNumber",
-                "deviceVendorId",
-                "deviceProductId",
-                "devicePortType",
-            ] {
+            self.form["deviceSerialNumber"] = "".into();
+            for field in ["deviceVendorId", "deviceProductId", "devicePortType"] {
                 self.form[field] = Value::Null;
             }
         }
@@ -510,13 +506,14 @@ impl Workspace {
         let revision = editor.revision.clone();
         // The test harness drives the same busy, completion and retry paths
         // without scheduling a connection on the service runtime.
+        let serial = editor.form["type"] == "serial";
+        let svn = editor.form["type"] == "svn";
         let task = (!cfg!(test)).then(|| {
             let app = self.store.app.clone();
-            let svn = editor.form["type"] == "svn";
             self.store.runtime.spawn(async move {
                 commands::app_test_connection(app, "main".into(), id, input)
                     .await
-                    .map_err(|error| diagnostics::test_failure(&error.to_string(), zh, svn))
+                    .map_err(|error| error.to_string())
             })
         });
         let success = if matches!(editor.form["type"].as_str(), Some("rdp" | "vnc")) {
@@ -548,7 +545,17 @@ impl Workspace {
                     && editor.finish_test(
                         &revision,
                         view.store.locked,
-                        result.map(|_| success.to_owned()),
+                        result.map(|_| success.to_owned()).map_err(|error| {
+                            if serial {
+                                draft::serial::test_failure(
+                                    &error,
+                                    zh,
+                                    view.store.preferences["maskConnectionAddresses"] == true,
+                                )
+                            } else {
+                                diagnostics::test_failure(&error, zh, svn)
+                            }
+                        }),
                     )
                 {
                     // The SSH worker saves trust for an existing profile

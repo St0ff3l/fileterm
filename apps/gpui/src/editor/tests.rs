@@ -626,10 +626,20 @@ fn serial_refresh_reentry_selection_limits_and_rts(cx: &mut gpui_kit::TestAppCon
             assert_eq!(e.payload(false).unwrap()["rs485DelayRtsAfterSendMs"], 60000);
             e.change("rs485Mode", "half-duplex".into());
             e.change("flowControl", "hardware".into());
-            assert!(e.payload(false).is_err());
+            e.change("name", "Serial".into());
+            e.change("group", "Test".into());
+            assert_eq!(
+                e.submission(&[], false, false).unwrap_err(),
+                "RS-485 half duplex cannot be combined with hardware flow control."
+            );
+            // A test must reach device resolution without silently changing the settings.
+            let test = e.submission(&[], true, false).unwrap();
+            assert_eq!(test["rs485Mode"], "half-duplex");
+            assert_eq!(test["flowControl"], "hardware");
+            assert_eq!(test["devicePath"], "fixture-serial");
             e.change("flowControl", "none".into());
             assert_eq!(
-                e.payload(false).is_ok(),
+                e.submission(&[], false, false).is_ok(),
                 cfg!(any(target_os = "macos", target_os = "linux"))
             );
         });

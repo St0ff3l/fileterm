@@ -19024,8 +19024,8 @@
     }
   },
   {
-    "id": "auth-serial",
-    "title": "身份验证 · 串口登录密码",
+    "id": "auth-telnet",
+    "title": "身份验证 · Telnet 登录密码",
     "variant": "dark",
     "shape": "pill",
     "target": ".ssh-modal",
@@ -19046,6 +19046,366 @@
   {
     "id": "auth-telnet",
     "title": "身份验证 · Telnet 登录密码",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "auth-telnet",
+    "title": "身份验证 · Telnet 登录密码",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "auth-telnet",
+    "title": "身份验证 · Telnet 登录密码",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "auth-serial",
+    "title": "身份验证 · 串口登录密码",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "auth-serial-anonymous",
+    "title": "串口 · USB 无序列号",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "auth-serial-auto",
+    "title": "串口 · 自动重连与次数",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "auth-serial-conflict",
+    "title": "串口 · 硬件流控冲突",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "auth-serial-enter",
+    "title": "串口 · 按回车重连",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "auth-serial-failure",
+    "title": "串口 · 扫描设备失败",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "auth-serial-half",
+    "title": "串口 · RS-485 半双工",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "auth-serial-identified",
+    "title": "串口 · 绑定 USB 身份",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "auth-serial-lines",
+    "title": "串口 · 行模式与线路控制",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "auth-serial-manual",
+    "title": "串口 · 手动改写路径",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "auth-serial-pacing",
+    "title": "串口 · 节流与接收上限",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "auth-serial-parity",
+    "title": "串口 · 校验位平台限制",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "auth-serial-retry",
+    "title": "串口 · 不重连与尝试次数",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "auth-serial-scanning",
+    "title": "串口 · 扫描设备中",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "auth-serial-software",
+    "title": "串口 · 软件流控",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "auth-serial-terminal",
+    "title": "串口 · 终端模式",
     "variant": "dark",
     "shape": "pill",
     "target": ".ssh-modal",
@@ -19084,8 +19444,288 @@
     }
   },
   {
-    "id": "auth-telnet",
-    "title": "身份验证 · Telnet 登录密码",
+    "id": "auth-serial-anonymous",
+    "title": "串口 · USB 无序列号",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "auth-serial-auto",
+    "title": "串口 · 自动重连与次数",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "auth-serial-conflict",
+    "title": "串口 · 硬件流控冲突",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "auth-serial-enter",
+    "title": "串口 · 按回车重连",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "auth-serial-failure",
+    "title": "串口 · 扫描设备失败",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "auth-serial-half",
+    "title": "串口 · RS-485 半双工",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "auth-serial-identified",
+    "title": "串口 · 绑定 USB 身份",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "auth-serial-lines",
+    "title": "串口 · 行模式与线路控制",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "auth-serial-manual",
+    "title": "串口 · 手动改写路径",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "auth-serial-pacing",
+    "title": "串口 · 节流与接收上限",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "auth-serial-parity",
+    "title": "串口 · 校验位平台限制",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "auth-serial-retry",
+    "title": "串口 · 不重连与尝试次数",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "auth-serial-scanning",
+    "title": "串口 · 扫描设备中",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "auth-serial-software",
+    "title": "串口 · 软件流控",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "auth-serial-terminal",
+    "title": "串口 · 终端模式",
     "variant": "dark",
     "shape": "classic",
     "target": ".ssh-modal",
@@ -19124,8 +19764,288 @@
     }
   },
   {
-    "id": "auth-telnet",
-    "title": "身份验证 · Telnet 登录密码",
+    "id": "auth-serial-anonymous",
+    "title": "串口 · USB 无序列号",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "auth-serial-auto",
+    "title": "串口 · 自动重连与次数",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "auth-serial-conflict",
+    "title": "串口 · 硬件流控冲突",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "auth-serial-enter",
+    "title": "串口 · 按回车重连",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "auth-serial-failure",
+    "title": "串口 · 扫描设备失败",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "auth-serial-half",
+    "title": "串口 · RS-485 半双工",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "auth-serial-identified",
+    "title": "串口 · 绑定 USB 身份",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "auth-serial-lines",
+    "title": "串口 · 行模式与线路控制",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "auth-serial-manual",
+    "title": "串口 · 手动改写路径",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "auth-serial-pacing",
+    "title": "串口 · 节流与接收上限",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "auth-serial-parity",
+    "title": "串口 · 校验位平台限制",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "auth-serial-retry",
+    "title": "串口 · 不重连与尝试次数",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "auth-serial-scanning",
+    "title": "串口 · 扫描设备中",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "auth-serial-software",
+    "title": "串口 · 软件流控",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "auth-serial-terminal",
+    "title": "串口 · 终端模式",
     "variant": "light",
     "shape": "pill",
     "target": ".ssh-modal",
@@ -19164,8 +20084,288 @@
     }
   },
   {
-    "id": "auth-telnet",
-    "title": "身份验证 · Telnet 登录密码",
+    "id": "auth-serial-anonymous",
+    "title": "串口 · USB 无序列号",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "auth-serial-auto",
+    "title": "串口 · 自动重连与次数",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "auth-serial-conflict",
+    "title": "串口 · 硬件流控冲突",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "auth-serial-enter",
+    "title": "串口 · 按回车重连",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "auth-serial-failure",
+    "title": "串口 · 扫描设备失败",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "auth-serial-half",
+    "title": "串口 · RS-485 半双工",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "auth-serial-identified",
+    "title": "串口 · 绑定 USB 身份",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "auth-serial-lines",
+    "title": "串口 · 行模式与线路控制",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "auth-serial-manual",
+    "title": "串口 · 手动改写路径",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "auth-serial-pacing",
+    "title": "串口 · 节流与接收上限",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "auth-serial-parity",
+    "title": "串口 · 校验位平台限制",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "auth-serial-retry",
+    "title": "串口 · 不重连与尝试次数",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "auth-serial-scanning",
+    "title": "串口 · 扫描设备中",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "auth-serial-software",
+    "title": "串口 · 软件流控",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "auth-serial-terminal",
+    "title": "串口 · 终端模式",
     "variant": "light",
     "shape": "classic",
     "target": ".ssh-modal",

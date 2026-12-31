@@ -23,7 +23,22 @@
     "auth-vnc",
     "auth-vnc-clipboard",
     "auth-telnet",
-    "auth-serial"
+    "auth-serial",
+    "auth-serial-scanning",
+    "auth-serial-failure",
+    "auth-serial-identified",
+    "auth-serial-anonymous",
+    "auth-serial-manual",
+    "auth-serial-software",
+    "auth-serial-parity",
+    "auth-serial-half",
+    "auth-serial-conflict",
+    "auth-serial-terminal",
+    "auth-serial-lines",
+    "auth-serial-pacing",
+    "auth-serial-retry",
+    "auth-serial-enter",
+    "auth-serial-auto"
   ],
   "base": {
     "id": "preview",
@@ -77,5 +92,43 @@
     "parity": "none",
     "flowControl": "none",
     "authType": "password"
+  },
+  "ports": [
+    {
+      "product": "Demo",
+      "manufacturer": "Example",
+      "vendorId": 123,
+      "productId": 456,
+      "portType": "usb",
+      "portName": "/dev/cu.demo10"
+    },
+    {
+      "product": "Demo",
+      "manufacturer": "Example",
+      "vendorId": 123,
+      "productId": 456,
+      "portType": "usb",
+      "portName": "/dev/cu.demo2",
+      "serialNumber": "TEST-2"
+    }
+  ],
+  "overrides": {
+    "parity": {
+      "parity": "mark"
+    },
+    "lines": {
+      "flowControl": "hardware"
+    },
+    "auto": {
+      "reconnectMaxAttempts": 5
+    },
+    "half": {
+      "rs485Mode": "half-duplex",
+      "rs485DelayRtsAfterSendMs": 10
+    },
+    "conflict": {
+      "rs485Mode": "half-duplex",
+      "flowControl": "hardware"
+    }
   }
 }

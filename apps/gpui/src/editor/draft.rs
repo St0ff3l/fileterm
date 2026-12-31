@@ -3,6 +3,7 @@ use crate::tr;
 use fileterm_lib::storage;
 use serde_json::{Value, json};
 
+pub(super) mod serial;
 #[cfg(test)]
 mod tests;
 
@@ -85,7 +86,7 @@ pub(super) fn new_form(kind: &str, defaults: &Value) -> Value {
     if matches!(kind, "telnet" | "serial") {
         form["authType"] = "password".into();
     }
-    if matches!(kind, "ssh" | "sftp" | "ftp" | "telnet") {
+    if matches!(kind, "ssh" | "sftp" | "ftp" | "telnet" | "serial") {
         form["reconnectMode"] = "none".into();
         form["reconnectMaxAttempts"] = 0.into();
         form["reconnectInitialDelayMs"] = 2000.into();
@@ -152,6 +153,16 @@ pub(super) fn new_form(kind: &str, defaults: &Value) -> Value {
             form["newlineMode"] = "crlf".into();
         }
         "serial" => {
+            form["devicePath"] = "".into();
+            form["deviceSerialNumber"] = "".into();
+            form["sessionLogEnabled"] = false.into();
+            form["sessionLogDirectory"] = "".into();
+            form["lineMode"] = false.into();
+            form["localEcho"] = false.into();
+            form["rtsOnOpen"] = false.into();
+            form["sessionLogIncludeInput"] = false.into();
+            form["sessionLogTimestamps"] = false.into();
+            form["sessionLogRaw"] = false.into();
             form["baudRate"] = 115200.into();
             form["dataBits"] = 8.into();
             form["stopBits"] = 1.into();
@@ -365,7 +376,10 @@ impl Editor {
                 form[field] = v.clone();
             }
         }
-        if matches!(kind, "ssh" | "ssh-config" | "sftp" | "ftp" | "telnet") {
+        if matches!(
+            kind,
+            "ssh" | "ssh-config" | "sftp" | "ftp" | "telnet" | "serial"
+        ) {
             for field in [
                 "reconnectMode",
                 "reconnectMaxAttempts",
@@ -514,7 +528,9 @@ impl Editor {
             .into());
         }
         if form["type"] == "serial" {
-            if !test && let Some(error) = serial_error(form, zh) {
+            // Save validates the form locally. Test resolves the device first
+            // and checks the actual line settings in the shared serial service.
+            if !test && let Some(error) = serial::error(form, zh) {
                 self.section = "general";
                 return Err(error.into());
             }
@@ -673,24 +689,17 @@ impl Editor {
             ("operationTimeoutSeconds", 5, 3600),
             ("keepaliveIntervalSeconds", 5, 3600),
             ("keepaliveMaxMisses", 1, 32),
-            ("reconnectMaxAttempts", 0, u64::from(u32::MAX)),
             ("dataBits", 5, 8),
             ("stopBits", 1, 2),
             ("resourceMonitoringIntervalSeconds", 1, 60),
-            ("serialCharDelayMs", 0, 60_000),
-            ("serialLineDelayMs", 0, 60_000),
-            ("rs485DelayRtsBeforeSendMs", 0, 60_000),
-            ("rs485DelayRtsAfterSendMs", 0, 60_000),
-            ("serialReceiveIdleTimeoutMs", 250, 600_000),
-            ("serialWriteTimeoutMs", 250, 600_000),
-            ("serialTransferMaxFileBytes", 1 << 20, 64 << 30),
-            ("serialTransferMaxBatchBytes", 1 << 20, 256 << 30),
-            ("serialTransferMaxFiles", 1, 4096),
-        ] {
+        ]
+        .into_iter()
+        .chain(serial::LIMITS.iter().copied())
+        {
             if !form[key].is_null() {
                 let number = number(&form[key])
                     .filter(|n| (min..=max).contains(n))
-                    .ok_or_else(|| format!("{key} · {min}–{max}"))?;
+                    .ok_or_else(|| serial::range_error(key, min, max, zh))?;
                 form[key] = number.into();
             }
         }
@@ -722,9 +731,6 @@ impl Editor {
                 )
                 .into());
             }
-            if let Some(error) = serial_error(&form, zh) {
-                return Err(error.into());
-            }
         }
         Ok(form)
     }
@@ -736,42 +742,4 @@ fn implicit_proxy_error(zh: bool) -> &'static str {
         "当前实现不支持“隐式 FTPS + 代理”，请改用显式 FTPS 或关闭代理。",
         "Implicit FTPS through a proxy is not supported yet. Use explicit FTPS or disable the proxy.",
     )
-}
-
-fn serial_error(form: &Value, zh: bool) -> Option<&'static str> {
-    if matches!(form["parity"].as_str(), Some("mark" | "space"))
-        && !cfg!(any(windows, target_os = "linux"))
-    {
-        if !cfg!(target_os = "macos") {
-            return Some(tr(
-                zh,
-                "当前平台或串口驱动不支持标记/空格校验，请选择无、奇或偶校验",
-                "This platform or serial driver does not support mark/space parity; choose none, odd, or even",
-            ));
-        }
-        if number(&form["dataBits"]) != Some(7) {
-            return Some(tr(
-                zh,
-                "macOS 的标记/空格校验模拟仅支持 7 数据位，请将数据位设为 7。",
-                "macOS mark/space parity emulation only supports 7 data bits; set data bits to 7.",
-            ));
-        }
-    }
-    if form["rs485Mode"] == "half-duplex" {
-        if form["flowControl"] == "hardware" {
-            return Some(tr(
-                zh,
-                "RS-485 半双工不能与硬件流控同时启用。",
-                "RS-485 half duplex cannot be combined with hardware flow control.",
-            ));
-        }
-        if !cfg!(any(target_os = "linux", target_os = "macos")) {
-            return Some(tr(
-                zh,
-                "当前平台暂不支持内置 RS-485 半双工控制，请使用驱动或外部转换器。",
-                "Built-in RS-485 half-duplex control is not supported on this platform; use the driver or an external converter.",
-            ));
-        }
-    }
-    None
 }

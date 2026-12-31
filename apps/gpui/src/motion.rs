@@ -55,14 +55,28 @@ pub(crate) fn loading_ring(
 
 // .ft-btn__spinner leaves the right quarter transparent.
 pub(crate) fn button_spinner(color: gpui_kit::Hsla, cx: &App) -> gpui_kit::Div {
+    button_arc(color, 12., Duration::from_millis(600), cx)
+}
+
+// The legacy flat-button uses the same three-quarter ring at 14px, 0.75s.
+pub(crate) fn action_spinner(color: gpui_kit::Hsla, cx: &App) -> gpui_kit::Div {
+    button_arc(color, 14., Duration::from_millis(750), cx)
+}
+
+fn button_arc(color: gpui_kit::Hsla, size: f32, period: Duration, cx: &App) -> gpui_kit::Div {
+    let data = if size == 14. {
+        br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 14 14"><path d="M11.243 11.243a6 6 0 1 1 0-8.486" stroke="black" stroke-width="2" fill="none"/></svg>"#.as_slice()
+    } else {
+        br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 12 12"><path d="M9.536 9.536a5 5 0 1 1 0-7.072" stroke="black" stroke-width="2" fill="none"/></svg>"#.as_slice()
+    };
     let arc = gpui_kit::svg()
-        .data(br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 12 12"><path d="M9.536 9.536a5 5 0 1 1 0-7.072" stroke="black" stroke-width="2" fill="none"/></svg>"#.as_slice())
-        .size(unit(12.))
+        .data(data)
+        .size(unit(size))
         .text_color(color);
     spin(
-        gpui_kit::div().flex_shrink_0().size(unit(12.)),
+        gpui_kit::div().flex_shrink_0().size(unit(size)),
         arc,
-        Duration::from_millis(600),
+        period,
         cx,
     )
 }

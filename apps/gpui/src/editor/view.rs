@@ -458,7 +458,6 @@ impl Form<'_, '_> {
                 .child(self.input("localPath",tr(zh,"工作副本","Working copy"),tr(zh,"本机工作副本路径，可留空","Local working copy path (optional)")));
         }
         if kind == "serial" {
-            let none = tr(zh, "无", "None");
             connection = connection
                 .child(self.input(
                     "devicePath",
@@ -474,43 +473,6 @@ impl Form<'_, '_> {
                     },
                 ))
                 .child(self.endpoint_picker())
-                .child(
-                    row()
-                        .child(self.input("baudRate", tr(zh, "波特率", "Baud rate"), "115200"))
-                        .child(self.select(
-                            "dataBits",
-                            tr(zh, "数据位", "Data bits"),
-                            &[("8", "8"), ("7", "7"), ("6", "6"), ("5", "5")],
-                        )),
-                )
-                .child(
-                    row()
-                        .child(self.select(
-                            "stopBits",
-                            tr(zh, "停止位", "Stop bits"),
-                            &[("1", "1"), ("2", "2")],
-                        ))
-                        .child(self.select(
-                            "parity",
-                            tr(zh, "校验", "Parity"),
-                            &[
-                                ("none", none),
-                                ("even", "Even"),
-                                ("odd", "Odd"),
-                                ("mark", "Mark"),
-                                ("space", "Space"),
-                            ],
-                        )),
-                )
-                .child(self.select(
-                    "flowControl",
-                    tr(zh, "流控", "Flow control"),
-                    &[
-                        ("none", none),
-                        ("hardware", "RTS/CTS"),
-                        ("software", "XON/XOFF"),
-                    ],
-                ))
                 .child(self.rs485());
         } else if !matches!(kind, "ssh-config" | "svn") {
             connection = connection.child(div().pr(unit(176.)).child(self.input(

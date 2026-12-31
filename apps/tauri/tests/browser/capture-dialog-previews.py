@@ -66,6 +66,50 @@ def viewport_for(case_id):
     return {"width": 1200, "height": 900}
 
 
+def show_serial_case(page, state):
+    terminal = state in ("terminal", "lines", "pacing", "retry", "enter", "auto")
+    if terminal:
+        page.locator(".ssh-modal-nav button").nth(1).click()
+        group = page.locator(".serial-reconnect-mode-group")
+        group.wait_for()
+        if state == "lines":
+            for row in page.locator(".serial-local-echo-row label").all():
+                row.click()
+            assert page.locator(".serial-line-control-box input:disabled").count() == 2
+        if state in ("enter", "auto"):
+            group.locator("label").nth(1 if state == "enter" else 2).click()
+        if state == "auto":
+            assert group.locator("input[type=number]").input_value() == "5"
+    else:
+        button = page.locator(".serial-port-picker__refresh")
+        if state != "scanning":
+            page.locator(".serial-port-picker__refresh:enabled").wait_for()
+        else:
+            assert button.is_disabled()
+        if state in ("identified", "anonymous", "manual"):
+            port = "/dev/cu.demo10" if state == "anonymous" else "/dev/cu.demo2"
+            page.locator(".serial-port-picker select").select_option(port)
+            path = page.locator("input[placeholder^='/dev/cu.']")
+            assert path.input_value() == port
+            if state == "manual":
+                path.fill("/dev/cu.manual")
+                path.blur()
+        if state == "failure":
+            page.locator(".serial-port-picker__error").wait_for()
+        if state == "software":
+            page.locator(".ssh-form-page select").filter(has=page.locator('option[value=software]')).select_option("software")
+        if state == "conflict":
+            assert page.locator("option[value=half-duplex]").is_disabled()
+    page.locator(".ssh-form-page").first.evaluate("""(el,state) => {
+        while (el.scrollHeight <= el.clientHeight) el = el.parentElement
+        el.scrollTop = ["terminal","lines"].includes(state) ? 0 : state==="pacing"
+            ? el.querySelector(".serial-line-control-box").getBoundingClientRect().bottom - 68
+            : el.scrollHeight
+    }""",state)
+    page.mouse.move(0, 0)
+    page.wait_for_timeout(300)
+
+
 def show_auth_case(page, case_id):
     page.locator(".connection-protocol").wait_for()
     state = case_id.split("-")[-1]
@@ -85,6 +129,9 @@ def show_auth_case(page, case_id):
                 if state in ("prompt", "login"):
                     nav.first.click()
                     page.locator(".connection-protocol").wait_for()
+    if case_id.startswith("auth-serial"):
+        show_serial_case(page, state)
+        return
     if not advanced or state == "prompt":
         page.locator(".connection-protocol").evaluate("""el => {
             while (el.scrollHeight <= el.clientHeight) el = el.parentElement
