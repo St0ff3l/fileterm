@@ -9,7 +9,7 @@ fn routes_only_supported_installed_formats_to_exact_targets() {
             (BundleType::Rpm, "rpm"),
         ] {
             assert_eq!(
-                target_for_installation(Some(bundle.clone()), architecture, true, true),
+                target_for_installation(Some(bundle), architecture, true, true),
                 Some(format!("linux-{target_arch}-{suffix}").as_str())
             );
             assert_eq!(

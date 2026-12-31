@@ -16,9 +16,7 @@ use crate::AppError;
 mod svn;
 pub(crate) use svn::parse_svn_url;
 
-pub(crate) fn normalize_svn_profile(
-    profile: &mut serde_json::Map<String, Value>,
-) -> Result<(), String> {
+pub fn normalize_svn_profile(profile: &mut serde_json::Map<String, Value>) -> Result<(), String> {
     if profile.get("type").and_then(Value::as_str) != Some("svn") {
         return Ok(());
     }

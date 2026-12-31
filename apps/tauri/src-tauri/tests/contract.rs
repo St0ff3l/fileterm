@@ -419,9 +419,12 @@ fn ui_preference_setter_returns_the_shared_contract_shape() {
         source.contains("Ok(preferences)"),
         "app_set_ui_preferences must not resolve with an empty IPC payload"
     );
+    let adapter = include_str!("../src/desktop.rs");
     assert!(
-        source.contains("install_localized_application_menu")
-            && source.contains("install_localized_tray_menu"),
+        source.contains("host.install_application_menu(preferences.locale")
+            && source.contains("host.install_tray_menu(preferences.locale")
+            && adapter.contains("crate::install_localized_application_menu(&self.0, en)")
+            && adapter.contains("crate::install_localized_tray_menu(&self.0, en)"),
         "locale changes must refresh both the application and tray menus"
     );
 }
