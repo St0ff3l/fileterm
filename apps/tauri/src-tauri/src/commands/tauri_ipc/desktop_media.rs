@@ -233,17 +233,17 @@ pub async fn app_download_desktop_clipboard_file(
         .filter(|entry| entry.generation == generation)
         .cloned()
         .ok_or_else(|| AppError::Command("Remote desktop disconnected".into()))?;
-    let default_name = session
+    let (version, default_name) = session
         .clipboard
         .as_ref()
         .and_then(|clip| clip.lock().ok())
         .and_then(|snap| {
             snap.files
                 .iter()
-                .find(|file| file.index == index)
-                .map(|file| file.name.clone())
+                .find(|file| file.index == index && !file.is_directory)
+                .map(|file| (snap.version, file.name.clone()))
         })
-        .unwrap_or_else(|| "remote-file".to_string());
+        .ok_or_else(|| AppError::Command("Remote clipboard file list changed".into()))?;
     let Some(target) = rfd::AsyncFileDialog::new()
         .set_file_name(&default_name)
         .save_file()
@@ -255,6 +255,7 @@ pub async fn app_download_desktop_clipboard_file(
     session
         .input
         .send(DesktopInput::DownloadClipboardFile {
+            version,
             index,
             target_path: target.path().to_path_buf(),
             completion: tx,
@@ -348,20 +349,7 @@ pub async fn app_list_rdp_shared_folders(
     rdp_shared_folders::list_for_profile(&app, &profile_id)
 }
 
-async fn notify_session_shared_folders(app: &crate::runtime::AppHandle, profile_id: &str) {
-    let state = app.state::<WorkspaceState>();
-    let sessions: Vec<_> = state
-        .desktop_frames
-        .read()
-        .await
-        .values()
-        .filter(|entry| entry.rdp_profile_id.as_deref() == Some(profile_id))
-        .map(|entry| entry.input.clone())
-        .collect();
-    for input in sessions {
-        let _ = input.send(DesktopInput::ReloadSharedFolders).await;
-    }
-}
+use super::super::native_desktop::notify_session_shared_folders;
 
 #[tauri::command]
 pub(crate) async fn app_get_rdp_share_status(

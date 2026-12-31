@@ -10,7 +10,7 @@ from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 from playwright.sync_api import sync_playwright
 
 
-config = json.loads(Path(sys.argv[1]).read_text())
+config = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
 base = config["base"]
 preview_dir = Path(config["previewDir"])
 inventory = config["captureInventory"]
@@ -25,6 +25,8 @@ wide_cases = {
     "settings-local-terminal",
     "settings-security",
     "settings-sync",
+    "settings-agent",
+    "settings-updates",
     "settings-ai",
     "settings-ai-actions",
     "settings-security-actions",
@@ -34,11 +36,17 @@ wide_cases = {
 
 
 def viewport_for(case_id):
+    if case_id in {"connection-saved", "connection-test-error"}:
+        return {"width": 860, "height": 680}
+    if case_id.startswith("server-"):
+        return {"width": 1280, "height": 756}
+    if case_id.startswith("workspace-"):
+        return {"width": 1608 if case_id == "workspace-ai" else 1280, "height": 720}
     if case_id == "file-editor":
         return {"width": 1200, "height": 800}
     if case_id == "ai-composer":
         return {"width": 1200, "height": 700}
-    if case_id in wide_cases:
+    if case_id in wide_cases or case_id.startswith("settings-agent-"):
         return {"width": 1440, "height": 760}
     if case_id in {"network-toolbar", "network-toolbar-hover"}:
         return {"width": 1120, "height": 720}
@@ -109,6 +117,28 @@ with sync_playwright() as playwright:
     page.goto(base, wait_until="domcontentloaded")
     page.wait_for_function("typeof window.renderPreview === 'function'")
 
+    if config.get("lockOnly"):
+        # Capture the active arrow without invoking any unlock handler.
+        for mode in ("dark", "light"):
+            for shape in ("pill", "classic"):
+                page.evaluate("([mode, shape]) => window.renderPreview('custom-lock', mode, shape)", [mode, shape])
+                field = page.locator("#session-lock-password")
+                field.fill("demo")
+                arrow = page.locator(".session-lock-card__submit-button.is-active")
+                arrow.wait_for()
+                page.evaluate("document.fonts.ready")
+                radius = "el => getComputedStyle(el).borderTopLeftRadius"
+                assert field.evaluate(radius) == "4px"
+                assert arrow.evaluate(radius) == ("12px" if shape == "pill" else "4px")
+                folder = mode if shape == "pill" else f"{mode}-classic"
+                path = preview_dir / "custom" / "tauri" / folder / "custom-lock.png"
+                page.locator(".session-lock-card").screenshot(path=str(path), animations="disabled")
+                print(f"Checked lock radii and captured {folder}", flush=True)
+        browser.close()
+        if errors:
+            raise RuntimeError("Browser page errors: " + "; ".join(errors))
+        sys.exit(0)
+
     for mode in ["dark", "light"]:
         for shape in ["pill", "classic"]:
             folder = mode if shape == "pill" else f"{mode}-classic"
@@ -121,7 +151,7 @@ with sync_playwright() as playwright:
 
                 if case_id == "form-control-radius":
                     page.goto(f"{base}/preview/form-control-radius.html?theme={mode}", wait_until="domcontentloaded")
-                    page.evaluate("shape => { document.documentElement.dataset.buttonShape = shape; }", shape)
+                    page.evaluate("shape => { document.querySelector('.preview-tools').hidden = true; document.documentElement.dataset.buttonShape = shape; }", shape)
                     page.evaluate("async () => { await document.fonts.ready; return true; }")
                     main = page.locator("main")
                     box = main.evaluate(
@@ -151,13 +181,122 @@ with sync_playwright() as playwright:
                 page.evaluate("async () => { await document.fonts.ready; return true; }")
                 page.wait_for_timeout(100)
 
-                if case_id in {"bookmarks", "bookmarks-saved"}:
+                if case_id.startswith("settings-agent"):
+                    page.locator(".agent-mcp-clients .agent-mcp-client-card").nth(4).wait_for()
+                    if case_id == "settings-agent-cli":
+                        page.locator("#agent-mcp-tab-cli").click()
+                        page.locator(".agent-mcp-direct-cli-card").wait_for()
+                    if case_id != "settings-agent":
+                        page.locator(".ft-subtab-bar").evaluate("""(bar, name) => {
+                            let pane = bar.parentElement
+                            while (pane && !(pane.scrollHeight > pane.clientHeight && /auto|scroll/.test(getComputedStyle(pane).overflowY))) pane = pane.parentElement
+                            if (!pane) throw Error("Missing agent settings scroll region")
+                            const y = el => el.getBoundingClientRect().top - bar.closest(".settings-modal").getBoundingClientRect().top
+                            if (name === "settings-agent-scope") pane.scrollTop += y(document.querySelector(".agent-mcp-connection-options")) - 130
+                            else if (name === "settings-agent-mcp") pane.scrollTop += y(bar) - 68
+                            else pane.scrollTop = pane.scrollHeight
+                        }""", case_id)
+                    page.mouse.move(0,0)
+                    page.wait_for_timeout(320)
+                elif case_id.startswith("server-") or case_id in {"settings-local-terminal","settings-security-actions","settings-sync"}:
+                    if case_id == "server-topology":
+                        page.locator(".server-topology__node").first.click()
+                        page.locator(".server-topology__identity").wait_for()
+                    elif case_id == "server-list":
+                        page.get_by_text("列表", exact=True).first.click()
+                    elif case_id in {"server-security", "server-scrollback", "server-shell", "settings-local-terminal", "settings-security-actions", "settings-sync"}:
+                        if case_id == "settings-sync":
+                            control = page.locator(".sync-operations-card")
+                        elif case_id == "server-scrollback":
+                            control = page.locator(".terminal-scrollback-input")
+                        else:
+                            control = page.get_by_text("更换备份密码" if "security" in case_id else "恢复系统默认", exact=True).first
+                        control.wait_for()
+                        control.evaluate("""(el, history) => {
+                            let pane = el.parentElement
+                            while (pane && !(pane.scrollHeight > pane.clientHeight && /auto|scroll/.test(getComputedStyle(pane).overflowY))) pane = pane.parentElement
+                            if (!pane) throw Error("Missing settings scroll region")
+                            pane.scrollTop = history ? el.getBoundingClientRect().top - 166 : pane.scrollHeight
+                        }""", case_id == "server-scrollback")
+                    page.mouse.move(0,0)
+                    page.wait_for_timeout(320)
+                elif case_id.startswith("tools-"):
+                    module = case_id.split("-")[1]
+                    tab = ["services", "containers", "processes", "tmux"].index(module)
+                    page.locator(".host-tools-modules label").nth(tab).click()
+                    page.mouse.move(800, 0)
+                    rows = page.locator(".host-tools-row-trigger")
+                    rows.nth(1).wait_for()
+                    if case_id.endswith(("-detail", "-logs")):
+                        rows.first.click()
+                        page.locator(".host-tools-detail").wait_for()
+                    if case_id.endswith("-logs"):
+                        page.locator(".host-tools-detail button").nth(1).click()
+                        page.locator(".host-tools-detail pre", has_text="/health").wait_for()
+                elif case_id.startswith(("workspace-", "copilot-")):
+                    if case_id.startswith("workspace-"):
+                        expected = {"workspace-split": 2, "workspace-nested": 3}.get(case_id, 1)
+                        page.locator(".xterm").nth(expected - 1).wait_for()
+                        page.locator(".workspace-loading-state").first.wait_for(
+                            state="visible" if case_id == "workspace-connecting" else "hidden"
+                        )
+                        page.wait_for_timeout(350)
+                        if case_id == "workspace-path-focus":
+                            page.locator(".local-pane .pane-path-bar input").first.focus()
+                        elif case_id == "workspace-filter-focus":
+                            page.locator(".remote-pane .pane-filter-input").first.focus()
+                        elif case_id == "workspace-file-mode":
+                            page.locator(".file-pane-mode-select.dropdown-select-trigger").first.click()
+                            page.locator(".dropdown-select-menu").wait_for()
+                        elif case_id == "workspace-file-menu":
+                            page.locator(".remote-pane tbody tr", has_text="backup").first.click(button="right")
+                            page.locator(".file-context-menu").wait_for()
+                        elif case_id == "workspace-sftp":
+                            page.locator(".remote-capability-panel summary").click()
+                            page.locator(".remote-capability-panel__body").wait_for()
+                        elif case_id.startswith("workspace-send-"):
+                            page.locator(".command-folder-tab-temporary").click()
+                            page.locator(".session-send-target-picker .custom-select-trigger").click()
+                            page.locator(".custom-select-dropdown").wait_for()
+                            if case_id == "workspace-send-selected":
+                                page.locator(".custom-select-dropdown .custom-select-option").nth(2).click()
+                                page.locator(".session-send-target-item").first.click()
+                                page.locator(".session-send-target-item.is-checked").wait_for()
+                    if case_id.startswith("copilot-") or case_id == "workspace-ai":
+                        page.locator(".ai-copilot-conversation-back").click()
+                        if case_id == "copilot-delete":
+                            page.locator(".ai-copilot-conversation-list-item-delete").press("Enter")
+                        elif case_id != "copilot-history":
+                            page.locator(".ai-copilot-conversation-list-item-open").click()
+                            page.locator(".ai-copilot-panel pre").first.wait_for()
+                    page.mouse.move(800, 0)
+                    if case_id == "workspace-file-mode":
+                        page.locator(".dropdown-select-menu button").nth(1).hover()
+                    if case_id == "workspace-process-tip":
+                        page.locator(".process-hover-detail").first.hover()
+                        page.locator(".metric-hover-detail-tooltip").wait_for()
+                elif case_id.startswith("session-"):
+                    page.locator(".workspace-loading-state").first.wait_for(state="hidden")
+                    if case_id == "session-command-list":
+                        page.locator(".command-template-select").nth(1).wait_for(state="visible")
+                    if case_id == "session-tunnel-list":
+                        page.locator(".ssh-tunnel-row").nth(1).wait_for(state="visible")
+                    if case_id == "session-temporary":
+                        page.locator(".command-folder-tab-temporary").click()
+                        page.locator(".command-temporary-history").wait_for(state="visible")
+                elif case_id in {"bookmarks", "bookmarks-saved"}:
                     page.locator(".path-bookmarks-trigger").click()
                     page.locator(".path-bookmarks-dialog").wait_for(state="visible")
                     page.wait_for_timeout(100)
                 elif case_id == "runtime-tunnel":
                     page.locator(".ssh-tunnel-empty button").click()
                     page.locator(".ssh-tunnel-dialog").wait_for(state="visible")
+                elif case_id == "connection-saved":
+                    page.locator(".ssh-actions .primary-button").click()
+                    page.mouse.move(0, 0)
+                    page.locator(".connection-test-feedback").wait_for()
+                elif case_id == "connection-test-error":
+                    page.locator(".connection-error-bubble").wait_for()
                 elif case_id == "connection-network":
                     page.locator(".ssh-modal-nav button").filter(has_text="网络与代理").click()
                     page.locator(".ssh-modal-nav button.active").filter(has_text="网络与代理").wait_for()
@@ -185,6 +324,8 @@ with sync_playwright() as playwright:
                     page.locator(selector).hover()
                     page.wait_for_timeout(180)
 
+                if case_id.startswith("tools-"):
+                    page.mouse.move(800, 0)
                 locator = page.locator(capture_targets[case_id]).first
                 try:
                     locator.wait_for(state="visible")
@@ -213,7 +354,7 @@ with sync_playwright() as playwright:
                 )
             print(f"Captured {mode} / {shape}: {len(inventory)} images", flush=True)
 
-    for mode in ["dark", "light"]:
+    for mode in ([] if partial else ["dark", "light"]):
         for shape in ["pill", "classic"]:
             gallery = browser.new_page(viewport={"width": 1600, "height": 1000}, device_scale_factor=1)
             gallery.goto(f"{base}/preview/index.html?theme={mode}&shape={shape}", wait_until="domcontentloaded")
@@ -242,11 +383,11 @@ if errors:
 
 metrics_path = preview_dir / "metrics.json"
 if partial and metrics_path.exists():
-    existing_metrics = json.loads(metrics_path.read_text())
+    existing_metrics = json.loads(metrics_path.read_text(encoding="utf-8"))
     captured_ids = set(inventory)
     metrics = [entry for entry in existing_metrics if entry["id"] not in captured_ids] + metrics
 expected_total = len(full_inventory) * 4
 if len(metrics) != expected_total:
     raise RuntimeError(f"Expected {expected_total} total metrics entries, got {len(metrics)}")
-metrics_path.write_text(json.dumps(metrics, ensure_ascii=False, indent=2) + "\n")
-print(f"Captured {len(metrics)} renderer previews and refreshed all four overview images.")
+metrics_path.write_text(json.dumps(metrics, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+print(f"Captured {expected_count} renderer previews.")

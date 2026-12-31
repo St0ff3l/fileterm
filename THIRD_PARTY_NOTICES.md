@@ -29,7 +29,7 @@ fallible-streaming-iterator are bundled in `licenses/sqlite/LICENSE.txt`.
 FileTerm uses HarmonyOS Sans Fonts by default on Windows, Linux and the web.
 Copyright 2021 Huawei Device Co., Ltd.
 
-The variable fonts in `apps/tauri/src/renderer/assets/fonts/text/harmonyos-sans/`
+The variable fonts in `assets/ui/fonts/text/harmonyos-sans/`
 come from [Huawei Developers](https://developer.huawei.com/consumer/en/doc/design-guides/font-0000001828772001/)
 and ship unchanged with FileTerm. The HarmonyOS Sans Fonts License Agreement
 in `licenses/harmonyos-sans/LICENSE.txt` prohibits modifying the fonts and
@@ -37,7 +37,7 @@ redistributing or selling them separately.
 
 ### Outfit
 
-- Files: `apps/tauri/src/renderer/assets/fonts/text/outfit/*`
+- Files: `assets/ui/fonts/text/outfit/*`
 - Copyright: 2021 The Outfit Project Authors
 - License: SIL Open Font License 1.1
 - Source: <https://github.com/Outfitio/Outfit-Fonts>
@@ -45,7 +45,7 @@ redistributing or selling them separately.
 
 ### JetBrains Mono
 
-- Files: `apps/tauri/src/renderer/assets/fonts/text/jetbrains-mono/*`
+- Files: `assets/ui/fonts/text/jetbrains-mono/*`
 - Copyright: 2020 The JetBrains Mono Project Authors
 - License: SIL Open Font License 1.1
 - Source: <https://github.com/JetBrains/JetBrainsMono>
@@ -53,7 +53,7 @@ redistributing or selling them separately.
 
 ### Cascadia Code
 
-- Files: `apps/tauri/src/renderer/assets/fonts/text/cascadia-code/*`
+- Files: `assets/ui/fonts/text/cascadia-code/*`
 - Copyright: 2019 - Present, Microsoft Corporation, with Reserved Font Name Cascadia Code
 - License: SIL Open Font License 1.1
 - Source: <https://github.com/microsoft/cascadia-code/releases/tag/v2407.24>
@@ -62,7 +62,7 @@ redistributing or selling them separately.
 
 ### Geist
 
-- Files: `apps/tauri/src/renderer/assets/fonts/text/geist/*`
+- Files: `assets/ui/fonts/text/geist/*`
 - Copyright: 2024 The Geist Project Authors
 - License: SIL Open Font License 1.1
 - Source: <https://github.com/vercel/geist-font>
@@ -70,7 +70,7 @@ redistributing or selling them separately.
 
 ### Hanken Grotesk
 
-- Files: `apps/tauri/src/renderer/assets/fonts/text/hanken-grotesk/*`
+- Files: `assets/ui/fonts/text/hanken-grotesk/*`
 - Copyright: 2021 The Hanken Grotesk Project Authors
 - License: SIL Open Font License 1.1
 - Source: <https://github.com/marcologous/hanken-grotesk>
@@ -78,7 +78,7 @@ redistributing or selling them separately.
 
 ### Inter
 
-- Files: `apps/tauri/src/renderer/assets/fonts/text/inter/*`
+- Files: `assets/ui/fonts/text/inter/*`
 - Copyright: 2016 The Inter Project Authors
 - License: SIL Open Font License 1.1
 - Source: <https://github.com/rsms/inter>
@@ -86,7 +86,7 @@ redistributing or selling them separately.
 
 ### Noto Sans SC
 
-- Files: `apps/tauri/src/renderer/assets/fonts/text/noto-sans-sc/*`
+- Files: `assets/ui/fonts/text/noto-sans-sc/*`
 - Copyright: 2014-2021 Adobe, with Reserved Font Name "Source"
 - License: SIL Open Font License 1.1
 - Source: <https://github.com/google/fonts/tree/main/ofl/notosanssc>
@@ -98,22 +98,22 @@ redistributing or selling them separately.
 
 - FileTerm's monochrome file and folder symbols use SVG paths from [OpenAI Apps SDK UI](https://github.com/openai/apps-sdk-ui/tree/0f00143c7a639906f1621fe58e1b6be7b5bea46d/src/components/Icon/svg).
 - Copyright 2025 OpenAI. The MIT license is bundled in `licenses/openai-apps-sdk-ui/LICENSE.txt`.
-- FileTerm extracted the paths, view boxes and fill rules into `apps/tauri/src/renderer/assets/file-icons/openai.ts`. The application supplies the size, foreground color and file associations.
+- FileTerm extracted the paths, view boxes and fill rules into `assets/ui/file-icons/openai.ts`. The application supplies the size, foreground color and file associations.
 
 ### JetBrains New UI File Icon Theme Extended
 
 - The optional color theme uses original SVGs and file associations from [version 1.6.0 of the VS Code theme](https://github.com/St0ff3l/vscode-jetbrains-file-icon-theme/tree/ff5474ba7c3ff3e679134ca55b65f16ade459bd4/themes) by [fogio-org](https://github.com/fogio-org/vscode-jetbrains-file-icon-theme). Copyright (c) 2025 fogio-org. The MIT license is bundled in `licenses/jetbrains-file-icon-theme/LICENSE.txt`.
 - The included JetBrains SVGs marked Apache 2.0 retain their individual JetBrains s.r.o. and contributors copyright notices. The Apache License 2.0 text is bundled in `licenses/material-symbols/LICENSE.txt`.
-- FileTerm stores a subset of the original SVGs under `apps/tauri/src/renderer/assets/file-icons/jetbrains/` and normalizes the light and dark file associations to lowercase keys in `jetbrains.json`. The application supplies fallback icons. The extension code and font files are excluded.
+- FileTerm stores a subset of the original SVGs under `assets/ui/file-icons/jetbrains/` and normalizes the light and dark file associations to lowercase keys in `jetbrains.json`. The application supplies fallback icons. The extension code and font files are excluded.
 
 ### Material Symbols Outlined
 
-- Files: `apps/tauri/src/renderer/assets/icons/*/material-*.svg`
+- Files: `assets/ui/icons/*/material-*.svg`
 - Copyright: Google LLC
 - License: Apache License 2.0
 - Source: <https://github.com/google/material-design-icons>
 - Changes: FileTerm extracted the used glyph outlines from the previously bundled static 400-weight font into individual SVG files, preserving the original outlines and font baseline. The SVG files replace the application's icon font dependency.
-- Additional artwork: `apps/tauri/src/renderer/assets/icons/actions/material-fit_screen.svg` adapts the outlined `fit_screen` SVG from [`@material-design-icons/svg` 0.10.5](https://github.com/marella/material-design-icons) under Apache License 2.0. FileTerm removed the center rectangle and redrew the corners with rounded strokes.
+- Additional artwork: `assets/ui/icons/actions/material-fit_screen.svg` adapts the outlined `fit_screen` SVG from [`@material-design-icons/svg` 0.10.5](https://github.com/marella/material-design-icons) under Apache License 2.0. FileTerm removed the center rectangle and redrew the corners with rounded strokes.
 - Packaged license: `licenses/material-symbols/LICENSE.txt`
 
 ### Codicons (via Monaco Editor)

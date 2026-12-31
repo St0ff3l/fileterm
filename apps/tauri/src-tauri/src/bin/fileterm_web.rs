@@ -2,7 +2,7 @@ use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use fileterm_lib::runtime::{default_web_directories, AppHandle, WebRuntime};
+use fileterm_lib::runtime::{default_web_directories, AppHandle, StandaloneRuntime};
 use fileterm_lib::web::{build_router, initialize_runtime, shutdown_runtime, WebServerState};
 use tokio::net::TcpListener;
 
@@ -42,7 +42,7 @@ async fn main() {
         .unwrap_or_else(|| PathBuf::from(DEFAULT_WEB_DIST_DIR));
 
     let (data_dir, config_dir, home_dir) = default_web_directories();
-    let runtime = WebRuntime::new(data_dir, config_dir, home_dir);
+    let runtime = StandaloneRuntime::new(data_dir, config_dir, home_dir);
     let app = AppHandle::from_web(Arc::clone(&runtime));
 
     if let Err(error) = initialize_runtime(&app).await {

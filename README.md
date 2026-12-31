@@ -115,6 +115,8 @@ theme system   -> tokens -> vars -> skins -> terminal colors
 
 ## Architecture Principles
 
+Tauri remains the default desktop client (`npm run dev`, `npm run build`). The [GPUI client](./docs/plans/active/gpui-frontend.md) runs separately with `npm run dev:gpui` and builds with `npm run build:gpui`. Both use the same Rust services in their own processes, with separate data directories by default. The diagram below describes Tauri.
+
 ```txt
 Renderer UI
   -> Application State
@@ -139,9 +141,9 @@ See [docs/architecture.md](./docs/architecture.md) for the complete architecture
 
 - Node.js >= 22.12.0
 - npm
-- Rust stable, plus the Tauri system dependencies for your platform
+- Rustup with the toolchain specified in `apps/gpui/rust-toolchain.toml`. Windows builds also need MSVC and NASM.
 
-On Linux (Ubuntu/Debian) you also need the GTK and WebKit runtimes:
+The current Linux release pipeline also needs GTK and WebKit on Ubuntu/Debian.
 
 ```bash
 # Ubuntu 24.04 and newer
@@ -150,24 +152,28 @@ sudo apt install libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev
 # On Ubuntu 22.04, replace 4.1 with 4.0
 ```
 
-`npm run dev` requires a local graphical session. GTK cannot initialize over plain SSH, on a headless server, or in a Wayland session without XWayland. In those cases the launcher prints the current display environment and troubleshooting hints instead of a bare GTK panic.
+`cargo run --locked` requires a local graphical session. Set `FILETERM_DATA_DIR` to a separate absolute directory to try the migration with an empty library.
 
 ### Install and Run
 
 ```bash
 npm install
-npm run dev
+cd apps/gpui
+cargo run --locked
+cargo test --locked
+cargo build --release --locked
 ```
 
-`dev`, `build`, and `typecheck` build `@fileterm/core`, `@fileterm/shared`, and `@fileterm/storage` first, since their entry points resolve to `dist/`. No manual build step is needed after a fresh clone.
+On Windows, put NASM on PATH. For a per-user install, run this in PowerShell first `$env:Path += ";$env:LOCALAPPDATA\bin\NASM"`.
 
-### Common Commands
+### Commands from the repository root
 
 ```bash
-npm run dev
-npm run test
+npm run dev -w @fileterm/tauri
+npm run build -w @fileterm/tauri
+docker compose -f apps/tauri/web/compose.yaml up -d
+npm run test:tauri
 npm run typecheck
-npm run build
 npm run release:mac
 npm run release:win
 npm run release:linux
@@ -190,7 +196,10 @@ fileterm/
       src/
         bridge/              # typed Tauri command/event API
         renderer/            # React workspace UI
-      src-tauri/             # Rust commands, services, sessions, and bundling
+      src-tauri/             # Tauri IPC, desktop windows and Web server
+  crates/
+    fileterm-core/           # shared domain rules
+    fileterm-runtime/        # commands, sessions, services and storage
   packages/
     core/                    # domain types
     storage/                 # repository abstractions

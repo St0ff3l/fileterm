@@ -56,6 +56,9 @@ test('retention matches journal timestamps, append-order ties and stable task re
   assert.equal(history.length, 200)
   assert.equal(history[0], tasks[1])
   assert.equal(history.at(-1), tasks.at(-1))
-  const rust = readFileSync(new URL('../../src-tauri/src/services/transfers/model.rs', import.meta.url), 'utf8')
+  const rust = readFileSync(
+    new URL('../../../../crates/fileterm-runtime/src/services/transfers/model.rs', import.meta.url),
+    'utf8'
+  )
   assert.equal(Number(rust.match(/const JOURNAL_MAX_TASKS: usize = (\d+)/)[1]), shared.TRANSFER_HISTORY_LIMIT)
 })

@@ -97,7 +97,11 @@ pub fn open_child_window(app: &AppHandle, input: OpenWindowInput) -> Result<(), 
         .title(title)
         .inner_size(size.width, size.height)
         .min_inner_size(minimum.width, minimum.height);
-    let builder = if is_wayland() { builder } else { builder.center() };
+    let builder = if is_wayland() {
+        builder
+    } else {
+        builder.center()
+    };
     let window = builder
         .decorations(decorations)
         // Match Electron's `show: false` + `ready-to-show` lifecycle. Wry
@@ -121,7 +125,7 @@ pub fn open_child_window(app: &AppHandle, input: OpenWindowInput) -> Result<(), 
         })?;
     center_child_window_on_main(app, &window);
     #[cfg(target_os = "linux")]
-    crate::services::logging::linux_renderer::attach(&window);
+    crate::linux_renderer::attach(&window);
     watch_window_display_changes(&window, LogicalSize::new(min_width, min_height));
     #[cfg(any(target_os = "linux", target_os = "windows"))]
     {
@@ -131,7 +135,7 @@ pub fn open_child_window(app: &AppHandle, input: OpenWindowInput) -> Result<(), 
     #[cfg(target_os = "windows")]
     {
         prefer_windows_native_rounded_corners(&window);
-        crate::services::logging::track_webview_processes(&window);
+        crate::desktop::track_webview_processes(&window);
     }
     crate::services::logging::info(
         &crate::runtime_app(app),

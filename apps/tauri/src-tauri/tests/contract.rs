@@ -32,7 +32,7 @@ use serde_json::{json, Value};
 
 #[test]
 fn backup_snapshots_share_the_library_lock_without_holding_it_during_upload() {
-    let source = include_str!("../src/services/webdav/bundle.rs");
+    let source = include_str!("../../../../crates/fileterm-runtime/src/services/webdav/bundle.rs");
     let snapshot = source
         .split("async fn local_backup_snapshot")
         .nth(1)
@@ -51,8 +51,8 @@ fn backup_snapshots_share_the_library_lock_without_holding_it_during_upload() {
     assert!(lock < snapshot.find("ssh_keys::export_for_backup").unwrap());
     assert!(lock < snapshot.find("dependencies::export_at").unwrap());
     for upload in [
-        include_str!("../src/services/webdav/sync.rs"),
-        include_str!("../src/services/s3_backup/sync.rs"),
+        include_str!("../../../../crates/fileterm-runtime/src/services/webdav/sync.rs"),
+        include_str!("../../../../crates/fileterm-runtime/src/services/s3_backup/sync.rs"),
     ] {
         assert!(!upload.contains("library_mutation.lock()"));
     }
@@ -97,26 +97,26 @@ fn command_body<'a>(source: &'a str, name: &str) -> &'a str {
 
 fn commands_source() -> &'static str {
     concat!(
-        include_str!("../src/commands/terminal_input.rs"),
-        include_str!("../src/commands/connection_preferences.rs"),
-        include_str!("../src/commands/import_commands.rs"),
-        include_str!("../src/commands/interaction_commands.rs"),
-        include_str!("../src/commands/platform_commands.rs"),
-        include_str!("../src/commands/serial_commands.rs"),
-        include_str!("../src/commands/terminal_commands.rs"),
-        include_str!("../src/commands/transfer_commands.rs"),
-        include_str!("../src/commands/tunnel_commands.rs"),
-        include_str!("../src/commands/workspace_commands.rs"),
-        include_str!("../src/commands/window_commands.rs"),
-        include_str!("../src/commands/session_runtime.rs"),
-        include_str!("../src/commands/session_spawn.rs"),
-        include_str!("../src/commands/tab_layout.rs"),
-        include_str!("../src/commands/tab_lifecycle.rs"),
-        include_str!("../src/commands/ui_preferences.rs"),
-        include_str!("../src/commands/ui_preferences_commands.rs"),
-        include_str!("../src/commands/profile_commands.rs"),
-        include_str!("../src/commands/remote_file_commands.rs"),
-        include_str!("../src/commands/ai_commands.rs"),
+        include_str!("../../../../crates/fileterm-runtime/src/commands/terminal_input.rs"),
+        include_str!("../../../../crates/fileterm-runtime/src/commands/connection_preferences.rs"),
+        include_str!("../../../../crates/fileterm-runtime/src/commands/import_commands.rs"),
+        include_str!("../../../../crates/fileterm-runtime/src/commands/interaction_commands.rs"),
+        include_str!("../../../../crates/fileterm-runtime/src/commands/platform_commands.rs"),
+        include_str!("../../../../crates/fileterm-runtime/src/commands/serial_commands.rs"),
+        include_str!("../../../../crates/fileterm-runtime/src/commands/terminal_commands.rs"),
+        include_str!("../../../../crates/fileterm-runtime/src/commands/transfer_commands.rs"),
+        include_str!("../../../../crates/fileterm-runtime/src/commands/tunnel_commands.rs"),
+        include_str!("../../../../crates/fileterm-runtime/src/commands/workspace_commands.rs"),
+        include_str!("../../../../crates/fileterm-runtime/src/commands/window_commands.rs"),
+        include_str!("../../../../crates/fileterm-runtime/src/commands/session_runtime.rs"),
+        include_str!("../../../../crates/fileterm-runtime/src/commands/session_spawn.rs"),
+        include_str!("../../../../crates/fileterm-runtime/src/commands/tab_layout.rs"),
+        include_str!("../../../../crates/fileterm-runtime/src/commands/tab_lifecycle.rs"),
+        include_str!("../../../../crates/fileterm-runtime/src/commands/ui_preferences.rs"),
+        include_str!("../../../../crates/fileterm-runtime/src/commands/ui_preferences_commands.rs"),
+        include_str!("../../../../crates/fileterm-runtime/src/commands/profile_commands.rs"),
+        include_str!("../../../../crates/fileterm-runtime/src/commands/remote_file_commands.rs"),
+        include_str!("../../../../crates/fileterm-runtime/src/commands/ai_commands.rs"),
     )
 }
 
@@ -357,9 +357,11 @@ fn contract_events_use_namespace_colon_name() {
 #[test]
 fn transfer_updates_do_not_broadcast_workspace_snapshots() {
     let source = concat!(
-        include_str!("../src/services/transfers/mod.rs"),
-        include_str!("../src/services/transfers/runtime.rs"),
-        include_str!("../src/services/transfers/directory_execution.rs"),
+        include_str!("../../../../crates/fileterm-runtime/src/services/transfers/mod.rs"),
+        include_str!("../../../../crates/fileterm-runtime/src/services/transfers/runtime.rs"),
+        include_str!(
+            "../../../../crates/fileterm-runtime/src/services/transfers/directory_execution.rs"
+        ),
     );
     assert!(
         source.contains("EventTarget::webview_window(\"main\")")
@@ -417,9 +419,12 @@ fn ui_preference_setter_returns_the_shared_contract_shape() {
         source.contains("Ok(preferences)"),
         "app_set_ui_preferences must not resolve with an empty IPC payload"
     );
+    let adapter = include_str!("../src/desktop.rs");
     assert!(
-        source.contains("install_localized_application_menu")
-            && source.contains("install_localized_tray_menu"),
+        source.contains("host.install_application_menu(preferences.locale")
+            && source.contains("host.install_tray_menu(preferences.locale")
+            && adapter.contains("crate::install_localized_application_menu(&self.0, en)")
+            && adapter.contains("crate::install_localized_tray_menu(&self.0, en)"),
         "locale changes must refresh both the application and tray menus"
     );
 }
@@ -477,33 +482,33 @@ fn profile_and_command_mutations_are_serialized_and_broadcast() {
 #[test]
 fn protocol_workers_publish_connected_closed_and_error_states() {
     let ssh_worker_source = concat!(
-        include_str!("../src/sessions/ssh/runtime.rs"),
-        include_str!("../src/sessions/ssh/worker/loop.rs"),
-        include_str!("../src/sessions/ssh/worker/remote_exec.rs"),
-        include_str!("../src/sessions/ssh/worker/without_sftp.rs"),
-        include_str!("../src/sessions/ssh/worker/dispatch.rs"),
+        include_str!("../../../../crates/fileterm-runtime/src/sessions/ssh/runtime.rs"),
+        include_str!("../../../../crates/fileterm-runtime/src/sessions/ssh/worker/loop.rs"),
+        include_str!("../../../../crates/fileterm-runtime/src/sessions/ssh/worker/remote_exec.rs"),
+        include_str!("../../../../crates/fileterm-runtime/src/sessions/ssh/worker/without_sftp.rs"),
+        include_str!("../../../../crates/fileterm-runtime/src/sessions/ssh/worker/dispatch.rs"),
     );
     let protocols = [
         ("SSH", ssh_worker_source),
         (
             "FTP",
             concat!(
-                include_str!("../src/sessions/ftp/worker.rs"),
-                include_str!("../src/sessions/ftp/transport.rs"),
+                include_str!("../../../../crates/fileterm-runtime/src/sessions/ftp/worker.rs"),
+                include_str!("../../../../crates/fileterm-runtime/src/sessions/ftp/transport.rs"),
             ),
         ),
         (
             "Telnet",
             concat!(
-                include_str!("../src/sessions/telnet/mod.rs"),
-                include_str!("../src/sessions/telnet/worker.rs"),
+                include_str!("../../../../crates/fileterm-runtime/src/sessions/telnet/mod.rs"),
+                include_str!("../../../../crates/fileterm-runtime/src/sessions/telnet/worker.rs"),
             ),
         ),
         (
             "Serial",
             concat!(
-                include_str!("../src/sessions/serial/mod.rs"),
-                include_str!("../src/sessions/serial/worker.rs"),
+                include_str!("../../../../crates/fileterm-runtime/src/sessions/serial/mod.rs"),
+                include_str!("../../../../crates/fileterm-runtime/src/sessions/serial/worker.rs"),
             ),
         ),
     ];
@@ -522,7 +527,7 @@ fn ssh_source_facades_keep_responsibility_fragments_local() {
     let facades: &[(&str, &str, &[&str])] = &[
         (
             "files",
-            include_str!("../src/sessions/ssh/files.rs"),
+            include_str!("../../../../crates/fileterm-runtime/src/sessions/ssh/files.rs"),
             &[
                 "sftp_files.rs",
                 "transfer_io.rs",
@@ -532,7 +537,7 @@ fn ssh_source_facades_keep_responsibility_fragments_local() {
         ),
         (
             "shell",
-            include_str!("../src/sessions/ssh/shell.rs"),
+            include_str!("../../../../crates/fileterm-runtime/src/sessions/ssh/shell.rs"),
             &[
                 "shell/cwd.rs",
                 "shell/root_access.rs",
@@ -541,7 +546,7 @@ fn ssh_source_facades_keep_responsibility_fragments_local() {
         ),
         (
             "authentication",
-            include_str!("../src/sessions/ssh/authentication.rs"),
+            include_str!("../../../../crates/fileterm-runtime/src/sessions/ssh/authentication.rs"),
             &[
                 "authentication/common.rs",
                 "authentication/primary.rs",
@@ -550,7 +555,7 @@ fn ssh_source_facades_keep_responsibility_fragments_local() {
         ),
         (
             "transport",
-            include_str!("../src/sessions/ssh/transport.rs"),
+            include_str!("../../../../crates/fileterm-runtime/src/sessions/ssh/transport.rs"),
             &[
                 "transport/host.rs",
                 "transport/jump.rs",
@@ -574,9 +579,11 @@ fn ssh_source_facades_keep_responsibility_fragments_local() {
 #[test]
 fn local_ftp_and_ssh_file_editors_share_file_encoding() {
     for source in [
-        include_str!("../src/sessions/local_files/file_operations.rs"),
-        include_str!("../src/sessions/ftp/types.rs"),
-        include_str!("../src/sessions/ssh/shell.rs"),
+        include_str!(
+            "../../../../crates/fileterm-runtime/src/sessions/local_files/file_operations.rs"
+        ),
+        include_str!("../../../../crates/fileterm-runtime/src/sessions/ftp/types.rs"),
+        include_str!("../../../../crates/fileterm-runtime/src/sessions/ssh/shell.rs"),
     ] {
         assert!(
             source.contains("file_encoding"),

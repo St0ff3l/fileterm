@@ -269,9 +269,7 @@ async function run(mode, slowdown, repetition) {
     await page.setContent('<main id="panes" style="display:grid;grid-template-columns:repeat(2,1fr)"></main>')
     await page.addStyleTag({ path: root + 'node_modules/@xterm/xterm/css/xterm.css' })
     await page.addStyleTag({ path: root + 'apps/tauri/src/renderer/xterm-adapters/xterm-compat.css' })
-    const font = readFileSync(
-      root + 'apps/tauri/src/renderer/assets/fonts/text/jetbrains-mono/JetBrainsMono-400.ttf'
-    ).toString('base64')
+    const font = readFileSync(root + 'assets/ui/fonts/text/jetbrains-mono/JetBrainsMono-400.ttf').toString('base64')
     await page.addStyleTag({
       content: `@font-face {font-family: 'Benchmark Mono';src:url(data:font/ttf;base64,${font})}`
     })

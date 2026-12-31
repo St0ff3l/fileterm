@@ -25,7 +25,7 @@ try {
     await page.addStyleTag({ content: readFileSync(new URL('xterm-compat.css', source), 'utf8') })
     const font = readFileSync(
       process.env.TERMINAL_TEST_FONT_PATH ||
-        new URL('../assets/fonts/text/jetbrains-mono/JetBrainsMono-400.ttf', source)
+        new URL('../../../../assets/ui/fonts/text/jetbrains-mono/JetBrainsMono-400.ttf', import.meta.url)
     ).toString('base64')
     await page.addStyleTag({
       content: `@font-face { font-family: 'Selection Test Mono'; src: url(data:font/ttf;base64,${font}) }`

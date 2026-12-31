@@ -1,0 +1,539 @@
+mod credentials;
+mod diagnostics;
+mod draft;
+pub(crate) mod feedback;
+pub(crate) mod fields;
+mod forwards;
+mod indicator;
+pub(crate) mod interfaces;
+mod jump;
+mod key_import;
+pub(crate) mod network;
+mod options;
+mod picker;
+mod preferences;
+pub(crate) mod routing;
+mod segments;
+pub(crate) mod shared_routes;
+mod tags;
+mod terminal;
+mod view;
+
+use std::{collections::HashMap, time::Duration};
+
+use crate::ui::select::Choice;
+use draft::{forget_test_fingerprints, new_form, saved_form};
+use fileterm_lib::{commands, services, storage};
+use gpui_kit::{Context, FocusHandle, Window};
+use serde_json::Value;
+
+use crate::{Workspace, store::normalize_host, tr};
+
+pub(crate) struct Editor {
+    form: Value,
+    defaults: Value,
+    drafts: HashMap<String, Value>,
+    editing: Option<(String, String)>,
+    section: &'static str,
+    show_low_resource_help: bool,
+    pub(crate) focus: FocusHandle,
+    previous_focus: Option<FocusHandle>,
+    revision: String,
+    feedback: Option<Result<String, String>>,
+    testing: bool,
+    cooldown: bool,
+    keys: Vec<Value>,
+    key_import: Option<key_import::KeyImport>,
+    alias_revision: u64,
+    proxies: Vec<Value>,
+    interfaces: interfaces::Interfaces,
+    tunnels: Vec<Value>,
+    has_http_tunnels: bool,
+    routing: routing::State,
+    endpoints: Vec<Value>,
+    endpoint_version: String,
+    certificate_version: u64,
+    watch: Option<String>,
+    _picker_lifetime: gpui_kit::Subscription,
+    endpoint_error: Option<String>,
+    scan: Option<picker::Scan>,
+    picker: Option<String>,
+}
+
+fn protocol(form: &Value) -> &str {
+    if form["type"] == "ssh" && form["authType"] == "sshConfig" {
+        "ssh-config"
+    } else {
+        form["type"].as_str().unwrap_or("ssh")
+    }
+}
+
+impl Editor {
+    fn change_metric(&mut self, revision: &str, field: &'static str, value: Value) -> bool {
+        if self.testing
+            || self.revision != revision
+            || self.form["type"] != "ssh"
+            || self.form["deviceMode"] == "network-device"
+            || self.form["enableResourceMonitoring"] == false
+            || !matches!(
+                field,
+                "resourceMonitoringMetrics" | "resourceMonitoringMetricOrder"
+            )
+            || !value.is_array()
+        {
+            return false;
+        }
+        self.change(field, value);
+        true
+    }
+
+    pub(crate) fn accept_test_fingerprint(&mut self, request: &Value) {
+        let rdp = request["protocol"] == "rdp";
+        let profile = request["profileId"].as_str().unwrap_or_default();
+        let port = self.form["port"]
+            .as_u64()
+            .or_else(|| self.form["port"].as_str()?.trim().parse().ok());
+        let Ok(address) = normalize_host(self.form["host"].as_str().unwrap_or_default()) else {
+            return;
+        };
+        if !self.testing
+            || request["kind"] != "host-verification"
+            || !request["tabId"]
+                .as_str()
+                .is_some_and(|id| id.starts_with("connection-test-"))
+            || request["authenticationTarget"] == "jump-host"
+            || ((!rdp || !profile.is_empty()) && profile != self.editing_id().unwrap_or_default())
+            || request["fingerprint"].as_str().is_none_or(str::is_empty)
+            || normalize_host(request["host"].as_str().unwrap_or_default()).ok() != Some(address)
+            || port.is_none()
+            || request["port"].as_u64() != port
+        {
+            return;
+        }
+        let field = match (rdp, self.form["type"].as_str()) {
+            (false, Some("ssh" | "sftp")) => "trustedHostFingerprint",
+            (true, Some("rdp")) => "rdpFingerprint",
+            _ => return,
+        };
+        self.form[field] = request["fingerprint"].clone();
+    }
+
+    fn finish_test(
+        &mut self,
+        revision: &str,
+        locked: bool,
+        result: Result<String, String>,
+    ) -> bool {
+        if !self.testing || self.revision != revision {
+            return false;
+        }
+        self.testing = false;
+        self.cooldown = !locked;
+        self.feedback = (!locked).then_some(result);
+        true
+    }
+
+    fn editing_id(&self) -> Option<&str> {
+        self.editing
+            .as_ref()
+            .filter(|(_, kind)| self.form["type"] == *kind)
+            .map(|(id, _)| id.as_str())
+    }
+
+    fn change(&mut self, key: &'static str, value: Value) {
+        if self.testing {
+            return;
+        }
+        self.feedback = None;
+        if matches!(key, "authType" | "protocol" | "privateKeyId") {
+            self.key_import = None;
+        }
+        if key == "host" && protocol(&self.form) == "ssh-config" && !self.endpoints.is_empty() {
+            self.endpoint_version = storage::new_id("aliases");
+        }
+        if key == "host"
+            && protocol(&self.form) == "ssh-config"
+            && (self.form["name"] == self.form["host"]
+                || self.form["name"]
+                    .as_str()
+                    .is_none_or(|s| s.trim().is_empty()))
+        {
+            self.form["name"] = value.clone();
+            self.alias_revision = self.alias_revision.wrapping_add(1);
+        }
+        if self.change_network(key, &value) {
+            return;
+        }
+        if key == "endpoint" {
+            self.pick_endpoint(&value);
+            return;
+        }
+        if key == "tunnelProfileId" {
+            self.set_tunnel(&value);
+            return;
+        }
+        if key == "privateKeyId" && value.as_str().is_some_and(|v| !v.is_empty()) {
+            self.form["privateKeyPath"] = Value::Null;
+        }
+        if key == "deviceMode"
+            && value == "network-device"
+            && self.form["networkDeviceVendor"].is_null()
+        {
+            self.form["networkDeviceVendor"] = "auto".into();
+        }
+        if key == "lowResource" {
+            if self.form["type"] != "ssh" || self.form["deviceMode"] == "network-device" {
+                return;
+            }
+            let enabled = value == true;
+            for name in ["enableExecChannel", "enableResourceMonitoring"] {
+                self.change(name, (!enabled && self.defaults[name] != false).into());
+            }
+            self.form["sftpEnabled"] = (!enabled).into();
+            self.form["connectTimeoutSeconds"] = if enabled {
+                draft::number(&self.form["connectTimeoutSeconds"])
+                    .unwrap_or(30)
+                    .max(60)
+            } else {
+                30
+            }
+            .into();
+            self.revision = storage::new_id("draft");
+            return;
+        }
+        if key == "protocol" {
+            self.switch_protocol(value.as_str().unwrap_or_default());
+            return;
+        }
+        if key == "rdpMode" {
+            self.form["rdpStandardSecurity"] = (value == "standard").into();
+            self.form["rdpTlsOnly"] = match value.as_str() {
+                Some("nla") => false.into(),
+                Some("tls" | "tls-prompt") => true.into(),
+                _ => Value::Null,
+            };
+            self.form["rdpPromptForLogin"] = (value == "tls-prompt").into();
+            return;
+        }
+        if key == "securityMode" {
+            let port = draft::number(&self.form["port"]);
+            self.form["secure"] = (value != "none").into();
+            if value == "implicit" && port == Some(21) {
+                self.form["port"] = 990.into();
+            } else if value != "implicit" && port == Some(990) {
+                self.form["port"] = 21.into();
+            }
+            self.revision = storage::new_id("draft");
+        }
+        if key == "devicePath" {
+            // Rebuild just the picker. A manual edit clears any previous USB identity.
+            if self.form[key] != value {
+                self.endpoint_version = storage::new_id("endpoints");
+            }
+            for field in [
+                "deviceSerialNumber",
+                "deviceVendorId",
+                "deviceProductId",
+                "devicePortType",
+            ] {
+                self.form[field] = Value::Null;
+            }
+        }
+        if matches!(key, "host" | "port" | "jumpProfileId" | "jumpProfileIds")
+            && value != self.form[key]
+        {
+            forget_test_fingerprints(&mut self.form);
+            if self.form["type"] == "ftp"
+                && self.form["certificateFingerprint"]
+                    .as_str()
+                    .is_some_and(|s| !s.is_empty())
+            {
+                self.form["certificateFingerprint"] = Value::Null;
+                self.certificate_version = self.certificate_version.wrapping_add(1);
+            }
+        }
+        if key == "useEmptyPassword" && value == true {
+            self.change("password", "".into());
+            self.revision = storage::new_id("draft");
+        }
+        if key == "password"
+            && value.as_str().is_some_and(|s| !s.is_empty())
+            && self.form["useEmptyPassword"] == true
+        {
+            self.change("useEmptyPassword", false.into());
+        }
+        if key == "password" && value.is_null() {
+            self.revision = storage::new_id("draft");
+        }
+        if let Some(overrides) = self
+            .form
+            .get_mut("connectionOverrides")
+            .and_then(Value::as_object_mut)
+        {
+            overrides.remove(key);
+        }
+        self.form[key] = value;
+    }
+}
+
+impl Workspace {
+    pub(crate) fn edit_profile(
+        &mut self,
+        id: Option<String>,
+        copy: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.store.locked || !self.interactions.is_empty() {
+            return;
+        }
+        if self.editor.is_some() {
+            if let Some(child) = self.editor_window {
+                let _ = child.update(cx, |_, w, _| w.activate_window());
+            }
+            return;
+        }
+        let defaults = self.store.preferences["connectionDefaults"].clone();
+        let mut form = if let Some(id) = &id {
+            let Some(profile) = self.store.profiles.iter().find(|p| p["id"] == *id) else {
+                return self
+                    .show_error(tr(self.zh, "连接不存在", "Connection not found").into(), cx);
+            };
+            saved_form(profile, &defaults)
+        } else {
+            new_form("ssh", &defaults)
+        };
+        if copy {
+            draft::prepare_copy(&mut form, self.zh);
+        }
+        let app = &self.store.app;
+        let mut feedback = None;
+        let mut load = |result: Result<Vec<Value>, fileterm_lib::AppError>| {
+            result.unwrap_or_else(|error| {
+                feedback = Some(Err(error.to_string()));
+                vec![]
+            })
+        };
+        let keys = load(commands::app_list_ssh_keys(app.clone()));
+        let proxies = load(services::proxies::list(app));
+        let tunnels = load(services::tunnels::list(app));
+        let has_http_tunnels = tunnels.iter().any(|t| t["type"] == "http");
+        let tunnels = tunnels.into_iter().filter(|t| t["type"] == "ssh").collect();
+        self.editor = Some(Editor {
+            editing: id
+                .filter(|_| !copy)
+                .map(|id| (id, form["type"].as_str().unwrap_or_default().to_owned())),
+            form,
+            defaults,
+            drafts: HashMap::new(),
+            section: "general",
+            show_low_resource_help: false,
+            focus: cx.focus_handle(),
+            previous_focus: window.focused(cx),
+            revision: storage::new_id("draft"),
+            feedback,
+            testing: false,
+            cooldown: false,
+            keys,
+            key_import: None,
+            alias_revision: 0,
+            proxies,
+            interfaces: Default::default(),
+            tunnels,
+            has_http_tunnels,
+            routing: Default::default(),
+            endpoints: Vec::new(),
+            endpoint_version: String::new(),
+            certificate_version: 0,
+            watch: None,
+            _picker_lifetime: Self::observe_picker_lock(cx),
+            endpoint_error: None,
+            scan: None,
+            picker: None,
+        });
+        if let Some(editor) = &mut self.editor {
+            editor.refresh_forwards();
+        }
+        self.watch_endpoints(cx);
+        self.open_editor_window(window, cx);
+        if !self.editor_opening
+            && self.editor_window.is_none()
+            && let Some(editor) = &self.editor
+        {
+            window.focus(&editor.focus, cx);
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn close_editor(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.interactions.is_empty()
+            || self.editor.as_ref().is_some_and(|editor| editor.testing)
+        {
+            return;
+        }
+        let previous = self.editor.take().and_then(|editor| editor.previous_focus);
+        if self.editor_window.take().is_some() {
+            window.remove_window();
+        } else if let Some(focus) = previous {
+            window.focus(&focus, cx);
+        }
+        cx.notify();
+    }
+
+    fn submit_editor(&mut self, test: bool, cx: &mut Context<Self>) {
+        let Some(editor) = self.editor.as_mut() else {
+            return;
+        };
+        if self.store.locked
+            || editor.testing
+            || editor.key_import.is_some()
+            || editor.routing.busy()
+            || (test && editor.cooldown)
+        {
+            return;
+        }
+        let zh = self.zh;
+        let id = editor.editing_id().map(str::to_owned);
+        let payload = match editor.jump_error(&self.store.profiles, zh) {
+            Some(error) => Err(error),
+            None => editor.payload(zh),
+        };
+        if payload.is_err()
+            && (!network::jumps(&editor.form).is_empty()
+                || (editor.form["type"] == "ssh"
+                    && editor.form["forwards"]
+                        .as_array()
+                        .is_some_and(|a| !a.is_empty()))
+                || network::proxy_mode(&editor.form) != "none")
+        {
+            editor.section = "network";
+        }
+        if !test {
+            match payload.and_then(|input| self.store.save_profile(id.as_deref(), input)) {
+                Err(error) => editor.feedback = Some(Err(error)),
+                Ok(id) => {
+                    if let Some(profile) = self.store.profiles.iter().find(|p| p["id"] == id) {
+                        if editor.editing_id() != Some(id.as_str()) {
+                            editor.routing = Default::default();
+                        }
+                        editor.form = saved_form(profile, &editor.defaults);
+                        editor.editing =
+                            Some((id, profile["type"].as_str().unwrap_or_default().into()));
+                        editor.drafts.clear();
+                        editor.scan = None;
+                        editor.picker = None;
+                        editor.revision = storage::new_id("draft");
+                        editor.feedback = Some(Ok(tr(zh, "连接已保存", "Connection saved").into()));
+                        let revision = editor.revision.clone();
+                        cx.spawn(async move|ws,cx|{
+                            cx.background_executor().timer(Duration::from_millis(2500)).await;
+                            let _=ws.update(cx,|ws,cx|{
+                                if let Some(e)=&mut ws.editor && e.revision==revision && !e.testing && matches!(&e.feedback,Some(Ok(message)) if message==tr(zh,"连接已保存","Connection saved")) {
+                                    e.feedback=None;cx.notify();
+                                }
+                            });
+                        }).detach();
+                        if editor.section == "network" && !editor.routing_ready() {
+                            self.run_route(routing::Action::Read, cx);
+                        }
+                    } else {
+                        editor.feedback = Some(Err(tr(
+                            zh,
+                            "找不到刚保存的连接",
+                            "Saved connection not found",
+                        )
+                        .into()));
+                    }
+                }
+            }
+            cx.notify();
+            return;
+        }
+        let input = match payload.and_then(|input| self.store.profile_input(id.as_deref(), input)) {
+            Ok(input) => input,
+            Err(error) => {
+                editor.feedback = Some(Err(error));
+                cx.notify();
+                return;
+            }
+        };
+        editor.testing = true;
+        editor.feedback = None;
+        let revision = editor.revision.clone();
+        // The test harness drives the same busy, completion and retry paths
+        // without scheduling a connection on the service runtime.
+        let task = (!cfg!(test)).then(|| {
+            let app = self.store.app.clone();
+            let svn = editor.form["type"] == "svn";
+            self.store.runtime.spawn(async move {
+                commands::app_test_connection(app, "main".into(), id, input)
+                    .await
+                    .map_err(|error| diagnostics::test_failure(&error.to_string(), zh, svn))
+            })
+        });
+        let success = if matches!(editor.form["type"].as_str(), Some("rdp" | "vnc")) {
+            tr(
+                zh,
+                "已通过连接检查。打开会话时将验证账号密码。",
+                "Connection check passed. Credentials are verified when you open the session.",
+            )
+        } else if editor.form["type"] == "ssh" {
+            tr(
+                zh,
+                "SSH 认证成功。终端将在打开连接时验证。",
+                "SSH authentication succeeded. The terminal is checked when you connect.",
+            )
+        } else {
+            tr(
+                zh,
+                "连接测试成功，可以保存。",
+                "Connection test succeeded. You can save it.",
+            )
+        };
+        let focus = editor.focus.clone();
+        cx.spawn(async move |view, cx| {
+            let result = match task {
+                Some(task) => task.await.unwrap_or_else(|error| Err(error.to_string())),
+                None => Ok(()),
+            };
+            let _ = view.update(cx, |view, cx| {
+                if let Some(editor) = &mut view.editor
+                    && editor.finish_test(
+                        &revision,
+                        view.store.locked,
+                        result.map(|_| success.to_owned()),
+                    )
+                {
+                    cx.notify();
+                }
+            });
+            cx.background_executor().timer(Duration::from_secs(5)).await;
+            let _ = view.update(cx, |view, cx| {
+                if let Some(editor) = &mut view.editor
+                    && editor.focus == focus
+                {
+                    editor.cooldown = false;
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+}
+
+#[cfg(test)]
+mod tests;
+
+impl Workspace {
+    pub(crate) fn create_svn(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        if self.editor.is_some() {
+            return;
+        }
+        self.edit_profile(None, false, w, cx);
+        if let Some(e) = &mut self.editor {
+            e.switch_protocol("svn");
+            cx.notify();
+        }
+    }
+}

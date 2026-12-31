@@ -66,7 +66,7 @@ try {
       ['Test Mono', 'jetbrains-mono/JetBrainsMono-700.ttf', '700'],
       ['Test CJK', 'noto-sans-sc/NotoSansSC-Variable.ttf', '100 900']
     ]) {
-      const data = readFileSync(new URL(`assets/fonts/text/${path}`, source)).toString('base64')
+      const data = readFileSync(new URL(`../../../../assets/ui/fonts/text/${path}`, import.meta.url)).toString('base64')
       await page.addStyleTag({
         content: `@font-face{font-family:'${family}';font-weight:${weight};src:url(data:font/ttf;base64,${data})}`
       })

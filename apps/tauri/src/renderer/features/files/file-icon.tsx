@@ -1,12 +1,12 @@
 import { memo } from 'react'
 import { useFileIconTheme } from '../../app/file-icon-theme'
-import { fileIcons } from '../../assets/file-icons/openai'
+import { fileIcons } from '../../../../../../assets/ui/file-icons/openai'
 import { jetBrainsFileIcon } from './jetbrains-file-icon'
 import { monochromeFileIcon } from './file-kind'
 import './file-icon.css'
 
 // Keep the optional SVGs out of the default JS bundle. Only visible file types load an image.
-const icons = import.meta.glob<string>('../../assets/file-icons/jetbrains/*/*.svg', {
+const icons = import.meta.glob<string>('../../../../../../assets/ui/file-icons/jetbrains/*/*.svg', {
   eager: true,
   query: '?no-inline',
   import: 'default'
@@ -37,7 +37,7 @@ export const FileIcon = memo(function FileIcon({
   }
   if (theme !== 'fileterm') {
     const key = jetBrainsFileIcon(leaf, folder, theme)
-    const src = key && icons['../../assets/file-icons/jetbrains/' + key]
+    const src = key && icons['../../../../../../assets/ui/file-icons/jetbrains/' + key]
     if (src) return <img {...props} src={src} alt="" draggable={false} />
   }
   const kind = folder ? (expanded ? 'FolderOpen' : 'Folder') : monochromeFileIcon(leaf)

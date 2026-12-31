@@ -2,7 +2,6 @@ use tauri::ipc::Channel;
 use tauri::{AppHandle, WebviewWindow};
 
 use crate::commands as shared;
-use crate::runtime::StreamChannel;
 use crate::AppError;
 
 #[tauri::command]
@@ -152,7 +151,7 @@ pub async fn app_start_ai_chat(
         crate::runtime_app(&app),
         window.label().to_string(),
         input,
-        StreamChannel::from_tauri(channel),
+        super::stream_channel(channel),
     )
     .await
 }
@@ -168,7 +167,7 @@ pub async fn app_retry_ai_chat(
         crate::runtime_app(&app),
         window.label().to_string(),
         input,
-        StreamChannel::from_tauri(channel),
+        super::stream_channel(channel),
     )
     .await
 }

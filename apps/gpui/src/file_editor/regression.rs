@@ -1,0 +1,186 @@
+use super::{Document, WHITESPACE, controls::Action};
+use crate::{Workspace, visual::open_workspace};
+use gpui_kit::{App, Entity, VisualTestContext, Window, component::WindowExt, test::TestWindowExt};
+use serde_json::json;
+use std::fs;
+
+fn child(
+    ws: &Entity<Workspace>,
+    cx: &mut VisualTestContext,
+    run: impl FnOnce(Entity<Document>, &mut Window, &mut App),
+) {
+    cx.update(|_, cx| {
+        let window = ws.read(cx).forms[0].handle.unwrap();
+        window
+            .update(cx, |_, w, cx| {
+                w.render_frame(cx);
+                run(ws.read(cx).forms[0].document().unwrap(), w, cx);
+            })
+            .unwrap();
+    });
+}
+
+#[gpui_kit::test]
+fn cursor_search_replace_endings_whitespace_and_menu_shortcuts(cx: &mut gpui_kit::TestAppContext) {
+    let (ws, cx, root) = open_workspace(cx);
+    cx.update(|w, cx| {
+        ws.update(cx, |ws, cx| {
+            ws.open_file_editor(
+                None,
+                "/sample.rs".into(),
+                Ok("😀a a\r\nfn f() {}\r\n".into()),
+                w,
+                cx,
+            )
+        })
+    });
+    cx.run_until_parked();
+    child(&ws, cx, |doc, w, cx| {
+        let input = doc.read(cx).input.clone();
+        assert_eq!(input.read(cx).language_name().as_ref(), "rust");
+        assert_eq!(
+            doc.read(cx).counts(cx),
+            (3, "😀a a\r\nfn f() {}\r\n".encode_utf16().count())
+        );
+        doc.update(cx, |d, cx| d.jump(0, 2, w, cx));
+        assert_eq!(doc.read(cx).cursor(cx), (1, 3));
+        doc.update(cx, |d, cx| d.ending(false, w, cx));
+        assert!(doc.read(cx).dirty(cx));
+        doc.update(cx, |d, cx| d.act(Action::Undo, w, cx));
+        assert!(!doc.read(cx).dirty(cx));
+        doc.update(cx, |d, cx| d.act(Action::Redo, w, cx));
+        assert!(doc.read(cx).dirty(cx));
+        for act in [
+            Action::Wrap,
+            Action::Numbers,
+            Action::Whitespace,
+            Action::Minimap,
+        ] {
+            doc.update(cx, |d, cx| d.act(act, w, cx));
+        }
+        w.render_frame(cx);
+        assert!(w.try_find("file-minimap").is_some());
+        let d = doc.read(cx);
+        assert!(d.whitespace && d.minimap && !d.numbers && !d.wrap);
+        assert_eq!(
+            fileterm_lib::commands::app_get_ui_state_item(
+                ws.read(cx).store.app.clone(),
+                WHITESPACE.into()
+            )
+            .unwrap()
+            .as_deref(),
+            Some("true")
+        );
+        w.press(
+            if cfg!(target_os = "macos") {
+                "cmd-f"
+            } else {
+                "ctrl-f"
+            },
+            cx,
+        );
+        assert!(input.read(cx).search_session().is_active());
+        doc.update(cx, |d, cx| d.act(Action::Replace, w, cx));
+        input.update(cx, |state, cx| {
+            assert!(state.is_replaceable());
+            state.set_search_query("a", false, cx);
+            assert_eq!(state.replace_all_search_matches("数", w, cx), 2);
+            state.close_search(cx);
+            state.focus(w, cx);
+        });
+        assert_eq!(input.read(cx).value().as_ref(), "😀数 数\nfn f() {}\n");
+        w.render_frame(cx);
+        w.press("ctrl-g", cx);
+        assert!(w.has_active_dialog(cx));
+        w.close_all_dialogs(cx);
+        assert!(doc.read(cx).dirty(cx));
+    });
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[gpui_kit::test]
+fn selected_chinese_conversion_is_undoable_and_busy_is_read_only(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    let (ws, cx, root) = open_workspace(cx);
+    cx.update(|w, cx| {
+        ws.update(cx, |ws, cx| {
+            ws.open_file_editor(None, "/sample.txt".into(), Ok("😀头发发展".into()), w, cx)
+        })
+    });
+    cx.run_until_parked();
+    child(&ws, cx, |doc, w, cx| {
+        let input = doc.read(cx).input.clone();
+        input.update(cx, |state, cx| state.set_selected_range(4..10, cx));
+        doc.update(cx, |d, cx| {
+            d.act(Action::Traditional, w, cx);
+            assert!(!d.editable(cx));
+            d.act(Action::Simplified, w, cx);
+            d.save(w, cx);
+            assert!(!d.saving);
+        });
+    });
+    cx.run_until_parked();
+    child(&ws, cx, |doc, w, cx| {
+        let input = doc.read(cx).input.clone();
+        assert_eq!(input.read(cx).value().as_ref(), "😀頭髮发展");
+        assert_eq!(input.read(cx).selected_value().as_ref(), "頭髮");
+        assert!(doc.read(cx).dirty(cx));
+        doc.update(cx, |d, cx| d.act(Action::Undo, w, cx));
+    });
+    cx.run_until_parked();
+    child(&ws, cx, |doc, w, cx| {
+        assert!(!doc.read(cx).dirty(cx));
+        doc.update(cx, |d, cx| {
+            d.saving = true;
+            d.act(Action::Traditional, w, cx);
+            assert!(!d.loading);
+        });
+        ws.update(cx, |ws, cx| ws.close_form(w, cx));
+        assert_eq!(ws.read(cx).forms.len(), 1);
+    });
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[gpui_kit::test]
+fn read_error_retry_lock_and_reconnected_tab_reject_obsolete_documents(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    let (ws, cx, root) = open_workspace(cx);
+    cx.update(|w,cx|ws.update(cx,|ws,cx|{
+        ws.sessions.snapshot["sessions"]["synthetic"]=json!({"connected":true,"aiSessionRevision":1,"profileId":"mock","systemMetrics":{"platform":"linux"}});
+        ws.open_file_editor(Some("synthetic".into()),"/empty".into(),Err("read failed".into()),w,cx);
+    }));
+    cx.run_until_parked();
+    child(&ws, cx, |doc, w, cx| {
+        doc.update(cx, |d, cx| {
+            assert!(!d.loaded && !d.editable(cx));
+            d.finish_reload(Ok(String::new()), "gbk", w, cx);
+            assert!(d.loaded && d.error.is_none() && !d.crlf);
+            assert_eq!(d.counts(cx), (1, 0));
+            d.finish_reload(Err("wrong encoding".into()), "big5", w, cx);
+            assert_eq!(d.encoding, "gbk");
+            assert_eq!(d.error.as_deref(), Some("wrong encoding"));
+            d.finish_reload(Ok("\u{feff}text\r\n".into()), "utf-8", w, cx);
+            assert_eq!(d.encoding, "utf-8-bom");
+            assert!(d.crlf && !d.dirty(cx));
+            d.loading = true;
+        });
+        ws.update(cx, |ws, _| ws.store.locked = true);
+        doc.update(cx, |d, cx| {
+            d.finish_reload(Ok("late".into()), "big5", w, cx)
+        });
+        ws.update(cx, |ws, _| {
+            ws.store.locked = false;
+            ws.sessions.snapshot["sessions"]["synthetic"]["aiSessionRevision"] = json!(2);
+        });
+        doc.update(cx, |d, cx| {
+            assert!(!d.editable(cx));
+            d.finish_reload(Ok("later".into()), "big5", w, cx);
+            assert_eq!(d.input.read(cx).value().as_ref(), "text\n");
+            assert_eq!(d.encoding, "utf-8-bom");
+            assert!(!d.dirty(cx));
+        });
+    });
+    fs::remove_dir_all(root).unwrap();
+}

@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 
 const app = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const root = resolve(app, '../..')
-const fonts = join(app, 'src/renderer/assets/fonts')
+const fonts = join(root, 'assets/ui/fonts')
 const dist = join(app, 'dist')
 const licenses = join(app, 'public/licenses')
 const groups = {
@@ -39,7 +39,7 @@ const outputFonts = files(dist).filter(isFont)
 const outputHashes = new Set(outputFonts.map(hash))
 const sourceFonts = files(fonts).filter(isFont)
 const knownHashes = new Set()
-const cssPaths = ['text-fonts.css', 'material-symbols.css'].map((name) => join(app, 'src/renderer/styles', name))
+const cssPaths = [join(root, 'assets/styles/text-fonts.css'), join(app, 'src/renderer/styles/material-symbols.css')]
 const references = new Set()
 for (const path of cssPaths) {
   const css = readFileSync(path, 'utf8')

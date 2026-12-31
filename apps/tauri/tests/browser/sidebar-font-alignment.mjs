@@ -9,8 +9,8 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE_PATH || 'playwright')
 
 const root = fileURLToPath(new URL('../../../../', import.meta.url))
 const font = (path) =>
-  readFileSync(new URL(`../../src/renderer/assets/fonts/text/${path}`, import.meta.url)).toString('base64')
-const icon = (path) => readFileSync(new URL(`../../src/renderer/assets/icons/${path}`, import.meta.url), 'utf8')
+  readFileSync(new URL(`../../../../assets/ui/fonts/text/${path}`, import.meta.url)).toString('base64')
+const icon = (path) => readFileSync(new URL(`../../../../assets/ui/icons/${path}`, import.meta.url), 'utf8')
 const dashboard = icon('navigation/material-dashboard.svg')
 const shield = icon('security/app-shield.svg')
 const heroIcons = [

@@ -18,6 +18,7 @@ export default [
       '**/coverage/**',
       '.claude/**',
       'apps/tauri/src-tauri/target/**',
+      'apps/gpui/target/**',
       'apps/tauri/src-tauri/gen/**'
     ]
   },

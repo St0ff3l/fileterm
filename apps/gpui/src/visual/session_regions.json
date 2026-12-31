@@ -1,0 +1,54 @@
+{
+  "folders": [
+    {
+      "id": "ops",
+      "type": "command-folder",
+      "name": "运维",
+      "order": 0
+    }
+  ],
+  "templates": [
+    {
+      "id": "disk",
+      "type": "command-template",
+      "parentId": "ops",
+      "name": "磁盘用量",
+      "description": "查看已挂载卷的可用空间",
+      "command": "df -h",
+      "appendCarriageReturn": true,
+      "order": 0
+    },
+    {
+      "id": "load",
+      "type": "command-template",
+      "parentId": "ops",
+      "name": "运行时间与负载",
+      "description": "查看当前系统负载",
+      "command": "uptime",
+      "appendCarriageReturn": true,
+      "order": 1
+    }
+  ],
+  "tunnels": [
+    {
+      "id": "web",
+      "name": "开发服务",
+      "kind": "local",
+      "bindHost": "127.0.0.1",
+      "bindPort": 8080,
+      "targetHost": "localhost",
+      "targetPort": 80,
+      "runtimeOnly": true,
+      "status": "running"
+    },
+    {
+      "id": "socks",
+      "name": "本地代理",
+      "kind": "dynamic",
+      "bindHost": "127.0.0.1",
+      "bindPort": 1080,
+      "runtimeOnly": true,
+      "status": "stopped"
+    }
+  ]
+}

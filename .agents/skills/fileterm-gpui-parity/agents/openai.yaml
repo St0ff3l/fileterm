@@ -1,0 +1,4 @@
+interface:
+  display_name: 'FileTerm GPUI 界面还原'
+  short_description: '对照原版检查 FileTerm 原生界面的布局、文字与操作行为'
+  default_prompt: '使用 $fileterm-gpui-parity 对照原版检查 FileTerm 的 GPUI 界面。'

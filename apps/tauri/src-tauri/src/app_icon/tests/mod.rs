@@ -38,26 +38,26 @@ fn assert_icon_fills_canvas(bytes: &[u8], size: u32) {
 fn linux_static_icons_match_the_default_artwork() {
     for (bytes, size) in [
         (
-            &include_bytes!("../../../icons/app/linux/32x32.png")[..],
+            &include_bytes!("../../../../../../assets/platform/icons/app/linux/32x32.png")[..],
             32,
         ),
         (
-            &include_bytes!("../../../icons/app/linux/128x128.png")[..],
+            &include_bytes!("../../../../../../assets/platform/icons/app/linux/128x128.png")[..],
             128,
         ),
         (
-            &include_bytes!("../../../icons/app/linux/128x128@2x.png")[..],
+            &include_bytes!("../../../../../../assets/platform/icons/app/linux/128x128@2x.png")[..],
             256,
         ),
     ] {
         assert_icon_fills_canvas(bytes, size);
     }
     assert_eq!(
-        &include_bytes!("../../../icons/app/linux/32x32.png")[..],
-        &include_bytes!("../../../icons/tray/linux/glass-light-32.png")[..]
+        &include_bytes!("../../../../../../assets/platform/icons/app/linux/32x32.png")[..],
+        &include_bytes!("../../../../../../assets/platform/icons/tray/linux/glass-light-32.png")[..]
     );
     assert_eq!(
-        &include_bytes!("../../../icons/app/linux/128x128@2x.png")[..],
+        &include_bytes!("../../../../../../assets/platform/icons/app/linux/128x128@2x.png")[..],
         platform_icon_bytes(crate::commands::DEFAULT_APP_ICON, 256)
     );
 }
@@ -129,12 +129,16 @@ fn each_app_icon_variant_is_an_rgba_png() {
 #[test]
 fn platform_tray_icon_assets_keep_native_sizes_and_rgba_format() {
     for variant in crate::commands::APP_ICON_VARIANTS {
-        for icon in [
-            icon_asset!(variant, "../../../icons/tray/linux/", "-32.png"),
-            icon_asset!(variant, "../../../icons/tray/windows/", "-32.png"),
-        ] {
+        for platform in ["linux", "windows"] {
+            let icon = std::fs::read(
+                std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join("../../../assets/platform/icons/tray")
+                    .join(platform)
+                    .join(format!("{variant}-32.png")),
+            )
+            .unwrap();
             assert_eq!(&icon[24..26], &[8, 6], "tray PNGs must be 8-bit RGBA");
-            assert_icon_fills_canvas(icon, 32);
+            assert_icon_fills_canvas(&icon, 32);
         }
     }
 }

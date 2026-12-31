@@ -1,5 +1,5 @@
 import type { FileTermDesktopApi } from '@fileterm/core'
-import harmonyLicense from '../../../../assets/fonts/text/harmonyos-sans/LICENSE.txt?raw'
+import harmonyLicense from '../../../../../../../../assets/ui/fonts/text/harmonyos-sans/LICENSE.txt?raw'
 import type { LocaleMessages } from '../../../../i18n'
 import { useSettingsModalContext } from '../context'
 import { SettingsDisclosureSummary } from '../settings-disclosure-summary'

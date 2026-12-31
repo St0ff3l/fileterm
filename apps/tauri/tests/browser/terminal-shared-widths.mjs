@@ -29,7 +29,7 @@ try {
       ['Bench Mono', 'jetbrains-mono/JetBrainsMono-700.ttf', '700'],
       ['Bench CJK', 'noto-sans-sc/NotoSansSC-Variable.ttf', '100 900']
     ]) {
-      const data = readFileSync(root + '/apps/tauri/src/renderer/assets/fonts/text/' + path).toString('base64')
+      const data = readFileSync(root + '/assets/ui/fonts/text/' + path).toString('base64')
       await page.addStyleTag({
         content: `@font-face{font-family:'${name}';font-weight:${weight};src:url(data:font/ttf;base64,${data})}`
       })

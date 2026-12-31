@@ -1,0 +1,79 @@
+{
+  "longCommand": "/usr/bin/python3 -m calendar --config /srv/apps/calendar/config/server.conf",
+  "sftp": {
+    "extensions": ["statvfs@openssh.com", "hardlink@openssh.com"],
+    "checksumAlgorithms": ["SHA-256 (SSH exec)"],
+    "serverCopy": true
+  },
+  "tools": {
+    "services": "nginx.service loaded active running Web server\nsshd.service loaded active running OpenSSH server\nbackup.service loaded inactive dead Nightly backup",
+    "containers": "{\"ID\":\"1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef\",\"Names\":\"web\",\"Image\":\"nginx:alpine\",\"Status\":\"Up 3 hours\",\"Ports\":\"127.0.0.1:8080->80/tcp\",\"State\":\"running\"}\n{\"ID\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"Names\":\"storage\",\"Image\":\"redis:7\",\"Status\":\"Up 5 days\",\"State\":\"running\"}",
+    "containerStats": "{\"ID\":\"1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef\",\"CPUPerc\":\"1.2%\",\"MemUsage\":\"18 MiB / 2 GiB\",\"NetIO\":\"22kB / 74kB\",\"BlockIO\":\"0B / 0B\",\"PIDs\":\"3\"}",
+    "containerLogs": "10:32:06 GET /health 200\n10:32:16 GET /health 200",
+    "processes": "PID PPID USER CPU MEM ELAPSED STAT COMMAND\n  24  1 demo 6.5 2.1 03:15 S /usr/bin/example\n  42  1 demo 2.0 1.3 15:22 S /usr/bin/node\n  82  1 root 0.5 0.8 12:30 R /usr/sbin/nginx",
+    "tmux": "$2 3 1 project\n$4 1 0 logs"
+  },
+  "conversation": {
+    "id": "demo",
+    "providerId": "test",
+    "title": "检查磁盘空间",
+    "createdAt": "2026-12-01T10:30:00Z",
+    "updatedAt": "2026-12-01T10:31:00Z",
+    "messageCount": 2,
+    "messages": [
+      {
+        "id": "q",
+        "role": "user",
+        "content": "怎么看当前目录的可用空间？",
+        "createdAt": "2026-12-01T10:30:00Z"
+      },
+      {
+        "id": "a",
+        "role": "assistant",
+        "content": "查看当前目录所在的文件系统：\n\n```bash\ndf -h .\n```\n\n重点看 **Avail** 列，它表示剩余可用空间。",
+        "createdAt": "2026-12-01T10:31:00Z"
+      }
+    ]
+  },
+  "pair": {
+    "kind": "split",
+    "direction": "row",
+    "weights": [0.56, 0.44],
+    "children": [
+      {
+        "kind": "leaf",
+        "tabId": "terminal-demo"
+      },
+      {
+        "kind": "leaf",
+        "tabId": "right"
+      }
+    ]
+  },
+  "nested": {
+    "kind": "split",
+    "direction": "row",
+    "weights": [0.56, 0.44],
+    "children": [
+      {
+        "kind": "leaf",
+        "tabId": "terminal-demo"
+      },
+      {
+        "kind": "split",
+        "direction": "column",
+        "weights": [0.5, 0.5],
+        "children": [
+          {
+            "kind": "leaf",
+            "tabId": "right"
+          },
+          {
+            "kind": "leaf",
+            "tabId": "bottom"
+          }
+        ]
+      }
+    ]
+  }
+}

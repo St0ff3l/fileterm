@@ -1,0 +1,468 @@
+use fileterm_lib::{
+    commands::{self, HostToolQuery},
+    runtime::AppHandle,
+};
+use serde_json::Value;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Module {
+    Services,
+    Containers,
+    Processes,
+    Tmux,
+}
+
+impl Module {
+    fn query(self) -> HostToolQuery {
+        match self {
+            Self::Services => HostToolQuery::Services,
+            Self::Containers => HostToolQuery::Containers,
+            Self::Processes => HostToolQuery::Processes,
+            Self::Tmux => HostToolQuery::Tmux,
+        }
+    }
+}
+
+#[derive(Clone, Default, Debug)]
+pub(super) struct Row {
+    pub(super) id: String,
+    pub(super) name: String,
+    pub(super) summary: String,
+    pub(super) status: Option<String>,
+    pub(super) fields: Vec<(&'static str, String)>,
+    pub(super) cpu: f32,
+    pub(super) memory: f32,
+}
+
+impl Row {
+    pub(super) fn matches(&self, filter: &str) -> bool {
+        filter.is_empty()
+            || [&self.id, &self.name, &self.summary]
+                .into_iter()
+                .chain(self.fields.iter().map(|(_, s)| s))
+                .any(|s| s.to_lowercase().contains(filter))
+    }
+}
+
+fn parse_row(module: Module, line: &str) -> Option<Row> {
+    let mut parts = line.split_whitespace();
+    match module {
+        Module::Services => {
+            let id = parts.next()?.to_owned();
+            if !id.ends_with(".service") {
+                return None;
+            }
+            let load = parts.next()?;
+            let active = parts.next()?;
+            let sub = parts.next()?;
+            Some(Row {
+                name: id.clone(),
+                id,
+                summary: format!("{active} · {sub}"),
+                fields: vec![
+                    ("load", load.into()),
+                    ("description", parts.collect::<Vec<_>>().join(" ")),
+                ],
+                ..Row::default()
+            })
+        }
+        Module::Containers => {
+            let v: Value = serde_json::from_str(line).ok()?;
+            let id = v["ID"].as_str()?.to_owned();
+            Some(Row {
+                name: v["Names"].as_str()?.into(),
+                summary: v["Status"].as_str()?.into(),
+                fields: vec![
+                    ("image", v["Image"].as_str().unwrap_or_default().into()),
+                    ("ports", v["Ports"].as_str().unwrap_or_default().into()),
+                    ("id", id.clone()),
+                ],
+                id,
+                ..Row::default()
+            })
+        }
+        Module::Tmux => {
+            let id = parts.next()?;
+            if !valid_tmux(id) {
+                return None;
+            }
+            let windows = parts.next()?.parse::<u32>().ok()?;
+            let clients = parts.next()?.parse::<u32>().ok()?;
+            Some(Row {
+                id: id.into(),
+                name: parts.collect::<Vec<_>>().join(" "),
+                summary: id.into(),
+                fields: vec![
+                    ("windows", windows.to_string()),
+                    ("clients", clients.to_string()),
+                ],
+                ..Row::default()
+            })
+        }
+        Module::Processes => {
+            let id = parts.next()?;
+            if !id.bytes().all(|b| b.is_ascii_digit()) {
+                return None;
+            }
+            let parent = parts.next()?;
+            if !parent.bytes().all(|b| b.is_ascii_digit()) {
+                return None;
+            }
+            let user = parts.next()?;
+            let cpu = parts.next()?;
+            let memory = parts.next()?;
+            let elapsed = parts.next()?;
+            let state = parts.next()?;
+            // The backend returns ps arguments too. Only keep the executable
+            // name so command-line secrets cannot reach the filter or UI.
+            let name = parts
+                .next()
+                .and_then(|path| path.rsplit('/').next())
+                .filter(|s| !s.is_empty() && !s.contains(['=', ':', '@']))
+                .unwrap_or(id);
+            let cpu_value = cpu.parse::<f32>().ok().filter(|n| n.is_finite())?;
+            let memory_value = memory.parse::<f32>().ok().filter(|n| n.is_finite())?;
+            Some(Row {
+                id: id.into(),
+                name: name.into(),
+                summary: format!("PID {id} · {user} · CPU {cpu}% · {memory}% RAM"),
+                cpu: cpu_value,
+                memory: memory_value,
+                fields: vec![
+                    ("parent", parent.into()),
+                    ("elapsed", elapsed.into()),
+                    ("state", state.into()),
+                    ("command", name.to_owned()),
+                ],
+                ..Row::default()
+            })
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Failure {
+    Timeout,
+    Docker,
+    Tmux,
+    Permission,
+    RootDenied,
+    Truncated,
+    Query,
+}
+
+fn checked_output(value: &Value) -> Result<&str, Failure> {
+    if value["timedOut"] == true {
+        return Err(Failure::Timeout);
+    }
+    let output = value["output"].as_str().unwrap_or_default();
+    match value["exitCode"].as_i64() {
+        Some(0) => Ok(output),
+        Some(127) if output.trim() == "HOST_TOOLS_DOCKER_UNAVAILABLE" => Err(Failure::Docker),
+        Some(127) if output.trim() == "HOST_TOOLS_TMUX_UNAVAILABLE" => Err(Failure::Tmux),
+        _ if (output.to_lowercase().contains("docker.sock")
+            || output.to_lowercase().contains("docker daemon socket"))
+            && output.to_lowercase().contains("permission denied") =>
+        {
+            Err(Failure::Permission)
+        }
+        // Never retain an untrusted command's raw error output.
+        _ => Err(Failure::Query),
+    }
+}
+
+pub(super) fn valid_tmux(id: &str) -> bool {
+    id.strip_prefix('$')
+        .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+}
+
+#[derive(Clone, Default)]
+pub(super) struct List {
+    pub rows: Vec<Row>,
+    pub truncated: bool,
+    pub error: Option<Failure>,
+    pub stats_error: Option<Failure>,
+}
+
+pub(super) fn parse_list(module: Module, result: &Value) -> Result<List, Failure> {
+    let mut text = checked_output(result)?;
+    let truncated = result["outputTruncated"] == true || result["truncated"] == true;
+    if truncated {
+        text = text
+            .rsplit_once('\n')
+            .map(|(complete, _)| complete)
+            .unwrap_or_default();
+    }
+    let mut rows = vec![];
+    for line in text.lines().filter(|s| !s.trim().is_empty()) {
+        if let Some(row) = parse_row(module, line) {
+            rows.push(row);
+        } else if module == Module::Containers {
+            return Err(Failure::Query);
+        }
+    }
+    Ok(List {
+        rows,
+        truncated,
+        ..Default::default()
+    })
+}
+
+fn apply_stats(list: &mut List, value: &Value) -> Result<(), Failure> {
+    let stats = checked_output(value)?;
+    if value["outputTruncated"] == true || value["truncated"] == true {
+        return Err(Failure::Truncated);
+    }
+    let mut entries = std::collections::HashMap::new();
+    for line in stats.lines().filter(|s| !s.trim().is_empty()) {
+        let v = serde_json::from_str::<Value>(line).map_err(|_| Failure::Query)?;
+        let id = v["ID"].as_str().ok_or(Failure::Query)?.to_owned();
+        entries.insert(id, v);
+    }
+    for row in &mut list.rows {
+        let Some(record) = entries.get(&row.id) else {
+            continue;
+        };
+        for (field, key) in [
+            ("CPU", "CPUPerc"),
+            ("RAM", "MemUsage"),
+            ("net", "NetIO"),
+            ("disk", "BlockIO"),
+            ("pids", "PIDs"),
+        ] {
+            if let Some(v) = record[key].as_str().filter(|s| !s.is_empty()) {
+                if matches!(field, "CPU" | "RAM") {
+                    row.status.get_or_insert_with(|| row.summary.clone());
+                    row.summary.push_str(&format!(" · {field} {v}"));
+                }
+                row.fields.push((field, v.to_owned()));
+            }
+        }
+    }
+    Ok(())
+}
+
+// A saved password is requested explicitly. An empty entered password means
+// passwordless sudo and must never trigger a saved-password lookup.
+#[derive(Clone, Default)]
+pub(super) enum Access {
+    #[default]
+    User,
+    Saved,
+    Entered(String),
+}
+impl Access {
+    pub fn elevated(&self) -> bool {
+        !matches!(self, Self::User)
+    }
+    fn password(&self) -> Option<String> {
+        if let Self::Entered(password) = self {
+            Some(password.clone())
+        } else {
+            None
+        }
+    }
+    pub fn failure(&self, error: Failure) -> Failure {
+        if self.elevated() && error == Failure::Permission {
+            Failure::RootDenied
+        } else {
+            error
+        }
+    }
+}
+
+pub(super) struct Endpoint {
+    pub app: AppHandle,
+    pub id: String,
+    pub revision: String,
+    pub access: Access,
+}
+impl Endpoint {
+    async fn call(&self, kind: HostToolQuery) -> Result<Value, Failure> {
+        commands::app_query_host_tool(
+            self.app.clone(),
+            self.id.clone(),
+            self.revision.clone(),
+            kind,
+            self.access.elevated(),
+            self.access.password(),
+        )
+        .await
+        .map_err(|_| Failure::Query)
+    }
+    pub async fn query(self, module: Module) -> Result<List, Failure> {
+        let raw = self.call(module.query()).await?;
+        let mut list = parse_list(module, &raw).map_err(|e| self.access.failure(e))?;
+        if module == Module::Containers && !list.rows.is_empty() {
+            list.stats_error = self
+                .call(HostToolQuery::ContainerStats)
+                .await
+                .and_then(|result| apply_stats(&mut list, &result))
+                .err()
+                .map(|e| self.access.failure(e));
+        }
+        Ok(list)
+    }
+    pub async fn detail(self, id: String, action: DetailAction) -> Result<DetailOutput, Failure> {
+        if action == DetailAction::Attach {
+            if !valid_tmux(&id) {
+                return Err(Failure::Query);
+            }
+            commands::app_write_terminal(
+                self.app,
+                self.id,
+                format!("tmux attach-session -t '{id}'\r"),
+                None,
+                Some(self.revision),
+            )
+            .await
+            .map_err(|_| Failure::Query)?;
+            return Ok(DetailOutput::default());
+        }
+        if id.len() != 64 || !id.bytes().all(|c| c.is_ascii_hexdigit()) {
+            return Err(Failure::Query);
+        }
+        let kind = if action == DetailAction::Logs {
+            HostToolQuery::ContainerLogs { id }
+        } else {
+            HostToolQuery::ContainerDetails { id }
+        };
+        let result = self.call(kind).await?;
+        let output = checked_output(&result).map_err(|e| self.access.failure(e))?;
+        Ok(DetailOutput {
+            text: output.to_owned(),
+            truncated: result["outputTruncated"] == true || result["truncated"] == true,
+        })
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum DetailAction {
+    Details,
+    Logs,
+    Attach,
+}
+#[derive(Default)]
+pub(super) struct DetailOutput {
+    pub text: String,
+    pub truncated: bool,
+}
+
+#[cfg(test)]
+pub(super) fn preview_output(key: &str) -> String {
+    let data: Value =
+        serde_json::from_str(include_str!("../../visual/workspace_regions.json")).unwrap();
+    data["tools"][key].as_str().unwrap().to_owned()
+}
+
+#[cfg(test)]
+pub(super) fn preview_list(module: Module) -> List {
+    let result = |key| serde_json::json!({"exitCode": 0, "output": preview_output(key)});
+    let key = match module {
+        Module::Services => "services",
+        Module::Containers => "containers",
+        Module::Processes => "processes",
+        Module::Tmux => "tmux",
+    };
+    let mut list = parse_list(module, &result(key)).unwrap();
+    if module == Module::Containers {
+        apply_stats(&mut list, &result("containerStats")).unwrap();
+    }
+    assert!(list.rows.len() >= 2);
+    list
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Failure, Module, checked_output, parse_row};
+    use serde_json::json;
+
+    #[test]
+    fn parsed_rows_keep_only_display_fields() {
+        let process = parse_row(
+            Module::Processes,
+            "  24  1 demo 6.5 2.1 03:15 S /usr/bin/example --option=not-for-display",
+        )
+        .unwrap();
+        assert_eq!(process.name, "example");
+        assert!(!process.matches("not-for-display"));
+        assert!(!format!("{process:?}").contains("--option"));
+        assert!(
+            parse_row(
+                Module::Processes,
+                "PID PPID USER CPU MEM ELAPSED STAT COMMAND"
+            )
+            .is_none()
+        );
+        let service = parse_row(
+            Module::Services,
+            "demo.service loaded active running Sample daemon",
+        )
+        .unwrap();
+        assert_eq!(service.summary, "active · running");
+        assert!(service.matches("sample"));
+        assert_eq!(
+            parse_row(Module::Tmux, "$2 3 1 project one").unwrap().name,
+            "project one"
+        );
+        assert_eq!(
+            parse_row(
+                Module::Containers,
+                r#"{"ID":"1","Names":"web","Status":"Up"}"#
+            )
+            .unwrap()
+            .name,
+            "web"
+        );
+    }
+
+    #[test]
+    fn denied_tools_do_not_echo_host_output() {
+        let denied = json!({"exitCode":1,"output":"permission denied docker.sock /ignored"});
+        assert!(matches!(checked_output(&denied), Err(Failure::Permission)));
+        let timeout = json!({"timedOut":true,"exitCode":0});
+        assert!(matches!(checked_output(&timeout), Err(Failure::Timeout)));
+    }
+}
+
+#[cfg(test)]
+mod result_tests {
+    use super::{Access, Failure, Module, apply_stats, parse_list};
+    use serde_json::json;
+    #[test]
+    fn truncated_json_lines_and_broken_statistics_do_not_replace_the_list() {
+        let valid = json!({"ID":"box","Names":"demo","Status":"up","Image":"sample"});
+        let mut list = parse_list(
+            Module::Containers,
+            &json!({"exitCode":0,"outputTruncated":true,"output":format!("{valid}\r\npartial")}),
+        )
+        .unwrap();
+        assert_eq!(list.rows.len(), 1);
+        assert!(list.truncated);
+        assert!(
+            parse_list(
+                Module::Containers,
+                &json!({"exitCode":0,"output":"invalid"})
+            )
+            .is_err()
+        );
+        let partial = json!({"exitCode":0,"output":"partial","outputTruncated":true});
+        assert_eq!(apply_stats(&mut list, &partial), Err(Failure::Truncated));
+        assert_eq!(list.rows[0].summary, "up");
+        let stats = json!({"ID":"box","CPUPerc":"5%","MemUsage":"117M","NetIO":"2k/1k","BlockIO":"3k/2k","PIDs":"7"});
+        apply_stats(&mut list, &json!({"exitCode":0,"output":stats.to_string()})).unwrap();
+        assert_eq!(list.rows[0].summary, "up · CPU 5% · RAM 117M");
+        assert_eq!(list.rows[0].status.as_deref(), Some("up"));
+        assert!(list.rows[0].fields.contains(&("net", "2k/1k".into())));
+        assert!(list.rows[0].fields.contains(&("pids", "7".into())));
+        assert_eq!(
+            Access::Entered(String::new()).password(),
+            Some(String::new())
+        );
+        assert_eq!(Access::Saved.password(), None);
+        assert_eq!(
+            Access::Saved.failure(Failure::Permission),
+            Failure::RootDenied
+        );
+    }
+}

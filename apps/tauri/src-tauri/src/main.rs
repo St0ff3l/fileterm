@@ -17,17 +17,7 @@ fn main() {
         return;
     }
     #[cfg(target_os = "windows")]
-    if std::env::args_os()
-        .nth(1)
-        .is_some_and(|arg| arg == "--fileterm-portable-update")
-    {
-        if fileterm_lib::services::updates::portable::run_helper().is_err() {
-            std::process::exit(1);
-        }
-        return;
-    }
-    #[cfg(target_os = "windows")]
-    match fileterm_lib::services::updates::portable::forwarded_exit_code() {
+    match fileterm_lib::services::updates::portable::startup_exit_code() {
         Ok(Some(code)) => std::process::exit(code),
         Ok(None) => {}
         Err(error) => {
@@ -35,8 +25,6 @@ fn main() {
             std::process::exit(1);
         }
     }
-    #[cfg(target_os = "windows")]
-    fileterm_lib::services::updates::portable::cleanup_completed();
     let arguments = std::env::args().collect::<Vec<_>>();
     if arguments.get(1).is_some_and(|argument| argument == "mcp") {
         if let Err(error) = fileterm_lib::run_mcp_stdio(&arguments[2..]) {
@@ -51,12 +39,6 @@ fn main() {
             std::process::exit(1);
         }
         return;
-    }
-    #[cfg(target_os = "windows")]
-    match fileterm_lib::services::updates::portable::activate_current_version() {
-        Ok(true) => return,
-        Ok(false) => {}
-        Err(error) => eprintln!("FileTerm Portable: {error}"),
     }
     #[cfg(target_os = "macos")]
     set_macos_process_name();

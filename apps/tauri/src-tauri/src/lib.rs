@@ -1,35 +1,31 @@
-#[cfg(all(
-    feature = "desktop",
-    any(target_os = "linux", target_os = "macos", target_os = "windows")
-))]
+#[cfg(feature = "desktop")]
 mod app_icon;
-pub mod commands;
-#[cfg(all(feature = "desktop", any(target_os = "linux", test)))]
-#[path = "lib/linux_rendering.rs"]
-pub mod linux_rendering;
+#[cfg(feature = "desktop")]
+mod desktop;
+#[cfg(any(all(target_os = "linux", feature = "desktop"), test))]
+mod linux_renderer;
 #[cfg(all(feature = "desktop", target_os = "macos"))]
 mod macos_icon;
+#[cfg(all(feature = "desktop", target_os = "linux"))]
+pub use fileterm_runtime::linux_rendering;
+#[cfg(all(feature = "desktop", target_os = "linux"))]
+static GTK_BACKEND: std::sync::OnceLock<gtk::gdk::Backend> = std::sync::OnceLock::new();
+pub use fileterm_runtime::{
+    run_cli, run_mcp_stdio, runtime, services, sessions, storage, AppError,
+};
+pub mod commands;
 #[cfg(all(feature = "desktop", target_os = "windows"))]
 #[path = "lib/rdp_keyboard.rs"]
 mod rdp_keyboard;
-pub mod runtime;
-pub mod services;
-pub mod sessions;
-pub mod storage;
 #[cfg(feature = "web")]
 pub mod web;
 
 #[cfg(feature = "desktop")]
 pub(crate) fn runtime_app(app: &tauri::AppHandle) -> crate::runtime::AppHandle {
-    crate::runtime::AppHandle::from_tauri(app.clone())
-}
-
-pub fn run_mcp_stdio(arguments: &[String]) -> Result<(), String> {
-    crate::services::mcp::run_stdio(arguments)
-}
-
-pub fn run_cli(arguments: &[String]) -> Result<(), String> {
-    crate::services::mcp::run_cli(arguments)
+    crate::runtime::AppHandle::from_desktop(
+        desktop::Desktop(app.clone()),
+        tauri::async_runtime::handle().inner().clone(),
+    )
 }
 
 #[cfg(feature = "desktop")]
@@ -56,7 +52,6 @@ use tauri::{
     AppHandle, Emitter, LogicalPosition, Manager, PhysicalPosition, PhysicalSize, WebviewUrl,
     WebviewWindow, WebviewWindowBuilder, WindowEvent, Wry,
 };
-use thiserror::Error;
 #[cfg(feature = "desktop")]
 use tokio::sync::oneshot;
 #[cfg(feature = "desktop")]
@@ -66,7 +61,6 @@ use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Settings5;
 #[cfg(all(feature = "desktop", target_os = "windows"))]
 use windows::core::Interface;
 
-include!("lib/error.rs");
 #[cfg(feature = "desktop")]
 include!("lib/state.rs");
 #[cfg(feature = "desktop")]

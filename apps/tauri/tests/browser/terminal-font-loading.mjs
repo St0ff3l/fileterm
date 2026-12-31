@@ -28,7 +28,9 @@ try {
     fileURLToPath(new URL('xterm-adapters/terminal-render-recovery.ts', source)),
     'observeTerminalFontMetrics'
   )
-  const font = readFileSync(new URL('assets/fonts/text/outfit/Outfit-400.ttf', source)).toString('base64')
+  const font = readFileSync(
+    new URL('../../../../assets/ui/fonts/text/outfit/Outfit-400.ttf', import.meta.url)
+  ).toString('base64')
   const result = await page.evaluate(async (font) => {
     const family = '"Late, Selected Font"'
     document.documentElement.style.setProperty('--font-mono', family)

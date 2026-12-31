@@ -18,7 +18,7 @@
     "typecheck": "node ../../scripts/workspace-run.mjs sync:version . && node ../../scripts/workspace-run.mjs build:packages . && node scripts/sync-completion-specs.mjs && node ../../node_modules/@typescript/native/bin/tsc --noEmit -p tsconfig.json",
     "test:renderer": "node --test tests/renderer/*.test.mjs",
     "test:build": "node --test tests/build/*.test.mjs",
-    "test": "cargo test --manifest-path src-tauri/Cargo.toml -- --test-threads=1",
+    "test": "cargo test --manifest-path ../../crates/fileterm-runtime/Cargo.toml --locked --features desktop --target-dir src-tauri/target -- --test-threads=1 && cargo test --manifest-path src-tauri/Cargo.toml --locked -- --test-threads=1",
     "clean:release": "node ./scripts/clean-release.mjs",
     "release:mac": "node ./scripts/run-tauri.mjs build --target aarch64-apple-darwin --config src-tauri/tauri.release.macos.conf.json",
     "release:mac:x64": "node ./scripts/run-tauri.mjs build --target x86_64-apple-darwin --config src-tauri/tauri.release.macos.conf.json",

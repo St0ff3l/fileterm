@@ -15,9 +15,27 @@ FileTerm 第一版要解决的是“桌面端远程工作台”的核心闭环�
 
 ## 2. 当前实现状态
 
-当前仓库已经具备 MVP 雏形，主要能力包括：
+### Tauri 与 GPUI 共存
 
-当前唯一受维护、构建和发布的运行时是位于 `apps/tauri` 的 Rust + Tauri。历史桌面实现已从仓库彻底移除（删除提交 `2a2eb7ff`），不再保留任何参考目录、依赖或构建脚本；共享包仍保持领域类型、纯工具和稳定数据格式。Tauri 已完成 Phase 0–4 的代码/contract 主体与本机协议夹具，发行仍以真实服务、实体设备、三平台 CI 和打包 UI 验收为准。
+根目录的 `npm run dev`、`npm run build`、`npm test` 和现有发布流程保留 Tauri。GPUI 使用 `npm run dev:gpui`、`npm run build:gpui` 和 `npm run test:gpui`，这些命令先生成终端补全资源。两端通过 `desktop-tools` 复用 Git、SVN 和打包传输服务，Web 不启用这些桌面能力。
+
+GPUI 使用 `com.fileterm.gpui`，默认数据目录和 MCP 连接信息独立于 Tauri，便携模式使用单独的 `gpui` 子目录。GPUI 不自动迁入旧版数据。显式设置 `FILETERM_DATA_DIR` 时请给两端指定不同目录，避免并发写入同一份配置。
+
+各端专属代码留在 `apps/`。GPUI 按 `ui/`、`services/`、`platform/` 与 `runtime/` 逐步分离界面、业务、系统适配与生命周期，进程内使用 Rust 类型和事件。`crates/` 仅放跨端共享的 Rust 后端，GPUI 不再依赖 Tauri 应用 crate。共享 TypeScript 仍在 `packages/`。Tauri 与 Docker Web 共用 React 和 Rust 服务，IPC 与 Web 适配保留在 `apps/tauri`。
+
+GPUI 桌面端位于 `apps/gpui`，Tauri 桌面端和 Docker Web 位于 `apps/tauri`。`crates/fileterm-core` 收纳两端共用且不依赖窗口、运行时和存储的 Rust 逻辑，当前提供网络协议默认端口。`packages/` 继续维护 TypeScript 共享包。`assets/` 存放可编辑图标源文件和插件图标，共享字体、应用预览和界面图标位于 `assets/ui`，字体清单和主题色板位于 `assets/styles`，原生图标、Linux 启动器模板和便携更新公钥位于 `assets/platform`。Tauri 打包配置仍使用应用内的默认图标和模板，构建测试校验两份输入一致。
+
+在 `apps/gpui` 执行 `cargo run --locked` 启动原生窗口，执行 `cargo build --release --locked` 构建发布二进制。GPUI 以 `fileterm_lib` 为本地别名直接依赖 `crates/fileterm-runtime`，关闭 `desktop` 功能。Tauri 保留窗口生命周期、命令注册和 IPC 通道适配，Tauri 在 `apps/tauri/src-tauri/src/desktop.rs` 实现共享库的 `desktop::Host`，提供工作区、系统目录、窗口事件、菜单、退出确认与更新插件。共享库不依赖 Tauri 或 WebKit。Docker Web 使用同一运行时，HTTP、WebSocket、认证和下载响应由 `apps/tauri/src-tauri/src/web` 处理。工作区通过 Rust commands、事件订阅和终端流与服务交互。复用的 `StandaloneRuntime`（GPUI 与 Web 都满足 `is_standalone()`，只有 Web 满足 `is_web()`）提供进程内的工作区状态、目录和事件通道，启动时不监听网络端口。字体服务在列出、导入和删除字体时更新运行时的家族粗体字重表，GPUI 终端绘制时无需重读字体索引。窗口依赖随二进制嵌入的本地图标、字体和主题色。
+
+GPUI 单独启用 `remote-desktop`，Tauri 通过 `desktop` 启用同一功能。只有显式构建的原生宿主可打开 RDP/VNC。GPUI 通过 `commands::native_desktop::Surface` 绑定会话实例，消费脏区域图块和 PCM 队列，使用现有会话输入通道。Tauri 保留原有 IPC 窗口校验和帧编码。GPUI 的 rodio 播放依赖在 Linux 上编译时需要 ALSA 开发包（Debian 系列为 `libasound2-dev`）。
+
+优先迁移标准模式的概览和连接成功后的完整工作区。连接管理器与独立连接编辑器提供会话入口。数据沿用原配置目录，测试用 `FILETERM_DATA_DIR` 指向临时目录。完整迁移范围见[迁移计划](plans/active/gpui-frontend.md)。下文的 Tauri、IPC 和 React 部分描述原版功能与发布基线。
+
+在 `apps/gpui/src/session.rs` 中，`Sessions` 统一订阅工作区快照、监控、传输和终端数据。界面通过标签 ID 隔离终端屏幕、命令栏和文件区布局。每个窗格由 `services/terminal` 中的 Alacritty 网格独立解析输出。`ui/terminal` 负责绘制与交互，协议应答复用来源窗格的输入队列。SSH 与串口输入携带会话版本号，本地终端和 Telnet 复用各自的普通输入通道。文件区从会话快照获取远端目录和跟随状态，文件操作继续通过 Rust 服务执行。连接测试的交互输入属于显示提示的原生窗口。
+
+### 现有发布版
+
+现有发布版位于 `apps/tauri`，使用 Rust + Tauri。共享包提供领域类型、纯工具和稳定数据格式。Tauri 已完成 Phase 0–4 的代码/contract 主体与本机协议夹具，发行仍以真实服务、实体设备、三平台 CI 和打包 UI 验收为准。
 
 - Monorepo workspace 基础结构
 - Tauri 主窗口启动
@@ -75,7 +93,7 @@ FileTerm 第一版要解决的是“桌面端远程工作台”的核心闭环�
 
 ### 2.1 Rust/Tauri 迁移边界
 
-- Tauri bridge 位于 `apps/tauri/src/bridge/tauri-api.ts`，Rust commands/services/sessions 位于 `apps/tauri/src-tauri/src/`；仓库内不存在第二个运行时目录。
+- Tauri bridge 位于 `apps/tauri/src/bridge/tauri-api.ts`，共享 Rust 命令、服务和会话位于 `crates/fileterm-runtime/src/`，Tauri IPC 在 `apps/tauri/src-tauri/src/commands/tauri_ipc/`。
 - Tauri 当前已覆盖桌面壳、JSON 存储、Workspace snapshot、可迁移的 SSH 私钥库，以及 russh SSH shell/SFTP/MFA/host verification、系统指标、CWD 跟随、重连水化、自动重连、远程编码、递归 chmod、多级 Jump Host（最多 8 个跳板）、SOCKS5/HTTP CONNECT 代理和运行时 SSH `-L/-R/-D` 隧道。
 - Tauri 已覆盖 Transfer、FTP/FTPS、Telnet、Serial、WebDAV 同步及 SSH 网络能力；Phase 3/4 的真实服务、实体设备和三平台验收仍是发行候选门禁。SFTP 被服务端拒绝时，Tauri 保留 SSH shell/隧道，并将文件通道故障单独广播到 renderer，而不误报为整条 SSH 连接失败。
 - SSH shell 与 SFTP 可能处于不同的文件系统根；`shellCwd` 保留 Shell 物理路径，`remotePath` 保存当前文件通道的路径：user 模式为 SFTP 命名空间，root 模式为 Shell 物理路径。CWD 跟随先尝试原路径，遇到明确 `NoSuchFile` 后按实际 `/volumeN`、`/var/services` 和 Home chroot 候选探测，无法确认时保留最近有效的 SFTP 目录。初始 SFTP 目录明确不存在时，后台初始化保留错误提示，并依次验证服务器当前目录 `.` 与 SFTP `/`；成功目录与列表一起更新，避免缺失账号 home 导致空文件区。完整背景、群晖示例和排查方式见 [ADR-0006](./decisions/0006-ssh-sftp-path-namespaces.md)。
@@ -211,9 +229,9 @@ Renderer UI
 
 - `packages/core`
   - 只定义原始指标结构与 renderer 需要的通用字段，不承载中文或英文展示字符串。
-- `apps/tauri/src-tauri/src/sessions/*`
+- `crates/fileterm-runtime/src/sessions/*`
   - 负责按远端平台探测并采集原始指标，例如 Linux `/proc`、BusyBox 兼容命令、未来的 Windows PowerShell。
-- `apps/tauri/src-tauri/src/services/workspace/state.rs`
+- `crates/fileterm-runtime/src/services/workspace/state.rs`
   - 负责轮询、节流、网络历史合并、快照广播。
 - `renderer/features/system/*`
   - 只做展示、本地化、布局与表格格式化，不承担平台分支判断。
@@ -271,7 +289,7 @@ Renderer 只显示遮罩、倒计时和操作反馈，`app_retry_monitoring` 只
 - Linux 桌面版在主线程读取 GTK 实际使用的显示后端。原生 Wayland 由合成器定位窗口，X11 和 XWayland 保留窗口居中和位置修正。主窗口和独立窗口仅在支持圆角的 GNOME Wayland 会话使用透明原生表面，直角窗口使用不透明表面。Linux 独立窗口不得附加 GTK 应用菜单。
 - macOS 无边框子窗口使用透明原生表面，由 renderer 的 `standalone-window-frame` 裁切圆角。Windows 窗口使用不透明原生表面，避免 WebView2 圆角处透出桌面。Windows/Linux 主窗口使用无边框 renderer chrome，并共用紧凑菜单栏。三端主窗口均以 `visible: false` 创建。`renderer/lib/main-window-reveal.tsx` 在应用首屏 React 提交并经过绘制机会后，通过 `tauri-api.ts` 的 `showCurrentWindow()` 显示主窗口，含定时兜底以兼容隐藏 WebView 暂停动画帧。
 - Windows 下严禁从同步 Tauri command、托盘回调或原生菜单回调直接执行 `WebviewWindowBuilder::build()`；WebView2 会在该上下文发生建窗死锁并阻塞后续全部 invoke。Renderer 建窗入口必须使用 async command，实际 builder 工作进入 blocking worker；原生事件入口也必须先交给 worker。
-- macOS 菜单栏托盘图标使用 `apps/tauri/src-tauri/icons/tray/macos/template*.png` template 资源（源文件位于 `apps/tauri/assets/icons/trayTemplate.svg`），由 Rust/Tauri backend 设置 template 属性。
+- macOS 菜单栏托盘图标使用 `assets/platform/icons/tray/macos/template*.png` template 资源（源文件位于 `assets/icons/trayTemplate.svg`），由 Rust/Tauri backend 设置 template 属性。
 - macOS 主窗口保留原生红黄绿按钮；`tauri*.conf.json` 不保存 traffic-light 坐标。macOS 配置以 `visible: false` 创建主窗口；Rust 恢复窗口尺寸、读取保存的 `uiZoomPercent` 并校准原生布局，renderer 应用主题和偏好、提交首屏后再显示窗口，确保红绿灯和内容都在首次可见帧前就位。从 `NSWindow` 真实 frame 计算顶栏高度（`36 或 48 × uiZoomPercent / 100` 逻辑点，取决于 `compactTabBar`），同步原生标题栏容器，并经按钮 superview 的 AppKit 坐标转换移动三个原生按钮中心。原生 frame/bounds、圆形绘制及横向中心间距保留。原生窗口 update / resize / 退出全屏以及标题栏 frame 通知同步校准，取代页面加载后的定位和 140ms 去抖；布局使用重入保护和几何差异检查，避免重复绘制。缩放偏好缓存于原生布局状态，UI preferences 变更刷新缓存后主动校准，通知回调不读取存储。全屏期间由系统管理自动隐藏标题栏；退出全屏恢复自定义几何。系统共享指示器沿用 AppKit 原生布局，不按私有类名查找或单独搬动；通知观察者在进程退出时移除。Debug、Release、本地打包和 GitHub Actions 共用同一算法，不允许 `debug_assertions` 分支、Release 垂直偏移或 renderer CSS 伪造按钮；精确设计基线见 `docs/design.md` 的“macOS 原生标题栏基线”。
 - Tauri 托盘由 Rust backend 显式创建：macOS 使用独立 template 图标，Windows/Linux 使用应用图标。macOS 可在「设置 → 界面 → 窗口启动」中隐藏菜单栏图标，默认显示；隐藏时仍可从 Dock 图标重新打开主窗口。主窗口与可见子窗口隐藏到托盘后会成组恢复；普通关闭请求与真正退出请求保持分离。
 - 应用更新通过 Rust/Tauri update service 统一管理，renderer 仅经 `Rust commands/events -> tauri-api.ts -> renderer` 查询状态和触发检查；更新通道持久化为 `stable` / `beta`，默认使用 `beta`；稳定版只选择非 prerelease Release，测试版选择 prerelease 与正式版中 SemVer 最新的一项，以便测试版自然升级到正式版。Windows 按选中的 Release tag 动态读取 `latest.json`，安装版按运行架构选择 `windows-x86_64` 或 `windows-aarch64` 的签名 NSIS 安装器，便携版选择对应的 `-portable` 独立签名 EXE；两者复用“下载验签 → 重启更新”界面。便携版通过原程序副本运行专用辅助入口，在取得父进程句柄并确认就绪后请求 Tauri 退出，等待进程结束再安装新版 EXE。发布格式的文件名随版本更新，旧路径保留可启动的 EXE，并通过同目录版本记录转交 MCP、CLI 和 GUI 启动。自定义文件名原地替换。保留 `config` 与 `portable` 标记，替换或启动失败时回滚，更新事务与备份位于程序目录下的独立子目录。旧 Release 缺少便携签名条目时回退到下载页；macOS 发行构建保留 ad-hoc 应用签名，复用 Tauri updater 的签名下载与待安装状态，从同一 `latest.json` 选择 `darwin-aarch64` / `darwin-x86_64` 更新归档；不接入 Apple Developer ID 或公证。安装前等待文件编辑器保存确认，在应用同目录用 `ditto` 保留独立备份，安装失败恢复旧版；成功后保存传输断点、关闭会话并重启。DMG、App Translocation 和不可写目录不执行应用内安装；系统拦截新版时由用户手动放行。首次接入更新器仍需手动安装，旧 Release 缺少 macOS 清单时回退下载页。
@@ -354,7 +372,7 @@ fileterm mcp             fileterm cli --jsonl fileterm cli <cmd>
               应用内审批对话框
 ```
 
-- 代码集中在 `apps/tauri/src-tauri/src/services/mcp/mod.rs`（手写实现，无 `rmcp` / `clap` 依赖）；审批队列在 `services/action_review/mod.rs`；入口路由在 `apps/tauri/src-tauri/src/main.rs`。
+- 代码集中在 `crates/fileterm-runtime/src/services/mcp/mod.rs`（手写实现，无 `rmcp` / `clap` 依赖）；审批队列在 `services/action_review/mod.rs`；入口路由在 `apps/tauri/src-tauri/src/main.rs`。
 - `fileterm mcp` 与 `fileterm cli --jsonl` 各自在进程启动时创建一个 `Arc<BridgeClient>`；同一进程内的 worker 通过一条已认证的 loopback TCP session 复用连接，内部 `request_id` 将乱序 response、progress 和 cancel 路由回对应调用。连接建立后不会在每条工具调用后主动关闭；客户端退出、桌面端退出或连接异常时才结束 session。
 - bridge session 使用一次性 hello/token/version 握手，之后持续处理 `request` / `cancel` / `ping` / `close` 帧，并由单一 writer 串行输出。reader 检测到断线后只允许一个 recovery 流程按有界退避恢复；在途请求不自动重放，恢复失败进入短暂 circuit breaker，避免 Agent 重试风暴。bridge 和 progress writer queue 都是有界的，满载时返回可识别的 retryable 错误或丢弃非终态 progress，不会无限积压。
 - 同一份桌面可执行文件承担 GUI、MCP server 和 CLI 两种模式：无命令参数时启动桌面 GUI；`mcp` → `run_mcp_stdio`；其他参数先进入 `run_cli`，其中 `cli --jsonl` → `run_cli_jsonl`，其余为一次性 CLI。所有非 GUI 参数都在 Tauri 初始化前处理，避免把外部客户端请求误启动成桌面窗口。
@@ -474,12 +492,12 @@ fileterm/
   - Session interface
   - 文件操作统一抽象
   - 状态定义
-- `apps/tauri/src-tauri/src/sessions`
+- `crates/fileterm-runtime/src/sessions`
   - SSH 连接、shell channel、SFTP、FTP/FTPS、Telnet 与 Serial session/service
 - `packages/storage`
   - profile repository
   - settings repository 预留
-- `apps/tauri/src-tauri/src/services`
+- `crates/fileterm-runtime/src/services`
   - 文件型 profile 存储、workspace、updates、transfers 与 profile repository
 - `packages/shared`
   - types
@@ -803,14 +821,14 @@ tokens -> theme vars -> component skins -> terminal colors
 
 上一轮重构热点（工作区、会话控制与 app.tsx 职责混合）已结束。拆分结果：
 
-- `apps/tauri/src-tauri/src/services/workspace/mod.rs`：工作区状态、会话、传输与跨窗口广播在 Rust backend 收口。
-- `apps/tauri/src-tauri/src/sessions/`：SSH、FTP/FTPS、Telnet、Serial 保持物理隔离。
+- `crates/fileterm-runtime/src/services/workspace/mod.rs`：工作区状态、会话、传输与跨窗口广播在 Rust backend 收口。
+- `crates/fileterm-runtime/src/sessions/`：SSH、FTP/FTPS、Telnet、Serial 保持物理隔离。
 - `apps/tauri/src/renderer/app.tsx`：Tauri 专用工作区入口；不依赖历史 renderer 组件或 hooks。
 
 当前阶段的关注重点已转移：
 
 - **存储策略已明确**：连接配置与密码仍采用文件型明文存储；SSH 私钥库则将 profile 引用、私钥原文和可选口令分离到独立文件，但不引入 `safeStorage`、系统钥匙串或密文存储层。详见第 12 节。该策略是有意为之，非待办债务。
-- **系统指标多平台覆盖**：Tauri 位于 `apps/tauri/src-tauri/src/sessions/system_metrics/mod.rs`，由 exec、parser 和平台 command builder 片段组成，以 Rust service 测试和三平台 CI 验收。
+- **系统指标多平台覆盖**：Tauri 位于 `crates/fileterm-runtime/src/sessions/system_metrics/mod.rs`，由 exec、parser 和平台 command builder 片段组成，以 Rust service 测试和三平台 CI 验收。
 - **Rust/Tauri 测试**：以 Rust unit/integration/contract test、协议夹具和发行候选清单为准；历史 controller 测试不再是门禁。
 - **renderer 组件测试**：Renderer 逻辑测试、浏览器验证和构建检查分开运行，入口与夹具归属见[测试目录](../tests/README.md)。
 

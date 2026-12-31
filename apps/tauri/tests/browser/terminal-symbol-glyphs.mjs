@@ -28,16 +28,20 @@ try {
         [
           'Test Mono',
           process.env.TERMINAL_TEST_FONT_PATH ||
-            new URL('assets/fonts/text/jetbrains-mono/JetBrainsMono-400.ttf', source),
+            new URL('../../../../assets/ui/fonts/text/jetbrains-mono/JetBrainsMono-400.ttf', import.meta.url),
           '400'
         ],
         [
           'Test Mono',
           process.env.TERMINAL_TEST_FONT_PATH ||
-            new URL('assets/fonts/text/jetbrains-mono/JetBrainsMono-700.ttf', source),
+            new URL('../../../../assets/ui/fonts/text/jetbrains-mono/JetBrainsMono-700.ttf', import.meta.url),
           '700'
         ],
-        ['Noto Sans SC', new URL('assets/fonts/text/noto-sans-sc/NotoSansSC-Variable.ttf', source), '100 900']
+        [
+          'Noto Sans SC',
+          new URL('../../../../assets/ui/fonts/text/noto-sans-sc/NotoSansSC-Variable.ttf', import.meta.url),
+          '100 900'
+        ]
       ]) {
         const data = readFileSync(path).toString('base64')
         await page.addStyleTag({

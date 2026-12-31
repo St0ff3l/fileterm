@@ -5,6 +5,7 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../../../.." && pwd)"
 RENDERER="$REPO_ROOT/apps/tauri/src/renderer"
 TOKEN_DIR="$RENDERER/styles/tokens"
+THEME_DIR="$REPO_ROOT/assets/styles/tokens"
 SEMANTIC="$TOKEN_DIR/semantic.css"
 COMMON="$RENDERER/components/common"
 FEATURES="$RENDERER/features"
@@ -182,10 +183,10 @@ if [[ "$legacy_count" != "0" ]]; then
 fi
 
 for theme_file in \
-  "$TOKEN_DIR/fileterm-dark.css" \
-  "$TOKEN_DIR/fileterm-light.css" \
-  "$TOKEN_DIR/codex-dark.css" \
-  "$TOKEN_DIR/codex-light.css"; do
+  "$THEME_DIR/fileterm-dark.css" \
+  "$THEME_DIR/fileterm-light.css" \
+  "$THEME_DIR/codex-dark.css" \
+  "$THEME_DIR/codex-light.css"; do
   if [[ ! -f "$theme_file" ]]; then
     echo "[FAIL] missing built-in theme file: $theme_file"
     failures=$((failures + 1))

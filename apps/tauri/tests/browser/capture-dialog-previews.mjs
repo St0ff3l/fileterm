@@ -11,13 +11,21 @@ import react from '@vitejs/plugin-react'
 
 const require = createRequire(import.meta.url)
 const root = realpathSync(fileURLToPath(new URL('../../../../', import.meta.url)))
-const previewDir = join(root, 'docs/quality/dialog-previews')
+const previewDir = join(root, 'docs/quality/region-previews')
 const fixturePath = join(root, 'apps/tauri/tests/browser/fixtures/dialog-preview-gallery.tsx')
 const tempDir = realpathSync(mkdtempSync(join(tmpdir(), 'fileterm-dialog-previews-')))
 const distDir = join(tempDir, 'dist')
-const sourceHtml = `<html><head><meta charset="utf-8"><link rel="icon" href="data:,"><style>html,body,#root{width:100%;height:100%;margin:0}body{overflow:auto}</style></head><body><div id="root"></div><script type="module" src="${fixturePath}"></script></body></html>`
+const sourceHtml = `<!doctype html><html><head><meta charset="utf-8"><link rel="icon" href="data:,"><style>html,body,#root{width:100%;height:100%;margin:0}body{overflow:auto}</style></head><body><div id="root"></div><script type="module" src="${fixturePath}"></script></body></html>`
 writeFileSync(join(tempDir, 'index.html'), sourceHtml)
 
+const workspaceTargets = Object.fromEntries(
+  Array.from(
+    readFileSync(join(previewDir, 'index.html'), 'utf8').matchAll(
+      /data-preview-id="((?:workspace|tools|copilot|server)-[^"]+)"/g
+    ),
+    ([, id]) => [id, id === 'copilot-delete' ? '.confirm-action-dialog' : '.workspace-preview-region']
+  )
+)
 const inventory = [
   ...new Set(
     execFileSync('rg', ['--files', join(previewDir, 'dark')], { cwd: root, encoding: 'utf8' })
@@ -25,10 +33,29 @@ const inventory = [
       .split('\n')
       .filter((path) => path.endsWith('.png'))
       .map((path) => path.slice(path.lastIndexOf(sep) + 1).replace(/\.png$/, ''))
-      .concat(['batch-command', 'batch-history'])
+      .concat([
+        ...Object.keys(workspaceTargets),
+        'session-files',
+        'session-commands',
+        'session-command-list',
+        'session-tunnel-list',
+        'session-temporary',
+        'session-tunnels',
+        'container-sudo',
+        'batch-command',
+        'batch-history',
+        'settings-updates',
+        'settings-agent',
+        'settings-agent-scope',
+        'settings-agent-mcp',
+        'settings-agent-config',
+        'settings-agent-cli',
+        'connection-saved',
+        'connection-test-error'
+      ])
   )
 ].sort()
-assert.equal(inventory.length, 51, `Expected 51 preview images, found ${inventory.length}`)
+assert.equal(inventory.length, 100, `Expected 100 preview images, found ${inventory.length}`)
 const onlyIndex = process.argv.indexOf('--only')
 const selectedCases = onlyIndex >= 0 ? process.argv.slice(onlyIndex + 1).filter((value) => !value.startsWith('--')) : []
 const captureInventory = selectedCases.length ? inventory.filter((name) => selectedCases.includes(name)) : inventory
@@ -48,9 +75,11 @@ for (const article of indexHtml.matchAll(/<article\b[^>]*>([\s\S]*?)<\/article>/
 }
 
 const captureTargets = {
+  ...workspaceTargets,
   'form-control-radius': 'main (full page)',
   'smb-credentials': '.ssh-credentials-modal, .form-dialog',
   'smb-shares': '.form-dialog',
+  'container-sudo': '.root-access-entry-modal',
   'root-access': '.root-access-entry-modal',
   'sudo-password': '.sudo-password-prompt-modal',
   'sensitive-input-single': '.sensitive-input-dialog',
@@ -74,6 +103,8 @@ const captureTargets = {
   'batch-command': '.server-command-batch-dialog',
   'batch-history': '.server-command-batch-dialog',
   'connection-editor': '.ssh-modal',
+  'connection-saved': '.ssh-modal',
+  'connection-test-error': '.ssh-modal',
   'connection-network': '.ssh-modal',
   'connection-import': '.connection-import-preview',
   'key-import': '.ssh-key-import-dialog',
@@ -92,13 +123,25 @@ const captureTargets = {
   'settings-local-terminal': '.settings-modal',
   'settings-security': '.settings-modal',
   'settings-sync': '.settings-modal',
+  'settings-agent': '.settings-modal',
+  'settings-agent-scope': '.settings-modal',
+  'settings-agent-mcp': '.settings-modal',
+  'settings-agent-config': '.settings-modal',
+  'settings-agent-cli': '.settings-modal',
+  'settings-updates': '.settings-modal',
   'settings-ai': '.settings-modal',
   'settings-ai-actions': '.settings-modal',
   'settings-security-actions': '.settings-modal',
   'error-dialog': '.error-boundary-dialog',
   'network-toolbar': '.network-connections-toolbar',
   'network-toolbar-hover': '.network-connections-toolbar',
-  'ai-composer': '.ai-preview-shell'
+  'ai-composer': '.ai-preview-shell',
+  'session-files': '.session-preview-region',
+  'session-commands': '.session-preview-region',
+  'session-command-list': '.session-preview-region',
+  'session-tunnel-list': '.session-preview-region',
+  'session-temporary': '.session-preview-region',
+  'session-tunnels': '.session-preview-region'
 }
 
 assert.deepEqual(
@@ -182,6 +225,7 @@ writeFileSync(
     previewDir,
     inventory,
     captureInventory,
+    lockOnly: process.argv.includes('--lock-only'),
     partial: captureInventory.length !== inventory.length,
     titles: Object.fromEntries(titles),
     captureTargets

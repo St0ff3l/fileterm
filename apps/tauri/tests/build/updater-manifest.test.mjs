@@ -203,3 +203,42 @@ test('combined manifest adds both signed macOS architectures and rejects missing
     await fs.rm(root, { recursive: true, force: true })
   }
 })
+
+test('Windows GPUI portable updates keep their own target and reject mismatched bundles', async () => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'fileterm-gpui-update-'))
+  try {
+    const add = async (name) => {
+      await fs.writeFile(path.join(directory, name), 'payload')
+      await fs.writeFile(path.join(directory, name + '.sig'), name + '-signature')
+    }
+    const run = () =>
+      spawnSync(process.execPath, [fileURLToPath(script), directory], {
+        env: { ...process.env, GITHUB_REPOSITORY: 'St0ff3l/fileterm', GITHUB_REF_NAME: 'v9.0.0' },
+        encoding: 'utf8'
+      })
+    const gpui = 'FileTerm-9.0.0-windows-arm64-gpui-portable.exe'
+    await add(gpui)
+    assert.equal(run().status, 0)
+    const read = async () => JSON.parse(await fs.readFile(path.join(directory, 'latest.json'), 'utf8')).platforms
+    assert.deepEqual(Object.keys(await read()), ['windows-aarch64-gpui-portable'])
+    await add('FileTerm-9.0.0-windows-arm64-setup.exe')
+    assert.notEqual(run().status, 0)
+    await add('FileTerm-9.0.0-windows-arm64-portable.exe')
+    assert.equal(run().status, 0)
+    const targets = await read()
+    assert.equal(targets['windows-aarch64-gpui-portable'].signature, gpui + '-signature')
+    assert.notEqual(targets['windows-aarch64-portable'].signature, gpui + '-signature')
+    for (const name of [
+      'FileTerm-9.0.0-windows-x64-gpui-portable.exe',
+      'FileTerm-8.0.0-windows-arm64-gpui-portable.exe'
+    ]) {
+      await fs.rename(path.join(directory, gpui), path.join(directory, name))
+      await fs.rename(path.join(directory, gpui + '.sig'), path.join(directory, name + '.sig'))
+      assert.notEqual(run().status, 0)
+      await fs.rename(path.join(directory, name), path.join(directory, gpui))
+      await fs.rename(path.join(directory, name + '.sig'), path.join(directory, gpui + '.sig'))
+    }
+  } finally {
+    await fs.rm(directory, { recursive: true, force: true })
+  }
+})

@@ -1,0 +1,221 @@
+import { DEFAULT_RESOURCE_MONITORING_METRICS } from '@fileterm/core'
+import React from 'react'
+import { withParentRow } from '../../../src/renderer/app/app-utils'
+import { AiCopilotPanel } from '../../../src/renderer/features/ai/ai-copilot-panel'
+import { HostToolsWing } from '../../../src/renderer/features/layout/host-tools-wing'
+import { SystemSidebarShell } from '../../../src/renderer/features/system/system-sidebar-shell'
+import { SessionWorkspace } from '../../../src/renderer/features/workspace/session-workspace'
+import session from '../../../../gpui/src/session/fixture.json'
+import regions from '../../../../gpui/src/visual/workspace_regions.json'
+
+const noop = () => {}
+const subscribe = () => noop
+const tab = session.tabs[0]
+const target = { tabId: tab.id, title: tab.title, revision: 'region-preview', sshUser: 'demo' }
+const provider = {
+  id: 'test',
+  name: 'Local',
+  kind: 'openai-compatible-chat',
+  model: 'first',
+  models: ['first', 'second'],
+  baseUrl: 'https://example.invalid',
+  enabled: true,
+  usable: true,
+  isDefault: true,
+  hasApiKey: false
+}
+
+export const workspaceApi = {
+  getSnapshot: async () => session,
+  onWorkspaceSnapshot: async () => noop,
+  getTerminalCommandHistory: async () => [],
+  getUiPreferences: async () => ({ compactTabBar: true }),
+  onUiPreferencesChanged: subscribe,
+  onTerminalData: subscribe,
+  onTerminalState: subscribe,
+  onTerminalZoomRequest: subscribe,
+  onTerminalGestureZoomRequest: subscribe,
+  resizeTerminal: async () => {},
+  writeDiagnosticLog: async () => {},
+  onActionApprovalRequest: subscribe,
+  onAiStream: subscribe,
+  onAiChatEvent: subscribe,
+  getAiCopilotModeState: async () => ({
+    mode: 'pure-conversation',
+    attachTerminalContext: false,
+    autoModeGuardrails: { dangerousCommandRestrictionsEnabled: true }
+  }),
+  listAiProviders: async () => [provider],
+  listAiConversations: async () => [regions.conversation],
+  getAiConversation: async () => regions.conversation,
+  queryHostTool: async (_tab, _revision, query) => {
+    const output = regions.tools[query.kind]
+    if (!output) throw new Error('No fixture for ' + query.kind)
+    return { exitCode: 0, output, timedOut: false, outputTruncated: false }
+  }
+}
+
+function Tools() {
+  return (
+    <HostToolsWing
+      width={320}
+      isResizing={false}
+      usesCustomWindowChrome
+      onResizeStart={noop}
+      onClose={noop}
+      target={target}
+      listCache={new Map()}
+    />
+  )
+}
+
+function Copilot({ activeSession }) {
+  return (
+    <AiCopilotPanel
+      activeTab={tab}
+      rootTab={tab}
+      activeSession={activeSession}
+      onClose={noop}
+      onResizeStart={noop}
+      onOpenSettings={noop}
+    />
+  )
+}
+
+export function WorkspacePreview({ id }) {
+  const [height, setHeight] = React.useState(id === 'workspace-sftp' ? 320 : 216)
+  const connecting = id === 'workspace-connecting'
+  const compact = id === 'workspace-compact'
+  const expanded = id === 'workspace-ai'
+  const split = id === 'workspace-split' || id === 'workspace-nested'
+  const root = {
+    ...tab,
+    status: connecting ? 'connecting' : 'connected',
+    paneRoot: split ? (id === 'workspace-split' ? regions.pair : regions.nested) : undefined
+  }
+  const current = {
+    ...session.sessions[tab.id],
+    aiSessionRevision: target.revision,
+    ...(id === 'workspace-sftp'
+      ? { remoteCapabilities: { ...session.sessions[tab.id].remoteCapabilities, ...regions.sftp } }
+      : {}),
+    ...(id === 'workspace-process-tip'
+      ? {
+          systemMetrics: {
+            ...session.sessions[tab.id].systemMetrics,
+            topProcesses: session.sessions[tab.id].systemMetrics.topProcesses.map((process, i) =>
+              i ? process : { ...process, command: regions.longCommand }
+            )
+          }
+        }
+      : {}),
+    ...(connecting
+      ? { connected: false, remoteFiles: [], systemMetrics: undefined, terminalTranscript: '连接主机...\r\n' }
+      : {})
+  }
+  const child = (id) => ({ ...current, terminalTranscript: 'demo@dev-server:' + id + '$ ', aiSessionRevision: id })
+  const panes = { [tab.id]: current, right: child('right'), bottom: child('bottom') }
+  const common = { className: 'workspace-preview-region is-compact-tabbar' }
+  if (id.startsWith('tools-'))
+    return (
+      <div {...common} style={{ '--window-tabbar-height': '36px', display: 'flex', width: 320, height: 808 }}>
+        <Tools />
+      </div>
+    )
+  if (id.startsWith('copilot-'))
+    return (
+      <div
+        {...common}
+        style={{
+          '--window-tabbar-height': '36px',
+          position: 'relative',
+          width: 368,
+          height: 780,
+          '--ai-copilot-panel-width': '368px'
+        }}
+      >
+        <Copilot activeSession={current} />
+      </div>
+    )
+  const active = split ? { ...tab, id: 'right' } : root
+  return (
+    <div
+      {...common}
+      style={{
+        '--window-tabbar-height': '36px',
+        width: expanded ? 1608 : 1280,
+        height: 720,
+        display: 'flex',
+        overflow: 'hidden',
+        background: 'var(--surface-sidebar)'
+      }}
+    >
+      <div style={{ width: compact ? 44 : 220, flexShrink: 0 }}>
+        <SystemSidebarShell
+          activeProfile={session.profiles[0]}
+          activeTabId={tab.id}
+          activeSession={current}
+          connectionStatus={root.status}
+          collapsed={compact}
+          showResourceMeters
+          visibleMetrics={DEFAULT_RESOURCE_MONITORING_METRICS}
+          isResizing={false}
+          onMonitoringSnapshot={noop}
+          onOpenSystemInfo={noop}
+          onResizeStart={noop}
+          onRestoreWidth={noop}
+          onToggleCollapsed={noop}
+        />
+      </div>
+      <div style={{ flex: 1, minWidth: 0, marginRight: expanded ? 0 : 12 }}>
+        <SessionWorkspace
+          activeTab={root}
+          splitRootTab={root}
+          splitPaneSessions={panes}
+          activePaneTabId={active.id}
+          terminalActiveTab={active}
+          activeSession={current}
+          terminalActiveSession={panes[active.id]}
+          isWorkspaceRefreshing={connecting}
+          activeView={id.startsWith('workspace-send-') ? 'command' : 'file'}
+          filePaneMode="local"
+          filePanelHeight={height}
+          filePanelRatio={id === 'workspace-sftp' ? (320 / 720) * 100 : 30}
+          filePanelSnapTarget={id === 'workspace-sftp' ? null : 'disk-header'}
+          onFilePanelHeightChange={setHeight}
+          localItems={withParentRow(session.localPath, session.localFiles)}
+          localPath={session.localPath}
+          localPanePath={session.localPath}
+          localCutPaths={[]}
+          remoteCutPaths={[]}
+          remoteFileAccessMode="user"
+          commandPaneWidth={300}
+          commandFolders={[]}
+          commandTemplates={[]}
+          onCommandPaneWidthChange={noop}
+          terminalDockSendScope="current"
+          terminalDockSelectedTabIds={[]}
+          sendTargets={[{ tabId: tab.id, index: 2, title: tab.title, isCurrent: true }]}
+        />
+      </div>
+      {expanded && (
+        <>
+          <div
+            style={{
+              position: 'relative',
+              width: 368,
+              height: 780,
+              marginTop: -36,
+              '--ai-copilot-panel-width': '368px'
+            }}
+          >
+            <Copilot activeSession={current} />
+          </div>
+          <div style={{ display: 'flex', width: 320, height: 808, marginLeft: 8, marginTop: -64 }}>
+            <Tools />
+          </div>
+        </>
+      )}
+    </div>
+  )
+}

@@ -1,11 +1,17 @@
 ---
 name: fileterm-control-alignment
-description: 新增或调整 FileTerm 桌面输入框、搜索框、数值框、多行文本框、下拉框、按钮、菜单和分段选项时使用。按控件外框选择字号与间距，排查偏移、裁切和宽度跳动。核对控件清单，在 Windows 与 Linux 三档缩放下验证中英文。
+description: 新增或调整 FileTerm GPUI、Tauri 和 Web 的输入框、搜索框、数值框、多行文本框、下拉框、按钮、菜单和分段选项时使用。按控件外框选择字号与间距，排查偏移、裁切和宽度跳动。核对控件清单，在 Windows 与 Linux 三档缩放下验证中英文。
 ---
 
 # FileTerm 控件对齐
 
-## 先确认影响范围
+## GPUI 原生控件
+
+从仓库根运行 `node apps/gpui/scripts/control-inventory.mjs` 查看 Rust 控件位置，按[GPUI 控件清单](../../../docs/quality/gpui-control-inventory.md)区分公共调用、直接构造和样式命中。用 `--audit` 按等级检查，结合控件用途处理复核项。用 `--check-new` 对照 HEAD 检查新增违规，已提交的分支改动请在命令末尾指定合并基准提交。调用入口变化后用 `--write` 更新统计，复核差异并运行 `--check`。新增封装时同步识别规则和 `--self-test` 用例。静态命中数与实际渲染数量分开报告。先查 [GPUI 组件规范](../fileterm-gpui-components/SKILL.md)和 Rust 调用点。以下清单扫描、CSS 修正和浏览器命令仅用于 Tauri/Web 原版。GPUI 改动按下表核对原版设计尺寸，按实际布局和字体度量修正并执行[原生验收](../fileterm-gpui-parity/SKILL.md)。
+
+分别测量外框、行高、文本基线、光标、图标与命中区。先归一化界面缩放，再比较设计尺寸。检查奇数物理像素取整、字号独立增长、长选项和加载槽占位。额外组合 125% 系统缩放与 125% 界面字号，核对中英文切换和焦点边框不引起布局跳动。
+
+## Tauri 与 Web 影响范围
 
 1. 从仓库根目录运行 `node apps/tauri/scripts/control-inventory.mjs`。按文件和类名查调用方、封装和样式覆盖。表单查 `input`、`search`、`number`、`textarea`、`field` 和 `control`，按钮查 `text`、`mixed`。手查透传的 children、renderValue 和 renderOption。
 2. 对照[控件清单](../../../docs/quality/control-inventory.md)确定受影响的窗口和操作状态。沿用[公共控件约束](../fileterm-common-components/references/controls.md)和[跨平台规则](../fileterm-multiplatform-desktop/SKILL.md)。

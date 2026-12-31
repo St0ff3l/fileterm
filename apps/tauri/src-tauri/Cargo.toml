@@ -8,50 +8,37 @@ default-run = "fileterm"
 
 [features]
 default = ["desktop"]
+browser-launcher = ["fileterm-runtime/browser-launcher"]
+linux-launcher = ["fileterm-runtime/linux-launcher"]
+windows-shortcuts = ["fileterm-runtime/windows-shortcuts"]
+macos-dock = ["fileterm-runtime/macos-dock", "dep:objc2", "dep:objc2-foundation", "dep:objc2-app-kit"]
+transfer-power = ["fileterm-runtime/transfer-power"]
+portable-updater = ["fileterm-runtime/portable-updater"]
 desktop = [
-  "dep:tar", "dep:tempfile",
-  "dep:quick-xml",
+  "fileterm-runtime/desktop",
+  "portable-updater",
   "dep:tauri",
   "dep:tauri-build",
   "dep:tauri-plugin-updater",
-  "dep:minisign-verify",
   "dep:arboard",
-  "dep:open",
-  "dep:keepawake",
+  "browser-launcher",
+  "transfer-power",
   "dep:rfd",
   "dep:gtk",
   "dep:webkit2gtk",
-  "dep:dirs",
   "dep:gdk",
-  "dep:objc2",
-  "dep:objc2-foundation",
-  "dep:objc2-app-kit",
+  "macos-dock",
   "dep:block2",
   "dep:objc2-quartz-core",
   "dep:raw-window-handle",
   "dep:window-vibrancy",
   "dep:webview2-com",
   "dep:image",
-  "dep:native-tls",
-  "dep:tokio-native-tls",
-  "dep:x509-cert",
-  "dep:vnc-rs",
-  "dep:ironrdp-connector",
-  "dep:ironrdp-core",
-  "dep:ironrdp-tokio",
-  "dep:ironrdp-session",
-  "dep:ironrdp-graphics",
-  "dep:ironrdp-pdu",
-  "dep:ironrdp-displaycontrol",
-  "dep:ironrdp-dvc",
-  "dep:ironrdp-egfx",
-  "dep:ironrdp-cliprdr",
-  "dep:ironrdp-svc",
-  "dep:zune-jpeg",
-  "dep:zune-core",
+  "remote-desktop",
 ]
+remote-desktop = ["fileterm-runtime/remote-desktop"]
 web = ["dep:axum", "dep:tower-http", "dep:mime_guess", "dep:tar"]
-windows-scheduler-fixture = []
+windows-scheduler-fixture = ["fileterm-runtime/windows-scheduler-fixture"]
 
 [[bin]]
 name = "fileterm"
@@ -63,6 +50,15 @@ name = "fileterm-web"
 path = "src/bin/fileterm_web.rs"
 required-features = ["web"]
 
+# Process tests require the desktop binary even when they run headlessly.
+[[test]]
+name = "cli"
+required-features = ["desktop"]
+
+[[test]]
+name = "windows_scheduler"
+required-features = ["desktop"]
+
 [lib]
 name = "fileterm_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
@@ -71,77 +67,24 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2.8.1", features = [], optional = true }
 
 [dependencies]
-quick-xml = { version = "0.41", features = ["serialize"], optional = true }
-# Ubuntu and other modern Linux desktops default to Wayland. Keep the
-# data-control backend enabled so terminal copy/paste does not fall back to an
-# unavailable X11 clipboard in a pure Wayland session.
+fileterm-runtime = { path = "../../../crates/fileterm-runtime" }
 arboard = { version = "3", features = ["wayland-data-control"], optional = true }
-open = { version = "5", optional = true }
-keepawake = { version = "0.6.1", optional = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-rusqlite = { version = "0.44", default-features = false, features = ["bundled", "backup", "fallible_uint"] }
-semver = "1"
 tauri = { version = "2.13.1", features = ["tray-icon", "image-png", "image-ico", "macos-private-api"], optional = true }
-minisign-verify = { version = "0.3", optional = true }
 tauri-plugin-updater = { version = "2.14.1", optional = true }
-thiserror = "2"
 url = "2"
 uuid = { version = "1", features = ["v4", "serde"] }
-russh = "0.63.1"
-russh-sftp = "2.3"
-async-trait = "0.1"
 tokio = { version = "1", features = ["full"] }
-tokio-util = { version = "0.7", features = ["rt", "io-util"] }
-regex = "1"
-encoding_rs = "0.8"
 rfd = { version = "0.17", optional = true }
-sha2 = "0.10"
-ttf-parser = "0.25.1"
-hmac = "0.12"
-hmac-next = { package = "hmac", version = "0.13" }
-sha1 = "0.11"
-data-encoding = "2"
 subtle = "2.6"
-base64 = "0.22"
-chrono = { version = "0.4", default-features = false, features = ["clock"] }
-aes-gcm = "0.11"
 argon2 = "0.6.0-rc.8"
-zeroize = "1.8"
 flate2 = "1"
-tracing = "0.1"
-tracing-log = "0.2"
-tracing-subscriber = { version = "0.3", default-features = false, features = ["env-filter", "registry"] }
-tokio-socks = "0.5"
-tokio-serial = "5.5"
-zmodem2 = "0.7.2"
-suppaftp = { version = "=10.0.2", default-features = false, features = ["tokio-async-native-tls", "deprecated"] }
-reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
-portable-pty = "0.9"
-sys-locale = "0.3.2"
 axum = { version = "0.8", features = ["ws", "multipart"], optional = true }
 tower-http = { version = "0.6", features = ["fs", "limit"], optional = true }
 futures-util = "0.3"
 mime_guess = { version = "2", optional = true }
-tempfile = { version = "3", optional = true }
 tar = { version = "0.4", optional = true }
-native-tls = { version = "0.2", optional = true }
-tokio-native-tls = { version = "0.3", optional = true }
-x509-cert = { version = "0.2", optional = true }
-vnc-rs = { version = "0.6.1", optional = true }
-ironrdp-connector = { version = "0.14", optional = true }
-ironrdp-core = { version = "0.3", optional = true }
-ironrdp-tokio = { version = "0.14", features = ["reqwest-rustls-ring"], optional = true }
-ironrdp-session = { version = "0.15", optional = true }
-ironrdp-graphics = { version = "0.12", optional = true }
-ironrdp-pdu = { version = "0.12", features = ["std"], optional = true }
-ironrdp-displaycontrol = { version = "0.12", optional = true }
-ironrdp-dvc = { version = "0.11", optional = true }
-ironrdp-egfx = { version = "0.6", optional = true }
-ironrdp-cliprdr = { version = "0.10", optional = true }
-ironrdp-svc = { version = "0.11", optional = true }
-zune-jpeg = { version = "0.5", optional = true }
-zune-core = { version = "0.5", optional = true }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 raw-window-handle = { version = "0.6", optional = true }
@@ -176,6 +119,7 @@ windows-sys = { version = "0.61", features = [
   "Win32_Storage_FileSystem",
   "Win32_Security",
   "Win32_System_JobObjects",
+  "Win32_System_IO",
   "Win32_System_LibraryLoader",
   "Win32_System_Diagnostics_ToolHelp",
   "Win32_System_Diagnostics_Etw",
@@ -211,6 +155,7 @@ objc2-foundation = { version = "0.3.2", default-features = false, features = [
 objc2-app-kit = { version = "0.3.2", default-features = false, features = [
   "std",
   "NSApplication",
+  "NSResponder",
   "NSImage",
   "NSAttributedString",
   "NSButton",
@@ -240,16 +185,11 @@ window-vibrancy = { version = "0.6", optional = true }
 # Tauri exposes the native GTK window on Linux. Keep this target-scoped so the
 # tray restore path can request a real desktop activation without affecting
 # macOS or Windows builds.
+webkit2gtk = { version = "3", features = ["v2_40"], optional = true }
 gtk = { version = "0.19", features = ["v3_24"], optional = true }
 gdk = { version = "0.19", optional = true }
-dirs = { version = "7", optional = true }
-webkit2gtk = { version = "3", features = ["v2_40"], optional = true }
-
-[target.'cfg(target_os = "linux")'.dev-dependencies]
-gio-unix = "0.22"
 
 [dev-dependencies]
-rand = "0.10"
 tokio-tungstenite = "0.29"
 tower = { version = "0.5", features = ["util"] }
 

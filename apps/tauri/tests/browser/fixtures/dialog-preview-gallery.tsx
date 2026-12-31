@@ -1,7 +1,16 @@
 import React from 'react'
+import { SessionLockScreen } from '../../../src/renderer/features/security/session-lock-screen'
+import { ServerPreview, serverApi, updatePreviews } from './server-preview'
+import { WorkspacePreview, workspaceApi } from './workspace-preview'
+import { withParentRow } from '../../../src/renderer/app/app-utils'
+import { FileManager } from '../../../src/renderer/features/files/file-manager'
+import agentSetup from '../../../../gpui/src/visual/agent_regions.json'
+import sessionRegions from '../../../../gpui/src/visual/session_regions.json'
+import sessionFixture from '../../../../gpui/src/session/fixture.json'
 import { createRoot } from 'react-dom/client'
 import { flushSync } from 'react-dom'
 import { applyThemeVariables } from '../../../src/renderer/app/theme-config.ts'
+import { formatAppError } from '../../../src/renderer/app/app-error-utils'
 import { defaultForm } from '../../../src/renderer/app/app-data.ts'
 import { createDefaultThemeConfig } from '../../../../../packages/core/src/index.ts'
 import { setLocale, t } from '../../../src/renderer/i18n.ts'
@@ -152,16 +161,18 @@ function shared() {
   }
 }
 
-function settings(theme, initialTab) {
+function settings(theme, initialTab, inline = false) {
   return (
     <SettingsModal
       theme={theme}
       themeConfig={createDefaultThemeConfig(theme.endsWith('light') ? 'light' : 'dark')}
       customThemes={[]}
       locale="zhCN"
-      workspaceMode="standard"
-      uiPreferences={{}}
+      inline={inline}
+      workspaceMode={inline ? 'server-management' : 'standard'}
+      uiPreferences={initialTab === 'local-terminal' ? { localTerminalShells: { win32: 'pwsh.exe' } } : {}}
       initialTab={initialTab}
+      onLaunchLocalAgent={initialTab === 'agent' ? noop : undefined}
       onSetTheme={noop}
       onSetThemeConfig={noop}
       onSetCustomThemes={noop}
@@ -173,6 +184,46 @@ function settings(theme, initialTab) {
 }
 
 function renderContent(id, theme) {
+  if (id === 'custom-lock') return <SessionLockScreen mode="locked" />
+  if (id.startsWith('server-'))
+    return (
+      <ServerPreview
+        id={id}
+        settings={settings(
+          theme,
+          updatePreviews[id] ? 'updates' : id === 'server-security' ? 'security' : 'local-terminal',
+          true
+        )}
+      />
+    )
+  if (/^(workspace|tools|copilot)-/.test(id)) return <WorkspacePreview id={id} />
+  if (id.startsWith('session-')) {
+    const { tabs, sessions, localFiles, localPath } = sessionFixture
+    return (
+      <div
+        className="session-preview-region session-bottom-panel"
+        style={{ width: 1048, height: 427, display: 'flex', flexDirection: 'column' }}
+      >
+        <FileManager
+          activeSession={sessions['terminal-demo']}
+          activeTab={tabs[0]}
+          activeView={id.startsWith('session-tunnel') ? 'tunnel' : id === 'session-files' ? 'file' : 'command'}
+          localItems={withParentRow(localPath, localFiles)}
+          localPath={localPath}
+          localPanePath={localPath}
+          localCutPaths={[]}
+          remoteCutPaths={[]}
+          remoteFileAccessMode="user"
+          filePaneMode="local"
+          commandPaneWidth={300}
+          commandFolders={id === 'session-command-list' ? sessionRegions.folders : []}
+          commandTemplates={id === 'session-command-list' ? sessionRegions.templates : []}
+          sendTargets={[{ tabId: tabs[0].id, index: 2, title: tabs[0].title }]}
+          onCommandPaneWidthChange={noop}
+        />
+      </div>
+    )
+  }
   const base = shared()
   if (id === 'smb-credentials')
     return <SmbCredentialsModal {...base} path="smb://nas.example/team" onCancel={noop} onSubmit={noop} />
@@ -187,6 +238,7 @@ function renderContent(id, theme) {
         onSubmit={noop}
       />
     )
+  if (id === 'container-sudo') return <RootAccessModal {...base} containerSudo defaultSshUser="demo" onSubmit={noop} />
   if (id === 'root-access') return <RootAccessModal {...base} defaultSshUser="deploy" onSubmit={noop} />
   if (id === 'sudo-password')
     return (
@@ -393,19 +445,38 @@ function renderContent(id, theme) {
     )
   if (id === 'batch-history')
     return <ServerCommandBatchDialog mode={{ type: 'history' }} folders={[]} templates={[]} onClose={noop} />
-  if (id === 'connection-editor' || id === 'connection-network' || id === 'connection-standalone')
+  if (
+    [
+      'connection-editor',
+      'connection-network',
+      'connection-standalone',
+      'connection-saved',
+      'connection-test-error'
+    ].includes(id)
+  )
     return (
       <ConnectionModal
-        errorMessage={null}
+        errorMessage={
+          id === 'connection-test-error'
+            ? formatAppError(
+                '测试连接',
+                'command error: SSH hop 1 (Production): SSH connect failed: Connection refused',
+                'zhCN'
+              )
+            : null
+        }
         groupOptions={['Production', 'Staging']}
         connectionDefaults={{}}
         defaultTransferSidebarCollapsedByDefault={false}
         mode="create"
-        standalone={id === 'connection-standalone'}
+        standalone={id === 'connection-standalone' || id === 'connection-test-error' || id === 'connection-saved'}
         form={{ ...defaultForm, name: 'Production', host: 'server.example', username: 'deploy' }}
         setForm={noop}
         onClose={noop}
-        onSubmit={noop}
+        onSubmit={async (event) => {
+          event.preventDefault()
+          return id === 'connection-saved'
+        }}
         onTestConnection={async () => true}
       />
     )
@@ -596,6 +667,8 @@ function renderContent(id, theme) {
   if (id === 'settings-local-terminal') return settings(theme, 'local-terminal')
   if (id === 'settings-security' || id === 'settings-security-actions') return settings(theme, 'security')
   if (id === 'settings-sync') return settings(theme, 'sync')
+  if (id === 'settings-updates') return settings(theme, 'updates')
+  if (id.startsWith('settings-agent')) return settings(theme, 'agent')
   if (id === 'settings-ai' || id === 'settings-ai-actions') return settings(theme, 'ai')
   if (id === 'error-dialog')
     return (
@@ -695,6 +768,42 @@ window.renderPreview = (id, mode, shape) => {
   setLocale('zhCN')
   applyThemeVariables(theme, createDefaultThemeConfig(mode === 'light' ? 'light' : 'dark'))
   window.__previewBookmarks = id === 'bookmarks-saved' ? bookmarks : undefined
-  window.fileterm = id.startsWith('settings') ? undefined : previewFileterm
+  previewFileterm.listSshTunnels = async () => (id === 'session-tunnel-list' ? sessionRegions.tunnels : [])
+  window.fileterm =
+    id.startsWith('server-') ||
+    id.startsWith('settings-agent') ||
+    [
+      'settings-security',
+      'settings-security-actions',
+      'settings-local-terminal',
+      'settings-updates',
+      'settings-sync'
+    ].includes(id)
+      ? {
+          ...previewFileterm,
+          ...serverApi,
+          getMcpAgentSetup: async () => agentSetup,
+          getConnectionLibrary: async () => ({ profiles: [], folders: [] }),
+          getWebDavSyncConfig: async () => ({
+            enabled: true,
+            url: 'https://dav.example.invalid',
+            remotePath: 'fileterm-connections.json',
+            lastSyncedAt: '2026-08-19T15:09:53Z'
+          }),
+          getS3BackupConfig: async () => ({
+            enabled: false,
+            provider: 'custom',
+            remotePath: 'fileterm-connections.json'
+          }),
+          getUpdateStatus: async () => updatePreviews[id] ?? { state: 'idle', updateMode: 'release-page' }
+        }
+      : id.startsWith('settings')
+        ? undefined
+        : /^(workspace|tools|copilot)-/.test(id)
+          ? { ...previewFileterm, ...workspaceApi }
+          : previewFileterm
+  if (id === 'connection-saved' || id === 'connection-test-error') {
+    window.fileterm = { ...previewFileterm, platform: 'darwin' }
+  }
   flushSync(() => reactRoot.render(<React.Fragment key={`${id}-${mode}`}>{renderContent(id, theme)}</React.Fragment>))
 }

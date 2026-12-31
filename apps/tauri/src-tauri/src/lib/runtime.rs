@@ -7,7 +7,9 @@ pub fn run() {
         // XWayland can inherit WAYLAND_DISPLAY. Cache GTK's choice on the UI thread.
         gtk::init().expect("failed to initialize GTK");
         if let Some(display) = gtk::gdk::Display::default() {
-            let _ = GTK_BACKEND.set(display.backend());
+            let backend = display.backend();
+            let _ = fileterm_runtime::WAYLAND_SESSION.set(backend.is_wayland());
+            let _ = GTK_BACKEND.set(backend);
         }
         let mut context = context;
         if crate::commands::app_get_linux_window_corner_style() == "square" {
@@ -138,7 +140,7 @@ pub fn run() {
                 .ok_or_else(|| "Failed to find main window".to_string())?;
 
             #[cfg(target_os = "linux")]
-            crate::services::logging::linux_renderer::start(&main_window);
+            crate::linux_renderer::start(&main_window);
 
             // ── Platform-specific window chrome ────────────────────────────
             // macOS: keep decorations + Overlay titleBarStyle so the traffic
@@ -156,7 +158,7 @@ pub fn run() {
             {
                 prefer_windows_native_rounded_corners(&main_window);
                 configure_windows_webview_zoom(&main_window);
-                crate::services::logging::track_webview_processes(&main_window);
+                crate::desktop::track_webview_processes(&main_window);
                 main_window
                     .set_icon(windows_icon_image().map_err(|error| error.to_string())?)
                     .map_err(|error| error.to_string())?;
@@ -242,7 +244,7 @@ pub fn run() {
             // tray-icon renders the source at 18 logical points on macOS.
             // Feed it the 36px Retina representation so the status item has
             // one physical source pixel per output pixel on @2x displays.
-            let tray_icon = Image::from_bytes(include_bytes!("../../icons/tray/macos/template@2x.png"))
+            let tray_icon = Image::from_bytes(include_bytes!("../../../../../assets/platform/icons/tray/macos/template@2x.png"))
                 .map_err(|error| error.to_string())?;
             #[cfg(target_os = "windows")]
             let tray_icon = windows_icon_image().map_err(|error| error.to_string())?;
@@ -385,7 +387,7 @@ pub fn run() {
                 }
             }
 
-            crate::services::tunnels::standalone::start_configured(&runtime_app);
+            crate::services::tunnels::start_configured(&runtime_app);
             Ok(())
         })
         .on_menu_event(|app, event| match event.id().as_ref() {

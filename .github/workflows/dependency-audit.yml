@@ -35,3 +35,4 @@ jobs:
         shell: bash
         run: |
           cargo audit --file apps/tauri/src-tauri/Cargo.lock --json | python3 scripts/check-rustsec.py
+          cargo audit --file crates/fileterm-runtime/Cargo.lock --json | python3 scripts/check-rustsec.py

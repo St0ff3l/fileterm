@@ -128,6 +128,9 @@ test('TabBar window-tools CSS enforces visible background fill for sidebar toggl
     tabBarCss,
     /:root \.fs-tabbar \.window-tools \.sidebar-toggle\.ft-btn\s*\{[^}]*background:\s*transparent;/
   )
-  const autoAwesomeSvg = readFileSync(resolve(rendererRoot, 'assets/icons/system/auto_awesome.svg'), 'utf8')
+  const autoAwesomeSvg = readFileSync(
+    resolve(rendererRoot, '../../../../assets/ui/icons/system/auto_awesome.svg'),
+    'utf8'
+  )
   assert.match(autoAwesomeSvg, /\bviewBox="0 0 24 24"/)
 })

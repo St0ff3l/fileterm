@@ -1,62 +1,33 @@
 #[cfg(any(target_os = "linux", target_os = "windows"))]
+#[cfg(feature = "desktop")]
 use tauri::image::Image;
+#[cfg(feature = "desktop")]
 use tauri::AppHandle;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
+#[cfg(feature = "desktop")]
 use tauri::Manager;
 
-#[cfg(any(target_os = "linux", test))]
-mod linux;
-#[cfg(target_os = "windows")]
-mod windows;
-
-#[cfg(any(target_os = "linux", target_os = "windows", test))]
-pub(crate) fn icon_bytes(variant: &str) -> &'static [u8] {
-    platform_icon_bytes(variant, 1024)
-}
-
-// Resolve the same variant across native surfaces, including missing/stale preferences.
-macro_rules! icon_asset {
-    ($variant:expr, $prefix:literal, $suffix:literal) => {
-        match $variant {
-            "classic" => &include_bytes!(concat!($prefix, "classic", $suffix))[..],
-            "material" => &include_bytes!(concat!($prefix, "material", $suffix))[..],
-            "clean" => &include_bytes!(concat!($prefix, "clean", $suffix))[..],
-            "glass-dark" => &include_bytes!(concat!($prefix, "glass-dark", $suffix))[..],
-            "folder-straight" => &include_bytes!(concat!($prefix, "folder-straight", $suffix))[..],
-            "folder-stack" => &include_bytes!(concat!($prefix, "folder-stack", $suffix))[..],
-            "folder-parallel" => &include_bytes!(concat!($prefix, "folder-parallel", $suffix))[..],
-            "folder-pocket" => &include_bytes!(concat!($prefix, "folder-pocket", $suffix))[..],
-            _ => &include_bytes!(concat!($prefix, "glass-light", $suffix))[..],
-        }
-    };
-}
-
-#[cfg(any(target_os = "windows", target_os = "linux", test))]
-pub(crate) fn platform_icon_bytes(variant: &str, size: u16) -> &'static [u8] {
-    match size {
-        1024 => icon_asset!(variant, "../icons/app/shared/", "-1024.png"),
-        256 => icon_asset!(variant, "../icons/app/shared/", "-256.png"),
-        _ => icon_asset!(variant, "../icons/app/shared/", "-512.png"),
-    }
-}
-
-#[cfg(any(target_os = "windows", test))]
-fn windows_icon_bytes(variant: &str) -> &'static [u8] {
-    icon_asset!(variant, "../icons/app/windows/", ".ico")
-}
-
-#[cfg(any(target_os = "macos", test))]
-pub(crate) fn macos_icon_bytes(variant: &str) -> &'static [u8] {
-    icon_asset!(variant, "../../src/renderer/assets/app-icons/dock-", ".png")
-}
-
+#[cfg(any(test, target_os = "linux"))]
+use fileterm_runtime::app_icon::icon_bytes;
+#[cfg(any(test, windows))]
+pub(crate) use fileterm_runtime::app_icon::platform_icon_bytes;
 #[cfg(target_os = "linux")]
-pub(crate) fn window_icon_image(variant: &str) -> Result<Image<'static>, String> {
+use fileterm_runtime::app_icon::tray_icon_bytes;
+#[cfg(test)]
+use fileterm_runtime::app_icon::{macos_icon_bytes, windows_icon_bytes};
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(windows)]
+mod windows;
+#[cfg(target_os = "linux")]
+#[cfg(feature = "desktop")]
+pub fn window_icon_image(variant: &str) -> Result<Image<'static>, String> {
     Image::from_bytes(icon_bytes(variant)).map_err(|error| error.to_string())
 }
 
 #[cfg(any(target_os = "linux", target_os = "windows"))]
-pub(crate) fn set_window_icon(window: &tauri::WebviewWindow, variant: &str) -> Result<(), String> {
+#[cfg(feature = "desktop")]
+pub fn set_window_icon(window: &tauri::WebviewWindow, variant: &str) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     {
         windows::set_window_icon(window, variant)
@@ -70,21 +41,18 @@ pub(crate) fn set_window_icon(window: &tauri::WebviewWindow, variant: &str) -> R
     }
 }
 
-#[cfg(target_os = "linux")]
-fn tray_icon_bytes(variant: &str) -> &'static [u8] {
-    icon_asset!(variant, "../icons/tray/linux/", "-32.png")
-}
-
-#[cfg(target_os = "windows")]
+#[cfg(all(windows, feature = "desktop"))]
 fn tray_icon_bytes(variant: &str) -> &'static [u8] {
     platform_icon_bytes(variant, 256)
 }
 
 #[cfg(any(target_os = "linux", target_os = "windows"))]
-pub(crate) fn tray_icon_image(variant: &str) -> Result<Image<'static>, String> {
+#[cfg(feature = "desktop")]
+pub fn tray_icon_image(variant: &str) -> Result<Image<'static>, String> {
     Image::from_bytes(tray_icon_bytes(variant)).map_err(|error| error.to_string())
 }
 
+#[cfg(feature = "desktop")]
 pub fn set_app_icon(app: &AppHandle, variant: &str) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     crate::macos_icon::set_app_icon(app, variant)?;
@@ -111,4 +79,5 @@ pub fn set_app_icon(app: &AppHandle, variant: &str) -> Result<(), String> {
 }
 
 #[cfg(test)]
+#[cfg(feature = "desktop")]
 mod tests;

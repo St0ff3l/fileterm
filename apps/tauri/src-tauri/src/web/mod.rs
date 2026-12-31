@@ -19,7 +19,7 @@ use axum::{Json, Router};
 use serde_json::{json, Value};
 use tower_http::services::{ServeDir, ServeFile};
 
-use crate::runtime::{AppHandle, WebRuntime};
+use crate::runtime::{AppHandle, StandaloneRuntime};
 use crate::AppError;
 
 pub const WEB_SESSION_COOKIE: &str = "fileterm_session";
@@ -28,7 +28,7 @@ const MAX_UPLOAD_BODY_BYTES: usize = 512 * 1024 * 1024;
 #[derive(Clone)]
 pub struct WebServerState {
     pub app: AppHandle,
-    pub runtime: Arc<WebRuntime>,
+    pub runtime: Arc<StandaloneRuntime>,
     pub dist_dir: PathBuf,
     pub session_token: String,
     login: Option<Arc<login::WebLogin>>,
@@ -38,7 +38,7 @@ pub struct WebServerState {
 impl WebServerState {
     pub fn new(
         app: AppHandle,
-        runtime: Arc<WebRuntime>,
+        runtime: Arc<StandaloneRuntime>,
         dist_dir: PathBuf,
         session_token: String,
     ) -> Self {
@@ -117,7 +117,7 @@ pub async fn initialize_runtime(app: &AppHandle) -> Result<(), AppError> {
             format!("unable to start MCP local bridge in web mode: {error}"),
         );
     }
-    crate::services::tunnels::standalone::start_configured(app);
+    crate::services::tunnels::start_configured(app);
     let staging = app.path().app_data_dir()?.join("web-staging");
     if let Err(error) = files::sweep_staging(app, &staging, true).await {
         crate::services::logging::warn(app, "web", format!("暂存文件清理失败: {error}"));

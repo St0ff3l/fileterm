@@ -43,7 +43,7 @@ pub fn app_get_arch() -> String {
 
 #[tauri::command]
 pub fn app_get_runtime_version() -> String {
-    shared::app_get_runtime_version()
+    tauri::VERSION.to_string()
 }
 
 #[tauri::command]
@@ -93,11 +93,8 @@ pub fn app_open_logs_directory(app: AppHandle) -> Result<(), AppError> {
 
 #[cfg(target_os = "linux")]
 #[tauri::command]
-pub fn app_renderer_activity(
-    window: WebviewWindow,
-    activity: crate::services::logging::linux_renderer::Activity,
-) {
-    crate::services::logging::linux_renderer::record(window.label(), activity);
+pub fn app_renderer_activity(window: WebviewWindow, activity: crate::linux_renderer::Activity) {
+    crate::linux_renderer::record(window.label(), activity);
 }
 
 #[tauri::command]

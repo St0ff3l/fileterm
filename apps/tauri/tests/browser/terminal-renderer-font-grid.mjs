@@ -51,7 +51,7 @@ try {
     ['Grid Imported', 'outfit/Outfit-400.ttf'],
     ['Grid CJK', 'noto-sans-sc/NotoSansSC-Variable.ttf']
   ]) {
-    fonts[family] = readFileSync(root + 'apps/tauri/src/renderer/assets/fonts/text/' + file).toString('base64')
+    fonts[family] = readFileSync(root + 'assets/ui/fonts/text/' + file).toString('base64')
     await page.addStyleTag({
       content: `@font-face {font-family:'${family}';src:url(data:font/ttf;base64,${fonts[family]})}`
     })

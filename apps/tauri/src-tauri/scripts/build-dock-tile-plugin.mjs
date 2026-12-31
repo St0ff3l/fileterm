@@ -67,7 +67,7 @@ for (const variant of [
   'clean'
 ]) {
   fs.copyFileSync(
-    path.join(sourceDirectory, `../src/renderer/assets/app-icons/dock-${variant}.png`),
+    path.join(sourceDirectory, `../../../assets/ui/app-icons/dock-${variant}.png`),
     path.join(resourcesDirectory, `dock-${variant}.png`)
   )
 }

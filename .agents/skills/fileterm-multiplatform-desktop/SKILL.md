@@ -1,9 +1,17 @@
 ---
 name: fileterm-multiplatform-desktop
-description: 修改 FileTerm 的平台差异、原生窗口/菜单、终端快捷键、手势或字体度量时使用。
+description: 修改 FileTerm GPUI 或 Tauri 的平台差异、原生窗口/菜单、终端快捷键、手势或字体度量时使用。
 ---
 
 # FileTerm 跨平台桌面行为
+
+## GPUI 原生端
+
+按目标平台和 GPUI 窗口能力分派行为。操作系统差异集中在平台适配层，UI 使用现有窗口、焦点和动作接口。核对主窗口与独立窗口的拖拽区、缩放边缘、标题栏按钮、系统菜单、关闭确认和托盘行为。检查 macOS 原生窗口按钮、Windows 高 DPI、Linux 窗口装饰与输入法。
+
+按焦点区分菜单快捷键、输入法组合、文本输入和终端按键转发，避免同一事件重复消费。系统 DPI 与字体缩放按 [GPUI 组件规范](../fileterm-gpui-components/SKILL.md)处理。下文的 WebView、CSS、JS 桥和 xterm 规则仅适用于对应前端。
+
+## Tauri 与 Web
 
 先确定行为属于原生窗口、renderer 还是 xterm/远端程序。同名“关闭”和“缩放”不能共用错误的处理链。
 
