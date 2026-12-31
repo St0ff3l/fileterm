@@ -57,10 +57,11 @@ impl Workspace {
         }
         let b = self.sessions.versions.get_mut(key).unwrap();
         let busy = b.busy || b.confirming;
+        let editing = b.editing(cx);
         let git = b.kind == "git";
         let remote = matches!(b.source, Source::Remote(..));
         let svn = matches!(b.source, Source::Repository(_));
-        if !busy && !b.repo && !b.root.is_empty() && !b.timer && !b.history {
+        if !busy && !editing && !b.repo && !b.root.is_empty() && !b.timer {
             b.timer = true;
             let id = key.to_owned();
             let wait = b
@@ -77,7 +78,6 @@ impl Workspace {
                     if !b.busy
                         && !b.confirming
                         && !b.repo
-                        && !b.history
                         && !b.root.is_empty()
                         && Instant::now() >= b.next
                         && w.is_window_active()
@@ -95,7 +95,7 @@ impl Workspace {
         let cmd = |action: &'static str, label: &'static str, disabled: bool| {
             let key = key.to_owned();
             button(p, action, label)
-                .disabled(busy || disabled)
+                .disabled(busy || disabled || (editing && !matches!(action, "locate" | "repo")))
                 .on_click(
                     cx.listener(move |ws, _, w, cx| ws.version_action(&key, action, label, w, cx)),
                 )
@@ -203,6 +203,20 @@ impl Workspace {
                             .on_click(cx.listener(move |ws, _, w, cx| {
                                 ws.open_version(None, path.clone(), w, cx)
                             })),
+                    )
+                    .child(
+                        button(p, &format!("remove-{i}"), "×")
+                            .disabled(busy)
+                            .tooltip(tr(zh, "从最近仓库移除", "Remove from recent repositories"))
+                            .on_click(cx.listener(move |ws, _, _, cx| {
+                                if let Some(b) = ws.sessions.versions.get_mut("vc:0")
+                                    && i < b.recent.len()
+                                {
+                                    b.recent.remove(i);
+                                    b.save_recent(&ws.store.app);
+                                    cx.notify();
+                                }
+                            })),
                     );
             }
             for (i, r) in self
@@ -247,13 +261,34 @@ impl Workspace {
                     format!("{}/{name}", b.directory)
                 };
                 let key = key.to_string();
-                items=items.child(row().id(("vc-entry",i)).px(unit(10.)).h(unit(27.)).flex_none().cursor_pointer()
-                    .hover(move|s|s.bg(p.hover)).child(p.file_icon(name,folder,false,15.)).child(div().flex_1().truncate().child(name.to_owned())).child(format!("r{}",r["revision"]))
-                    .on_click(cx.listener(move|ws,_,w,cx|{
-                        let Some(b)=ws.sessions.versions.get(&key)else{return};
-                        let rev=b.revision.read(cx).value().trim().parse::<u64>().ok();
-                        ws.run_version(&key,json!({"action":if folder{"list"}else{"cat"},"path":path,"revision":rev}),false,w,cx)
-                    })));
+                let action = if folder { "list" } else { "cat" };
+                items = items.child(
+                    row()
+                        .id(("vc-entry", i))
+                        .px(unit(10.))
+                        .h(unit(27.))
+                        .flex_none()
+                        .cursor_pointer()
+                        .hover(move |s| s.bg(p.hover))
+                        .child(p.file_icon(name, folder, false, 15.))
+                        .child(div().flex_1().truncate().child(name.to_owned()))
+                        .child(format!("r{}", r["revision"]))
+                        .on_click(cx.listener(move |ws, _, w, cx| {
+                            let Some(b) = ws
+                                .sessions
+                                .versions
+                                .get_mut(&key)
+                                .filter(|b| !b.busy && !b.confirming)
+                            else {
+                                return;
+                            };
+                            let Ok(rev) = b.revision_number(ws.zh, cx) else {
+                                return;
+                            };
+                            let request = json!({"action":action,"path":path,"revision":rev});
+                            ws.run_version(&key, request, false, w, cx)
+                        })),
+                );
             }
             left = left.child(items).child(
                 column()
@@ -294,18 +329,21 @@ impl Workspace {
                     !matches!(string(&r["status"]), "unversioned" | "ignored")
                         && !(git && r["conflicted"] == true)
                 });
-            let can_commit = if git {
-                !b.staged_paths().is_empty() && !changes.iter().any(|r| r["conflicted"] == true)
-            } else {
-                !none
-                    && selected().all(|r| {
-                        r["conflicted"] != true
-                            && matches!(
-                                string(&r["status"]),
-                                "modified" | "added" | "deleted" | "replaced"
-                            )
-                    })
-            };
+            let can_commit = !editing
+                && !busy
+                && !b.message.read(cx).value().trim().is_empty()
+                && if git {
+                    !b.staged_paths().is_empty() && !changes.iter().any(|r| r["conflicted"] == true)
+                } else {
+                    !none
+                        && selected().all(|r| {
+                            r["conflicted"] != true
+                                && matches!(
+                                    string(&r["status"]),
+                                    "modified" | "added" | "deleted" | "replaced"
+                                )
+                        })
+                };
             let tree_id = key.to_owned();
             let mut actions = row()
                 .child(
@@ -345,10 +383,17 @@ impl Workspace {
             } else {
                 actions = actions.child(cmd("update", tr(zh, "更新", "Update"), empty));
             }
-            left = left.child(actions);
+            let filter = b.filter.read(cx).value().to_lowercase();
+            left = left.child(actions).child(
+                div()
+                    .px(unit(8.))
+                    .pb(unit(6.))
+                    .child(compact_input(&b.filter, p, w, cx, 28.)),
+            );
             for staged in [true, false] {
                 let mut changes = list(&b.status["changes"])
                     .iter()
+                    .filter(|r| string(&r["path"]).to_lowercase().contains(&filter))
                     .filter(|r| {
                         if git {
                             r[if staged { "staged" } else { "unstaged" }] == true
@@ -474,6 +519,12 @@ impl Workspace {
                     );
                 }
             }
+            let commit_label = if git {
+                tr(zh, "提交已暂存的更改", "Commit staged changes")
+            } else {
+                tr(zh, "提交", "Commit")
+            };
+            let commit_key = key.to_string();
             let mut tools = row()
                 .flex_wrap()
                 .child(cmd("diff", tr(zh, "差异", "Diff"), none));
@@ -501,29 +552,107 @@ impl Workspace {
                     .p(unit(8.))
                     .child(tools)
                     .child(tr(zh, "提交说明", "Commit message"))
-                    .child(compact_input(&b.message, p, w, cx, 28.))
-                    .child(cmd(
-                        "commit",
-                        if git {
-                            tr(zh, "提交已暂存的更改", "Commit staged changes")
-                        } else {
-                            tr(zh, "提交", "Commit")
-                        },
-                        !can_commit,
-                    )),
+                    .child(
+                        div()
+                            .h(unit(66.))
+                            .child(crate::ui::form_textarea(&b.message, p, w, cx).h_full())
+                            .when(can_commit && !b.message.read(cx).is_composing(), |d| {
+                                d.capture_key_down(cx.listener(
+                                    move |ws, e: &KeyDownEvent, w, cx| {
+                                        let k = &e.keystroke;
+                                        if k.key == "enter"
+                                            && (k.modifiers.platform || k.modifiers.control)
+                                            && !k.modifiers.alt
+                                            && !k.modifiers.shift
+                                        {
+                                            w.prevent_default();
+                                            cx.stop_propagation();
+                                            ws.version_action(
+                                                &commit_key,
+                                                "commit",
+                                                commit_label,
+                                                w,
+                                                cx,
+                                            );
+                                        }
+                                    },
+                                ))
+                            }),
+                    )
+                    .child(cmd("commit", commit_label, !can_commit)),
             );
         }
         let mut right = column().flex_1().h_full();
         if !b.history {
-            if b.preview["comparison"] == true {
+            if b.preview["action"] == "compare" {
+                let split_key = key.to_owned();
+                let wrap_key = key.to_owned();
                 right = right
                     .child(
-                        row().bg(p.sidebar).py(unit(6.)).children(
-                            [tr(zh, "原始", "Original"), tr(zh, "修改后", "Modified")]
-                                .map(|label| div().flex_1().px(unit(12.)).child(label)),
-                        ),
+                        row()
+                            .bg(p.sidebar)
+                            .py(unit(6.))
+                            .px(unit(10.))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .truncate()
+                                    .child(string(&b.preview["path"]).to_owned()),
+                            )
+                            .child(
+                                div()
+                                    .text_color(p.success)
+                                    .child(format!("+{}", b.comparison.2)),
+                            )
+                            .child(
+                                div()
+                                    .text_color(p.danger)
+                                    .child(format!("−{}", b.comparison.1)),
+                            )
+                            .child(
+                                button(
+                                    p,
+                                    "split",
+                                    if b.split {
+                                        tr(zh, "单栏", "Inline")
+                                    } else {
+                                        tr(zh, "双栏", "Split")
+                                    },
+                                )
+                                .on_click(cx.listener(
+                                    move |ws, _, _, cx| {
+                                        if let Some(b) = ws.sessions.versions.get_mut(&split_key) {
+                                            b.split = !b.split;
+                                            b.review_scroll.reset(b.comparison.len());
+                                            cx.notify()
+                                        }
+                                    },
+                                )),
+                            )
+                            .child(
+                                button(p, "wrap", tr(zh, "换行", "Wrap"))
+                                    .when(b.wrap, |d| d.bg(p.active))
+                                    .on_click(cx.listener(move |ws, _, _, cx| {
+                                        if let Some(b) = ws.sessions.versions.get_mut(&wrap_key) {
+                                            b.wrap = !b.wrap;
+                                            b.review_scroll.reset(b.comparison.len());
+                                            cx.notify()
+                                        }
+                                    })),
+                            ),
                     )
-                    .child(b.comparison.render(p, cx));
+                    .when(b.split, |d| {
+                        d.child(
+                            row().bg(p.sidebar).pb(unit(4.)).children(
+                                [tr(zh, "原始", "Original"), tr(zh, "修改后", "Modified")]
+                                    .map(|label| div().flex_1().px(unit(12.)).child(label)),
+                            ),
+                        )
+                    })
+                    .child(
+                        b.comparison
+                            .render(p, b.review_scroll.clone(), b.split, b.wrap, cx),
+                    );
             } else {
                 right = right.child(
                     div()
@@ -574,7 +703,14 @@ impl Workspace {
                 d.child(cmd("more", tr(zh, "加载更多", "Load more"), false))
             });
         }
-        let state = if busy {
+        let state = if editing {
+            tr(
+                zh,
+                "打开新路径后可操作工作副本",
+                "Open the new path before changing the working copy",
+            )
+            .to_string()
+        } else if busy && !b.refreshing {
             tr(zh, "处理中…", "Working…").to_string()
         } else if let Some(e) = &b.error {
             e.clone()

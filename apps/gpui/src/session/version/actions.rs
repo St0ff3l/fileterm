@@ -19,13 +19,11 @@ impl Workspace {
         else {
             return;
         };
+        if action != "locate" && action != "repo" && b.editing(cx) {
+            return;
+        }
         let git = b.kind == "git";
         let mut request = json!({"action":action});
-        let repo_target = if b.file.is_empty() {
-            &b.directory
-        } else {
-            &b.file
-        };
         match action {
             "repo" | "copy" => {
                 b.repo = action == "repo";
@@ -44,14 +42,10 @@ impl Workspace {
                 request = json!({"action":"log","limit":200,"skip":if action=="more"{b.logs.len()}else{0}});
             }
             "list" | "up" | "checkout" | "export" => {
-                let revision = b.revision.read(cx).value();
-                if !revision.trim().is_empty() {
-                    let Ok(rev) = revision.trim().parse::<u64>() else {
-                        b.error =
-                            Some(tr(self.zh, "请输入版本号", "Enter a revision number").into());
-                        cx.notify();
-                        return;
-                    };
+                let Ok(revision) = b.revision_number(self.zh, cx) else {
+                    return;
+                };
+                if let Some(rev) = revision {
                     request["revision"] = rev.into();
                 }
                 request["path"] = json!(match action {
@@ -59,7 +53,7 @@ impl Workspace {
                         request["action"] = "list".into();
                         b.directory.rsplit_once('/').map_or("", |x| x.0)
                     }
-                    "export" => repo_target,
+                    "export" if !b.file.is_empty() => &b.file,
                     _ => &b.directory,
                 });
                 if matches!(action, "export" | "checkout") {
@@ -67,8 +61,10 @@ impl Workspace {
                 }
             }
             "select" => {
+                let filter = b.filter.read(cx).value().to_lowercase();
                 b.selected = list(&b.status["changes"])
                     .iter()
+                    .filter(|r| string(&r["path"]).to_lowercase().contains(&filter))
                     .filter(|r| !git || r[if b.staged { "staged" } else { "unstaged" }] == true)
                     .map(|r| string(&r["path"]).into())
                     .collect();
@@ -95,7 +91,11 @@ impl Workspace {
                     json!(b.selected)
                 };
                 if action == "commit" {
-                    request["message"] = json!(b.message.read(cx).value().trim());
+                    let message = b.message.read(cx).value();
+                    if message.trim().is_empty() {
+                        return;
+                    }
+                    request["message"] = json!(message.trim());
                 }
                 if action == "diff" && !matches!(b.source, Source::Repository(_)) {
                     request["staged"] = b.staged.into();
@@ -121,6 +121,9 @@ impl Workspace {
             }
         }
         details.extend(list(&request["paths"]).iter().map(|p| string(p).to_owned()));
+        if let Some(rev) = request["revision"].as_u64() {
+            details.push(format!("r{rev}"));
+        }
         let details = details.join("\n");
         b.confirming = true;
         let token = b.token.clone();

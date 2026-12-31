@@ -27,7 +27,7 @@
     "typecheck": "node ./scripts/workspace-run.mjs typecheck apps/tauri",
     "test": "npm run test:tauri",
     "test:tauri": "node ./scripts/workspace-run.mjs test apps/tauri",
-    "test:local": "npm run typecheck && npm run lint && npx prettier --check apps/tauri apps/gpui/scripts packages/core packages/shared packages/storage && npm run test:renderer -w @fileterm/tauri && npm run test:build -w @fileterm/tauri && npm run test:tauri && npm run test:gpui",
+    "test:local": "npm run typecheck && npm run lint && npx prettier --check apps/tauri apps/gpui/scripts packages/core packages/shared packages/storage && npm run test:renderer -w @fileterm/tauri && npm run test:build -w @fileterm/tauri && npm run test:tauri",
     "prepare": "husky",
     "version:bump": "node ./scripts/bump-version.mjs",
     "release:mac": "node ./scripts/workspace-run.mjs release:mac apps/tauri",

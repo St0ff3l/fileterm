@@ -12,7 +12,11 @@ use fileterm_lib::{
     storage::new_id,
 };
 use gpui_kit::{
-    component::{WindowExt, button::ButtonVariant, input::InputState},
+    component::{
+        WindowExt,
+        button::ButtonVariant,
+        input::{InputEvent, InputState, TextareaState},
+    },
     prelude::*,
     *,
 };
@@ -101,7 +105,8 @@ pub(crate) struct Board {
     source: Source,
     token: String,
     path: Entity<InputState>,
-    message: Entity<InputState>,
+    message: Entity<TextareaState>,
+    filter: Entity<InputState>,
     revision: Entity<InputState>,
     destination: Entity<InputState>,
     root: String,
@@ -119,9 +124,13 @@ pub(crate) struct Board {
     repo: bool,
     preview: Value,
     comparison: std::rc::Rc<review::Comparison>,
+    review_scroll: ListState,
+    split: bool,
+    wrap: bool,
     history: bool,
     recent: Vec<Value>,
     busy: bool,
+    refreshing: bool,
     confirming: bool,
     error: Option<String>,
     notice: String,
@@ -133,13 +142,14 @@ const RECENT: &str = "fileterm:version-control:recent-paths:v1";
 impl Board {
     fn new(
         source: Source,
+        zh: bool,
         path: String,
         app: &AppHandle,
         w: &mut Window,
         cx: &mut Context<Workspace>,
     ) -> Self {
         let repo = matches!(source, Source::Repository(_));
-        let mut input = |value: String| cx.new(|cx| InputState::new(w, cx).default_value(value));
+
         let recent = if source == Source::Local {
             commands::app_get_ui_state_item(app.clone(), RECENT.into())
                 .ok()
@@ -149,13 +159,38 @@ impl Board {
         } else {
             vec![]
         };
+        let path = cx.new(|cx| InputState::new(w, cx).default_value(path));
+
+        let filter =
+            cx.new(|cx| InputState::new(w, cx).placeholder(tr(zh, "筛选文件", "Filter files")));
+        let message = cx.new(|cx| TextareaState::new(w, cx).rows(3).soft_wrap(true));
+        cx.subscribe_in(&path, w, |ws, field, event: &InputEvent, w, cx| {
+            if matches!(event, InputEvent::PressEnter { .. }) && !field.read(cx).is_composing() {
+                if let Some(key) = ws
+                    .sessions
+                    .versions
+                    .iter()
+                    .find_map(|(key, b)| (b.path == *field && !b.repo).then(|| key.clone()))
+                {
+                    ws.run_version(&key, json!({"action":"locate"}), false, w, cx);
+                }
+            } else if matches!(event, InputEvent::Change) {
+                cx.notify();
+            }
+        })
+        .detach();
+        cx.subscribe(&filter, |_, _, _: &InputEvent, cx| cx.notify())
+            .detach();
+        cx.subscribe(&message, |_, _, _: &InputEvent, cx| cx.notify())
+            .detach();
         Self {
             source,
             token: new_id("vc"),
-            path: input(path),
-            message: input(String::new()),
-            revision: input(String::new()),
-            destination: input(String::new()),
+            path,
+            filter,
+            message,
+            revision: cx.new(|cx| InputState::new(w, cx)),
+            destination: cx.new(|cx| InputState::new(w, cx)),
             root: String::new(),
             kind: if repo { "svn" } else { "detect" }.into(),
             status: Value::Null,
@@ -171,9 +206,13 @@ impl Board {
             repo,
             preview: Value::Null,
             comparison: Default::default(),
+            review_scroll: ListState::new(0, ListAlignment::Top, unit(80.)),
+            split: true,
+            wrap: true,
             history: false,
             recent,
             busy: false,
+            refreshing: false,
             confirming: false,
             error: None,
             notice: String::new(),
@@ -181,6 +220,26 @@ impl Board {
             next: Instant::now(),
             timer: false,
         }
+    }
+    fn editing(&self, cx: &App) -> bool {
+        !self.repo
+            && !self.root.is_empty()
+            && self.path.read(cx).value().as_ref() != self.root.as_str()
+    }
+    fn revision_number(
+        &mut self,
+        zh: bool,
+        cx: &mut Context<Workspace>,
+    ) -> Result<Option<u64>, ()> {
+        let raw = self.revision.read(cx).value();
+        let text = raw.trim();
+        if text.is_empty() {
+            return Ok(None);
+        }
+        text.parse::<u64>().map(Some).map_err(|_| {
+            self.error = Some(tr(zh, "请输入版本号", "Enter a revision number").into());
+            cx.notify();
+        })
     }
     fn remember(&mut self, app: &AppHandle) {
         if self.source != Source::Local {
@@ -209,7 +268,13 @@ impl Board {
         self.save_recent(app);
     }
     fn save_recent(&mut self, app: &AppHandle) {
-        self.recent.sort_by_key(|r| r["pinned"] != true);
+        self.recent.sort_by_key(|r| {
+            (
+                r["pinned"] != true,
+                std::cmp::Reverse(r["lastOpenedAt"].as_u64().unwrap_or_default()),
+                std::cmp::Reverse(r["useCount"].as_u64().unwrap_or_default()),
+            )
+        });
         self.recent.truncate(12);
         if let Err(e) = commands::app_set_ui_state_item(
             app.clone(),
@@ -226,8 +291,16 @@ impl Board {
             .map(|r| string(&r["path"]))
             .collect()
     }
-    fn accept_status(&mut self, status: Value) {
-        if self.status != status {
+    fn accept_status(&mut self, status: Value) -> Option<Value> {
+        let first = self.status.is_null();
+        let changed = self.status != status;
+        let reload_history = self.history
+            && !first
+            && (self.status["branch"] != status["branch"]
+                || self.status["upstream"] != status["upstream"]
+                || (!self.staged_paths().is_empty()
+                    && !list(&status["changes"]).iter().any(|r| r["staged"] == true)));
+        if changed {
             self.selected.retain(|path| {
                 list(&status["changes"]).iter().any(|r| {
                     r["path"] == *path
@@ -238,9 +311,41 @@ impl Board {
             if self.selected.is_empty() {
                 self.staged = false;
             }
-            self.preview = Value::Null;
             self.status = status;
         }
+        if self.history {
+            return reload_history
+                .then(|| json!({"action":"log","skip":0,"limit":self.logs.len().max(200)}));
+        }
+        let rows = list(&self.status["changes"]);
+        if first
+            && let Some(item) = rows.iter().find(|r| {
+                r["path"] != "." && r["status"] != "unversioned" && r["conflicted"] != true
+            })
+        {
+            let mut request = json!({"action":"compare","path":item["path"]});
+            if !matches!(self.source, Source::Repository(_)) {
+                request["staged"] = (item["staged"] == true).into();
+            }
+            return Some(request);
+        }
+        if self.preview["action"] == "compare" {
+            let side = if self.preview["staged"] == true {
+                "staged"
+            } else {
+                "unstaged"
+            };
+            if rows.iter().any(|r| {
+                r["path"] == self.preview["path"] && (self.kind != "git" || r[side] == true)
+            }) {
+                return (changed || !matches!(self.source, Source::Remote(..)))
+                    .then(|| self.preview.clone());
+            }
+        }
+        if changed {
+            self.preview = Value::Null;
+        }
+        None
     }
 }
 impl Workspace {
@@ -290,11 +395,12 @@ impl Workspace {
             return;
         };
         let ready = !path.is_empty();
-        self.sessions
-            .versions
-            .insert(key.clone(), Board::new(src, path, &self.store.app, w, cx));
+        self.sessions.versions.insert(
+            key.clone(),
+            Board::new(src, self.zh, path, &self.store.app, w, cx),
+        );
         if ready {
-            self.run_version(&key, json!({"action":"locate"}), false, w, cx)
+            self.run_version(&key, json!({"action":"locate"}), index == 0, w, cx)
         }
     }
     pub(crate) fn version_page(
@@ -332,7 +438,14 @@ impl Workspace {
                 .to_owned();
             self.sessions.versions.insert(
                 id.to_owned(),
-                Board::new(Source::Repository(id.into()), dir, &self.store.app, w, cx),
+                Board::new(
+                    Source::Repository(id.into()),
+                    self.zh,
+                    dir,
+                    &self.store.app,
+                    w,
+                    cx,
+                ),
             );
             self.run_version(id, json!({"action":"list","path":""}), false, w, cx)
         }
@@ -367,6 +480,9 @@ impl Workspace {
         }
         let b = self.sessions.versions.get_mut(key).unwrap();
         let locate = req["action"] == "locate";
+        if !locate && b.editing(cx) {
+            return;
+        }
         let dir = if locate {
             b.path.read(cx).value().trim().to_owned()
         } else {
@@ -385,6 +501,7 @@ impl Workspace {
         let token = new_id("request");
         b.token = token.clone();
         b.busy = true;
+        b.refreshing = auto;
         if !auto {
             b.notice.clear();
             b.error = None;
@@ -426,6 +543,7 @@ impl Workspace {
                     return;
                 };
                 board.busy = false;
+                board.refreshing = false;
                 if !available {
                     cx.notify();
                     return;
@@ -440,7 +558,15 @@ impl Workspace {
                     }
                     Err(e) => {
                         board.failures = board.failures.saturating_add(1);
-                        board.error = Some(e);
+                        if !(auto
+                            && locate
+                            && e.starts_with("No Git repository or SVN working copy"))
+                        {
+                            board.error = Some(e);
+                        }
+                        if !auto && req["action"] == "compare" {
+                            board.preview = Value::Null;
+                        }
                         if locate {
                             board.clear_copy();
                         }
@@ -456,7 +582,8 @@ impl Workspace {
                     );
                 cx.notify();
                 if visible && let Some(next) = follow {
-                    ws.run_version(&key, next, false, w, cx);
+                    let refresh = auto || (next["action"] == "status" && !locate);
+                    ws.run_version(&key, next, refresh, w, cx);
                 }
             });
         })
@@ -494,8 +621,11 @@ impl Board {
     ) -> Option<Value> {
         let data = match response {
             Response::Comparison(lines) => {
-                self.comparison = std::rc::Rc::new(lines);
-                self.preview = json!({"comparison":true});
+                if self.preview["path"] != req["path"] || *self.comparison != lines {
+                    self.review_scroll.reset(lines.len());
+                    self.comparison = std::rc::Rc::new(lines);
+                }
+                self.preview = req.clone();
                 return None;
             }
             Response::Data(data) => data,
@@ -507,6 +637,7 @@ impl Board {
                 if root != self.root {
                     self.clear_copy();
                     self.message.update(cx, |i, cx| i.set_value("", w, cx));
+                    self.filter.update(cx, |i, cx| i.set_value("", w, cx));
                 }
                 self.root = root.into();
                 self.kind = string(&data["kind"]).into();
@@ -515,7 +646,7 @@ impl Board {
                 self.remember(&store.app);
                 return Some(json!({"action":"status"}));
             }
-            "status" => self.accept_status(data),
+            "status" => return self.accept_status(data),
             "list" | "cat" => {
                 if action == "list" {
                     self.entries = list(&data["entries"]).to_vec();
@@ -550,11 +681,16 @@ impl Board {
                 }
             }
             _ => {
-                self.notice = string(&data["output"]).to_owned();
+                self.notice = match string(&data["output"]).trim() {
+                    "" => tr(zh, "操作完成", "Completed").to_owned(),
+                    output => output.to_owned(),
+                };
                 self.selected.clear();
                 self.history = false;
                 self.preview = Value::Null;
-                if action == "commit" {
+                if action == "commit"
+                    && self.message.read(cx).value().trim() == string(&req["message"])
+                {
                     self.message.update(cx, |i, cx| i.set_value("", w, cx));
                 }
                 return Some(json!({"action":"status"}));
@@ -564,108 +700,4 @@ impl Board {
     }
 }
 #[cfg(test)]
-mod tests {
-    use super::{Source, delay};
-    use crate::{Page, tabs::Tab};
-    use serde_json::json;
-    #[test]
-    fn refresh_respects_transport_backoff_and_cap() {
-        for (remote, git, ms) in [
-            (true, true, 5000),
-            (true, false, 8000),
-            (false, true, 3000),
-            (false, false, 4000),
-        ] {
-            assert_eq!(delay(remote, git, 2, 0).as_millis(), ms);
-            assert_eq!(delay(remote, git, 2, 1).as_millis(), ms * 2);
-            assert_eq!(delay(remote, git, 6000, 2).as_millis(), 30000);
-        }
-    }
-
-    #[gpui_kit::test]
-    fn version_control_tabs_preserve_home_and_reject_reconnected_ssh(
-        cx: &mut gpui_kit::TestAppContext,
-    ) {
-        let (view, cx, dir) = crate::visual::open_workspace(cx);
-        cx.update(|w, cx| {
-            view.update(cx, |ws, cx| {
-                ws.navigate(Page::VersionControl(0), cx);
-                ws.init_version(0, String::new(), w, cx);
-                let b = ws.sessions.versions.get_mut("vc:0").unwrap();
-                b.kind = "git".into();
-                b.staged = true;
-                b.selected = vec!["a".into(), "b".into()];
-                b.accept_status(
-                    json!({"changes":[{"path":"a","staged":true},{"path":"b","unstaged":true}]}),
-                );
-                assert_eq!(b.selected, ["a"]);
-                assert_eq!(b.staged_paths(), ["a"]);
-                ws.sessions
-                    .tabs
-                    .push(json!({"id":"ssh-a","sessionType":"ssh","status":"connected"}));
-                ws.sessions.snapshot["sessions"]["ssh-a"] =
-                    json!({"connected":true,"sshConnectionId":"1","aiSessionRevision":"unchanged","capabilities":{"shellIntegration":true}});
-                let src = Source::Remote("ssh-a".into(), "1".into());
-                assert!(src.available(ws));
-                ws.sessions.snapshot["sessions"]["ssh-a"]["sshConnectionId"] = "2".into();
-                assert!(!src.available(ws));
-                ws.navigate(Page::Connections, cx);
-                assert!(
-                    ws.sessions
-                        .order
-                        .contains(&Tab::Home(Page::VersionControl(0)))
-                );
-                assert!(ws.sessions.order.contains(&Tab::Home(Page::Connections)));
-                ws.navigate(Page::VersionControl(0), cx);
-            })
-        });
-        cx.run_until_parked();
-        std::fs::remove_dir_all(dir).unwrap();
-    }
-}
-
-#[cfg(test)]
-mod integration {
-    use super::Source;
-    use serde_json::json;
-
-    #[test]
-    fn local_git_uses_the_shared_repository_transport() {
-        let (store, root) = crate::visual::fixture();
-        let repo = root.join("working copy");
-        assert!(
-            std::process::Command::new("git")
-                .args(["init", "-q"])
-                .arg(&repo)
-                .status()
-                .unwrap()
-                .success()
-        );
-        std::fs::write(repo.join("sample file.txt"), "fixture\n").unwrap();
-        store.runtime.block_on(async {
-            let locate = Source::Local
-                .call(
-                    &store.app,
-                    repo.to_str().unwrap(),
-                    "detect",
-                    json!({"action":"locate"}),
-                )
-                .await
-                .unwrap();
-            assert_eq!(locate["kind"], "git");
-            let path = locate["workingCopy"].as_str().unwrap();
-            let call = |request| Source::Local.call(&store.app, path, "git", request);
-            let status = call(json!({"action":"status"})).await.unwrap();
-            assert_eq!(status["changes"][0]["path"], "sample file.txt");
-            call(json!({"action":"add","paths":["sample file.txt"]}))
-                .await
-                .unwrap();
-            let diff = call(json!({"action":"compare","path":"sample file.txt","staged":true}))
-                .await
-                .unwrap();
-            assert_eq!(diff["modified"], "fixture\n");
-        });
-        drop(store);
-        std::fs::remove_dir_all(root).unwrap();
-    }
-}
+mod tests;

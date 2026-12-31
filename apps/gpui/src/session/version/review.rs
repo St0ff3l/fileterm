@@ -5,13 +5,14 @@ use crate::{
 };
 use gpui_kit::{prelude::*, *};
 
+#[derive(PartialEq)]
 struct Line {
     sides: [Option<(usize, String)>; 2],
     changed: bool,
 }
 
-#[derive(Default)]
-pub(super) struct Comparison(Vec<Line>);
+#[derive(Default, PartialEq)]
+pub(super) struct Comparison(Vec<Line>, pub(super) usize, pub(super) usize);
 impl Comparison {
     pub(super) fn build(data: &Value) -> Self {
         let old = string(&data["original"]);
@@ -38,57 +39,88 @@ impl Comparison {
                 });
             }
         }
-        Self(lines)
+        let count = |side: usize| {
+            lines
+                .iter()
+                .filter(|l| l.changed && l.sides[side].is_some())
+                .count()
+        };
+        let (removed, added) = (count(0), count(1));
+        Self(lines, removed, added)
     }
 
-    pub(super) fn render(self: &std::rc::Rc<Self>, p: Palette, cx: &App) -> Div {
+    pub(super) fn len(&self) -> usize {
+        self.0.len()
+    }
+
+    pub(super) fn render(
+        self: &std::rc::Rc<Self>,
+        p: Palette,
+        state: ListState,
+        split: bool,
+        wrap: bool,
+        cx: &App,
+    ) -> Div {
         let lines = self.clone();
         div()
             .flex_1()
             .min_h_0()
             .font(crate::ui::mono(cx))
             .text_size(text(12.))
+            .line_height(unit(21.))
             .child(
-                uniform_list("vc-comparison", self.0.len(), move |range, _, _| {
-                    range
-                        .map(|i| {
-                            let line = &lines.0[i];
-                            div()
-                                .flex()
-                                .h(unit(21.))
-                                .children(line.sides.iter().enumerate().map(|(side, part)| {
-                                    let color = if side == 0 { p.danger } else { p.success };
-                                    div()
-                                        .flex()
-                                        .items_center()
-                                        .flex_1()
-                                        .min_w_0()
-                                        .border_l_1()
-                                        .border_color(p.border)
-                                        .when(line.changed && part.is_some(), |d| {
-                                            d.bg(color.opacity(0.14))
-                                        })
-                                        .when_some(part.as_ref(), |d, (n, s)| {
-                                            d.child(
-                                                div()
-                                                    .flex_none()
-                                                    .w(unit(54.))
-                                                    .pr(unit(8.))
-                                                    .text_right()
-                                                    .text_color(p.muted)
-                                                    .child(n.to_string()),
-                                            )
-                                            .child(
-                                                div()
-                                                    .flex_1()
-                                                    .min_w_0()
-                                                    .truncate()
-                                                    .child(s.clone()),
-                                            )
-                                        })
-                                }))
-                        })
-                        .collect::<Vec<_>>()
+                gpui_kit::list(state, move |i, _, _| {
+                    let line = &lines.0[i];
+                    div()
+                        .flex()
+                        .when(!split, |d| d.flex_col())
+                        .w_full()
+                        .children(line.sides.iter().enumerate().filter_map(|(side, part)| {
+                            if !split && (part.is_none() || (!line.changed && side == 0)) {
+                                return None;
+                            }
+                            let color = if side == 0 { p.danger } else { p.success };
+                            Some(
+                                div()
+                                    .flex()
+                                    .min_h(unit(21.))
+                                    .min_w_0()
+                                    .when(split, |d| d.flex_1())
+                                    .when(!split, |d| d.w_full())
+                                    .border_l_1()
+                                    .border_color(p.border)
+                                    .when(line.changed && part.is_some(), |d| {
+                                        d.bg(color.opacity(0.14))
+                                    })
+                                    .when_some(part.as_ref(), |d, (n, s)| {
+                                        let marker = if !split && line.changed {
+                                            if side == 0 { "−" } else { "+" }
+                                        } else {
+                                            ""
+                                        };
+                                        d.child(
+                                            div()
+                                                .flex_none()
+                                                .w(unit(54.))
+                                                .pr(unit(8.))
+                                                .text_right()
+                                                .text_color(p.muted)
+                                                .child(format!("{marker}{n}")),
+                                        )
+                                        .child(
+                                            div()
+                                                .id(("vc-line", i * 2 + side))
+                                                .flex_1()
+                                                .min_w_0()
+                                                .when(!wrap, |d| {
+                                                    d.whitespace_nowrap().overflow_x_scroll()
+                                                })
+                                                .child(s.clone()),
+                                        )
+                                    }),
+                            )
+                        }))
+                        .into_any_element()
                 })
                 .size_full(),
             )
@@ -201,6 +233,7 @@ mod tests {
     fn replacements_align_and_extra_lines_leave_the_opposite_column_empty() {
         let c = Comparison::build(&json!({"original":"a\nb\nc\n","modified":"a\nx\ny\nc\n"}));
         assert_eq!(c.0.len(), 4);
+        assert_eq!((c.1, c.2), (1, 2));
         assert!(c.0[1].changed);
         assert!(c.0[2].sides[0].is_none());
         assert_eq!(c.0[3].sides[1].as_ref().unwrap().0, 4);
