@@ -38,3 +38,15 @@ Tauri 从 [openVersionControl 与 returnTabToHome](../../../apps/tauri/src/rende
 - [界面对照](../region-previews/index.html)使用 [Tauri 合成数据](../../../apps/tauri/tests/browser/fixtures/tool-preview.tsx)和 [GPUI 录制流程](../../../apps/gpui/src/visual/region_previews/tools.rs)，包含 `tool-version-home`、`tool-version-hover`、`tool-version-multiple`、`tool-version-offline`、`tool-version-tasks`、`tool-version-filter`、`version-ssh-diff` 及既有 Git、SVN 子视图。
 - GPUI 沿用[共享 SSH 服务](../../../crates/fileterm-runtime/src/sessions/version_control/transport/remote.rs)的 shell 集成能力检查。Tauri 工具入口只检查连接和设备类型，服务端仍检查 shell 能力。GPUI 锁屏会清空临时草稿，Tauri 的组件保持挂载。GPUI 的系统选目录窗口没有预填当前路径，常用路径更新限同一工作区。两端自动刷新在重新获焦时的调度、原生控件动效和长行差异渲染仍需分别核验。
 - 真实 SSH 断线与切换用户、多窗口同步、系统选目录和不同系统字体缩放待实机复验。合成测试与静态截图不覆盖这些场景。
+
+## SVN 连接配置与命令行工具
+
+基准 `321d4f8f` 上的版本控制记录保留。以下单独核对本地同批提交 `0e02c5af` 新增的 Tauri 和 GPUI 行为。
+
+- 新建连接 → 其他协议 → SVN 仓库 → 地址提示。[Tauri 配置](../../../apps/tauri/src/renderer/features/connections/connection-ssh-general-section.tsx)与 [GPUI 表单](../../../apps/gpui/src/editor/view.rs)在仓库地址下方检测本机工具。已安装时折叠安装入口。工作副本路径可选。地址或用户名变更后清除已输入密码，已保存密码的提示另见[两组表单](../region-previews/index.html?client=compare&q=connection-svn)和[凭据测试](../../../apps/gpui/src/editor/tests.rs)。
+- 连接摘要与仓库标题。[原版展示函数](../../../apps/tauri/src/renderer/app/connection-profile-summary.ts)和 [GPUI 摘要](../../../apps/gpui/src/ui.rs)只解码一次 UTF-8 和空格，保留转义分隔符、百分号、无效序列和双向控制符。显示不改写保存值。两端有地址遮罩回归。
+- 打开 SVN → 连接中 → 失败。[原版工作区](../../../apps/tauri/src/renderer/features/svn/svn-workspace.tsx)和 [GPUI 断线页](../../../apps/gpui/src/session/version/view/repository.rs)在连接中隐藏重连按钮。普通错误显示警告与重连。缺少可执行文件时显示安装提示。本次修正 GPUI 对错误前缀中空白和字母大小写的匹配，避免漏掉安装入口。八个正反例覆盖前缀、可执行文件后缀、大小写、标点和其他错误。
+- [安装控件](../../../apps/tauri/src/renderer/features/svn/svn-cli-installer.tsx)和 [GPUI 控件](../../../apps/gpui/src/editor/svn_cli.rs)在检测中隐藏按钮。手动安装按平台提示。可安装时显示来源，提交后禁用，失败可重试，成功后提示已安装，用户仍需点重连。补齐缺失、手动和成功状态的读屏语义。外层状态字号 13px，错误提示 12px，行高 18px，最大宽度 420px。安装和重连按钮使用主题的次要按钮边框。仓库错误页的按钮文字按原版 `.svn-empty span` 的覆盖规则调整，配置页保留小号按钮。等待动画用 12px 的四分之三圆环，旋转周期 600ms，禁用时不透明度为 55%，减少动态效果时静止。
+- Tauri 经[桌面桥](../../../apps/tauri/src/bridge/tauri-api.ts)和[窗口检查](../../../apps/tauri/src-tauri/src/commands/tauri_ipc/profiles_and_local.rs)调用，浏览器不提供安装。GPUI 直接调用同一[桌面服务](../../../crates/fileterm-runtime/src/sessions/svn/cli.rs)。该服务按平台检测 WinGet、Homebrew 或带授权工具的 Linux 包管理器，互斥安装，安装超时 1200 秒，完成后检查 1.10 或以上版本。
+- [五组安装对照](../region-previews/index.html?client=compare&q=version-svn-cli)使用[共同场景](../../../apps/gpui/src/visual/version_regions.json)。Tauri 在[模拟接口](../../../apps/tauri/tests/browser/fixtures/version-preview.tsx)返回结果，GPUI 在测试构建拦截探测和安装，点击实际控件进入等待、失败、成功状态。另用 [Tauri 浏览器测试](../../../apps/tauri/tests/browser/svn-workspace.mjs)核对 WinGet、重试、遮罩、修改地址后清空密码及仓库操作。
+- 仍能看到两端仓库标题的字重和抗锯齿差异。标题在两端声明为 14px、600 字重，不能从两种缩放的截图推断所有平台的实际字体度量。未执行系统软件安装或提权，未验证系统安装窗口、读屏发音、真实重连和跨平台字体。共享服务的路径检测成功也不等于目标机器安装了支持的版本。

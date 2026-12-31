@@ -693,6 +693,26 @@ fn connection_error_floats_above_actions_and_can_be_dismissed(cx: &mut gpui_kit:
     std::fs::remove_dir_all(dir).unwrap();
 }
 
+#[test]
+fn svn_cli_hint_accepts_only_missing_executable_errors() {
+    for message in [
+        "svn not found.",
+        "svn.exe not found. Check PATH.",
+        "Command Error:SVN.EXE not found.",
+        "command error:  \tsvn not found.",
+    ] {
+        assert!(svn_cli::is_missing(message), "{message}");
+    }
+    for message in [
+        "svn not found",
+        "repository svn not found.",
+        "svn.exe: authentication failed",
+        "svn not foundX",
+    ] {
+        assert!(!svn_cli::is_missing(message), "{message}");
+    }
+}
+
 #[gpui_kit::test]
 fn svn_form_follows_protocol_and_binds_password_to_url_and_user(cx: &mut gpui_kit::TestAppContext) {
     let (view, cx, dir) = crate::visual::open_workspace(cx);

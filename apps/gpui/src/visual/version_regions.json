@@ -122,6 +122,31 @@
       "modified": "# 使用指南\n\n- 新建连接\n- 打开工作区\n- 查看历史记录\n"
     }
   },
+  "version-svn-cli-offer": {
+    "base": "version-svn-repository",
+    "cli": "offer",
+    "summary": "Command Error:  SVN not found."
+  },
+  "version-svn-cli-busy": {
+    "base": "version-svn-repository",
+    "cli": "busy",
+    "summary": "Command Error:  SVN not found."
+  },
+  "version-svn-cli-failed": {
+    "base": "version-svn-repository",
+    "cli": "failed",
+    "summary": "Command Error:  SVN not found."
+  },
+  "version-svn-cli-ready": {
+    "base": "version-svn-repository",
+    "cli": "ready",
+    "summary": "Command Error:  SVN not found."
+  },
+  "version-svn-cli-manual": {
+    "base": "version-svn-repository",
+    "cli": "manual",
+    "summary": "Command Error:  SVN not found."
+  },
   "version-svn-repository": {
     "kind": "repository",
     "profile": {

@@ -148,6 +148,9 @@ impl crate::Workspace {
     ) -> gpui_kit::Div {
         use super::{Board, list, review::Comparison, string};
         let key = format!("preview-{:?}", w.window_handle().window_id());
+        if data["cli"].is_string() && self.sessions.tabs.iter().any(|tab| tab["id"] == key) {
+            return self.svn_disconnected(&key, cx);
+        }
         if !self.sessions.versions.contains_key(&key) {
             let mut scene;
             let data = if let Some(base) = data["base"].as_str() {
@@ -169,6 +172,11 @@ impl crate::Workspace {
             if !profile.is_null() {
                 self.store.profiles.retain(|r| r["id"] != "version-preview");
                 self.store.profiles.push(json!({"type":"svn","id":"version-preview","name":profile["name"],"remotePath":profile["remotePath"]}));
+            }
+            if data["cli"].is_string() {
+                self.sessions.tabs.push(json!({"id":key,"sessionType":"svn","status":"error","profileId":"version-preview"}));
+                self.sessions.snapshot["sessions"][&key] = json!({"summary":data["summary"]});
+                return self.svn_disconnected(&key, cx);
             }
             let source = if kind == "repository" {
                 self.sessions.tabs.push(json!({"id":key,"sessionType":"svn","status":"connected","profileId":"version-preview"}));

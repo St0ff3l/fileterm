@@ -529,9 +529,7 @@ impl Workspace {
             .map(|profile| string(&profile["name"]))
             .unwrap_or("SVN");
         let summary = string(&self.sessions.snapshot["sessions"][id]["summary"]);
-        let reason = summary.trim_start_matches("command error: ");
-        let missing =
-            reason.starts_with("svn.exe not found.") || reason.starts_with("svn not found.");
+        let missing = crate::editor::svn_cli::is_missing(summary);
         let key = id.to_owned();
         empty(p)
             .flex_1()
@@ -569,6 +567,7 @@ impl Workspace {
                     )
                     .child(
                         p.action_button("svn-reconnect")
+                            .border_color(p.secondary_border())
                             .panel_label(tr(zh, "重连", "Reconnect"))
                             .on_click(cx.listener(move |ws, _, w, cx| {
                                 if ws.sessions.active.as_deref() == Some(key.as_str())

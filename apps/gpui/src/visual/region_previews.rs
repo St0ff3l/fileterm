@@ -79,6 +79,10 @@ impl Render for VersionRegion {
 fn versions(app: &mut HeadlessAppContext, view: &Entity<Workspace>, dir: &Path) {
     let scenes: Value = serde_json::from_str(include_str!("version_regions.json")).unwrap();
     for (name, data) in scenes.as_object().unwrap() {
+        let cli = data["cli"].as_str();
+        if let Some(state) = cli {
+            app.update(|cx| cx.set_global(crate::editor::svn_cli::Preview(state.into())));
+        }
         let region = app
             .open_window(size(px(1280.), px(720.)), |w, cx| {
                 let scene = cx.new(|_| VersionRegion {
@@ -93,11 +97,33 @@ fn versions(app: &mut HeadlessAppContext, view: &Entity<Workspace>, dir: &Path) 
         app.update_window(region.into(), |_, w, cx| {
             w.render_frame(cx);
             w.render_frame(cx);
-            w.find("version-workspace");
+            if let Some(state) = cli {
+                w.find("svn-reconnect");
+                w.find("svn-cli-installer");
+                if !matches!(state, "manual" | "offer") {
+                    w.click("svn-cli-install", cx);
+                    park_mouse(w, cx);
+                    w.render_frame(cx);
+                    w.render_frame(cx);
+                }
+                assert_eq!(
+                    w.try_find("svn-cli-install").is_some(),
+                    !matches!(state, "ready" | "manual")
+                );
+                assert_eq!(w.try_find("svn-cli-error").is_some(), state == "failed");
+                if state == "busy" {
+                    assert_eq!(w.find("svn-cli-install").disabled(), Some(true));
+                }
+            } else {
+                w.find("version-workspace");
+            }
             capture(dir, name, w, cx);
             w.remove_window();
         })
         .unwrap();
+        if cli.is_some() {
+            app.update(|cx| cx.remove_global::<crate::editor::svn_cli::Preview>());
+        }
     }
 }
 

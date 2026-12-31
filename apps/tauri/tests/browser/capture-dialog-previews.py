@@ -403,6 +403,25 @@ with sync_playwright() as playwright:
                     card.hover()
                     card.locator(".recent-action").hover()
                     page.wait_for_timeout(320)
+                elif case_id.startswith("version-svn-cli-"):
+                    state = case_id.removeprefix("version-svn-cli-")
+                    page.get_by_role("button", name="重连", exact=True).wait_for()
+                    if state == "manual":
+                        page.get_by_role("status").filter(has_text="请手动安装").wait_for()
+                    else:
+                        install = page.get_by_role("button", name="安装 SVN 命令行工具 · Homebrew")
+                        install.wait_for()
+                        if state != "offer":
+                            install.click()
+                        if state == "busy":
+                            page.locator('.svn-cli-installer [aria-busy="true"]').wait_for()
+                        elif state == "failed":
+                            page.get_by_role("alert").filter(has_text="安装未完成").wait_for()
+                            assert install.is_enabled()
+                        elif state == "ready":
+                            page.get_by_role("status").filter(has_text="已安装").wait_for()
+                    page.mouse.move(0, 0)
+                    page.wait_for_timeout(300)
                 elif case_id.startswith("version-"):
                     page.locator('.svn-workspace[aria-busy="false"]').wait_for()
                     if case_id.endswith("-diff") or case_id == "version-git-inline":

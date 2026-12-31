@@ -15582,5 +15582,405 @@
       "width": 1040,
       "height": 680
     }
+  },
+  {
+    "id": "version-svn-cli-busy",
+    "title": "SVN · 正在安装",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".svn-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "version-svn-cli-failed",
+    "title": "SVN · 安装失败与重试",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".svn-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "version-svn-cli-manual",
+    "title": "SVN · 手动安装",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".svn-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "version-svn-cli-offer",
+    "title": "SVN · 缺少命令行工具",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".svn-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "version-svn-cli-ready",
+    "title": "SVN · 已安装与重连",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".svn-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "version-svn-cli-busy",
+    "title": "SVN · 正在安装",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".svn-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "version-svn-cli-failed",
+    "title": "SVN · 安装失败与重试",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".svn-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "version-svn-cli-manual",
+    "title": "SVN · 手动安装",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".svn-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "version-svn-cli-offer",
+    "title": "SVN · 缺少命令行工具",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".svn-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "version-svn-cli-ready",
+    "title": "SVN · 已安装与重连",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".svn-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "version-svn-cli-busy",
+    "title": "SVN · 正在安装",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".svn-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "version-svn-cli-failed",
+    "title": "SVN · 安装失败与重试",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".svn-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "version-svn-cli-manual",
+    "title": "SVN · 手动安装",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".svn-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "version-svn-cli-offer",
+    "title": "SVN · 缺少命令行工具",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".svn-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "version-svn-cli-ready",
+    "title": "SVN · 已安装与重连",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".svn-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "version-svn-cli-busy",
+    "title": "SVN · 正在安装",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".svn-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "version-svn-cli-failed",
+    "title": "SVN · 安装失败与重试",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".svn-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "version-svn-cli-manual",
+    "title": "SVN · 手动安装",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".svn-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "version-svn-cli-offer",
+    "title": "SVN · 缺少命令行工具",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".svn-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "version-svn-cli-ready",
+    "title": "SVN · 已安装与重连",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".svn-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
   }
 ]

@@ -27,7 +27,7 @@ pub(crate) fn loading_ring(
     period: Duration,
     cx: &App,
 ) -> gpui_kit::Div {
-    use gpui_kit::{Animation, AnimationExt, Transformation, div, percentage, svg};
+    use gpui_kit::{div, svg};
     // Match the track width to the quarter-circle SVG stroke.
     let path = if size == 10. {
         br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><path d="M1.818 1.818a4.5 4.5 0 0 1 6.364 0" stroke="black" stroke-width="1" fill="none"/></svg>"#.as_slice()
@@ -50,6 +50,25 @@ pub(crate) fn loading_ring(
             .border(unit(if size == 10. { 1. } else { 2. }))
             .border_color(track),
     );
+    spin(ring, arc, period, cx)
+}
+
+// .ft-btn__spinner leaves the right quarter transparent.
+pub(crate) fn button_spinner(color: gpui_kit::Hsla, cx: &App) -> gpui_kit::Div {
+    let arc = gpui_kit::svg()
+        .data(br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 12 12"><path d="M9.536 9.536a5 5 0 1 1 0-7.072" stroke="black" stroke-width="2" fill="none"/></svg>"#.as_slice())
+        .size(unit(12.))
+        .text_color(color);
+    spin(
+        gpui_kit::div().flex_shrink_0().size(unit(12.)),
+        arc,
+        Duration::from_millis(600),
+        cx,
+    )
+}
+
+fn spin(ring: gpui_kit::Div, arc: gpui_kit::Svg, period: Duration, cx: &App) -> gpui_kit::Div {
+    use gpui_kit::{Animation, AnimationExt, Transformation, percentage};
     if cx.reduce_motion() {
         ring.child(arc)
     } else {
