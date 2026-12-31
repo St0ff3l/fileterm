@@ -1,4 +1,6 @@
 mod links;
+#[cfg(target_os = "macos")]
+mod macos;
 pub(crate) use links::Links;
 mod menubar;
 use crate::motion;
@@ -221,9 +223,17 @@ impl Workspace {
             .border_color(p.border)
             .when(!collapsed, |d| d.px(unit(if server { 10. } else { 16. })))
             .when(server, |d| d.child(self.host_header(collapsed, cx)))
+            .map(|sidebar| {
+                #[cfg(target_os = "macos")]
+                if !server && !collapsed {
+                    return sidebar.child(self.home_wordmark(cx));
+                }
+                sidebar
+            })
             .child(
                 div()
                     .id("nav")
+                    .test_support()
                     .role(Role::Navigation)
                     .flex()
                     .flex_col()
@@ -325,11 +335,18 @@ impl Workspace {
             })
     }
 
+    fn tab_bar_height(&self) -> f32 {
+        if self.store.preferences["compactTabBar"] == true {
+            36.
+        } else {
+            48.
+        }
+    }
+
     pub fn tabs(&mut self, cx: &Context<Self>) -> impl IntoElement + use<> {
         let p = self.palette;
         let zh = self.zh;
-        let compact = self.store.preferences["compactTabBar"] == true;
-        let height = if compact { 36. } else { 48. };
+        let height = self.tab_bar_height();
         let ai_open = self.sessions.copilot_open;
         let tool = |name: &'static str, label: &'static str| {
             p.flat_button(name, cx)
@@ -568,6 +585,7 @@ impl Workspace {
                     .flex_1()
                     .min_w_0()
                     .map(|tabs| crate::scroll::horizontal(tabs, &self.sessions.tab_scroll, cx))
+                    .test_support()
                     .children(
                         self.sessions
                             .visible_tabs(self.server_mode())
@@ -689,8 +707,11 @@ impl Workspace {
                     .bg(p.workspace_divider()),
             );
         if cfg!(target_os = "macos") {
+            // The sidebar column already reserves the space for the native controls.
             TitleBar::new()
+                .px_0()
                 .border_b_0()
+                .bg(p.sidebar)
                 .h(unit(height))
                 .child(row)
                 .into_any_element()

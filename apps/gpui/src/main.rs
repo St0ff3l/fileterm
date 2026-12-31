@@ -194,6 +194,8 @@ enum Page {
 
 struct Workspace {
     main_window: AnyWindowHandle,
+    #[cfg(target_os = "macos")]
+    traffic_light_top: Option<Pixels>,
     geometry_save: Option<Task<()>>,
     update_status: Value,
     #[cfg(windows)]
@@ -356,6 +358,8 @@ impl Workspace {
         let mut view = Self {
             focus,
             main_window: window.window_handle(),
+            #[cfg(target_os = "macos")]
+            traffic_light_top: None,
             geometry_save: None,
             update_status: Value::Null,
             #[cfg(windows)]
@@ -661,6 +665,10 @@ impl Render for Workspace {
                 root = root.child(self.interaction(window, cx));
             }
             return root;
+        }
+        #[cfg(target_os = "macos")]
+        if window.window_handle() == self.main_window {
+            self.sync_traffic_lights(window);
         }
         self.sync_desktop(window, cx);
         let mut shell = div()
