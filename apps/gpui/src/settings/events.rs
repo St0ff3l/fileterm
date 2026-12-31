@@ -125,8 +125,7 @@ impl Workspace {
     ) {
         self.settings
             .refresh_bound_fields(&self.store.preferences, &value, local);
-        self.store.preferences = value;
-        self.sessions.refresh_history_limit(&self.store.preferences);
+        self.replace_preferences(value, cx);
         let zh = self.store.preferences["locale"] != "enUS";
         if self.zh != zh {
             self.zh = zh;
