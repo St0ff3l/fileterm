@@ -75,7 +75,7 @@ FileTerm 的 GPUI 桌面端位于 `apps/gpui`，Tauri 桌面端和 Docker Web �
 | Rust/contract 测试 | `npm run test:tauri`                                                                                                |
 | Rust 静态          | `cargo clippy --manifest-path apps/tauri/src-tauri/Cargo.toml --locked --all-targets --all-features -- -D warnings` |
 
-GPUI 或共享代码变更还要在根目录运行 `npm run test:gpui`，再在 `apps/gpui` 下运行 `cargo fmt --check`、`cargo clippy --locked --all-targets --all-features --no-deps -- -D warnings` 和 `cargo build --locked`。使用该目录的 `rust-toolchain.toml`。CI 的 `gpui-quality` 独立检查 macOS 构建和测试，结果计入 `validate`。
+GPUI 或共享代码变更还要在根目录运行 `npm run test:gpui`，再在 `apps/gpui` 下运行 `cargo fmt --check`、`cargo clippy --locked --all-targets --all-features --no-deps -- -D warnings` 和 `cargo build --locked`。使用该目录的 `rust-toolchain.toml`。CI 的 `gpui-quality` 分别检查 macOS、Windows 和 Linux 的构建和测试，结果计入 `validate`。
 
 `pre-commit` 运行 lint-staged（脚本、TS、JSON、Markdown、CSS、YAML 等暂存文件）；`pre-push` 只运行 `npm run typecheck`，不代替其他门禁。CI 实际覆盖以 `.github/workflows/ci.yml` 为准。
 
