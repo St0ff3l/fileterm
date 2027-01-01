@@ -24,8 +24,9 @@ try {
 
 ## 对照范围
 
-- Tauri 的 255 组场景各有深浅色与胶囊、经典圆角四种组合，共 1020 张。
-- [连接身份与凭据](index.html?client=compare&q=auth-)共 39 组。两端用[合成连接](../../../apps/gpui/src/visual/auth_regions.json)展示 SSH 重新验证、窄窗、清除中、清除后、SFTP 草稿、密码与 OTP、RDP 证书与安全模式、VNC 剪贴板、Telnet 和串口密码。SSH 写入等待与完成使用固定状态，显示密码只填入公开示例文本。持久化另见[临时库测试](../gpui-parity/editor-trust.md)。
+- Tauri 的 278 组场景各有深浅色与胶囊、经典圆角四种组合，共 1112 张。
+- [连接身份与凭据](index.html?client=compare&q=auth-)共 43 组。两端用[合成连接](../../../apps/gpui/src/visual/auth_regions.json)展示 SSH 重新验证、窄窗、清除中、清除后、SFTP 草稿、密码与 OTP、RDP 证书与安全模式、VNC 剪贴板、Telnet 和串口密码。SSH 写入等待与完成使用固定状态，显示密码只填入公开示例文本。持久化另见[临时库测试](../gpui-parity/editor-trust.md)。
+- [SSH 登录](index.html?client=compare&q=ssh-login)共 20 组，覆盖受限登录、密码显隐、认证错误、私钥选择与二级导入弹窗。另见[连接编辑器的旧路径迁移](index.html?client=compare&q=auth-ssh-migrate)。文件和导入结果来自[合成样本](../../../apps/gpui/src/visual/login_regions.json)。
 - [串口连接与终端](index.html?client=compare&q=auth-serial)是以上场景中的 16 组，包含设备枚举、失败与身份变化、平台限制、半双工、线路状态、节流、文件上限与三种重连模式。两端使用同一份合成设备列表。未操作系统设备。
 - [传输详情与会话底栏](index.html?client=compare&q=tasks-)包含文件夹、未知大小、暂停与终止、继续与丢弃、历史筛选与清理、清理失败后的强制确认、校验与收尾，以及 MCP 跳板和 CLI 连接中的底栏。双端使用[相同任务](../../../apps/gpui/src/visual/transfer_regions.json)，在命令发出前保持忙碌状态。会话底栏按组件边界截取，宽 1060、高 24 个逻辑像素。
 - [首页](index.html?client=compare&q=home-)可看最近连接按钮悬停和空列表的快速操作悬停、键盘聚焦。[调用记录](index.html?client=compare&q=home-call-)可看列表、键盘打开详情、滚动到参数与失败状态。两端共用[合成记录](../../../apps/gpui/src/visual/record_regions.json)。macOS 离屏预览不含 AppKit 绘制的原生窗口按钮。
@@ -42,7 +43,7 @@ try {
 - [MCP / CLI 八组对比](index.html?client=compare&q=settings-agent)覆盖审批策略、完全访问警告、空列表和指定连接授权、MCP 客户端、注册配置、CLI 调用与复制反馈。两端读取[同一份模拟检测结果](../../../apps/gpui/src/visual/agent_regions.json)，不启动客户端。
 - [连接反馈对比](index.html?client=compare&q=连接%20·)覆盖底栏保存成功和测试失败气泡。使用合成主机与错误，不连接服务器。
 - 在[左右对比](index.html?client=compare)中筛选“SSH 底部区域”，可查看文件、命令预览、临时编辑和隧道。两端共用[合成会话](../../../apps/gpui/src/session/fixture.json)，截取工具栏和面板内容。[列表样本](../../../apps/gpui/src/visual/session_regions.json)覆盖命令分类、选中预览、运行中和已停止的隧道，另有命令库、临时历史及隧道为空时的截图。截图等待切页遮罩消失。两端录制范围为 1048 × 427 逻辑像素，Windows 125% 缩放时原图为 1310 × 534 像素。
-- GPUI 有 254 组直接对应截图，共 1016 张截图。另一个入口为控件圆角合集。GPUI 与对比模式用代理表单作入口，点击可查看 9 个 GPUI 界面或 9 组同场景对照。Tauri 模式保留可交互的 HTML 示例。
+- GPUI 有 277 组直接对应截图，共 1108 张截图。另一个入口为控件圆角合集。GPUI 与对比模式用代理表单作入口，点击可查看 9 个 GPUI 界面或 9 组同场景对照。Tauri 模式保留可交互的 HTML 示例。
 - 本轮补录备份密码、单项和多项敏感输入、sudo 密码、同名文件处理与错误详情。备份密码采用当前的本机保存流程，保存后手动重试同步。敏感输入多行 JSON 为兼容预览，当前 MCP 请求逐字段提交。错误详情由工作区错误通知打开，重新加载只请求工作区快照。文件冲突使用文件面板已加载的同名文件，保留默认跳过策略和整批确认。
 - 场景计数仅表示有预览。两端的示例数据、语言、焦点、设置条目和滚动位置可能不同。GPUI 的 AI 对话区截取原生侧栏。Tauri 的模板为独立画布。真实协议交互和系统窗口外框需另测。
 - 独立设置窗口和内嵌设置页共用合成的 Windows Shell 检测结果与安全配置标记。MCP 审批预览用模拟请求勾选风险提示，未提交审批。
@@ -92,7 +93,7 @@ try {
 
 ## 原索引之外的窗口
 
-从 GPUI 的弹窗调用处反查，以下场景也需要单独的双端基准。它们没有计入上面的 255 组。
+从 GPUI 的弹窗调用处反查，以下场景也需要单独的双端基准。它们没有计入上面的 278 组。
 
 | 入口                                                                                                                     | 待录场景                                             |
 | ------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------- |
@@ -106,7 +107,7 @@ try {
 
 ## 配色和尺寸核对
 
-左右对比按两张截图的逻辑宽高共同缩放。当前 Tauri 基准按 100% 录制，GPUI 按 125% 录制。下方 macOS 命令覆盖的 167 组 GPUI 截图使用 Metal 离屏渲染，其余使用 Windows。重录时如更换显示缩放，需同步更新 [preview.js](preview.js) 中的换算比例。AI 独立画布和侧栏的范围不同，仍各自完整展示。
+左右对比按两张截图的逻辑宽高共同缩放。当前 Tauri 基准按 100% 录制，GPUI 按 125% 录制。下方 macOS 命令覆盖的 191 组 GPUI 截图使用 Metal 离屏渲染，其余使用 Windows。重录时如更换显示缩放，需同步更新 [preview.js](preview.js) 中的换算比例。AI 独立画布和侧栏的范围不同，仍各自完整展示。
 
 核对表单时，在 [GPUI 输入框](../../../apps/gpui/src/ui.rs) 和 [下拉框](../../../apps/gpui/src/ui/select.rs) 检查 36 逻辑像素的高度、10 像素的水平内边距、4 像素圆角和主题焦点色。使用 SSH 登录的认证方式和用户名检查两种控件的左右边缘，使用 SMB 共享选择和 MFA 验证码检查焦点。运行时隧道的类型下拉框占一列，名称占两列。工具栏和紧凑选择器保留独立尺寸。
 
@@ -175,7 +176,7 @@ node apps/tauri/tests/browser/capture-dialog-previews.mjs --only session-files s
 
 ## 重录 GPUI 截图
 
-macOS 上可重录下面 167 组场景。预览脚本先设置场景对应的平台，再应用主题字体。核对默认字体时使用同一台 Mac，保留应用的默认字体设置。两条命令分别录制 Tauri 和 GPUI。核对后将 `apps/gpui/target/dialog-previews/<variant>/` 下同名的 167 张截图复制到 `gpui/<variant>/`，四种组合均需更新。
+macOS 上可重录下面 191 组场景。预览脚本先设置场景对应的平台，再应用主题字体。核对默认字体时使用同一台 Mac，保留应用的默认字体设置。两条命令分别录制 Tauri 和 GPUI。核对后将 `apps/gpui/target/dialog-previews/<variant>/` 下同名的 191 张截图复制到 `gpui/<variant>/`，四种组合均需更新。
 
 ```bash
 node apps/tauri/tests/browser/capture-dialog-previews.mjs --only home-overview home-card-hover home-quick-hover home-quick-focus \
@@ -209,6 +210,12 @@ node apps/tauri/tests/browser/capture-dialog-previews.mjs --only home-overview h
   auth-serial-manual auth-serial-software auth-serial-parity auth-serial-half \
   auth-serial-conflict auth-serial-terminal auth-serial-lines auth-serial-pacing \
   auth-serial-retry auth-serial-enter auth-serial-auto \
+  ssh-login ssh-login-only ssh-login-kubernetes ssh-login-masked \
+  ssh-login-reveal ssh-login-busy ssh-login-missing-user ssh-login-missing-password \
+  ssh-login-narrow ssh-login-private ssh-login-selected ssh-login-missing-key \
+  ssh-login-import ssh-login-text ssh-login-file ssh-login-duplicate \
+  ssh-login-import-error ssh-login-import-busy ssh-login-imported ssh-login-existing \
+  auth-ssh-key auth-ssh-legacy auth-ssh-migrate auth-ssh-keynote \
   profile-ssh profile-tags profile-tagged profile-device \
   profile-vendor profile-auto profile-low profile-paths \
   profile-alias profile-alias-manual profile-alias-chosen profile-alias-auth \

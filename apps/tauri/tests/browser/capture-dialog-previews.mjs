@@ -115,7 +115,9 @@ const captureTargets = {
   'sudo-password': '.sudo-password-prompt-modal',
   'sensitive-input-single': '.sensitive-input-dialog',
   'sensitive-input': '.sensitive-input-dialog',
-  'ssh-login': '.ssh-credentials-modal',
+  ...Object.fromEntries(
+    inventory.filter((id) => id.startsWith('ssh-login')).map((id) => [id, '.ssh-credentials-modal'])
+  ),
   'ssh-keyboard': '.form-dialog',
   'host-verification': '.ssh-host-verification-modal, .form-dialog',
   'host-changed': '.ssh-host-verification-modal, .form-dialog',

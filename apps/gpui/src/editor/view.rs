@@ -323,7 +323,11 @@ impl Workspace {
             .a11y_synthetic_children(|builder| builder.parent_node().set_modal())
             .on_key_down(cx.listener(|view, event: &KeyDownEvent, window, cx| {
                 if event.keystroke.key == "escape" {
-                    view.close_editor(window, cx);
+                    if view.editor.as_ref().is_some_and(|e| e.key_import.is_some()) {
+                        view.cancel_key_import(window, cx);
+                    } else {
+                        view.close_editor(window, cx);
+                    }
                     cx.stop_propagation();
                 }
             }))
@@ -335,6 +339,12 @@ impl Workspace {
                     .min_h_0()
                     .child(nav.overflow_y_scrollbar())
                     .child(page),
+            )
+            .children(
+                editor
+                    .key_import
+                    .as_ref()
+                    .map(|d| d.import_dialog(p, zh, window, cx)),
             )
     }
 }

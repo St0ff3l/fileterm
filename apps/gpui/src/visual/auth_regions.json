@@ -38,7 +38,11 @@
     "auth-serial-pacing",
     "auth-serial-retry",
     "auth-serial-enter",
-    "auth-serial-auto"
+    "auth-serial-auto",
+    "auth-ssh-key",
+    "auth-ssh-legacy",
+    "auth-ssh-migrate",
+    "auth-ssh-keynote"
   ],
   "base": {
     "id": "preview",
@@ -129,6 +133,22 @@
     "conflict": {
       "rs485Mode": "half-duplex",
       "flowControl": "hardware"
+    },
+    "key": {
+      "authType": "privateKey",
+      "privateKeyPath": ""
+    },
+    "legacy": {
+      "authType": "privateKey",
+      "privateKeyPath": "/fixture/demo_ed25519"
+    },
+    "migrate": {
+      "authType": "privateKey",
+      "privateKeyPath": "/fixture/demo_ed25519"
+    },
+    "keynote": {
+      "authType": "privateKey",
+      "privateKeyPath": ""
     }
   }
 }

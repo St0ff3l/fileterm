@@ -19,5 +19,5 @@
 
 ## 仍有差异
 
-- Tauri [SSH 登录挑战](../../../apps/tauri/src/renderer/features/connections/ssh-credentials-modal.tsx)也复用 ConnectionSecretField，密码专用模式自动聚焦并禁用清除。GPUI [interaction.rs](../../../apps/gpui/src/interaction.rs) 已有首字段聚焦与遮挡输入，仍缺登录挑战中的眼睛按钮。此次修改仅处理连接编辑器。
+- Tauri [SSH 登录挑战](../../../apps/tauri/src/renderer/features/connections/ssh-credentials-modal.tsx)也复用 ConnectionSecretField，密码专用模式自动聚焦并禁用清除。GPUI [interaction.rs](../../../apps/gpui/src/interaction.rs) 已复用显隐控件，详见[登录密码](ssh-login-password.md)。
 - GPUI 原生输入框对禁用占位文字额外降亮度，清除后的提示比 Tauri 暗。字体栅格化、窄窗省略号、不同语言与缩放造成的换行、焦点朗读以及 Windows、Linux 实机效果尚未逐项验证。

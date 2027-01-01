@@ -1,0 +1,63 @@
+{
+  "scenes": [
+    "ssh-login",
+    "ssh-login-only",
+    "ssh-login-kubernetes",
+    "ssh-login-masked",
+    "ssh-login-reveal",
+    "ssh-login-busy",
+    "ssh-login-missing-user",
+    "ssh-login-missing-password",
+    "ssh-login-narrow",
+    "ssh-login-private",
+    "ssh-login-selected",
+    "ssh-login-missing-key",
+    "ssh-login-import",
+    "ssh-login-text",
+    "ssh-login-file",
+    "ssh-login-duplicate",
+    "ssh-login-import-error",
+    "ssh-login-import-busy",
+    "ssh-login-imported",
+    "ssh-login-existing"
+  ],
+  "request": {
+    "kind": "credentials",
+    "requestId": "ssh-login-preview",
+    "tabId": "ssh-demo",
+    "host": "server.example",
+    "port": 22,
+    "username": "deploy",
+    "connectionName": "Production",
+    "authenticationTarget": "connection",
+    "authType": "ssh"
+  },
+  "overrides": {
+    "only": {
+      "passwordOnly": true,
+      "username": "",
+      "authenticationTarget": "jump-host",
+      "connectionName": "Gateway"
+    },
+    "kubernetes": {
+      "authType": "kubernetes",
+      "authenticationTarget": "target",
+      "connectionName": "Cluster"
+    },
+    "missing-user": {
+      "username": ""
+    },
+    "narrow": {
+      "connectionName": "Production \u00b7 Asia Pacific",
+      "authenticationTarget": "jump-host"
+    }
+  },
+  "key": {
+    "id": "demo",
+    "note": "Preview",
+    "name": "demo_ed25519",
+    "fingerprint": "SHA256:abcdef0123456789abcdefghij01234567",
+    "algorithm": "ed25519"
+  },
+  "error": "Invalid SSH private key"
+}

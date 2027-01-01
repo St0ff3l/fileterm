@@ -39,6 +39,9 @@ wide_cases = {
 
 
 def viewport_for(case_id):
+    if case_id.startswith("ssh-login"):
+        return {"width": 400, "height": 480} if case_id.endswith("-narrow") else {"width": 704, "height": 880}
+
     if case_id.startswith("connection-import"):
         return {"width": 600 if case_id.endswith("-narrow") else 1040, "height": 680}
     if case_id in {"command-manager", "connection-manager"} or case_id.startswith("manage-"):
@@ -64,6 +67,46 @@ def viewport_for(case_id):
     if case_id in {"network-toolbar", "network-toolbar-hover"}:
         return {"width": 1120, "height": 720}
     return {"width": 1200, "height": 900}
+
+
+def show_login_case(page, state):
+    form = page.locator(".ssh-credentials-modal")
+    form.wait_for()
+    if state in ("masked", "reveal", "narrow"):
+        password = form.locator("#ssh-login-password")
+        password.fill("demo-only")
+        if state == "reveal":
+            form.locator(".ssh-secret-field__toggle").click()
+            assert password.get_attribute("type") == "text"
+    elif state not in ("ssh-login", "only", "kubernetes", "busy", "missing-user", "missing-password"):
+        form.locator("#ssh-login-method").select_option("privateKey")
+        if state == "selected":
+            form.locator("#connection-private-key").select_option("demo")
+        elif state not in ("private", "missing-key"):
+            form.locator(".ssh-private-key-action-button").click()
+            dialog = page.locator(".ssh-key-import-dialog")
+            dialog.wait_for()
+            if state != "import":
+                dialog.locator("input").first.fill("Preview")
+                if state == "text":
+                    dialog.locator(".ft-segmented-control__option").nth(1).click()
+                    dialog.locator("textarea").wait_for()
+                else:
+                    dialog.locator(".ssh-key-import-dialog__file-button").click()
+                    dialog.locator(".has-file").wait_for()
+                    if state not in ("file", "duplicate"):
+                        dialog.locator(".confirm-action-dialog__footer button").last.click()
+                        if state in ("imported", "existing"):
+                            form.locator(".ssh-private-key-notice").wait_for()
+                        elif state == "import-error":
+                            dialog.locator('[role="alert"]').wait_for()
+                        else:
+                            assert state == "import-busy"
+                            dialog.locator('button[aria-busy="true"]').first.wait_for()
+    if state.startswith("missing-") or state == "narrow":
+        form.locator(".root-access-modal__body").evaluate("el => el.scrollTop = el.scrollHeight")
+    page.mouse.move(2, 2)
+    page.wait_for_timeout(200)
 
 
 def show_serial_case(page, state):
@@ -137,6 +180,16 @@ def show_auth_case(page, case_id):
             while (el.scrollHeight <= el.clientHeight) el = el.parentElement
             el.scrollTop = el.scrollHeight
         }""")
+    if state in ("key", "legacy", "migrate", "keynote"):
+        page.locator("#connection-private-key").evaluate("""el => {
+            let p = el.parentElement
+            while (p.scrollHeight <= p.clientHeight) p = p.parentElement
+            p.scrollTop += el.getBoundingClientRect().top - 170
+        }""")
+        if state in ("migrate", "keynote"):
+            page.locator(".ssh-private-key-action-button").last.click()
+            page.locator(".ssh-key-import-dialog").wait_for()
+            assert page.locator(".ssh-key-import-dialog .has-file").count() == int(state == "migrate")
     if case_id in ("auth-ssh-clear", "auth-ssh-undo", "auth-ssh-reveal"):
         page.locator("#connection-password").evaluate("""el => {
             let p = el.parentElement
@@ -767,6 +820,8 @@ with sync_playwright() as playwright:
                 elif case_id == "runtime-tunnel":
                     page.locator(".ssh-tunnel-empty button").click()
                     page.locator(".ssh-tunnel-dialog").wait_for(state="visible")
+                elif case_id.startswith("ssh-login"):
+                    show_login_case(page, case_id.removeprefix("ssh-login-"))
                 elif case_id.startswith("auth-"):
                     show_auth_case(page, case_id)
                 elif case_id.startswith("profile-"):
@@ -820,7 +875,10 @@ with sync_playwright() as playwright:
                 )
                 image_path = output_dir / f"{case_id}.png"
                 entry = collect_dialog_metrics(locator)
-                locator.screenshot(path=str(image_path), animations="disabled")
+                if case_id.startswith("ssh-login") or case_id in ("auth-ssh-migrate", "auth-ssh-keynote"):
+                    page.screenshot(path=str(image_path), animations="disabled")
+                else:
+                    locator.screenshot(path=str(image_path), animations="disabled")
                 metrics.append(
                     {
                         "id": case_id,

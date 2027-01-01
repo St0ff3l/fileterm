@@ -4,6 +4,7 @@ pub mod confirm;
 pub(crate) mod file_field;
 mod file_icon;
 pub mod presets;
+pub(crate) mod secret_input;
 pub mod segmented;
 pub mod select;
 pub mod selection;

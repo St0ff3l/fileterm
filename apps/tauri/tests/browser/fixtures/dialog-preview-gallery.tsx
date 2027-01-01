@@ -38,7 +38,7 @@ import { FileEditorModal } from '../../../src/renderer/features/files/file-edito
 import { SmbCredentialsModal } from '../../../src/renderer/features/files/smb-credentials-modal.tsx'
 import { SmbSharePickerModal } from '../../../src/renderer/features/files/smb-share-picker-modal.tsx'
 import { PathBookmarksButton } from '../../../src/renderer/features/files/path-bookmarks-button.tsx'
-import { SshCredentialsModal } from '../../../src/renderer/features/connections/ssh-credentials-modal.tsx'
+import { LoginPreview, loginApi } from './login-preview'
 import { SshKeyboardInteractiveModal } from '../../../src/renderer/features/connections/ssh-keyboard-interactive-modal.tsx'
 import { SshHostVerificationModal } from '../../../src/renderer/features/connections/ssh-host-verification-modal.tsx'
 import { SshKeyPassphraseModal } from '../../../src/renderer/features/connections/ssh-key-passphrase-modal.tsx'
@@ -379,23 +379,7 @@ function renderContent(id, theme) {
       />
     )
   }
-  if (id === 'ssh-login')
-    return (
-      <SshCredentialsModal
-        {...base}
-        request={{
-          requestId: 'ssh-login-preview',
-          host: 'server.example',
-          port: 22,
-          username: 'deploy',
-          connectionName: 'Production',
-          authenticationTarget: 'connection',
-          authType: 'ssh'
-        }}
-        onCancel={noop}
-        onSubmit={noop}
-      />
-    )
+  if (id.startsWith('ssh-login')) return <LoginPreview id={id} />
   if (id === 'ssh-keyboard')
     return (
       <SshKeyboardInteractiveModal
@@ -907,6 +891,7 @@ window.renderPreview = (id, mode, shape) => {
       listLocalDirectory: async () => ({ path: 'fixture', items: [] }),
       browseTransferDirectory: async () => []
     }
+  if (id.startsWith('ssh-login')) window.fileterm = { ...previewFileterm, ...loginApi(id) }
   if (id.startsWith('version-')) window.fileterm = { ...previewFileterm, ...versionApi(id) }
 
   if (fileMenuScenes.includes(id))
@@ -932,6 +917,8 @@ window.renderPreview = (id, mode, shape) => {
           : []
       },
       onSerialPortsChanged: () => noop,
+      listSshKeys: async () => [],
+      onSshKeysChanged: () => noop,
       listSshConfigHosts: async () => editorRegions.aliases
     }
   }

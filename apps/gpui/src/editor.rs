@@ -8,7 +8,7 @@ mod forwards;
 mod indicator;
 pub(crate) mod interfaces;
 mod jump;
-mod key_import;
+pub(crate) mod key_import;
 pub(crate) mod network;
 mod options;
 mod picker;
@@ -53,6 +53,7 @@ pub(crate) struct Editor {
     saved_rdp_pin: Option<String>,
     cooldown: bool,
     keys: Vec<Value>,
+    key_notice: Option<Result<String, String>>,
     key_import: Option<key_import::KeyImport>,
     alias_revision: u64,
     svn_password_revision: u64,
@@ -180,6 +181,7 @@ impl Editor {
         self.feedback = None;
         if matches!(key, "authType" | "protocol" | "privateKeyId") {
             self.key_import = None;
+            self.key_notice = None;
         }
         if key == "host"
             && protocol(&self.form) == "ssh-config"
@@ -347,7 +349,7 @@ impl Workspace {
                 vec![]
             })
         };
-        let keys = load(commands::app_list_ssh_keys(app.clone()));
+        let (keys, key_notice) = key_import::library(commands::app_list_ssh_keys(app.clone()));
         let proxies = load(services::proxies::list(app));
         let tunnels = load(services::tunnels::list(app));
         let has_http_tunnels = tunnels.iter().any(|t| t["type"] == "http");
@@ -376,6 +378,7 @@ impl Workspace {
             saved_rdp_pin,
             cooldown: false,
             keys,
+            key_notice,
             key_import: None,
             alias_revision: 0,
             svn_password_revision: 0,

@@ -283,17 +283,6 @@ impl Form<'_, '_> {
             )));
         }
         if matches!(kind, "ssh" | "sftp") && form["authType"] == "privateKey" {
-            if form["privateKeyId"].as_str().is_none_or(str::is_empty)
-                && form["privateKeyPath"]
-                    .as_str()
-                    .is_some_and(|path| !path.trim().is_empty())
-            {
-                body = body.child(self.hint(tr(
-                    zh,
-                    "保留已有私钥文件，选择密钥库条目可替换。",
-                    "The existing key file is kept until you select a library key.",
-                )));
-            }
             body = body.child(self.private_key());
         }
         match kind {

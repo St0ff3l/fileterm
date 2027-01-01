@@ -49,6 +49,8 @@ pub(crate) fn capture(
             w.blur(cx);
             view.update(cx, |ws, cx| {
                 let e = ws.editor.as_mut().unwrap();
+                e.key_import = None;
+                e.key_notice = None;
                 e.form = saved_form(&profile, &e.defaults);
                 e.editing = Some(("preview".into(), kind.into()));
                 e.section = "general";
@@ -126,6 +128,24 @@ pub(crate) fn capture(
                 scroll(w, cx, px(170.) - y);
             });
         }
+        if matches!(state, "key" | "legacy" | "migrate" | "keynote") {
+            step(&|w, cx| {
+                let y = w.find("editor-key-new").bounds().top();
+                scroll(w, cx, px(170.) - y);
+            });
+            if matches!(state, "migrate" | "keynote") {
+                step(&|w, cx| {
+                    w.click(
+                        if state == "migrate" {
+                            "editor-key-legacy"
+                        } else {
+                            "editor-key-new"
+                        },
+                        cx,
+                    )
+                });
+            }
+        }
         match state {
             "identified" | "anonymous" | "manual" => {
                 step(&|w, cx| w.click("editor-select-endpoint", cx));
@@ -180,7 +200,7 @@ pub(crate) fn capture(
         if serial && !matches!(state, "terminal" | "lines" | "pacing") {
             step(&|w, cx| scroll(w, cx, px(-3000.)));
         }
-        if state != "reveal" {
+        if !matches!(state, "reveal" | "migrate" | "keynote") {
             step(&|w, cx| w.blur(cx));
         }
         if state == "hover" {
@@ -192,6 +212,17 @@ pub(crate) fn capture(
             let ws = view.read(cx);
             let e = ws.editor.as_ref().unwrap();
             match state {
+                "key" | "legacy" | "migrate" | "keynote" => {
+                    assert_eq!(e.form["authType"], "privateKey");
+                    assert_eq!(
+                        w.try_find("editor-key-dialog").is_some(),
+                        matches!(state, "migrate" | "keynote")
+                    );
+                    assert_eq!(
+                        w.try_find("editor-key-legacy").is_some(),
+                        matches!(state, "legacy" | "migrate")
+                    );
+                }
                 "identified" => assert_eq!(e.form["deviceSerialNumber"], "TEST-2"),
                 "anonymous" => assert_eq!(e.form["devicePath"], "/dev/cu.demo10"),
                 "manual" => {
@@ -225,6 +256,8 @@ pub(crate) fn capture(
             ws.store.profiles = profiles;
             let e = ws.editor.as_mut().unwrap();
             e.retire_aliases();
+            e.key_import = None;
+            e.key_notice = None;
             e.form = original;
             e.editing = None;
             e.section = "general";

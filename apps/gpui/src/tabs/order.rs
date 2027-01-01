@@ -6,6 +6,12 @@ use gpui_kit::{prelude::*, *};
 use serde_json::Value;
 use std::rc::Rc;
 
+#[derive(PartialEq)]
+pub(crate) struct TemporaryTabClose {
+    id: String,
+    revision: String,
+}
+
 pub(crate) struct TabSnapshot {
     pub(super) tabs: Vec<Tab>,
     homes: Vec<String>,
@@ -41,6 +47,27 @@ fn hide_managed(tabs: &[Value], id: &str) -> bool {
 }
 
 impl Sessions {
+    pub(crate) fn canceled_temporary_tab(&self, id: &str) -> Option<TemporaryTabClose> {
+        if !id.starts_with("temporary-ssh-")
+            || !self.tabs.iter().any(|tab| {
+                tab["id"] == id
+                    && tab["profileId"] == id
+                    && tab["sessionType"] == "ssh"
+                    && tab["paneRoot"].is_null()
+                    && tab["paneRootTabId"].is_null()
+                    && tab["isBackground"] != true
+            })
+        {
+            return None;
+        }
+        let session = &self.snapshot["sessions"][id];
+        let revision = session["aiSessionRevision"].as_str()?.parse::<u64>().ok()?;
+        (session["profileId"] == id && session["connected"] == false).then(|| TemporaryTabClose {
+            id: id.to_owned(),
+            revision: revision.to_string(),
+        })
+    }
+
     pub(crate) fn tab_snapshot(&mut self) -> Rc<TabSnapshot> {
         Rc::new(TabSnapshot {
             tabs: self.order.clone(),
@@ -160,6 +187,27 @@ impl Workspace {
             && self.sessions.snapshot["tabs"]
                 .as_array()
                 .is_some_and(|tabs| hide_managed(tabs, id))
+    }
+
+    pub(crate) fn close_canceled_temporary_tab(
+        &mut self,
+        tab: TemporaryTabClose,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.store.locked || self.sessions.canceled_temporary_tab(&tab.id).as_ref() != Some(&tab)
+        {
+            return;
+        }
+        // A new login may already own focus. Only apply the returned snapshot,
+        // and let the runtime recheck the exact tab and revision before closing.
+        let expected = std::collections::BTreeMap::from([(tab.id.clone(), Some(tab.revision))]);
+        self.snapshot_task(
+            commands::app_close_confirmed_tab(self.store.app.clone(), tab.id, expected),
+            false,
+            w,
+            cx,
+        );
     }
 
     pub(super) fn close_visible_session(
@@ -632,6 +680,47 @@ mod tests {
                 assert_eq!(s.home, 1);
                 assert_eq!(s.neighbor(true, Some("a")), Some(0));
             });
+        });
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[gpui_kit::test]
+    fn temporary_cancel_token_rejects_changed_revision_or_unrelated_tabs(
+        cx: &mut gpui_kit::TestAppContext,
+    ) {
+        let (view, cx, root) = crate::visual::open_workspace(cx);
+        cx.update(|_, cx| {
+            view.update(cx, |ws, cx| {
+                let id = "temporary-ssh-example";
+                let s = &mut ws.sessions;
+                s.apply(
+                    json!({
+                        "workspaceRevision":4,
+                        "tabs":[{"id":id,"sessionType":"ssh","profileId":id}],
+                        "sessions":{(id):{"connected":false,"profileId":id,"aiSessionRevision":"3"}}
+                    }),
+                    cx,
+                );
+                assert!(s.canceled_temporary_tab("ordinary").is_none());
+                let initial = s.canceled_temporary_tab(id).unwrap();
+                s.snapshot["sessions"][id]["aiSessionRevision"] = "4".into();
+                assert!(s.canceled_temporary_tab(id).as_ref() != Some(&initial));
+                s.snapshot["sessions"][id]["connected"] = true.into();
+                assert!(s.canceled_temporary_tab(id).is_none());
+                s.snapshot["sessions"][id]["connected"] = false.into();
+                for (k, v) in [
+                    ("isBackground", json!(true)),
+                    ("paneRoot", json!({})),
+                    ("paneRootTabId", json!("owner")),
+                    ("sessionType", json!("local")),
+                    ("profileId", json!("another")),
+                ] {
+                    let prev = s.tabs[0][k].take();
+                    s.tabs[0][k] = v;
+                    assert!(s.canceled_temporary_tab(id).is_none(), "{k}");
+                    s.tabs[0][k] = prev;
+                }
+            })
         });
         std::fs::remove_dir_all(root).unwrap();
     }

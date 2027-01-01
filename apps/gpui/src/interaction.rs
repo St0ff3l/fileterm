@@ -1,6 +1,13 @@
 use crate::ui::confirm::dialog_button;
 use crate::ui::selection::SelectionControl;
+mod keys;
 mod layout;
+pub(crate) use layout::field as ssh_field;
+mod password;
+mod response;
+use response::response;
+#[cfg(all(test, target_os = "macos"))]
+pub(crate) mod previews;
 mod queue;
 mod verification;
 use crate::ui::unit;
@@ -21,7 +28,7 @@ use gpui_kit::{
     div,
     prelude::*,
 };
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use crate::{
     Workspace, tr,
@@ -34,6 +41,9 @@ pub(crate) struct Interaction {
     fields: Vec<(String, Entity<InputState>)>,
     method: Option<Entity<SelectState<MenuItems>>>,
     keys: Option<Entity<SelectState<MenuItems>>>,
+    key_import: Option<crate::editor::key_import::KeyImport>,
+    key_notice: Option<Result<String, String>>,
+    key_metadata: Vec<Value>,
     remember: bool,
     busy: bool,
     error: Option<String>,
@@ -57,108 +67,40 @@ fn temporary(request: &Value) -> bool {
     text(request, "tabId").starts_with("temporary-ssh-")
 }
 
-fn response(
-    request: &Value,
-    choice: Decision,
-    fields: &[SharedString],
-    private_key: Option<&str>,
-    remember: bool,
-    zh: bool,
-) -> Result<Value, &'static str> {
-    let kind = text(request, "kind");
-    if choice == Decision::Cancel {
-        return Ok(if kind == "host-verification" {
-            json!({"kind":kind,"decision":"cancel"})
-        } else {
-            json!({"kind":kind,"canceled":true})
-        });
-    }
-    let invalid = tr(
-        zh,
-        "认证请求无效，请重新连接。",
-        "Invalid authentication request. Reconnect to try again.",
-    );
-    if kind == "host-verification" {
-        if text(request, "fingerprint").is_empty() || text(request, "host").is_empty() {
-            return Err(invalid);
-        }
-        let decision = match choice {
-            Decision::Once => "accept-once",
-            Decision::Trust if !temporary(request) => "accept-and-save",
-            _ => return Err(invalid),
-        };
-        return Ok(json!({"kind":kind,"decision":decision}));
-    }
-    if choice != Decision::Submit {
-        return Err(invalid);
-    }
-    match kind {
-        "credentials" => {
-            let password_only = request["passwordOnly"] == true;
-            let username = if password_only {
-                ""
-            } else {
-                fields.first().ok_or(invalid)?.trim()
-            };
-            if !password_only && username.is_empty() {
-                return Err(tr(zh, "请输入登录用户名。", "Enter the login username."));
-            }
-            if let Some(key) = private_key {
-                if password_only || request["authType"] == "kubernetes" {
-                    return Err(invalid);
-                }
-                if key.is_empty() {
-                    return Err(tr(zh, "请选择已导入的密钥", "Choose an imported key"));
-                }
-                return Ok(
-                    json!({"kind":kind, "canceled":false, "username":username, "authType":"privateKey", "privateKeyId":key}),
-                );
-            }
-            let password = fields.get(usize::from(!password_only)).ok_or(invalid)?;
-            if password.is_empty() {
-                return Err(tr(
-                    zh,
-                    "请输入远程主机的 SSH 登录密码。",
-                    "Enter the SSH login password for the remote host.",
-                ));
-            }
-            Ok(
-                json!({"kind":kind, "canceled":false, "username":username, "authType":"password", "password":password.as_str()}),
-            )
-        }
-        "key-passphrase" => {
-            let phrase = fields.first().ok_or(invalid)?;
-            if phrase.is_empty() {
-                return Err(tr(
-                    zh,
-                    "请输入私钥口令。",
-                    "Enter the private key passphrase.",
-                ));
-            }
-            Ok(
-                json!({"kind":kind, "canceled":false, "passphrase":phrase.as_str(), "savePassphrase":remember}),
-            )
-        }
-        "keyboard-interactive" => {
-            let prompts = request["prompts"].as_array().ok_or(invalid)?;
-            if fields.len() != prompts.len() {
-                return Err(invalid);
-            }
-            if fields
-                .iter()
-                .zip(prompts)
-                .any(|(a, p)| p["echo"] != true && a.is_empty())
-            {
-                return Err(tr(zh, "请完成验证。", "Complete the verification."));
-            }
-            let answers: Vec<_> = fields.iter().map(|v| v.as_str()).collect();
-            Ok(json!({"kind":kind, "canceled":false, "answers":answers}))
-        }
-        _ => Err(invalid),
-    }
+fn stale_error(message: &str) -> bool {
+    let message = message.to_ascii_lowercase();
+    message.contains("ssh interaction request is no longer pending")
+        || message.contains("ssh interaction receiver is no longer available")
+}
+
+pub(crate) fn modal_error(p: crate::Palette, message: String) -> gpui_kit::Stateful<gpui_kit::Div> {
+    div()
+        .id("ssh-error")
+        .role(Role::Alert)
+        .flex_none()
+        .mt(unit(12.))
+        .px(unit(14.))
+        .py(unit(12.))
+        .bg(p.danger_surface)
+        .border_1()
+        .border_color(p.danger)
+        .rounded(unit(4.))
+        .text_color(p.danger)
+        .text_size(crate::ui::text(13.))
+        .line_height(crate::ui::text(19.5))
+        .whitespace_normal()
+        .child(message)
 }
 
 impl Interaction {
+    pub(crate) fn lock(&self, w: &mut Window, cx: &mut App) {
+        if self.request["kind"] == "credentials"
+            && let Some((_, input)) = self.fields.last()
+        {
+            crate::ui::secret_input::remask(input, w, cx);
+        }
+    }
+
     fn awaiting_input(&self, cx: &App) -> bool {
         match text(&self.request, "kind") {
             "key-passphrase" => self
@@ -230,10 +172,11 @@ impl Workspace {
         let mut fields = vec![];
         let mut method = None;
         let mut add = |label: String, initial: &str, masked: bool| {
+            let secret = request["kind"] == "credentials" && masked;
             let input = cx.new(|cx| {
                 InputState::new(window, cx)
-                    .placeholder(if request["kind"] == "credentials" && masked {
-                        tr(zh, "输入密码", "Enter password")
+                    .placeholder(if secret {
+                        tr(zh, "输入密码", "Enter Password")
                     } else {
                         ""
                     })
@@ -244,10 +187,13 @@ impl Workspace {
             cx.subscribe_in(
                 &input,
                 window,
-                move |view, _, event: &InputEvent, window, cx| {
+                move |view, input, event: &InputEvent, window, cx| {
                     if matches!(event, InputEvent::PressEnter { .. }) {
                         view.answer_interaction(&id, Decision::Submit, window, cx);
-                    } else if matches!(event, InputEvent::Change) {
+                    } else {
+                        if secret && matches!(event, InputEvent::Change) {
+                            crate::ui::secret_input::mask_empty(input, window, cx);
+                        }
                         cx.notify();
                     }
                 },
@@ -286,38 +232,19 @@ impl Workspace {
                             let Some(item) = view.interactions.front_mut() else {
                                 return;
                             };
-                            if item.method.as_ref() != Some(select) || view.store.locked {
+                            if item.method.as_ref() != Some(select)
+                                || view.store.locked
+                                || item.busy
+                                || item.key_import.is_some()
+                            {
                                 return;
                             }
-                            item.error = None;
-                            if item.wants_key(cx) && item.keys.is_none() {
-                                match commands::app_list_ssh_keys(view.store.app.clone()) {
-                                    Ok(keys) => {
-                                        let keys: Vec<_> = keys
-                                            .into_iter()
-                                            .map(|key| {
-                                                Choice(
-                                                    text(&key, "id").to_owned(),
-                                                    format!(
-                                                        "{} · {}",
-                                                        text(&key, "name"),
-                                                        text(&key, "algorithm")
-                                                    ),
-                                                )
-                                            })
-                                            .collect();
-                                        item.keys = Some(cx.new(|cx| {
-                                            SelectState::new(
-                                                MenuItems::from(keys),
-                                                None,
-                                                window,
-                                                cx,
-                                            )
-                                        }));
-                                    }
-                                    Err(e) => item.error = Some(e.to_string()),
-                                }
+                            if item.wants_key(cx)
+                                && let Some((_, password)) = item.fields.last()
+                            {
+                                crate::ui::secret_input::remask(password, window, cx);
                             }
+                            view.load_keys(window, cx);
                             cx.notify();
                         },
                     )
@@ -354,6 +281,9 @@ impl Workspace {
             fields,
             method,
             keys: None,
+            key_import: None,
+            key_notice: None,
+            key_metadata: Vec::new(),
             remember: false,
             busy: false,
             error: None,
@@ -364,11 +294,7 @@ impl Workspace {
                 None
             },
         };
-        if first && !self.store.locked {
-            item.focus(window, cx);
-        }
-        self.interactions.push_back(item);
-        cx.notify();
+        self.enqueue_interaction(item, window, cx);
     }
 
     fn answer_interaction(
@@ -383,9 +309,22 @@ impl Workspace {
         };
         if self.store.locked
             || item.busy
+            || item.key_import.is_some()
+            || item.owner != window.window_handle()
             || item.request["requestId"] != id
-            || (choice == Decision::Submit && item.awaiting_input(cx))
+            || (choice == Decision::Submit
+                && item.request["kind"] == "keyboard-interactive"
+                && item.awaiting_input(cx))
         {
+            return;
+        }
+        if item.request["expiresAt"].as_u64().is_some_and(|expiry| {
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap_or_default()
+                >= Duration::from_millis(expiry)
+        }) {
+            self.remove_interactions(|i| i.request["requestId"] == id, window, cx);
             return;
         }
         let key = item.wants_key(cx).then(|| {
@@ -408,10 +347,21 @@ impl Workspace {
                 return;
             }
         };
+        if item.request["kind"] == "credentials"
+            && let Some((_, password)) = item.fields.last()
+        {
+            crate::ui::secret_input::remask(password, window, cx);
+        }
         item.busy = true;
         item.error = None;
         cx.notify();
         let id = id.to_owned();
+        let canceled = (choice == Decision::Cancel)
+            .then(|| {
+                self.sessions
+                    .canceled_temporary_tab(text(&item.request, "tabId"))
+            })
+            .flatten();
         let pending = self
             .store
             .runtime
@@ -426,6 +376,11 @@ impl Workspace {
                 .map_err(|e| e.to_string())
                 .and_then(|r| r.map_err(|e| e.to_string()));
             let _ = this.update_in(cx, |view, window, cx| {
+                if result.is_ok()
+                    && let Some(tab) = canceled
+                {
+                    view.close_canceled_temporary_tab(tab, window, cx);
+                }
                 let Some(item) = view.interactions.front_mut() else {
                     return;
                 };
@@ -440,8 +395,7 @@ impl Workspace {
                     editor.accept_test_fingerprint(&item.request);
                 }
                 if let Err(message) = result
-                    && !message.contains("no longer pending")
-                    && !message.contains("receiver is no longer available")
+                    && !stale_error(&message)
                 {
                     item.busy = false;
                     item.error = Some(message);
@@ -514,13 +468,13 @@ impl Workspace {
             body = body
                 .px(unit(16.))
                 .pt(unit(12.))
-                .pb(unit(32.))
+                .pb(unit(12.))
                 .gap(unit(8.))
                 .child(layout::general(request, description, caption, p, zh, cx).gap(unit(6.)));
             layout::group(p, tr(zh, "认证", "Authentication"))
-                .px(unit(18.))
-                .gap(unit(12.))
-                .pb(unit(14.))
+                .px(unit(19.))
+                .gap(unit(10.))
+                .pb(unit(11.))
         } else {
             layout::general(request, description, caption, p, zh, cx)
         };
@@ -531,19 +485,12 @@ impl Workspace {
             ));
         }
         for (index, (label, input)) in item.fields.iter().enumerate() {
-            if index == 1 && item.wants_key(cx) {
-                if let Some(keys) = &item.keys {
-                    let label = tr(zh, "私钥", "Private Key");
-                    fields = fields.child(layout::field(label, login, p).child(
-                        crate::ui::select::form_field(
-                            keys,
-                            p,
-                            label,
-                            tr(zh, "请选择已导入的密钥", "Choose an imported key"),
-                            item.busy,
-                        ),
-                    ));
-                }
+            if login && index + 1 == item.fields.len() {
+                fields = fields.child(if item.wants_key(cx) {
+                    self.key_field(window, cx)
+                } else {
+                    item.password_field(input, p, zh, window, cx)
+                });
             } else {
                 fields = fields.child(
                     layout::field(label, login, p).child(
@@ -566,7 +513,9 @@ impl Workspace {
                     .checked(item.remember)
                     .disabled(item.busy)
                     .on_change(cx.listener(move |view, v: &bool, _, cx| {
-                        if let Some(item) = view.interactions.front_mut()
+                        if !view.store.locked
+                            && let Some(item) = view.interactions.front_mut()
+                            && !item.busy
                             && item.request["requestId"] == id
                         {
                             item.remember = *v;
@@ -579,7 +528,7 @@ impl Workspace {
             body = body.child(fields);
         }
         if let Some(error) = &item.error {
-            body = body.child(div().text_color(p.danger).child(error.clone()));
+            body = body.child(modal_error(p, error.clone()));
         }
         let respond = |choice| {
             let id = id.to_owned();
@@ -604,8 +553,9 @@ impl Workspace {
             .disabled(item.busy)
             .on_click(respond(choice))
         };
-        let mut actions =
-            crate::ui::confirm::form_actions(p).child(action(cancel, Decision::Cancel, false));
+        let mut actions = crate::ui::confirm::form_actions(p)
+            .when(login, |d| d.mt(unit(20.)))
+            .child(action(cancel, Decision::Cancel, false));
         if host {
             let temporary = temporary(request);
             actions = actions.child(action(
@@ -640,7 +590,7 @@ impl Workspace {
             .flex()
             .items_center()
             .justify_center()
-            .bg(gpui_kit::black().opacity(0.36))
+            .bg(p.overlay)
             .track_focus(&item.focus)
             .focus_trap(format!("ssh-{id}"), &item.focus)
             .role(Role::Dialog)
@@ -650,7 +600,16 @@ impl Workspace {
                 if event.keystroke.key == "escape" && !window.default_prevented() {
                     window.prevent_default();
                     cx.stop_propagation();
-                    if !event.is_held {
+                    if event.is_held {
+                        return;
+                    }
+                    if view
+                        .interactions
+                        .front()
+                        .is_some_and(|i| i.request["requestId"] == esc_id && i.key_import.is_some())
+                    {
+                        view.cancel_key_import(window, cx);
+                    } else {
                         view.answer_interaction(&esc_id, Decision::Cancel, window, cx);
                     }
                 }
@@ -715,13 +674,30 @@ impl Workspace {
                     .child(actions)
                     .test_support(),
             )
+            .children(
+                item.key_import
+                    .as_ref()
+                    .map(|d| d.import_dialog(p, zh, window, cx)),
+            )
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Decision::*, response};
     use serde_json::json;
+
+    #[test]
+    fn only_expired_ssh_interactions_are_dismissed_silently() {
+        assert!(super::stale_error(
+            "command error: SSH interaction request is no longer pending"
+        ));
+        assert!(super::stale_error(
+            "SSH interaction receiver is no longer available"
+        ));
+        assert!(!super::stale_error(
+            "upstream receiver is no longer available"
+        ));
+    }
 
     #[gpui_kit::test]
     fn escape_in_method_list_preserves_prompt(cx: &mut gpui_kit::TestAppContext) {
@@ -745,7 +721,7 @@ mod tests {
             assert!(w.find("常规").bounds().bottom() < w.find("认证").bounds().top());
             assert!(
                 w.find("interaction-card").bounds().size.height
-                    <= w.viewport_size().height * 0.65 + gpui_kit::px(98.)
+                    <= w.viewport_size().height * 0.65 + gpui_kit::px(118.)
             );
             assert_eq!(
                 w.find((
@@ -775,74 +751,5 @@ mod tests {
             assert_eq!(item.fields[0].1.read(cx).value().as_str(), "fixture");
         });
         std::fs::remove_dir_all(root).unwrap();
-    }
-
-    #[test]
-    fn trust_is_explicit_and_temporary_tabs_never_save() {
-        let mut request = json!({"kind":"host-verification","host":"example.test","fingerprint":"current","knownFingerprint":"previous"});
-        assert!(response(&request, Submit, &[], None, false, false).is_err());
-        assert_eq!(
-            response(&request, Trust, &[], None, false, false).unwrap()["decision"],
-            "accept-and-save"
-        );
-        request["tabId"] = json!("temporary-ssh-test");
-        assert!(response(&request, Trust, &[], None, false, false).is_err());
-        assert_eq!(
-            response(&request, Once, &[], None, false, false).unwrap()["decision"],
-            "accept-once"
-        );
-        assert_eq!(
-            response(&request, Cancel, &[], None, false, false).unwrap()["decision"],
-            "cancel"
-        );
-    }
-
-    #[test]
-    fn credentials_are_scoped_to_the_selected_method() {
-        let request = json!({"kind":"credentials"});
-        let fields = [" name ".into(), "example".into()];
-        assert_eq!(
-            response(&request, Submit, &fields, Some("a"), false, false).unwrap(),
-            json!({"kind":"credentials","canceled":false,"username":"name","authType":"privateKey","privateKeyId":"a"})
-        );
-        assert_eq!(
-            response(&request, Cancel, &fields, None, false, false).unwrap(),
-            json!({"kind":"credentials","canceled":true})
-        );
-        let gateway = json!({"kind":"credentials","passwordOnly":true});
-        assert_eq!(
-            response(&gateway, Submit, &fields[1..], None, false, false).unwrap()["username"],
-            ""
-        );
-        assert!(response(&gateway, Submit, &fields[1..], Some("a"), false, false).is_err());
-    }
-
-    #[test]
-    fn challenge_and_passphrase_require_nonempty_secret_fields() {
-        let request =
-            json!({"kind":"keyboard-interactive","prompts":[{"echo":true},{"echo":false}]});
-        let fields = ["".into(), "example".into()];
-        assert!(response(&request, Submit, &fields[..1], None, false, false).is_err());
-        assert!(
-            response(
-                &request,
-                Submit,
-                &["".into(), "".into()],
-                None,
-                false,
-                false
-            )
-            .is_err()
-        );
-        assert_eq!(
-            response(&request, Submit, &fields, None, false, false).unwrap()["answers"],
-            json!(["", "example"])
-        );
-        let passphrase = json!({"kind":"key-passphrase"});
-        assert!(response(&passphrase, Submit, &fields[..1], None, false, false).is_err());
-        assert_eq!(
-            response(&passphrase, Submit, &fields[1..], None, false, false).unwrap()["savePassphrase"],
-            false
-        );
     }
 }

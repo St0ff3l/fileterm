@@ -452,6 +452,14 @@ impl Workspace {
         self.sessions.line_paste = None;
         self.clear_terminal_composition();
         self.cancel_prompts();
+        self.retire_key_imports();
+        for prompt in &mut self.interactions {
+            if prompt.owner == window.window_handle() {
+                prompt.lock(window, cx);
+            } else {
+                let _ = prompt.owner.update(cx, |_, w, cx| prompt.lock(w, cx));
+            }
+        }
         self.store.lock();
         for item in &mut self.approvals {
             item.acknowledged = false;

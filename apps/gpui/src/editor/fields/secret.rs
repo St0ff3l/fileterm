@@ -3,7 +3,7 @@ use crate::{
     Workspace,
     chrome::HoverButton,
     icon, tr,
-    ui::{compact_tip, form_input, text, unit},
+    ui::{compact_tip, secret_input::SecretInput, text, unit},
 };
 use gpui_kit::{
     ClickEvent, Context, Div, Entity, Focusable, FontWeight, MouseButton, Role, TestSupportExt,
@@ -278,95 +278,28 @@ impl Form<'_, '_> {
     }
 
     fn secret_wrap(&mut self, field: Secret, input: Entity<InputState>) -> Div {
-        let p = self.palette;
         let key = field.key;
-        let focused = input
-            .read(self.cx)
-            .focus_handle(self.cx)
-            .is_focused(self.window);
-        if field.disabled && !input.read(self.cx).presentation().is_masked() {
-            input.update(self.cx, |s, cx| s.set_masked(true, self.window, cx));
+        let revision = self.editor.revision.clone();
+        SecretInput {
+            input_id: format!("editor-input-{key}").into(),
+            eye_id: format!("editor-eye-{key}").into(),
+            accessibility_id: key,
+            label: field.label,
+            zh: self.zh,
+            disabled: field.disabled,
         }
-        let mut wrap = div()
-            .relative()
-            .flex()
-            .items_center()
-            .min_w_0()
-            .when_else(
-                field.inline,
-                |d| d.flex_grow(1.).flex_shrink(1.).flex_basis(unit(220.)),
-                |d| d.w_full(),
-            )
-            .child(
-                form_input(&input, p, self.window, self.cx)
-                    .id(format!("editor-input-{key}"))
-                    .aria_label(field.label)
-                    .accessibility_id(key)
-                    .w_full()
-                    .pr(unit(36.))
-                    .disabled(field.disabled),
-            );
-        let eye_focus = self
-            .window
-            .use_keyed_state(self.key(key).to_string() + "-eye", self.cx, |_, cx| {
-                cx.focus_handle()
-            })
-            .read(self.cx)
-            .clone();
-        if (focused || eye_focus.is_focused(self.window)) && !field.disabled {
-            let visible = !input.read(self.cx).presentation().is_masked();
-            let title = if visible {
-                tr(self.zh, "隐藏{label}", "Hide {label}")
-            } else {
-                tr(self.zh, "显示{label}", "Show {label}")
-            }
-            .replace("{label}", field.label);
-            let revision = self.editor.revision.clone();
-            wrap = wrap.child(
-                div()
-                    .id(format!("editor-eye-{key}"))
-                    .role(Role::Button)
-                    .track_focus(&eye_focus)
-                    .tab_index(0)
-                    .focus_visible(move |s| s.border_2().border_color(p.outline))
-                    .aria_toggled(visible.into())
-                    .aria_label(title.clone())
-                    .test_support()
-                    .tooltip(move |w, cx| compact_tip(title.clone(), w, cx))
-                    .absolute()
-                    .right(unit(6.))
-                    .top(unit(6.))
-                    .size(unit(24.))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .rounded(p.button_radius(true))
-                    .cursor_pointer()
-                    .text_color(p.faint)
-                    .hover(move |s| s.text_color(p.text))
-                    .on_mouse_down(MouseButton::Left, |_, w, cx| {
-                        w.prevent_default();
-                        cx.stop_propagation();
-                    })
-                    .on_click(self.cx.listener(move |ws, _: &ClickEvent, w, cx| {
-                        cx.stop_propagation();
-                        if !ws.store.locked
-                            && ws
-                                .editor
-                                .as_ref()
-                                .is_some_and(|e| !e.busy() && e.revision == revision)
-                        {
-                            input.update(cx, |s, cx| s.set_masked(visible, w, cx));
-                            cx.notify();
-                        }
-                    }))
-                    .child(crate::ui::inherited_icon(
-                        if visible { "app-eye-off" } else { "app-eye" },
-                        15.,
-                    )),
-            );
-        }
-        wrap
+        .render(&input, self.palette, self.window, self.cx, move |ws, _| {
+            !ws.store.locked
+                && ws.editor.as_ref().is_some_and(|editor| {
+                    editor.revision == revision
+                        && !Secret::new(editor, &ws.store.profiles, key, field.label).disabled
+                })
+        })
+        .when_else(
+            field.inline,
+            |d| d.flex_grow(1.).flex_shrink(1.).flex_basis(unit(220.)),
+            |d| d.w_full(),
+        )
     }
 
     pub(super) fn secret_field(&mut self, key: &'static str, label: &'static str) -> Div {

@@ -201,6 +201,7 @@ impl Sessions {
                             "ssh-route:activity" | "ssh-route:policy-changed" => {
                                 this.editor_route_event(&event.event, &data, cx);
                             }
+                            "sshKeys:changed" => this.key_library_changed(&data, cx),
                             "serial:ports-changed" => this.serial_ports_changed(&data, cx),
                             "action:approval-request" if data["source"] == "ai-copilot" => {
                                 this.copilot_approval(&data, cx);

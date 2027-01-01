@@ -17,7 +17,10 @@ use std::{path::Path, sync::Arc, time::Duration};
 pub(crate) fn scroll(w: &mut Window, cx: &mut App, dy: gpui_kit::Pixels) {
     w.dispatch_event(
         ScrollEvent {
-            position: point(px(710.).min(w.viewport_size().width - px(40.)), px(400.)),
+            position: point(
+                px(710.).min(w.viewport_size().width - px(40.)),
+                px(400.).min(w.viewport_size().height * 0.6),
+            ),
             delta: ScrollDelta::Pixels(point(px(0.), dy)),
             ..Default::default()
         }
@@ -203,7 +206,7 @@ fn archive(
     .unwrap();
 }
 
-fn park_mouse(w: &mut Window, cx: &mut App) {
+pub(crate) fn park_mouse(w: &mut Window, cx: &mut App) {
     w.dispatch_event(
         MouseMoveEvent {
             position: point(px(2.), px(2.)),
@@ -379,6 +382,9 @@ fn mac_region_previews() {
             .join("target/dialog-previews")
             .join(variant);
         std::fs::create_dir_all(&dir).unwrap();
+        crate::interaction::previews::capture(&mut app, &view, |name, w, cx| {
+            capture(&dir, name, w, cx)
+        });
         app.simulate_window_scale_factor_change(main.into(), 1.25);
         app.update_window(main.into(), |_, w, cx| {
             cx.set_reduce_motion(true);

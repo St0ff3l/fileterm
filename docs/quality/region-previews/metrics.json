@@ -740,26 +740,6 @@
     }
   },
   {
-    "id": "ssh-login",
-    "title": "SSH 登录凭据",
-    "variant": "dark",
-    "shape": "pill",
-    "target": ".ssh-credentials-modal",
-    "x": 290,
-    "y": 173,
-    "width": 620,
-    "height": 538,
-    "background": "rgb(30, 30, 30)",
-    "borderRadius": "16px",
-    "headerBackground": "rgb(30, 30, 30)",
-    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
-    "titleColor": "rgb(231, 231, 231)",
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
     "id": "sudo-password",
     "title": "MCP / CLI root 密码输入（sudo / su）",
     "variant": "dark",
@@ -1540,26 +1520,6 @@
     }
   },
   {
-    "id": "ssh-login",
-    "title": "SSH 登录凭据",
-    "variant": "dark",
-    "shape": "classic",
-    "target": ".ssh-credentials-modal",
-    "x": 290,
-    "y": 173,
-    "width": 620,
-    "height": 538,
-    "background": "rgb(30, 30, 30)",
-    "borderRadius": "16px",
-    "headerBackground": "rgb(30, 30, 30)",
-    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
-    "titleColor": "rgb(231, 231, 231)",
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
     "id": "sudo-password",
     "title": "MCP / CLI root 密码输入（sudo / su）",
     "variant": "dark",
@@ -2340,26 +2300,6 @@
     }
   },
   {
-    "id": "ssh-login",
-    "title": "SSH 登录凭据",
-    "variant": "light",
-    "shape": "pill",
-    "target": ".ssh-credentials-modal",
-    "x": 290,
-    "y": 173,
-    "width": 620,
-    "height": 538,
-    "background": "rgb(255, 255, 255)",
-    "borderRadius": "16px",
-    "headerBackground": "rgb(255, 255, 255)",
-    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
-    "titleColor": "rgb(24, 24, 27)",
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
     "id": "sudo-password",
     "title": "MCP / CLI root 密码输入（sudo / su）",
     "variant": "light",
@@ -3129,26 +3069,6 @@
     "y": 265,
     "width": 500,
     "height": 370,
-    "background": "rgb(255, 255, 255)",
-    "borderRadius": "16px",
-    "headerBackground": "rgb(255, 255, 255)",
-    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
-    "titleColor": "rgb(24, 24, 27)",
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
-    "id": "ssh-login",
-    "title": "SSH 登录凭据",
-    "variant": "light",
-    "shape": "classic",
-    "target": ".ssh-credentials-modal",
-    "x": 290,
-    "y": 173,
-    "width": 620,
-    "height": 538,
     "background": "rgb(255, 255, 255)",
     "borderRadius": "16px",
     "headerBackground": "rgb(255, 255, 255)",
@@ -20366,6 +20286,1926 @@
   {
     "id": "auth-serial-terminal",
     "title": "串口 · 终端模式",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "ssh-login",
+    "title": "SSH 登录凭据",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".ssh-credentials-modal",
+    "x": 42,
+    "y": 171,
+    "width": 620,
+    "height": 538,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(30, 30, 30)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 704,
+      "height": 880
+    }
+  },
+  {
+    "id": "ssh-login-busy",
+    "title": "SSH 登录 · 提交中",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".ssh-credentials-modal",
+    "x": 42,
+    "y": 171,
+    "width": 620,
+    "height": 538,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(30, 30, 30)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 704,
+      "height": 880
+    }
+  },
+  {
+    "id": "ssh-login-duplicate",
+    "title": "SSH 登录 · 重复文件提示",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".ssh-credentials-modal",
+    "x": 42,
+    "y": 171,
+    "width": 620,
+    "height": 538,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(30, 30, 30)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 704,
+      "height": 880
+    }
+  },
+  {
+    "id": "ssh-login-existing",
+    "title": "SSH 登录 · 复用已导入密钥",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".ssh-credentials-modal",
+    "x": 42,
+    "y": 159.5,
+    "width": 620,
+    "height": 561,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(30, 30, 30)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 704,
+      "height": 880
+    }
+  },
+  {
+    "id": "ssh-login-file",
+    "title": "SSH 登录 · 已选文件",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".ssh-credentials-modal",
+    "x": 42,
+    "y": 171,
+    "width": 620,
+    "height": 538,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(30, 30, 30)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 704,
+      "height": 880
+    }
+  },
+  {
+    "id": "ssh-login-import",
+    "title": "SSH 登录 · 导入私钥",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".ssh-credentials-modal",
+    "x": 42,
+    "y": 171,
+    "width": 620,
+    "height": 538,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(30, 30, 30)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 704,
+      "height": 880
+    }
+  },
+  {
+    "id": "ssh-login-import-busy",
+    "title": "SSH 登录 · 导入中",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".ssh-credentials-modal",
+    "x": 42,
+    "y": 171,
+    "width": 620,
+    "height": 538,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(30, 30, 30)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 704,
+      "height": 880
+    }
+  },
+  {
+    "id": "ssh-login-import-error",
+    "title": "SSH 登录 · 导入失败",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".ssh-credentials-modal",
+    "x": 42,
+    "y": 171,
+    "width": 620,
+    "height": 538,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(30, 30, 30)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 704,
+      "height": 880
+    }
+  },
+  {
+    "id": "ssh-login-imported",
+    "title": "SSH 登录 · 已导入并选中",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".ssh-credentials-modal",
+    "x": 42,
+    "y": 159.5,
+    "width": 620,
+    "height": 561,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(30, 30, 30)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 704,
+      "height": 880
+    }
+  },
+  {
+    "id": "ssh-login-kubernetes",
+    "title": "SSH 登录 · Kubernetes 登录",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".ssh-credentials-modal",
+    "x": 42,
+    "y": 208,
+    "width": 620,
+    "height": 464,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(30, 30, 30)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 704,
+      "height": 880
+    }
+  },
+  {
+    "id": "ssh-login-masked",
+    "title": "SSH 登录 · 输入密码",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".ssh-credentials-modal",
+    "x": 42,
+    "y": 171,
+    "width": 620,
+    "height": 538,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(30, 30, 30)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 704,
+      "height": 880
+    }
+  },
+  {
+    "id": "ssh-login-missing-key",
+    "title": "SSH 登录 · 未选私钥",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".ssh-credentials-modal",
+    "x": 42,
+    "y": 138.25,
+    "width": 620,
+    "height": 603.5,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(30, 30, 30)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 704,
+      "height": 880
+    }
+  },
+  {
+    "id": "ssh-login-missing-password",
+    "title": "SSH 登录 · 密码必填",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".ssh-credentials-modal",
+    "x": 42,
+    "y": 138.25,
+    "width": 620,
+    "height": 603.5,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(30, 30, 30)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 704,
+      "height": 880
+    }
+  },
+  {
+    "id": "ssh-login-missing-user",
+    "title": "SSH 登录 · 用户名必填",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".ssh-credentials-modal",
+    "x": 42,
+    "y": 138.25,
+    "width": 620,
+    "height": 603.5,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(30, 30, 30)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 704,
+      "height": 880
+    }
+  },
+  {
+    "id": "ssh-login-narrow",
+    "title": "SSH 登录 · 窄窗滚动",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".ssh-credentials-modal",
+    "x": 24,
+    "y": 25.5,
+    "width": 368,
+    "height": 429,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(30, 30, 30)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 400,
+      "height": 480
+    }
+  },
+  {
+    "id": "ssh-login-only",
+    "title": "SSH 登录 · 仅密码",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".ssh-credentials-modal",
+    "x": 42,
+    "y": 245,
+    "width": 620,
+    "height": 390,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(30, 30, 30)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 704,
+      "height": 880
+    }
+  },
+  {
+    "id": "ssh-login-private",
+    "title": "SSH 登录 · 私钥登录",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".ssh-credentials-modal",
+    "x": 42,
+    "y": 171,
+    "width": 620,
+    "height": 538,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(30, 30, 30)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 704,
+      "height": 880
+    }
+  },
+  {
+    "id": "ssh-login-reveal",
+    "title": "SSH 登录 · 显示密码",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".ssh-credentials-modal",
+    "x": 42,
+    "y": 171,
+    "width": 620,
+    "height": 538,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(30, 30, 30)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 704,
+      "height": 880
+    }
+  },
+  {
+    "id": "ssh-login-selected",
+    "title": "SSH 登录 · 已选私钥",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".ssh-credentials-modal",
+    "x": 42,
+    "y": 171,
+    "width": 620,
+    "height": 538,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(30, 30, 30)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 704,
+      "height": 880
+    }
+  },
+  {
+    "id": "ssh-login-text",
+    "title": "SSH 登录 · 粘贴私钥",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".ssh-credentials-modal",
+    "x": 42,
+    "y": 171,
+    "width": 620,
+    "height": 538,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(30, 30, 30)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 704,
+      "height": 880
+    }
+  },
+  {
+    "id": "ssh-login",
+    "title": "SSH 登录凭据",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".ssh-credentials-modal",
+    "x": 42,
+    "y": 171,
+    "width": 620,
+    "height": 538,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(30, 30, 30)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 704,
+      "height": 880
+    }
+  },
+  {
+    "id": "ssh-login-busy",
+    "title": "SSH 登录 · 提交中",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".ssh-credentials-modal",
+    "x": 42,
+    "y": 171,
+    "width": 620,
+    "height": 538,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(30, 30, 30)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 704,
+      "height": 880
+    }
+  },
+  {
+    "id": "ssh-login-duplicate",
+    "title": "SSH 登录 · 重复文件提示",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".ssh-credentials-modal",
+    "x": 42,
+    "y": 171,
+    "width": 620,
+    "height": 538,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(30, 30, 30)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 704,
+      "height": 880
+    }
+  },
+  {
+    "id": "ssh-login-existing",
+    "title": "SSH 登录 · 复用已导入密钥",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".ssh-credentials-modal",
+    "x": 42,
+    "y": 159.5,
+    "width": 620,
+    "height": 561,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(30, 30, 30)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 704,
+      "height": 880
+    }
+  },
+  {
+    "id": "ssh-login-file",
+    "title": "SSH 登录 · 已选文件",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".ssh-credentials-modal",
+    "x": 42,
+    "y": 171,
+    "width": 620,
+    "height": 538,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(30, 30, 30)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 704,
+      "height": 880
+    }
+  },
+  {
+    "id": "ssh-login-import",
+    "title": "SSH 登录 · 导入私钥",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".ssh-credentials-modal",
+    "x": 42,
+    "y": 171,
+    "width": 620,
+    "height": 538,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(30, 30, 30)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 704,
+      "height": 880
+    }
+  },
+  {
+    "id": "ssh-login-import-busy",
+    "title": "SSH 登录 · 导入中",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".ssh-credentials-modal",
+    "x": 42,
+    "y": 171,
+    "width": 620,
+    "height": 538,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(30, 30, 30)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 704,
+      "height": 880
+    }
+  },
+  {
+    "id": "ssh-login-import-error",
+    "title": "SSH 登录 · 导入失败",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".ssh-credentials-modal",
+    "x": 42,
+    "y": 171,
+    "width": 620,
+    "height": 538,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(30, 30, 30)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 704,
+      "height": 880
+    }
+  },
+  {
+    "id": "ssh-login-imported",
+    "title": "SSH 登录 · 已导入并选中",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".ssh-credentials-modal",
+    "x": 42,
+    "y": 159.5,
+    "width": 620,
+    "height": 561,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(30, 30, 30)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 704,
+      "height": 880
+    }
+  },
+  {
+    "id": "ssh-login-kubernetes",
+    "title": "SSH 登录 · Kubernetes 登录",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".ssh-credentials-modal",
+    "x": 42,
+    "y": 208,
+    "width": 620,
+    "height": 464,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(30, 30, 30)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 704,
+      "height": 880
+    }
+  },
+  {
+    "id": "ssh-login-masked",
+    "title": "SSH 登录 · 输入密码",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".ssh-credentials-modal",
+    "x": 42,
+    "y": 171,
+    "width": 620,
+    "height": 538,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(30, 30, 30)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 704,
+      "height": 880
+    }
+  },
+  {
+    "id": "ssh-login-missing-key",
+    "title": "SSH 登录 · 未选私钥",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".ssh-credentials-modal",
+    "x": 42,
+    "y": 138.25,
+    "width": 620,
+    "height": 603.5,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(30, 30, 30)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 704,
+      "height": 880
+    }
+  },
+  {
+    "id": "ssh-login-missing-password",
+    "title": "SSH 登录 · 密码必填",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".ssh-credentials-modal",
+    "x": 42,
+    "y": 138.25,
+    "width": 620,
+    "height": 603.5,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(30, 30, 30)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 704,
+      "height": 880
+    }
+  },
+  {
+    "id": "ssh-login-missing-user",
+    "title": "SSH 登录 · 用户名必填",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".ssh-credentials-modal",
+    "x": 42,
+    "y": 138.25,
+    "width": 620,
+    "height": 603.5,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(30, 30, 30)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 704,
+      "height": 880
+    }
+  },
+  {
+    "id": "ssh-login-narrow",
+    "title": "SSH 登录 · 窄窗滚动",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".ssh-credentials-modal",
+    "x": 24,
+    "y": 25.5,
+    "width": 368,
+    "height": 429,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(30, 30, 30)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 400,
+      "height": 480
+    }
+  },
+  {
+    "id": "ssh-login-only",
+    "title": "SSH 登录 · 仅密码",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".ssh-credentials-modal",
+    "x": 42,
+    "y": 245,
+    "width": 620,
+    "height": 390,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(30, 30, 30)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 704,
+      "height": 880
+    }
+  },
+  {
+    "id": "ssh-login-private",
+    "title": "SSH 登录 · 私钥登录",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".ssh-credentials-modal",
+    "x": 42,
+    "y": 171,
+    "width": 620,
+    "height": 538,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(30, 30, 30)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 704,
+      "height": 880
+    }
+  },
+  {
+    "id": "ssh-login-reveal",
+    "title": "SSH 登录 · 显示密码",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".ssh-credentials-modal",
+    "x": 42,
+    "y": 171,
+    "width": 620,
+    "height": 538,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(30, 30, 30)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 704,
+      "height": 880
+    }
+  },
+  {
+    "id": "ssh-login-selected",
+    "title": "SSH 登录 · 已选私钥",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".ssh-credentials-modal",
+    "x": 42,
+    "y": 171,
+    "width": 620,
+    "height": 538,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(30, 30, 30)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 704,
+      "height": 880
+    }
+  },
+  {
+    "id": "ssh-login-text",
+    "title": "SSH 登录 · 粘贴私钥",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".ssh-credentials-modal",
+    "x": 42,
+    "y": 171,
+    "width": 620,
+    "height": 538,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(30, 30, 30)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 704,
+      "height": 880
+    }
+  },
+  {
+    "id": "ssh-login",
+    "title": "SSH 登录凭据",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".ssh-credentials-modal",
+    "x": 42,
+    "y": 171,
+    "width": 620,
+    "height": 538,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(250, 250, 250)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 704,
+      "height": 880
+    }
+  },
+  {
+    "id": "ssh-login-busy",
+    "title": "SSH 登录 · 提交中",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".ssh-credentials-modal",
+    "x": 42,
+    "y": 171,
+    "width": 620,
+    "height": 538,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(250, 250, 250)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 704,
+      "height": 880
+    }
+  },
+  {
+    "id": "ssh-login-duplicate",
+    "title": "SSH 登录 · 重复文件提示",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".ssh-credentials-modal",
+    "x": 42,
+    "y": 171,
+    "width": 620,
+    "height": 538,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(250, 250, 250)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 704,
+      "height": 880
+    }
+  },
+  {
+    "id": "ssh-login-existing",
+    "title": "SSH 登录 · 复用已导入密钥",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".ssh-credentials-modal",
+    "x": 42,
+    "y": 159.5,
+    "width": 620,
+    "height": 561,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(250, 250, 250)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 704,
+      "height": 880
+    }
+  },
+  {
+    "id": "ssh-login-file",
+    "title": "SSH 登录 · 已选文件",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".ssh-credentials-modal",
+    "x": 42,
+    "y": 171,
+    "width": 620,
+    "height": 538,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(250, 250, 250)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 704,
+      "height": 880
+    }
+  },
+  {
+    "id": "ssh-login-import",
+    "title": "SSH 登录 · 导入私钥",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".ssh-credentials-modal",
+    "x": 42,
+    "y": 171,
+    "width": 620,
+    "height": 538,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(250, 250, 250)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 704,
+      "height": 880
+    }
+  },
+  {
+    "id": "ssh-login-import-busy",
+    "title": "SSH 登录 · 导入中",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".ssh-credentials-modal",
+    "x": 42,
+    "y": 171,
+    "width": 620,
+    "height": 538,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(250, 250, 250)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 704,
+      "height": 880
+    }
+  },
+  {
+    "id": "ssh-login-import-error",
+    "title": "SSH 登录 · 导入失败",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".ssh-credentials-modal",
+    "x": 42,
+    "y": 171,
+    "width": 620,
+    "height": 538,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(250, 250, 250)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 704,
+      "height": 880
+    }
+  },
+  {
+    "id": "ssh-login-imported",
+    "title": "SSH 登录 · 已导入并选中",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".ssh-credentials-modal",
+    "x": 42,
+    "y": 159.5,
+    "width": 620,
+    "height": 561,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(250, 250, 250)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 704,
+      "height": 880
+    }
+  },
+  {
+    "id": "ssh-login-kubernetes",
+    "title": "SSH 登录 · Kubernetes 登录",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".ssh-credentials-modal",
+    "x": 42,
+    "y": 208,
+    "width": 620,
+    "height": 464,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(250, 250, 250)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 704,
+      "height": 880
+    }
+  },
+  {
+    "id": "ssh-login-masked",
+    "title": "SSH 登录 · 输入密码",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".ssh-credentials-modal",
+    "x": 42,
+    "y": 171,
+    "width": 620,
+    "height": 538,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(250, 250, 250)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 704,
+      "height": 880
+    }
+  },
+  {
+    "id": "ssh-login-missing-key",
+    "title": "SSH 登录 · 未选私钥",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".ssh-credentials-modal",
+    "x": 42,
+    "y": 138.25,
+    "width": 620,
+    "height": 603.5,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(250, 250, 250)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 704,
+      "height": 880
+    }
+  },
+  {
+    "id": "ssh-login-missing-password",
+    "title": "SSH 登录 · 密码必填",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".ssh-credentials-modal",
+    "x": 42,
+    "y": 138.25,
+    "width": 620,
+    "height": 603.5,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(250, 250, 250)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 704,
+      "height": 880
+    }
+  },
+  {
+    "id": "ssh-login-missing-user",
+    "title": "SSH 登录 · 用户名必填",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".ssh-credentials-modal",
+    "x": 42,
+    "y": 138.25,
+    "width": 620,
+    "height": 603.5,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(250, 250, 250)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 704,
+      "height": 880
+    }
+  },
+  {
+    "id": "ssh-login-narrow",
+    "title": "SSH 登录 · 窄窗滚动",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".ssh-credentials-modal",
+    "x": 24,
+    "y": 25.5,
+    "width": 368,
+    "height": 429,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(250, 250, 250)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 400,
+      "height": 480
+    }
+  },
+  {
+    "id": "ssh-login-only",
+    "title": "SSH 登录 · 仅密码",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".ssh-credentials-modal",
+    "x": 42,
+    "y": 245,
+    "width": 620,
+    "height": 390,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(250, 250, 250)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 704,
+      "height": 880
+    }
+  },
+  {
+    "id": "ssh-login-private",
+    "title": "SSH 登录 · 私钥登录",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".ssh-credentials-modal",
+    "x": 42,
+    "y": 171,
+    "width": 620,
+    "height": 538,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(250, 250, 250)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 704,
+      "height": 880
+    }
+  },
+  {
+    "id": "ssh-login-reveal",
+    "title": "SSH 登录 · 显示密码",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".ssh-credentials-modal",
+    "x": 42,
+    "y": 171,
+    "width": 620,
+    "height": 538,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(250, 250, 250)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 704,
+      "height": 880
+    }
+  },
+  {
+    "id": "ssh-login-selected",
+    "title": "SSH 登录 · 已选私钥",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".ssh-credentials-modal",
+    "x": 42,
+    "y": 171,
+    "width": 620,
+    "height": 538,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(250, 250, 250)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 704,
+      "height": 880
+    }
+  },
+  {
+    "id": "ssh-login-text",
+    "title": "SSH 登录 · 粘贴私钥",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".ssh-credentials-modal",
+    "x": 42,
+    "y": 171,
+    "width": 620,
+    "height": 538,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(250, 250, 250)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 704,
+      "height": 880
+    }
+  },
+  {
+    "id": "ssh-login",
+    "title": "SSH 登录凭据",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".ssh-credentials-modal",
+    "x": 42,
+    "y": 171,
+    "width": 620,
+    "height": 538,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(250, 250, 250)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 704,
+      "height": 880
+    }
+  },
+  {
+    "id": "ssh-login-busy",
+    "title": "SSH 登录 · 提交中",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".ssh-credentials-modal",
+    "x": 42,
+    "y": 171,
+    "width": 620,
+    "height": 538,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(250, 250, 250)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 704,
+      "height": 880
+    }
+  },
+  {
+    "id": "ssh-login-duplicate",
+    "title": "SSH 登录 · 重复文件提示",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".ssh-credentials-modal",
+    "x": 42,
+    "y": 171,
+    "width": 620,
+    "height": 538,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(250, 250, 250)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 704,
+      "height": 880
+    }
+  },
+  {
+    "id": "ssh-login-existing",
+    "title": "SSH 登录 · 复用已导入密钥",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".ssh-credentials-modal",
+    "x": 42,
+    "y": 159.5,
+    "width": 620,
+    "height": 561,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(250, 250, 250)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 704,
+      "height": 880
+    }
+  },
+  {
+    "id": "ssh-login-file",
+    "title": "SSH 登录 · 已选文件",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".ssh-credentials-modal",
+    "x": 42,
+    "y": 171,
+    "width": 620,
+    "height": 538,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(250, 250, 250)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 704,
+      "height": 880
+    }
+  },
+  {
+    "id": "ssh-login-import",
+    "title": "SSH 登录 · 导入私钥",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".ssh-credentials-modal",
+    "x": 42,
+    "y": 171,
+    "width": 620,
+    "height": 538,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(250, 250, 250)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 704,
+      "height": 880
+    }
+  },
+  {
+    "id": "ssh-login-import-busy",
+    "title": "SSH 登录 · 导入中",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".ssh-credentials-modal",
+    "x": 42,
+    "y": 171,
+    "width": 620,
+    "height": 538,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(250, 250, 250)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 704,
+      "height": 880
+    }
+  },
+  {
+    "id": "ssh-login-import-error",
+    "title": "SSH 登录 · 导入失败",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".ssh-credentials-modal",
+    "x": 42,
+    "y": 171,
+    "width": 620,
+    "height": 538,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(250, 250, 250)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 704,
+      "height": 880
+    }
+  },
+  {
+    "id": "ssh-login-imported",
+    "title": "SSH 登录 · 已导入并选中",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".ssh-credentials-modal",
+    "x": 42,
+    "y": 159.5,
+    "width": 620,
+    "height": 561,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(250, 250, 250)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 704,
+      "height": 880
+    }
+  },
+  {
+    "id": "ssh-login-kubernetes",
+    "title": "SSH 登录 · Kubernetes 登录",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".ssh-credentials-modal",
+    "x": 42,
+    "y": 208,
+    "width": 620,
+    "height": 464,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(250, 250, 250)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 704,
+      "height": 880
+    }
+  },
+  {
+    "id": "ssh-login-masked",
+    "title": "SSH 登录 · 输入密码",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".ssh-credentials-modal",
+    "x": 42,
+    "y": 171,
+    "width": 620,
+    "height": 538,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(250, 250, 250)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 704,
+      "height": 880
+    }
+  },
+  {
+    "id": "ssh-login-missing-key",
+    "title": "SSH 登录 · 未选私钥",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".ssh-credentials-modal",
+    "x": 42,
+    "y": 138.25,
+    "width": 620,
+    "height": 603.5,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(250, 250, 250)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 704,
+      "height": 880
+    }
+  },
+  {
+    "id": "ssh-login-missing-password",
+    "title": "SSH 登录 · 密码必填",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".ssh-credentials-modal",
+    "x": 42,
+    "y": 138.25,
+    "width": 620,
+    "height": 603.5,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(250, 250, 250)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 704,
+      "height": 880
+    }
+  },
+  {
+    "id": "ssh-login-missing-user",
+    "title": "SSH 登录 · 用户名必填",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".ssh-credentials-modal",
+    "x": 42,
+    "y": 138.25,
+    "width": 620,
+    "height": 603.5,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(250, 250, 250)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 704,
+      "height": 880
+    }
+  },
+  {
+    "id": "ssh-login-narrow",
+    "title": "SSH 登录 · 窄窗滚动",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".ssh-credentials-modal",
+    "x": 24,
+    "y": 25.5,
+    "width": 368,
+    "height": 429,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(250, 250, 250)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 400,
+      "height": 480
+    }
+  },
+  {
+    "id": "ssh-login-only",
+    "title": "SSH 登录 · 仅密码",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".ssh-credentials-modal",
+    "x": 42,
+    "y": 245,
+    "width": 620,
+    "height": 390,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(250, 250, 250)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 704,
+      "height": 880
+    }
+  },
+  {
+    "id": "ssh-login-private",
+    "title": "SSH 登录 · 私钥登录",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".ssh-credentials-modal",
+    "x": 42,
+    "y": 171,
+    "width": 620,
+    "height": 538,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(250, 250, 250)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 704,
+      "height": 880
+    }
+  },
+  {
+    "id": "ssh-login-reveal",
+    "title": "SSH 登录 · 显示密码",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".ssh-credentials-modal",
+    "x": 42,
+    "y": 171,
+    "width": 620,
+    "height": 538,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(250, 250, 250)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 704,
+      "height": 880
+    }
+  },
+  {
+    "id": "ssh-login-selected",
+    "title": "SSH 登录 · 已选私钥",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".ssh-credentials-modal",
+    "x": 42,
+    "y": 171,
+    "width": 620,
+    "height": 538,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(250, 250, 250)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 704,
+      "height": 880
+    }
+  },
+  {
+    "id": "ssh-login-text",
+    "title": "SSH 登录 · 粘贴私钥",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".ssh-credentials-modal",
+    "x": 42,
+    "y": 171,
+    "width": 620,
+    "height": 538,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(250, 250, 250)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 704,
+      "height": 880
+    }
+  },
+  {
+    "id": "auth-ssh-key",
+    "title": "SSH 设置 · 私钥认证",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "auth-ssh-keynote",
+    "title": "SSH 设置 · 导入新私钥",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "auth-ssh-legacy",
+    "title": "SSH 设置 · 旧私钥路径",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "auth-ssh-migrate",
+    "title": "SSH 设置 · 导入旧私钥",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "auth-ssh-key",
+    "title": "SSH 设置 · 私钥认证",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "auth-ssh-keynote",
+    "title": "SSH 设置 · 导入新私钥",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "auth-ssh-legacy",
+    "title": "SSH 设置 · 旧私钥路径",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "auth-ssh-migrate",
+    "title": "SSH 设置 · 导入旧私钥",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "auth-ssh-key",
+    "title": "SSH 设置 · 私钥认证",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "auth-ssh-keynote",
+    "title": "SSH 设置 · 导入新私钥",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "auth-ssh-legacy",
+    "title": "SSH 设置 · 旧私钥路径",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "auth-ssh-migrate",
+    "title": "SSH 设置 · 导入旧私钥",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "auth-ssh-key",
+    "title": "SSH 设置 · 私钥认证",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "auth-ssh-keynote",
+    "title": "SSH 设置 · 导入新私钥",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "auth-ssh-legacy",
+    "title": "SSH 设置 · 旧私钥路径",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "auth-ssh-migrate",
+    "title": "SSH 设置 · 导入旧私钥",
     "variant": "light",
     "shape": "classic",
     "target": ".ssh-modal",
