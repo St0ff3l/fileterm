@@ -641,6 +641,23 @@ with sync_playwright() as playwright:
                             page.locator('.confirm-action-dialog[aria-busy="true"]').wait_for()
                             page.keyboard.press("Escape")
                             assert dialog.locator("button:disabled").count() == 2
+                        elif case_id.endswith(("-failed", "-queued")):
+                            page.evaluate("""() => {
+                                let attempt = 0
+                                window.fileterm.downloadRemotePath = async (...args) => {
+                                    if (args.at(-1).conflictPolicy !== "replace") throw new Error("wrong policy")
+                                    if (++attempt === 1) throw "目标目录不可写"
+                                }
+                            }""")
+                            dialog.locator("button").last.click()
+                            feedback = page.locator(".file-transfer-workspace__feedback")
+                            feedback.locator('[role="alert"]').wait_for()
+                            assert feedback.inner_text() == "目标目录不可写"
+                            if case_id.endswith("-queued"):
+                                page.locator(".file-transfer-workspace__toolbar button").last.click()
+                                dialog.locator("button").last.click()
+                                feedback.locator('[role="status"]').wait_for()
+                                assert feedback.inner_text() == "已加入传输队列: 1"
                         page.mouse.move(0, 0)
                     elif case_id.endswith("-hover"):
                         back.hover()

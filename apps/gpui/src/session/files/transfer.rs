@@ -99,6 +99,19 @@ impl Workspace {
         });
     }
 
+    #[cfg(all(test, target_os = "macos"))]
+    pub(crate) fn preview_copy_reply(&self, failed: bool, cx: &mut App) {
+        self.sessions
+            .transfer
+            .as_ref()
+            .unwrap()
+            .update(cx, |b, cx| {
+                assert!(b.hold_copy && b.busy && b.replace);
+                let error = failed.then(|| "目标目录不可写".into());
+                b.finish_copy(usize::from(!failed), error, self.zh, cx);
+            });
+    }
+
     #[cfg(all(test, windows))]
     pub(crate) fn set_transfer_busy_fixture(&self, busy: bool, cx: &mut App) {
         self.sessions
@@ -546,9 +559,27 @@ mod tests {
             assert!(board.read(cx).busy);
             w.close_dialog(cx);
             board.update(cx, |b, cx| {
-                b.busy = false;
-                cx.notify();
+                b.finish_copy(1, Some("failed".into()), false, cx)
             });
+            w.render_frame(cx);
+            assert_eq!(board.read(cx).error.as_deref(), Some("failed"));
+            assert_eq!(
+                board.read(cx).message.as_deref(),
+                Some("Added to transfer queue: 1")
+            );
+            assert!(board.read(cx).ready(ws.read(cx)));
+            w.click("transfer-copy", cx);
+        });
+        cx.run_until_parked();
+        cx.update(|w, cx| {
+            let board = ws.read(cx).sessions.transfer.clone().unwrap();
+            assert!(w.has_active_dialog(cx));
+            w.render_frame(cx);
+            w.click("ok", cx);
+            assert!(board.read(cx).busy);
+            assert!(board.read(cx).error.is_none() && board.read(cx).message.is_none());
+            board.update(cx, |b, cx| b.finish_copy(1, None, false, cx));
+            w.close_dialog(cx);
             w.render_frame(cx);
             ws.update(cx, |ws, _| {
                 ws.sessions.snapshot["sessions"]["terminal-demo"]["fileAccessMode"] = json!("root")

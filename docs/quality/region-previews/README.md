@@ -24,7 +24,7 @@ try {
 
 ## 对照范围
 
-- Tauri 的 483 组场景各有深浅色与胶囊、经典圆角四种组合，共 1932 张。
+- Tauri 的 485 组场景各有深浅色与胶囊、经典圆角四种组合，共 1940 张。
 - [连接身份与凭据](index.html?client=compare&q=auth-)共 43 组。两端用[合成连接](../../../apps/gpui/src/visual/auth_regions.json)展示 SSH 重新验证、窄窗、清除中、清除后、SFTP 草稿、密码与 OTP、RDP 证书与安全模式、VNC 剪贴板、Telnet 和串口密码。SSH 写入等待与完成使用固定状态，显示密码只填入公开示例文本。持久化另见[临时库测试](../gpui-parity/editor-trust.md)。
 - [SSH 运行时隧道](index.html?client=compare&q=session-tunnel-delete-)对比删除确认、提交中和失败。
 - [代理与隧道](index.html?client=compare&q=home-proxy-)共 18 组。含独立隧道停止请求、停止中、操作失败、启动错误、右键菜单、搜索、空结果、关联复核、返回选择与删除失败。
@@ -55,7 +55,7 @@ try {
 - [MCP / CLI 八组对比](index.html?client=compare&q=settings-agent)覆盖审批策略、完全访问警告、空列表和指定连接授权、MCP 客户端、注册配置、CLI 调用与复制反馈。两端读取[同一份模拟检测结果](../../../apps/gpui/src/visual/agent_regions.json)，不启动客户端。
 - [连接反馈对比](index.html?client=compare&q=连接%20·)覆盖底栏保存成功和测试失败气泡。使用合成主机与错误，不连接服务器。
 - 在[左右对比](index.html?client=compare)中筛选“SSH 底部区域”，可查看文件、命令预览、临时编辑和隧道。两端共用[合成会话](../../../apps/gpui/src/session/fixture.json)，截取工具栏和面板内容。[列表样本](../../../apps/gpui/src/visual/session_regions.json)覆盖命令分类、选中预览、运行中和已停止的隧道，另有命令库、临时历史及隧道为空时的截图。截图等待切页遮罩消失。两端录制范围为 1048 × 427 逻辑像素，Windows 125% 缩放时原图为 1310 × 534 像素。
-- GPUI 有 482 组直接对应截图，共 1928 张截图。另一个入口为控件圆角合集。GPUI 与对比模式用代理表单作入口，点击可查看 6 类共 41 组控件与交互状态，含编辑器未保存、保存失败和放弃确认。Tauri 模式保留可交互的 HTML 示例。
+- GPUI 有 484 组直接对应截图，共 1936 张截图。另一个入口为控件圆角合集。GPUI 与对比模式用代理表单作入口，点击可查看 6 类共 41 组控件与交互状态，含编辑器未保存、保存失败和放弃确认。Tauri 模式保留可交互的 HTML 示例。
 - 本轮补录备份密码、单项和多项敏感输入、sudo 密码、同名文件处理与错误详情。备份密码采用当前的本机保存流程，保存后手动重试同步。敏感输入多行 JSON 为兼容预览，当前 MCP 请求逐字段提交。错误详情由工作区错误通知打开，重新加载只请求工作区快照。文件冲突使用文件面板已加载的同名文件，保留默认跳过策略和整批确认。
 - 场景计数仅表示有预览。两端的示例数据、语言、焦点、设置条目和滚动位置可能不同。GPUI 的 AI 对话区截取原生侧栏。Tauri 的模板为独立画布。真实协议交互和系统窗口外框需另测。
 - 独立设置窗口和内嵌设置页共用合成的 Windows Shell 检测结果与安全配置标记。MCP 审批预览用模拟请求勾选风险提示，未提交审批。
@@ -107,13 +107,14 @@ try {
 
 ## 原索引之外的窗口
 
-从 GPUI 的弹窗调用处反查，以下场景也需要单独的双端基准。它们没有计入上面的 483 组。
+[独立传输页](index.html?client=compare&q=tool-transfer-copy-)收录整批跳过、覆盖、入队中、失败和重试成功。两端均模拟队列返回。[逐文件冲突](index.html?client=compare&q=file-conflict)来自 GPUI 会话文件面板，Tauri 仅在预览中挂载三选一组件。
 
-| 入口                                                              | 待录场景                                                                               |
-| ----------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| [AI 助手](../../../apps/gpui/src/session/copilot/messages.rs)     | 模型流式中断、上下文授权、孤立会话历史                                                 |
-| [会话安全](../../../apps/gpui/src/settings/security.rs)           | 锁屏后迟到响应。需使用隔离数据                                                         |
-| [文件复制](../../../apps/gpui/src/session/files/transfer/copy.rs) | 逐文件冲突策略。整批确认已收录在 tool-transfer-copy-skip 与 tool-transfer-copy-replace |
+从 GPUI 的弹窗调用处反查，以下场景也需要单独的双端基准。它们没有计入上面的 485 组。
+
+| 入口                                                          | 待录场景                               |
+| ------------------------------------------------------------- | -------------------------------------- |
+| [AI 助手](../../../apps/gpui/src/session/copilot/messages.rs) | 模型流式中断、上下文授权、孤立会话历史 |
+| [会话安全](../../../apps/gpui/src/settings/security.rs)       | 锁屏后迟到响应。需使用隔离数据         |
 
 ## 配色和尺寸核对
 
@@ -197,7 +198,7 @@ node apps/tauri/tests/browser/capture-dialog-previews.mjs --only home-overview h
   home-approval-pending home-approval-checked home-approval-busy home-approval-cli mcp-approval \
   sockets-listeners sockets-masked sockets-netstat sockets-denied sockets-unsupported sockets-failure sockets-loading sockets-disconnected sockets-narrow \
   tools-containers-output-busy tools-containers-output-failure tools-containers-output-empty tools-containers-output-truncated tools-containers-output-ready tools-containers-output-selected tools-containers-logs tools-containers-list-missing tools-containers-list-denied tools-containers-list-stats tools-tmux-list-missing tools-containers-auth-saved tools-containers-auth-replace tools-containers-auth-busy tools-containers-auth-failure tools-services-filter tools-containers-filter tools-processes-filter tools-tmux-attach tools-tmux-attach-busy tools-tmux-attach-error process-list process-selected process-filter process-empty process-delayed process-starting process-stopped process-disconnected process-unsupported process-narrow \
-  tool-transfer-home tool-transfer-hover tool-transfer-policy tool-transfer-session tool-transfer-copy-skip tool-transfer-copy-replace tool-transfer-copy-busy \
+  tool-transfer-home tool-transfer-hover tool-transfer-policy tool-transfer-session tool-transfer-copy-skip tool-transfer-copy-replace tool-transfer-copy-busy tool-transfer-copy-failed tool-transfer-copy-queued \
   tool-version-home tool-version-hover tool-version-multiple tool-version-offline tool-version-tasks tool-version-filter \
   tasks-active tasks-busy tasks-recovery tasks-resuming tasks-history tasks-clearing \
   tasks-warning tasks-force tasks-discarding tasks-finalizing tasks-mcp tasks-cli \

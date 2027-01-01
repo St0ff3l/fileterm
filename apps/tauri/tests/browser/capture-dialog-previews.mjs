@@ -115,6 +115,8 @@ const captureTargets = {
   'tool-transfer-copy-skip': '.tool-preview',
   'tool-transfer-copy-replace': '.tool-preview',
   'tool-transfer-copy-busy': '.tool-preview',
+  'tool-transfer-copy-failed': '.tool-preview',
+  'tool-transfer-copy-queued': '.tool-preview',
   'tool-transfer-session': '.tool-preview',
   'tool-version-home': '.tool-preview',
   'tool-version-hover': '.tool-preview',

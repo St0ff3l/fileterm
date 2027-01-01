@@ -43,8 +43,14 @@ GPUI [选中项快照](../../../apps/gpui/src/session/files/gesture.rs) → [文
 
 GPUI [行和目标](../../../apps/gpui/src/session/files/transfer/view.rs)仅在两侧可用时开始拖动，仅对侧高亮。[菜单](../../../apps/gpui/src/session/files/transfer/actions.rs)和工具栏共用[确认与提交](../../../apps/gpui/src/session/files/transfer/copy.rs)。目标、请求版本、会话修订和策略提交前再次校验。默认聚焦取消，键盘显示焦点环。跳过为普通主按钮，覆盖为危险按钮，目录只合并。确认后保留弹窗，禁用两按钮和 Escape，等队列请求返回后按弹窗 ID 关闭。按顺序提交，首个失败停止，保留已提交数量，优先展示错误。
 
-[双端三组预览](../region-previews/index.html?client=compare&q=tool-transfer-copy-)从 SSH 文件行进入。Tauri 拦截下载 Promise，GPUI 在提交前拦截。测试覆盖 Enter 取消、请求变化、忙态重复按键和禁用。没有真实写入。拖放的修饰键、阈值、轮廓、失焦和切页取消、异步部分失败仍待实机核对。
+[双端五组预览](../region-previews/index.html?client=compare&q=tool-transfer-copy-)从 SSH 文件行进入。Tauri 拦截下载 Promise，GPUI 在提交前拦截。测试覆盖 Enter 取消、请求变化、忙态重复按键和禁用。没有真实写入。拖放的修饰键、阈值、轮廓、失焦和切页取消、异步部分失败仍待实机核对。
 
 ## 4.12 断点恢复
 
 [原版弹层](../../../apps/tauri/src/renderer/features/transfers/transfer-popover.tsx)和[中心](../../../apps/tauri/src/renderer/features/transfers/transfer-center.tsx)对照[GPUI 任务操作](../../../apps/gpui/src/library/transfers.rs)。两端按任务 ID 防重复，原版进度事件可先清忙态，GPUI 等命令返回。共享[续传](../../../crates/fileterm-runtime/src/services/transfers/cleanup.rs)仅接受可恢复的暂停、中断和失败任务，拒绝清理中、运行中、缺少原连接、线路或权限不符、目标占用。跨服务器重新解析两端。重新入队保留[原冲突策略与独立断点](../../../crates/fileterm-runtime/src/services/transfers/conflict_policy.rs)。见[状态与按钮测试](transfer-actions.md)。真实断网、重启恢复及跨协议续传未验。
+
+## 第 69 批 · 同批目标名和入队重试
+
+4.07 从会话文件表格拖入，经 `confirm_drop → check_conflicts → next_conflict → confirm_batch → Batch::options`。原先只预留目标目录已有名称和显式改名。目录已有 a.txt 时，同批 a.txt 选保留两者可能占用 a copy.txt。现在先预留所有传入文件的目标名。回归测试以 a copy.txt 和 a copy 2.txt 同批传入，上传、下载和反序均分配 a copy 3.txt。Tauri 复制和粘贴经 `file-operations-navigation.ts → allocateTargetNames`，与三选一预览分开核对。
+
+4.11 从双栏文件选择到覆盖确认，Tauri 的 submitCopy 和 GPUI 的 finish_copy 均保留入队计数，错误优先显示。[入队失败](../region-previews/index.html?client=compare&q=tool-transfer-copy-failed)后直接用原选择和策略[重新入队](../region-previews/index.html?client=compare&q=tool-transfer-copy-queued)。测试拦截提交并模拟结果，未验证远程落盘或部分成功后的真实重复传输。

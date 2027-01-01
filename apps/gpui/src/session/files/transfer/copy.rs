@@ -228,18 +228,25 @@ impl Board {
         });
         cx.spawn(async move |b, cx| {
             let (queued, error) = job.await.unwrap_or_else(|e| (0, Some(e.to_string())));
-            let _ = b.update(cx, |b, cx| {
-                b.busy = false;
-                b.error = error;
-                b.message = Some(format!(
-                    "{}: {queued}",
-                    tr(zh, "已加入传输队列", "Added to transfer queue")
-                ));
-                cx.notify();
-            });
+            let _ = b.update(cx, |b, cx| b.finish_copy(queued, error, zh, cx));
             let _ = handle.update(cx, |_, w, cx| w.close_dialog_by_id(dialog, cx));
         })
         .detach();
+        cx.notify();
+    }
+    pub(super) fn finish_copy(
+        &mut self,
+        queued: usize,
+        error: Option<String>,
+        zh: bool,
+        cx: &mut Context<Self>,
+    ) {
+        self.busy = false;
+        self.error = error;
+        self.message = Some(format!(
+            "{}: {queued}",
+            tr(zh, "已加入传输队列", "Added to transfer queue")
+        ));
         cx.notify();
     }
 }

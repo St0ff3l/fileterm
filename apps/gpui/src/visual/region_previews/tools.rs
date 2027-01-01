@@ -171,10 +171,36 @@ pub(super) fn capture_copy(app: &mut HeadlessAppContext, view: &Entity<Workspace
                 capture(dir, "tool-transfer-copy-busy", w, cx);
                 assert_eq!(w.find("ok").disabled(), Some(true));
                 assert_eq!(w.find("cancel").disabled(), Some(true));
-                w.close_dialog(cx);
             }
         })
         .unwrap();
+    }
+    for (failed, state) in [(true, "failed"), (false, "queued")] {
+        app.update_window(main, |_, w, cx| {
+            view.update(cx, |ws, cx| ws.preview_copy_reply(failed, cx));
+            w.close_dialog(cx);
+            park_mouse(w, cx);
+        })
+        .unwrap();
+        app.run_until_parked();
+        app.advance_clock(Duration::from_millis(350));
+        app.update_window(main, |_, w, cx| {
+            capture(dir, &format!("tool-transfer-copy-{state}"), w, cx);
+            if failed {
+                w.click("transfer-copy", cx);
+            }
+        })
+        .unwrap();
+        if failed {
+            app.run_until_parked();
+            app.advance_clock(Duration::from_millis(350));
+            app.update_window(main, |_, w, cx| {
+                w.render_frame(cx);
+                assert!(w.has_active_dialog(cx));
+                w.click("ok", cx);
+            })
+            .unwrap();
+        }
     }
 }
 
