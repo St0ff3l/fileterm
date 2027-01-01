@@ -26,7 +26,7 @@ const workspaceTargets = Object.fromEntries(
     .filter((id) => /^(workspace|tools|copilot|server)-/.test(id))
     .map((id) => [
       id,
-      id === 'copilot-delete' || id.startsWith('workspace-close-')
+      id === 'copilot-delete' || id.startsWith('workspace-close-') || id.startsWith('workspace-serial-')
         ? '.confirm-action-dialog'
         : '.workspace-preview-region'
     ])

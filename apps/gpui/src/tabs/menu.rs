@@ -22,6 +22,10 @@ enum Action {
     All,
 }
 
+fn can_save_log(tab: &Value) -> bool {
+    !matches!(tab["sessionType"].as_str(), Some("ftp" | "svn"))
+}
+
 fn reconnectable(tab: &Value) -> bool {
     tab["sessionType"] == "ssh"
         && tab["id"]
@@ -55,7 +59,7 @@ impl Workspace {
         let connect_all = self.sessions.pending_opens == 0
             && session.is_some()
             && self.sessions.tabs.iter().any(reconnectable);
-        let log = session.is_some_and(|t| t["sessionType"] != "ftp");
+        let log = session.is_some_and(can_save_log);
         move |menu, _, _| {
             let item = |title, action, enabled: bool| {
                 let view = owner.clone();
@@ -157,7 +161,7 @@ impl Workspace {
                             self.open_profile(key.into(), w, cx)
                         }
                     }
-                    Action::Log => self.export_tab_log(id, w, cx),
+                    Action::Log if can_save_log(tab) => self.export_tab_log(id, w, cx),
                     Action::Disconnect if tab["status"] == "connected" => {
                         self.snapshot_task(commands::app_disconnect_tab(app, id), false, w, cx)
                     }
@@ -359,7 +363,17 @@ fn closing(order: &[Tab], keep: Option<usize>, grouped: bool) -> (Vec<String>, V
 
 #[cfg(test)]
 mod tests {
-    use super::{Page, Tab, closing, reconnectable};
+    use super::{Page, Tab, can_save_log, closing, reconnectable};
+    #[test]
+    fn file_and_svn_tabs_do_not_offer_terminal_logs() {
+        for kind in ["ftp", "svn", "local", "ssh", "serial"] {
+            assert_eq!(
+                can_save_log(&serde_json::json!({"sessionType":kind})),
+                !matches!(kind, "ftp" | "svn")
+            );
+        }
+    }
+
     use crate::session::MonitorPage;
     use gpui_kit::test::TestWindowExt;
     use serde_json::json;

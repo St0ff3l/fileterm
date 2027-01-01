@@ -47,6 +47,7 @@ pub(crate) fn capture(dir: &Path, name: &str, w: &mut Window, cx: &mut App) {
     );
     let isolated = name.starts_with("session-tunnel-delete")
         || name.starts_with("workspace-close-")
+        || name.starts_with("workspace-serial-")
         || matches!(name, "key-note" | "key-import");
     if isolated || name == "home-approval-checked" {
         let card = w

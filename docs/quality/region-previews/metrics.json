@@ -32782,5 +32782,325 @@
       "width": 360,
       "height": 440
     }
+  },
+  {
+    "id": "workspace-log-saved",
+    "title": "标签页 · 终端日志已保存",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(36, 36, 36)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-log-saved",
+    "title": "标签页 · 终端日志已保存",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(36, 36, 36)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-log-saved",
+    "title": "标签页 · 终端日志已保存",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(240, 240, 242)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-log-saved",
+    "title": "标签页 · 终端日志已保存",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(240, 240, 242)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-log-failed",
+    "title": "标签页 · 终端日志保存失败",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(36, 36, 36)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-log-failed",
+    "title": "标签页 · 终端日志保存失败",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(36, 36, 36)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-log-failed",
+    "title": "标签页 · 终端日志保存失败",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(240, 240, 242)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-log-failed",
+    "title": "标签页 · 终端日志保存失败",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(240, 240, 242)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-serial-clear",
+    "title": "串口 · 清空缓冲区确认",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".confirm-action-dialog",
+    "x": 370,
+    "y": 283.15625,
+    "width": 540,
+    "height": 153.6875,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "18px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "650 18px / 21.6px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-serial-reset",
+    "title": "串口 · 复位确认",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".confirm-action-dialog",
+    "x": 370,
+    "y": 283.15625,
+    "width": 540,
+    "height": 153.6875,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "18px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "650 18px / 21.6px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-serial-clear",
+    "title": "串口 · 清空缓冲区确认",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".confirm-action-dialog",
+    "x": 370,
+    "y": 283.15625,
+    "width": 540,
+    "height": 153.6875,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "18px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "650 18px / 21.6px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-serial-reset",
+    "title": "串口 · 复位确认",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".confirm-action-dialog",
+    "x": 370,
+    "y": 283.15625,
+    "width": 540,
+    "height": 153.6875,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "18px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "650 18px / 21.6px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-serial-clear",
+    "title": "串口 · 清空缓冲区确认",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".confirm-action-dialog",
+    "x": 370,
+    "y": 283.15625,
+    "width": 540,
+    "height": 153.6875,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "18px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "650 18px / 21.6px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-serial-reset",
+    "title": "串口 · 复位确认",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".confirm-action-dialog",
+    "x": 370,
+    "y": 283.15625,
+    "width": 540,
+    "height": 153.6875,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "18px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "650 18px / 21.6px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-serial-clear",
+    "title": "串口 · 清空缓冲区确认",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".confirm-action-dialog",
+    "x": 370,
+    "y": 283.15625,
+    "width": 540,
+    "height": 153.6875,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "18px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "650 18px / 21.6px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-serial-reset",
+    "title": "串口 · 复位确认",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".confirm-action-dialog",
+    "x": 370,
+    "y": 283.15625,
+    "width": 540,
+    "height": 153.6875,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "18px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "650 18px / 21.6px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
   }
 ]

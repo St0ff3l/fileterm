@@ -636,3 +636,5 @@ cargo test --locked --manifest-path apps/tauri/src-tauri/Cargo.toml --no-fail-fa
 - **M17**　`only_twenty_four_recent_session_module_snapshots_are_kept`。
 
 第 39 批核对 [macOS 子窗口快捷键与退出置前](../../quality/gpui-parity/lock-screen.md#子窗口快捷键)，三端实机仍待补齐。
+
+第 40 批对照[终端右键、日志、串口和缩放](../../quality/gpui-parity/terminal-controls.md)，录制四组双端状态。原生保存框筛选与重名策略按 3.16 单列。

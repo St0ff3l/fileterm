@@ -1020,6 +1020,11 @@ with sync_playwright() as playwright:
                     if case_id.endswith("-logs"):
                         page.locator(".host-tools-detail button").nth(1).click()
                         page.locator(".host-tools-detail pre", has_text="/health").wait_for()
+                elif case_id.startswith("workspace-serial-"):
+                    title = "清空串口" if case_id.endswith("-clear") else "复位串口"
+                    page.locator(f'.serial-toolbar button[title="{title}"]').click()
+                    page.locator(".confirm-action-dialog__button--secondary:focus").wait_for()
+                    page.mouse.move(1, 1)
                 elif case_id.startswith("workspace-close-"):
                     page.locator(".confirm-action-dialog").wait_for()
                     assert not page.locator(".confirm-action-dialog button:focus").count()

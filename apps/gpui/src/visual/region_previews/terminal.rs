@@ -349,3 +349,26 @@ fn mac_region_previews_close_shortcut() {
         }
     }));
 }
+
+#[test]
+#[ignore = "renders session log status banners with Metal"]
+fn mac_region_previews_log_status() {
+    render_regions(Some(|app, view, dir| {
+        let main = prepare_terminal(app, view);
+        for state in ["log-saved", "log-failed"] {
+            app.update_window(main, |_, w, cx| {
+                view.update(cx, |ws, cx| {
+                    if state == "log-failed" {
+                        ws.log_export_failed("Session disconnected".into(), cx);
+                    } else {
+                        ws.show_error("终端内容日志已保存: /demo/session.log".into(), cx);
+                    }
+                });
+                park_mouse(w, cx);
+                w.render_frame(cx);
+                save(w, state, dir);
+            })
+            .unwrap();
+        }
+    }));
+}

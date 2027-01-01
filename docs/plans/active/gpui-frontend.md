@@ -1096,3 +1096,5 @@ Page::Transfers 提供两侧独立目录、来源选择、路径输入、筛选�
 - 2026-12-30 回归覆盖 Windows GPUI、WSL Ubuntu 下的 GPUI（含 Xvfb 帧测试）、Linux Tauri 全目标编译检查和 Web 服务及合约测试。Web 下载测试曾超时一次，保持原断言和超时值连续复测通过。Docker 镜像、macOS、真实远程会话及用户数据库仍待实测。
 
 第 39 批核对 [macOS 子窗口快捷键与退出置前](../../quality/gpui-parity/lock-screen.md#子窗口快捷键)，三端实机仍待补齐。
+
+第 40 批对照[终端右键、日志、串口和缩放](../../quality/gpui-parity/terminal-controls.md)，录制四组双端状态。原生保存框筛选与重名策略按 3.16 单列。

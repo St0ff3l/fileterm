@@ -21,7 +21,7 @@ impl Lines {
     fn allowed(&self, action: &str) -> bool {
         !self.changing
             && match action {
-                "set-rts" | "pulse-rts" => self.status.as_ref().is_some_and(|s| s.rts_manual),
+                "set-rts" | "pulse-rts" => self.status.as_ref().is_none_or(|s| s.rts_manual),
                 "status" => !self.refreshing,
                 _ => true,
             }
@@ -36,7 +36,7 @@ impl Lines {
             _ => (None, None),
         }
     }
-    fn summary(&self, zh: bool) -> String {
+    fn summary(&self, zh: bool) -> Vec<String> {
         let s = self.status.as_ref();
         let mut labels = Vec::new();
         for (name, value, remembered) in [
@@ -70,7 +70,7 @@ impl Lines {
                 labels.push(tr(zh, "RTS 自动", "RTS automatic").into());
             }
         }
-        labels.join(" · ")
+        labels
     }
 }
 
@@ -176,7 +176,7 @@ impl Workspace {
         let zh = self.zh;
         let palette = self.palette;
         let lines = &p.lines;
-        let mut controls = div().flex().flex_wrap().gap(unit(4.));
+        let mut controls = div().flex().flex_wrap().items_center().gap(unit(4.));
         for (action, label) in [
             ("set-dtr", "DTR"),
             ("pulse-dtr", tr(zh, "脉冲 DTR", "Pulse DTR")),
@@ -199,7 +199,8 @@ impl Workspace {
                 .map(crate::ui::button_tip(label))
                 .h(unit(24.))
                 .when(active, |b| {
-                    b.border_color(palette.focus_ring)
+                    b.text_color(palette.text)
+                        .border_color(palette.focus_ring)
                         .bg(palette.focus_ring.opacity(0.14))
                 })
                 .disabled(!enabled || !lines.allowed(action));
@@ -210,6 +211,11 @@ impl Workspace {
                     palette.muted,
                 ));
             } else {
+                if action == "send-break" {
+                    button = button
+                        .gap(unit(4.))
+                        .child(crate::ui::inherited_icon("app-flash", 13.));
+                }
                 button = button.toolbar_label(label);
             }
             controls = controls.child(button.on_click(cx.listener(move |ws, _, w, cx| {
@@ -232,12 +238,15 @@ impl Workspace {
                 let view = cx.weak_entity();
                 let id = id.clone();
                 let generation = generation.clone();
+                let cancel = cx.focus_handle();
+                let initial = cancel.clone();
                 w.open_alert_dialog(cx, move |dialog, w, cx| {
                     let view = view.clone();
                     let id = id.clone();
                     let generation = generation.clone();
                     crate::ui::confirm::action(dialog, cx, label, Some(description.to_string()))
                         .in_window(w)
+                        .cancel_focus(initial.clone())
                         .ok_text(label)
                         .cancel_text(tr(zh, "取消", "Cancel"))
                         .ok_variant(ButtonVariant::Danger)
@@ -255,13 +264,15 @@ impl Workspace {
                             true
                         })
                 });
+                cancel.focus(w, cx);
             })));
         }
         let mut row = div()
             .flex()
             .flex_wrap()
             .items_center()
-            .gap(unit(6.))
+            .gap_x(unit(10.))
+            .gap_y(unit(6.))
             .child(controls)
             .child(
                 div()
@@ -269,13 +280,28 @@ impl Workspace {
                         &self.store.preferences,
                     )))
                     .text_size(crate::ui::text(10.))
-                    .child(lines.summary(zh)),
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .gap(unit(4.))
+                    .text_color(palette.muted)
+                    .children(lines.summary(zh).into_iter().enumerate().map(|(i, label)| {
+                        div()
+                            .flex()
+                            .items_center()
+                            .whitespace_nowrap()
+                            .when(i != 0, |d| {
+                                d.child(div().mr(unit(6.)).text_color(palette.border).child("·"))
+                            })
+                            .child(label)
+                    })),
             );
         if let Some(error) = &lines.error {
             row = row.child(
                 div()
                     .w_full()
                     .text_color(palette.danger)
+                    .truncate()
                     .child(super::notice::notice(zh, error)),
             );
         }
@@ -289,7 +315,9 @@ mod tests {
     #[test]
     fn line_commands_respect_hardware_flow_control_and_pulse_widths() {
         let mut lines = Lines::default();
-        assert!(!lines.allowed("set-rts"));
+        // Tauri INITIAL_STATUS allows manual RTS until hardware reports otherwise.
+        assert!(lines.allowed("set-rts"));
+        assert!(lines.allowed("pulse-rts"));
         lines.status = Some(SerialLineStatus {
             dtr: Some(true),
             rts: Some(false),
@@ -301,13 +329,15 @@ mod tests {
             ring: None,
             carrier_detect: Some(false),
         });
+        assert!(!lines.allowed("set-rts"));
         assert!(!lines.allowed("pulse-rts"));
         assert!(
             lines
                 .summary(false)
+                .join(" · ")
                 .contains("DTR: ON (remembered) · RTS: OFF · RTS automatic")
         );
-        assert!(lines.summary(true).contains("CTS: 不可用"));
+        assert!(lines.summary(true).join(" · ").contains("CTS: 不可用"));
         lines.status.as_mut().unwrap().rts_manual = true;
         assert!(lines.allowed("set-rts"));
         assert_eq!(lines.parameters("set-rts"), (Some(true), None));

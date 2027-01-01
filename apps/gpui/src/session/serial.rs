@@ -539,6 +539,59 @@ mod tests {
     use gpui_kit::{component::WindowExt, test::TestWindowExt};
     use serde_json::{Value, json};
 
+    #[cfg(target_os = "macos")]
+    #[test]
+    #[ignore = "renders serial control confirmations with Metal"]
+    fn mac_region_previews_serial_controls() {
+        use crate::visual::region_previews::{capture, render_regions};
+        render_regions(Some(|app, view, dir| {
+            let main = app.update(|cx| view.read(cx).main_window);
+            app.simulate_window_scale_factor_change(main, 1.25);
+            let id = "terminal-demo";
+            app.update_window(main, |_, w, cx| {
+                cx.set_reduce_motion(true);
+                view.update(cx, |ws, cx| {
+                    let mut snapshot: Value =
+                        serde_json::from_str(include_str!("fixture.json")).unwrap();
+                    snapshot["tabs"][0]["sessionType"] = "serial".into();
+                    snapshot["tabs"][0]["layout"] = "terminal".into();
+                    snapshot["sessions"][id]["aiSessionRevision"] = "preview".into();
+                    snapshot["sessions"][id]["connected"] = true.into();
+                    ws.sessions.apply(snapshot, cx);
+                    ws.sessions.active = Some(id.into());
+                    ws.sessions.panel(id).lines.poll = Some(gpui_kit::Task::ready(()));
+                    cx.notify();
+                });
+                w.render_frame(cx);
+            })
+            .unwrap();
+            for (button, scene) in [
+                ("serial-clear-buffers", "workspace-serial-clear"),
+                ("serial-reset", "workspace-serial-reset"),
+            ] {
+                app.advance_clock(std::time::Duration::from_millis(350));
+                app.update_window(main, |_, w, cx| {
+                    w.render_frame(cx);
+                    w.click(button, cx);
+                })
+                .unwrap();
+                app.advance_clock(std::time::Duration::from_millis(350));
+                app.update_window(main, |_, w, cx| {
+                    assert!(w.has_active_dialog(cx));
+                    capture(dir, scene, w, cx);
+                    w.press("escape", cx);
+                })
+                .unwrap();
+                app.run_until_parked();
+                app.update_window(main, |_, w, cx| {
+                    assert!(!w.has_active_dialog(cx));
+                    assert!(!view.read(cx).sessions.serial[id].lines.changing);
+                })
+                .unwrap();
+            }
+        }));
+    }
+
     #[gpui_kit::test]
     fn serial_transfer_isolated_per_connection(cx: &mut gpui_kit::TestAppContext) {
         let (view, cx, root) = crate::visual::open_workspace(cx);

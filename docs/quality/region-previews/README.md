@@ -24,7 +24,7 @@ try {
 
 ## 对照范围
 
-- Tauri 的 410 组场景各有深浅色与胶囊、经典圆角四种组合，共 1640 张。
+- Tauri 的 414 组场景各有深浅色与胶囊、经典圆角四种组合，共 1656 张。
 - [连接身份与凭据](index.html?client=compare&q=auth-)共 43 组。两端用[合成连接](../../../apps/gpui/src/visual/auth_regions.json)展示 SSH 重新验证、窄窗、清除中、清除后、SFTP 草稿、密码与 OTP、RDP 证书与安全模式、VNC 剪贴板、Telnet 和串口密码。SSH 写入等待与完成使用固定状态，显示密码只填入公开示例文本。持久化另见[临时库测试](../gpui-parity/editor-trust.md)。
 - [SSH 运行时隧道](index.html?client=compare&q=session-tunnel-delete-)对比删除确认、提交中和失败。
 - [代理与隧道](index.html?client=compare&q=home-proxy-)共 18 组。含独立隧道停止请求、停止中、操作失败、启动错误、右键菜单、搜索、空结果、关联复核、返回选择与删除失败。
@@ -53,7 +53,7 @@ try {
 - [MCP / CLI 八组对比](index.html?client=compare&q=settings-agent)覆盖审批策略、完全访问警告、空列表和指定连接授权、MCP 客户端、注册配置、CLI 调用与复制反馈。两端读取[同一份模拟检测结果](../../../apps/gpui/src/visual/agent_regions.json)，不启动客户端。
 - [连接反馈对比](index.html?client=compare&q=连接%20·)覆盖底栏保存成功和测试失败气泡。使用合成主机与错误，不连接服务器。
 - 在[左右对比](index.html?client=compare)中筛选“SSH 底部区域”，可查看文件、命令预览、临时编辑和隧道。两端共用[合成会话](../../../apps/gpui/src/session/fixture.json)，截取工具栏和面板内容。[列表样本](../../../apps/gpui/src/visual/session_regions.json)覆盖命令分类、选中预览、运行中和已停止的隧道，另有命令库、临时历史及隧道为空时的截图。截图等待切页遮罩消失。两端录制范围为 1048 × 427 逻辑像素，Windows 125% 缩放时原图为 1310 × 534 像素。
-- GPUI 有 409 组直接对应截图，共 1636 张截图。另一个入口为控件圆角合集。GPUI 与对比模式用代理表单作入口，点击可查看 6 类共 41 组控件与交互状态，含编辑器未保存、保存失败和放弃确认。Tauri 模式保留可交互的 HTML 示例。
+- GPUI 有 413 组直接对应截图，共 1652 张截图。另一个入口为控件圆角合集。GPUI 与对比模式用代理表单作入口，点击可查看 6 类共 41 组控件与交互状态，含编辑器未保存、保存失败和放弃确认。Tauri 模式保留可交互的 HTML 示例。
 - 本轮补录备份密码、单项和多项敏感输入、sudo 密码、同名文件处理与错误详情。备份密码采用当前的本机保存流程，保存后手动重试同步。敏感输入多行 JSON 为兼容预览，当前 MCP 请求逐字段提交。错误详情由工作区错误通知打开，重新加载只请求工作区快照。文件冲突使用文件面板已加载的同名文件，保留默认跳过策略和整批确认。
 - 场景计数仅表示有预览。两端的示例数据、语言、焦点、设置条目和滚动位置可能不同。GPUI 的 AI 对话区截取原生侧栏。Tauri 的模板为独立画布。真实协议交互和系统窗口外框需另测。
 - 独立设置窗口和内嵌设置页共用合成的 Windows Shell 检测结果与安全配置标记。MCP 审批预览用模拟请求勾选风险提示，未提交审批。
@@ -101,15 +101,17 @@ try {
 
 [GPUI 切换测试](../../../apps/gpui/src/session/files/tests.rs)使用模拟时钟检查边界、快速切换、返回工作区和点击拦截。Windows 下在 `apps/gpui` 运行 `cargo test --locked workspace_surfaces -- --ignored --nocapture`，对照 `target/frames/ssh-commands-loading.png` 与 `ssh-commands.png`。GPUI 使用半透明背景，没有复刻 CSS 背景模糊。
 
+[日志保存与断线](index.html?client=compare&q=workspace-log-)使用合成消息和示例路径。[串口清空与复位](index.html?client=compare&q=workspace-serial-)从工具栏点击进入确认框，不操作设备。GPUI 对应录制用例为 `mac_region_previews_log_status` 和 `mac_region_previews_serial_controls`。
+
 ## 原索引之外的窗口
 
-从 GPUI 的弹窗调用处反查，以下场景也需要单独的双端基准。它们没有计入上面的 410 组。
+从 GPUI 的弹窗调用处反查，以下场景也需要单独的双端基准。它们没有计入上面的 414 组。
 
 | 入口                                                                                                                     | 待录场景                                             |
 | ------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------- |
 | [AI 助手](../../../apps/gpui/src/session/copilot/messages.rs)                                                            | 模型流式中断、工具执行审批、上下文授权、孤立会话历史 |
 | [主机工具](../../../apps/gpui/src/session/host_tools/actions.rs)                                                         | 主机操作确认。容器提权已收录为 `container-sudo`      |
-| [终端粘贴](../../../apps/gpui/src/session/terminal/paste.rs)与[串口控制](../../../apps/gpui/src/session/serial/lines.rs) | 逐行粘贴、清空串口缓冲区确认                         |
+| [终端粘贴](../../../apps/gpui/src/session/terminal/paste.rs)与[串口控制](../../../apps/gpui/src/session/serial/lines.rs) | 逐行粘贴。串口清空与复位确认已收录                   |
 | [密钥管理](../../../apps/gpui/src/library/key_folders.rs)与[拓扑](../../../apps/gpui/src/topology/details.rs)            | 密钥文件夹编辑、拓扑节点和连线移除                   |
 | [会话安全](../../../apps/gpui/src/settings/security.rs)                                                                  | 移除主密码、重置备份密码。需使用隔离数据             |
 | [文件复制](../../../apps/gpui/src/session/files/transfer/copy.rs)                                                        | 整批覆盖或跳过的确认。需另核对逐文件冲突策略         |
@@ -243,7 +245,7 @@ node apps/tauri/tests/browser/capture-dialog-previews.mjs --only home-overview h
   file-editor-dirty file-editor-saving file-editor-failure file-editor-discard file-editor-read-error file-editor-read-options file-editor-read-busy \
   session-command-param-empty session-command-param-focus session-command-param-clear session-command-param-many \
   dropdown-last-visible workspace-close-connecting workspace-close-active workspace-close-active-en workspace-close-last \
-  workspace-find-menu workspace-find-empty workspace-find-hit workspace-find-regex workspace-find-miss workspace-pane-divider workspace-pane-hover workspace-pane-menu workspace-pane-search \
+  workspace-serial-clear workspace-serial-reset workspace-log-saved workspace-log-failed workspace-find-menu workspace-find-empty workspace-find-hit workspace-find-regex workspace-find-miss workspace-pane-divider workspace-pane-hover workspace-pane-menu workspace-pane-search \
   workspace-paste-prompt workspace-paste-timed workspace-paste-error workspace-paste-write-failed \
   workspace-file-upload workspace-file-menu connection-saved connection-test-error \
   settings-ai settings-ai-auto settings-ai-budget settings-ai-actions settings-ai-clear settings-ai-testing settings-ai-delete settings-ai-deleting \

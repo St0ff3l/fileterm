@@ -1,4 +1,7 @@
 import { DEFAULT_RESOURCE_MONITORING_METRICS } from '@fileterm/core'
+import { CloseButton } from '../../../src/renderer/features/common/close-button'
+import { formatAppError } from '../../../src/renderer/app/app-error-utils'
+import { SerialToolbar } from '../../../src/renderer/features/serial/serial-toolbar'
 import { t } from '../../../src/renderer/i18n'
 import { ConfirmActionDialog } from '../../../src/renderer/components/common/confirm-action-dialog/confirm-action-dialog'
 import React from 'react'
@@ -87,7 +90,17 @@ function Copilot({ activeSession }) {
 }
 
 export function WorkspacePreview({ id }) {
+  const [error, setError] = React.useState(
+    id === 'workspace-log-saved'
+      ? `${t.sessionLogSaved}: /demo/session.log`
+      : id === 'workspace-log-failed'
+        ? formatAppError(t.sessionLogSaveFailed, 'Session disconnected', 'zhCN')
+        : null
+  )
   const [height, setHeight] = React.useState(id === 'workspace-sftp' ? 320 : 216)
+  if (id.startsWith('workspace-serial-')) {
+    return <SerialToolbar tabId={tab.id} profileId={tab.profileId} connected />
+  }
   if (id.startsWith('workspace-close-')) {
     const [title, description] = id.endsWith('-connecting')
       ? [t.closeShortcutConnectingTitle, t.closeShortcutConnectingDescription]
@@ -207,7 +220,25 @@ export function WorkspacePreview({ id }) {
           onToggleCollapsed={noop}
         />
       </div>
-      <div style={{ flex: 1, minWidth: 0, marginRight: expanded ? 0 : 12 }}>
+      <div
+        style={{
+          flex: 1,
+          minWidth: 0,
+          marginRight: expanded ? 0 : 12,
+          position: id.startsWith('workspace-log-') ? 'relative' : undefined
+        }}
+      >
+        {error && (
+          <div className="status-message" role="alert">
+            <span className="status-message-text">{error}</span>
+            <CloseButton
+              className="status-message-close"
+              aria-label={t.closeTab}
+              onClick={() => setError(null)}
+              size="compact"
+            />
+          </div>
+        )}
         <SessionWorkspace
           activeTab={root}
           splitRootTab={root}
