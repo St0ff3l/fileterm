@@ -26782,5 +26782,805 @@
       "width": 1280,
       "height": 820
     }
+  },
+  {
+    "id": "process-delayed",
+    "title": "进程详情 · 数据延迟",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".process-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "process-disconnected",
+    "title": "进程详情 · 连接断开",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".process-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "process-empty",
+    "title": "进程详情 · 无匹配",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".process-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "process-filter",
+    "title": "进程详情 · 按用户筛选",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".process-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "process-list",
+    "title": "进程详情 · 进程列表",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".process-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "process-narrow",
+    "title": "进程详情 · 窄窗口",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".process-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 560,
+    "height": 720,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 560,
+      "height": 720
+    }
+  },
+  {
+    "id": "process-selected",
+    "title": "进程详情 · 选中长命令",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".process-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "process-starting",
+    "title": "进程详情 · 正在启动",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".process-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "process-stopped",
+    "title": "进程详情 · 已停止",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".process-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "process-unsupported",
+    "title": "进程详情 · 不支持监控",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".process-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "process-delayed",
+    "title": "进程详情 · 数据延迟",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".process-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "process-disconnected",
+    "title": "进程详情 · 连接断开",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".process-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "process-empty",
+    "title": "进程详情 · 无匹配",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".process-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "process-filter",
+    "title": "进程详情 · 按用户筛选",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".process-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "process-list",
+    "title": "进程详情 · 进程列表",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".process-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "process-narrow",
+    "title": "进程详情 · 窄窗口",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".process-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 560,
+    "height": 720,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 560,
+      "height": 720
+    }
+  },
+  {
+    "id": "process-selected",
+    "title": "进程详情 · 选中长命令",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".process-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "process-starting",
+    "title": "进程详情 · 正在启动",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".process-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "process-stopped",
+    "title": "进程详情 · 已停止",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".process-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "process-unsupported",
+    "title": "进程详情 · 不支持监控",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".process-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "process-delayed",
+    "title": "进程详情 · 数据延迟",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".process-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "process-disconnected",
+    "title": "进程详情 · 连接断开",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".process-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "process-empty",
+    "title": "进程详情 · 无匹配",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".process-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "process-filter",
+    "title": "进程详情 · 按用户筛选",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".process-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "process-list",
+    "title": "进程详情 · 进程列表",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".process-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "process-narrow",
+    "title": "进程详情 · 窄窗口",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".process-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 560,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 560,
+      "height": 720
+    }
+  },
+  {
+    "id": "process-selected",
+    "title": "进程详情 · 选中长命令",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".process-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "process-starting",
+    "title": "进程详情 · 正在启动",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".process-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "process-stopped",
+    "title": "进程详情 · 已停止",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".process-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "process-unsupported",
+    "title": "进程详情 · 不支持监控",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".process-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "process-delayed",
+    "title": "进程详情 · 数据延迟",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".process-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "process-disconnected",
+    "title": "进程详情 · 连接断开",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".process-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "process-empty",
+    "title": "进程详情 · 无匹配",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".process-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "process-filter",
+    "title": "进程详情 · 按用户筛选",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".process-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "process-list",
+    "title": "进程详情 · 进程列表",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".process-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "process-narrow",
+    "title": "进程详情 · 窄窗口",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".process-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 560,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 560,
+      "height": 720
+    }
+  },
+  {
+    "id": "process-selected",
+    "title": "进程详情 · 选中长命令",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".process-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "process-starting",
+    "title": "进程详情 · 正在启动",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".process-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "process-stopped",
+    "title": "进程详情 · 已停止",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".process-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "process-unsupported",
+    "title": "进程详情 · 不支持监控",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".process-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
   }
 ]

@@ -1,5 +1,6 @@
 mod imports;
 mod managers;
+mod processes;
 mod proxies;
 mod tasks;
 mod terminal;
@@ -364,6 +365,12 @@ fn mac_region_previews_file_editor() {
 #[ignore = "renders transfer copy policy and submitting states with Metal"]
 fn mac_region_previews_copy() {
     render_regions(Some(tools::capture_copy));
+}
+
+#[test]
+#[ignore = "renders monitoring states with Metal"]
+fn mac_region_previews_process() {
+    render_regions(Some(processes::capture_processes));
 }
 
 type Capture = fn(&mut HeadlessAppContext, &Entity<Workspace>, &Path);
@@ -764,6 +771,7 @@ fn render_regions(focused: Option<Capture>) {
         archive(&mut app, main.into(), &view, &dir);
         managers::managers(&mut app, &view, &dir);
         tools::capture_tools(&mut app, &view, &dir);
+        processes::capture_processes(&mut app, &view, &dir);
         drop(app);
         fileterm_lib::services::logging::flush();
         std::fs::remove_dir_all(root).unwrap();

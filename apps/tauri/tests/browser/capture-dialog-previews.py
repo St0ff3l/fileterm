@@ -64,6 +64,8 @@ def viewport_for(case_id):
         return {"width": 1200, "height": 700}
     if case_id in wide_cases or case_id.startswith("settings-agent-"):
         return {"width": 1440, "height": 760}
+    if case_id.startswith("process-"):
+        return {"width": 560 if case_id == "process-narrow" else 1120, "height": 720}
     if case_id in {"network-toolbar", "network-toolbar-hover"}:
         return {"width": 1120, "height": 720}
     return {"width": 1200, "height": 900}
@@ -1004,6 +1006,14 @@ with sync_playwright() as playwright:
                     page.locator(".mcp-call-log-dialog").wait_for(state="visible")
                 elif case_id == "batch-history":
                     page.locator(".server-command-batch-results").wait_for(state="visible")
+                elif case_id.startswith("process-"):
+                    page.locator(".process-workspace").wait_for()
+                    if case_id in {"process-filter", "process-empty"}:
+                        search = page.locator(".process-workspace input")
+                        search.fill("deploy" if case_id == "process-filter" else "missing")
+                        search.blur()
+                    if case_id in {"process-selected", "process-narrow"}:
+                        page.locator(".process-command-detail").wait_for()
                 elif case_id in {"network-toolbar", "network-toolbar-hover"}:
                     refresh = page.locator(".network-connections-refresh")
                     page.wait_for_function("() => !document.querySelector('.network-connections-refresh')?.disabled")

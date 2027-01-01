@@ -425,12 +425,14 @@ impl RenderOnce for Actions {
                         && focus.is_focused(w)
                         && w.last_input_was_keyboard(),
                     |b| {
-                        b.shadow(vec![
-                            BoxShadow::new(unit(0.), unit(0.), p.focus_ring)
-                                .spread_radius(unit(4.)),
-                            BoxShadow::new(unit(0.), unit(0.), p.bg).spread_radius(unit(2.)),
-                        ])
-                        .border_color(p.highlight)
+                        // GPUI paints shadows underneath transparent fills. Keep the ring outside the button.
+                        b.bg(p.modal.blend(p.secondary_colors()[0]))
+                            .shadow(vec![
+                                BoxShadow::new(unit(0.), unit(0.), p.focus_ring)
+                                    .spread_radius(unit(4.)),
+                                BoxShadow::new(unit(0.), unit(0.), p.bg).spread_radius(unit(2.)),
+                            ])
+                            .border_color(p.highlight)
                     },
                 )
                 .capture_key_down(|e, w, _| {

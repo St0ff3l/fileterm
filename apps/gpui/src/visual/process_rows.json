@@ -1,0 +1,30 @@
+[
+  {
+    "pid": 218,
+    "user": "deploy",
+    "memory": "624M",
+    "cpu": "86.0",
+    "command": "/usr/bin/python3 /srv/worker.py --config /etc/worker/default.toml --queue downloads --max-workers 12 --log-file /var/log/worker/worker.log --cache /var/cache/worker"
+  },
+  {
+    "pid": 91,
+    "user": "root",
+    "memory": "86M",
+    "cpu": "61.2",
+    "command": "/usr/bin/containerd"
+  },
+  {
+    "pid": 45,
+    "user": "deploy",
+    "memory": "12M",
+    "cpu": "4.5",
+    "command": "ssh-agent"
+  },
+  {
+    "pid": 1,
+    "user": "",
+    "memory": "3M",
+    "cpu": "0.0",
+    "command": ""
+  }
+]

@@ -94,7 +94,15 @@ impl Record {
             selected,
         }
     }
-    fn compare(&self, other: &Self, (column, desc): (usize, bool)) -> Ordering {
+    fn compare(&self, other: &Self, (column, desc): (usize, bool), processes: bool) -> Ordering {
+        if processes && matches!(column, 1 | 4) {
+            let (left, right) = (&self.cells[column], &other.cells[column]);
+            if column == 1 && (left.is_empty() || right.is_empty()) {
+                return left.is_empty().cmp(&right.is_empty());
+            }
+            let order = crate::manager::natural_order(left, right);
+            return if desc { order.reverse() } else { order };
+        }
         let ord = match (self.numbers[column], other.numbers[column]) {
             (Some(a), Some(b)) => a.total_cmp(&b),
             (None, Some(_)) => return Ordering::Greater,
@@ -161,7 +169,11 @@ pub(super) fn heading(
             .w(unit(columns[i]))
             .flex_shrink_0()
             .min_w_0()
-            .px(unit(10.))
+            .px(unit(if id == "processes" && grid.width < 550. {
+                5.
+            } else {
+                10.
+            }))
             .gap(unit(5.))
             .child(div().min_w_0().truncate().child(title));
         if let Some(slot) = sort {
@@ -270,7 +282,7 @@ pub(super) fn cell(value: String, width: f32) -> Div {
         .truncate()
         .child(value)
 }
-fn cpu_meter(value: String, n: f64, width: f32, p: Palette) -> Div {
+fn cpu_meter(value: String, n: f64, width: f32, pad: f32, p: Palette) -> Div {
     let color = if n >= 85. {
         p.danger
     } else if n >= 60. {
@@ -280,27 +292,29 @@ fn cpu_meter(value: String, n: f64, width: f32, p: Palette) -> Div {
     };
     row(24.)
         .w(unit(width))
-        .px(unit(10.))
-        .gap(unit(5.))
-        .child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .rounded_full()
-                .overflow_hidden()
-                .h(unit(4.))
-                .bg(p.text.opacity(0.1))
-                .when(n > 0., |d| {
-                    d.child(
-                        div()
-                            .h_full()
-                            .w(relative((n / 100.).min(1.) as f32))
-                            .min_w(unit(3.))
-                            .bg(color),
-                    )
-                }),
-        )
-        .child(div().w(unit(38.)).text_right().truncate().child(value))
+        .px(unit(pad))
+        .justify_end()
+        .when(width - 2. * pad >= 66., |d| {
+            d.child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .rounded_full()
+                    .overflow_hidden()
+                    .h(unit(4.))
+                    .bg(p.text.opacity(0.1))
+                    .when(n > 0., |d| {
+                        d.child(
+                            div()
+                                .h_full()
+                                .w(relative((n / 100.).min(1.) as f32))
+                                .min_w(unit(3.))
+                                .bg(color),
+                        )
+                    }),
+            )
+        })
+        .child(div().w(unit(46.)).text_right().truncate().child(value))
 }
 impl Workspace {
     pub(super) fn monitor_grid(&self, mut grid: Grid, cx: &mut Context<Self>) -> Div {
@@ -311,7 +325,8 @@ impl Workspace {
         let widths = widths(state, id, grid.headers.len(), grid.width);
         let header = heading(&grid, state, p, Some(slot), cx);
         let sort = state.sort[slot];
-        grid.rows.sort_by(|a, b| a.compare(b, sort));
+        grid.rows
+            .sort_by(|a, b| a.compare(b, sort, id == "processes"));
         let handle = &state.scroll[slot];
         let mut body = div()
             .id(format!("{id}-data"))
@@ -363,24 +378,43 @@ impl Workspace {
                 .when(record.selected, |d| d.bg(p.active))
                 .tooltip(move |w, cx| crate::ui::compact_tip(tip.clone(), w, cx));
             if slot == 0 {
+                let select = move |ws: &mut Workspace, cx: &mut Context<Workspace>| {
+                    if let Some(state) = ws.sessions.inspector.as_mut() {
+                        state.selected = Some(key.clone());
+                        state.scroll[1].set_offset(Default::default());
+                        cx.notify();
+                    }
+                    cx.stop_propagation();
+                };
+                let keyboard = select.clone();
                 line = line
                     .role(Role::ListBoxOption)
                     .aria_selected(record.selected)
                     .tab_index(0)
                     .cursor_pointer()
                     .when(!record.selected, |d| d.hover(move |s| s.bg(p.hover)))
-                    .on_click(cx.listener(move |ws, _, _, cx| {
-                        if let Some(state) = ws.sessions.inspector.as_mut() {
-                            state.selected = Some(key.clone());
-                            state.scroll[1].set_offset(Default::default());
-                            cx.notify();
+                    .on_key_down(cx.listener(move |ws, e: &KeyDownEvent, w, cx| {
+                        if matches!(e.keystroke.key.as_str(), "enter" | "space") {
+                            w.prevent_default();
+                            keyboard(ws, cx);
                         }
-                        cx.stop_propagation();
-                    }));
+                    }))
+                    .on_click(cx.listener(move |ws, _, _, cx| select(ws, cx)));
             }
+            let pad = if id == "processes" && grid.width < 550. {
+                5.
+            } else {
+                10.
+            };
             for (j, value) in record.cells.into_iter().enumerate() {
                 line = line.child(if id == "processes" && j == 3 {
-                    cpu_meter(value, record.numbers[j].unwrap_or_default(), widths[j], p)
+                    cpu_meter(
+                        value,
+                        record.numbers[j].unwrap_or_default(),
+                        widths[j],
+                        pad,
+                        p,
+                    )
                 } else if Some(j) == hidden {
                     div()
                         .w(unit(widths[j]))
@@ -390,7 +424,12 @@ impl Workspace {
                         .truncate()
                         .child(Address::new("socket-address", value, true, p))
                 } else {
-                    cell(value, widths[j])
+                    let display = if id == "processes" && value.is_empty() {
+                        "—".into()
+                    } else {
+                        value
+                    };
+                    cell(display, widths[j]).px(unit(pad))
                 });
             }
             body = body.child(line.test_support());
@@ -428,5 +467,26 @@ impl Workspace {
                             ),
                     ),
             )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Ordering, Record};
+    #[test]
+    fn process_user_sort_keeps_missing_values_last() {
+        let row = |name: &str| Record::new("1".into(), vec!["1".into(), name.into()], false);
+        for desc in [false, true] {
+            assert_eq!(
+                row("").compare(&row("root"), (1, desc), true),
+                Ordering::Greater
+            );
+            assert_eq!(
+                row("user2")
+                    .compare(&row("user10"), (1, desc), true)
+                    .is_gt(),
+                desc
+            );
+        }
     }
 }

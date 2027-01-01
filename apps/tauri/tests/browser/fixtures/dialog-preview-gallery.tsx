@@ -61,6 +61,8 @@ import { ExternalOperationConfirmation } from '../../../src/renderer/features/co
 import { PortableUpdateDialog } from '../../../src/renderer/features/common/portable-update-dialog.tsx'
 import { ErrorBoundary } from '../../../src/renderer/features/common/error-boundary.tsx'
 import { SettingsModal } from '../../../src/renderer/features/settings/settings-modal/index.tsx'
+import { ProcessWorkspace } from '../../../src/renderer/features/system/process-workspace.tsx'
+import processRows from '../../../../gpui/src/visual/process_rows.json'
 import { NetworkConnectionsWorkspace } from '../../../src/renderer/features/system/network-connections-workspace.tsx'
 import { AiCopilotComposer } from '../../../src/renderer/features/ai/ai-copilot-composer.tsx'
 import { McpCallLogPage } from '../../../src/renderer/features/workspace/mcp-call-log-page.tsx'
@@ -765,6 +767,23 @@ function renderContent(id, theme) {
         <ThrowPreviewError />
       </ErrorBoundary>
     )
+  if (id.startsWith('process-')) {
+    const state = id.slice('process-'.length)
+    const session = {
+      connected: state !== 'disconnected',
+      capabilities: { resourceMonitoring: state !== 'unsupported' },
+      monitoring: { phase: ['starting', 'stopped', 'delayed'].includes(state) ? state : 'healthy' },
+      systemMetrics: { topProcesses: processRows }
+    }
+    return (
+      <div style={{ width: '100vw', height: '100vh' }}>
+        <ProcessWorkspace
+          session={session as unknown as import('@fileterm/core').SessionSnapshot}
+          initialPid={['selected', 'narrow'].includes(state) ? 218 : undefined}
+        />
+      </div>
+    )
+  }
   if (id === 'network-toolbar' || id === 'network-toolbar-hover')
     return (
       <NetworkConnectionsWorkspace
