@@ -376,6 +376,7 @@ export function createSharedDesktopApi(
     setStandaloneTunnelRunning: (id: string, running: boolean) =>
       invoke<StandaloneTunnelStatus>('app_set_standalone_tunnel_running', { id, running }),
     onTunnelsChanged: (listener: () => void) => subscribe('tunnels:changed', listener),
+    discardConnectionJsonImport: (planId: string) => invoke<void>('app_discard_connection_json_import', { planId }),
     commitConnectionJsonImport: (planId: string, options: ConnectionImportOptions) =>
       invoke<ConnectionImportResult>('app_commit_connection_json_import', { planId, options }),
     getWebDavSyncConfig: () => invoke<WebDavSyncConfig>('app_get_webdav_sync_config'),

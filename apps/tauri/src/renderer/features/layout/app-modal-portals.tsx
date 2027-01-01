@@ -202,7 +202,7 @@ export function AppModalPortals({ model }: { model: AppViewModel }) {
       {connectionImportPlan ? (
         <ConnectionImportPlanPortal
           plan={connectionImportPlan}
-          onClose={() => setConnectionImportPlan(null)}
+          onClose={() => setConnectionImportPlan()}
           onCommit={commitConnectionJsonPreview}
         />
       ) : null}

@@ -359,6 +359,14 @@ pub async fn app_preview_connection_import(
 }
 
 #[tauri::command]
+pub async fn app_discard_connection_json_import(
+    app: AppHandle,
+    plan_id: String,
+) -> Result<(), AppError> {
+    shared::app_discard_connection_json_import(crate::runtime_app(&app), plan_id).await
+}
+
+#[tauri::command]
 pub async fn app_commit_connection_json_import(
     app: AppHandle,
     plan_id: String,

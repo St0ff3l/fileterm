@@ -671,6 +671,7 @@ pub fn run() {
             crate::commands::tauri_ipc::app_update_ssh_key_note,
             crate::commands::tauri_ipc::app_delete_ssh_key,
             crate::commands::tauri_ipc::app_preview_connection_import,
+            crate::commands::tauri_ipc::app_discard_connection_json_import,
             crate::commands::tauri_ipc::app_commit_connection_json_import,
             crate::commands::tauri_ipc::app_export_connections,
             crate::commands::tauri_ipc::app_export_connections_as_files,

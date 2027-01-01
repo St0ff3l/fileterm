@@ -759,3 +759,34 @@ async fn browser_download_prepares_and_streams_files_and_folders() {
     }
     worker.abort();
 }
+
+#[tokio::test]
+async fn discard_import_plan_via_web_rpc_preserves_other_plans() {
+    let temp = TempDirGuard::new("fileterm-web-import-discard");
+    let state = test_state(&temp);
+    let app = state.app.clone();
+    let source =
+        r#"[{"name":"fixture","type":"ssh","host":"example.invalid","password":"fixture-secret"}]"#;
+    let first = fileterm_runtime::services::connections::create_import_plan(&app, source, "a.json")
+        .await
+        .unwrap();
+    let second =
+        fileterm_runtime::services::connections::create_import_plan(&app, source, "b.json")
+            .await
+            .unwrap();
+    let first = first["id"].as_str().unwrap();
+    let second = second["id"].as_str().unwrap();
+    let response = build_router(state).oneshot(
+        Request::builder().method("POST").uri("/api/rpc")
+            .header(HOST, "127.0.0.1:18420")
+            .header(ORIGIN, "http://127.0.0.1:18420")
+            .header("content-type", "application/json")
+            .body(Body::from(serde_json::to_vec(&json!({"command":"app_discard_connection_json_import", "args":{"planId":first}})).unwrap()))
+            .unwrap()
+    ).await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let workspace = app.state::<crate::services::workspace::WorkspaceState>();
+    let plans = workspace.connection_import_plans.read().await;
+    assert!(!plans.contains_key(first));
+    assert!(plans.contains_key(second));
+}

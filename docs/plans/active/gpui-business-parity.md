@@ -2,6 +2,8 @@
 
 ## 2027-01-01 深层入口复核
 
+第 89 批补齐[连接导入计划释放](../../quality/gpui-parity/import-plan-lifecycle.md)，覆盖 Tauri、Web 和 GPUI 的关闭、锁屏、迟到及跨计划隔离。
+
 第 38 批核对[打开弹窗时切换语言与长菜单跨屏定位](../../quality/gpui-parity/paths.md#第-38-批验证)，真实混合 DPI 屏及三端键鼠待验收。
 
 第 37 批核对[远程桌面重连与共享目录](../../quality/gpui-parity/desktop-session.md)、[锁屏重试与原生菜单](../../quality/gpui-parity/lock-screen.md)，补八组四外观预览。系统托盘和远端挂载待实机。

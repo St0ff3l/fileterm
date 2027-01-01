@@ -258,6 +258,10 @@ test('web bridge bootstraps metadata, handles RPC, dispatches WS events & acks t
     }
   ])
 
+  await api.discardConnectionJsonImport('fixture-plan')
+  assert.equal(fetchCalls.at(-1).body.command, 'app_discard_connection_json_import')
+  assert.equal(fetchCalls.at(-1).body.args.planId, 'fixture-plan')
+
   // Empty localDirectory downloads via browser /api/web/prepare-download, non-empty uses server RPC
   await api.downloadRemotePath('tab-1', '/etc/hosts', 'file', '')
   assert.equal(downloadLinks.length, 1)

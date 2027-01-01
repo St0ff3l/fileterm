@@ -11,7 +11,6 @@ import {
   DEFAULT_SSH_CONNECTION_DEFAULTS,
   normalizeThemeConfig,
   type ActionApprovalRequest,
-  type ConnectionImportPlan,
   type FileTermDesktopApi,
   type OverviewSectionId,
   type ResourceMonitoringMetric,
@@ -33,6 +32,7 @@ import { detectWebCodecsH264Support } from '../features/workspace/desktop-h264'
 import { setDesktopCapabilities } from '../../bridge/tauri-api'
 import { useWorkspaceIpcSync } from './use-workspace-ipc-sync'
 import { useSessionSecurity } from './use-session-security'
+import { useConnectionImportPlan } from './use-connection-import-plan'
 import { useResolvedTheme, useThemeMode, type ThemeMode } from './use-theme-mode'
 import { useWorkspaceMode } from '../features/layout/use-workspace-mode'
 import { useCompactTabBar } from '../features/layout/use-compact-tab-bar'
@@ -201,7 +201,6 @@ export function useAppShellState({
     }
   }, [desktopApi, initialUiPreferences])
 
-  const [connectionImportPlan, setConnectionImportPlan] = useState<ConnectionImportPlan | null>(null)
   const [actionApprovalRequests, setActionApprovalRequests] = useState<ActionApprovalRequest[]>([])
   const [resolvingActionApprovalId, setResolvingActionApprovalId] = useState<string | null>(null)
   const [riskAcknowledgedRequestId, setRiskAcknowledgedRequestId] = useState<string | null>(null)
@@ -230,6 +229,10 @@ export function useAppShellState({
     reportAppError(setError, scope, err, details)
 
   const sessionSecurity = useSessionSecurity(desktopApi, isMainWorkspaceWindow)
+  const { connectionImportPlan, setConnectionImportPlan, finishConnectionImportPlan, openConnectionImportPreview } =
+    useConnectionImportPlan(desktopApi, sessionSecurity.isLocked, (scope, cause) =>
+      reportAppError(setError, scope, cause)
+    )
 
   useEffect(() => {
     if (!desktopApi) return
@@ -259,13 +262,6 @@ export function useAppShellState({
     }
   }, [desktopApi])
 
-  const openConnectionImportPreview = (source: 'files' | 'folder' = 'files') => {
-    void desktopApi
-      ?.previewConnectionImport(source)
-      .then((plan) => plan && setConnectionImportPlan(plan))
-      .catch((cause) => reportAppError(setError, '读取连接配置', cause))
-  }
-
   const commitConnectionJsonPreview = async (
     selectedItemIds: string[],
     conflictStrategy: 'skip' | 'overwrite' | 'create'
@@ -276,7 +272,7 @@ export function useAppShellState({
         selectedItemIds,
         conflictStrategy
       })
-      setConnectionImportPlan(null)
+      finishConnectionImportPlan(connectionImportPlan.id)
       setError(
         `连接导入：新增 ${result.imported}，覆盖 ${result.overwritten ?? 0}，跳过 ${result.skipped}，失败 ${result.failed}`
       )

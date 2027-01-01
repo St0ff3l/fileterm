@@ -3346,6 +3346,7 @@ export interface FileTermDesktopApi {
   setStandaloneTunnelRunning(id: string, running: boolean): Promise<StandaloneTunnelStatus>
   onTunnelsChanged?(listener: () => void): () => void
   previewConnectionImport(source?: 'files' | 'folder'): Promise<ConnectionImportPlan | null>
+  discardConnectionJsonImport(planId: string): Promise<void>
   commitConnectionJsonImport(planId: string, options: ConnectionImportOptions): Promise<ConnectionImportResult>
   exportConnections(format: ConnectionExportFormat): Promise<boolean>
   exportConnectionsAsFiles(format: ConnectionExportFormat): Promise<boolean>

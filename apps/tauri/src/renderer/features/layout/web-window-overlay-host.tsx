@@ -171,7 +171,7 @@ function WebOverlayContent({
         {connectionImportPlan ? (
           <ConnectionImportPreviewModal
             plan={connectionImportPlan}
-            onClose={() => setConnectionImportPlan(null)}
+            onClose={() => setConnectionImportPlan()}
             onCommit={commitConnectionJsonPreview}
           />
         ) : null}

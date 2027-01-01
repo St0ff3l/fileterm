@@ -315,6 +315,12 @@ pub(super) async fn dispatch(
             Ok(key_id) => serialize(shared::app_delete_ssh_key(app.clone(), key_id)),
             Err(e) => Err(e),
         },
+        "app_discard_connection_json_import" => match required_arg(args, "planId") {
+            Ok(plan_id) => {
+                serialize(shared::app_discard_connection_json_import(app.clone(), plan_id).await)
+            }
+            Err(e) => Err(e),
+        },
         "app_commit_connection_json_import" => {
             async {
                 let plan_id = required_arg(args, "planId")?;

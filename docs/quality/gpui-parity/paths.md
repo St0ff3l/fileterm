@@ -62,6 +62,8 @@
 
 第 88 批补查[应用更新线路移除](update-routes.md)，按是否为当前线路显示地址及切换后果。新增[双端确认预览](../region-previews/index.html?client=compare&q=settings-update-route-remove)，共 499 组。
 
+第 89 批补查[连接导入计划生命周期](import-plan-lifecycle.md)，补齐 Tauri 与 Web 关闭、锁屏和迟到预览的释放，核对 GPUI 对应行为。
+
 ## 路径计数
 
 [返回原清单](README.md) · 第 60 批。每行是一条可复走的路径，链接指向源码与证据。✓ 表示该列有对应证据，— 表示尚未确认或未单独记录。测试与截图仅覆盖链接内列出的状态。待实机涵盖三端，任何单列都不表示整条路径完成。
