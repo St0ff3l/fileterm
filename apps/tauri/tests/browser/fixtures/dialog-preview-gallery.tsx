@@ -252,6 +252,53 @@ function ProfilePreview({ id }) {
   )
 }
 
+function SessionPreview({ id }) {
+  const { tabs, sessions, localFiles, localPath } = sessionFixture
+  const [activeTab, setActiveTab] = React.useState(tabs[0])
+  React.useEffect(() => {
+    if (id !== 'session-temporary') return
+    const change = () => setActiveTab((current) => ({ ...current, id: 'other-pane' }))
+    window.addEventListener('preview-switch-history-tab', change)
+    return () => window.removeEventListener('preview-switch-history-tab', change)
+  }, [id])
+  return (
+    <div
+      className="session-preview-region session-bottom-panel"
+      style={{ width: 1048, height: 427, display: 'flex', flexDirection: 'column' }}
+    >
+      <FileManager
+        activeSession={sessions['terminal-demo']}
+        activeTab={activeTab}
+        activeView={id.startsWith('session-tunnel') ? 'tunnel' : id === 'session-files' ? 'file' : 'command'}
+        localItems={withParentRow(localPath, localFiles)}
+        localPath={localPath}
+        localPanePath={localPath}
+        localCutPaths={[]}
+        remoteCutPaths={[]}
+        remoteFileAccessMode="user"
+        filePaneMode="local"
+        commandPaneWidth={300}
+        commandFolders={id.startsWith('session-command-') ? sessionRegions.folders : []}
+        commandTemplates={
+          id.startsWith('session-command-param')
+            ? sessionRegions.params
+            : id === 'session-command-list'
+              ? sessionRegions.templates
+              : []
+        }
+        sendTargets={[{ tabId: activeTab.id, index: 2, title: activeTab.title }]}
+        onSendTerminalCommand={async (command) => {
+          if (id === 'session-temporary')
+            await new Promise<void>((resolve) =>
+              window.addEventListener(`preview-send-complete:${command}`, () => resolve(), { once: true })
+            )
+        }}
+        onCommandPaneWidthChange={noop}
+      />
+    </div>
+  )
+}
+
 function renderContent(id, theme) {
   if (id === 'dropdown-last-visible') {
     return (
@@ -336,39 +383,7 @@ function renderContent(id, theme) {
       />
     )
   if (/^(workspace|tools|copilot)-/.test(id)) return <WorkspacePreview id={id} />
-  if (id.startsWith('session-')) {
-    const { tabs, sessions, localFiles, localPath } = sessionFixture
-    return (
-      <div
-        className="session-preview-region session-bottom-panel"
-        style={{ width: 1048, height: 427, display: 'flex', flexDirection: 'column' }}
-      >
-        <FileManager
-          activeSession={sessions['terminal-demo']}
-          activeTab={tabs[0]}
-          activeView={id.startsWith('session-tunnel') ? 'tunnel' : id === 'session-files' ? 'file' : 'command'}
-          localItems={withParentRow(localPath, localFiles)}
-          localPath={localPath}
-          localPanePath={localPath}
-          localCutPaths={[]}
-          remoteCutPaths={[]}
-          remoteFileAccessMode="user"
-          filePaneMode="local"
-          commandPaneWidth={300}
-          commandFolders={id.startsWith('session-command-') ? sessionRegions.folders : []}
-          commandTemplates={
-            id.startsWith('session-command-param')
-              ? sessionRegions.params
-              : id === 'session-command-list'
-                ? sessionRegions.templates
-                : []
-          }
-          sendTargets={[{ tabId: tabs[0].id, index: 2, title: tabs[0].title }]}
-          onCommandPaneWidthChange={noop}
-        />
-      </div>
-    )
-  }
+  if (id.startsWith('session-')) return <SessionPreview id={id} />
   const base = shared()
   if (id === 'smb-credentials')
     return <SmbCredentialsModal {...base} path="smb://nas.example/team" onCancel={noop} onSubmit={noop} />

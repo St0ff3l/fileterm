@@ -74,6 +74,8 @@
 
 第 94 批补查[GPUI 终端栏与命令面板并发保存](command-history-concurrency.md#第-94-批--gpui-终端栏)，防止旧终端栏覆盖新历史，并区分命令已发送的失败提示。
 
+第 95 批补齐[Tauri/Web 命令历史条件写入](command-history-concurrency.md#第-95-批--tauri-与-web)，核对冲突、失败、切换标签及迟到回调，新增[双端预览](../region-previews/index.html?client=compare&q=workspace-history-conflict)，共 501 组。
+
 ## 路径计数
 
 [返回原清单](README.md) · 第 60 批。每行是一条可复走的路径，链接指向源码与证据。✓ 表示该列有对应证据，— 表示尚未确认或未单独记录。测试与截图仅覆盖链接内列出的状态。待实机涵盖三端，任何单列都不表示整条路径完成。

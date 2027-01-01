@@ -128,6 +128,9 @@ test('web bridge bootstraps metadata, handles RPC, dispatches WS events & acks t
       if (command === 'app_get_ui_preferences') {
         return { ok: true, status: 200, json: async () => ({ data: { theme: 'fileterm-dark' } }) }
       }
+      if (command === 'app_compare_and_set_terminal_command_history') {
+        return { ok: true, status: 200, json: async () => ({ data: true }) }
+      }
       if (command === 'app_fail_test') {
         return { ok: false, status: 400, json: async () => ({ error: 'boom' }) }
       }
@@ -192,6 +195,7 @@ test('web bridge bootstraps metadata, handles RPC, dispatches WS events & acks t
   assert.equal(api.isDesktop, false)
   assert.equal(api.platform, 'web')
   assert.equal(api.runtimeName, 'Web')
+
   assert.equal(webLogin.getWebLoginStatus(), null)
   assert.equal(sockets.length, 1)
   assert.ok(sockets[0].url.startsWith('wss://fileterm.example:8443/api/ws?clientId='))
@@ -201,6 +205,14 @@ test('web bridge bootstraps metadata, handles RPC, dispatches WS events & acks t
   assert.deepEqual(JSON.parse(JSON.stringify(prefs)), { theme: 'fileterm-dark' })
   assert.equal(fetchCalls[1].body.command, 'app_get_ui_preferences')
   assert.equal(fetchCalls[1].body.windowLabel, 'main')
+
+  assert.equal(await api.compareAndSetTerminalCommandHistory('profile', [], [{ command: 'pwd', createdAt: 1 }]), true)
+  const historyCall = fetchCalls.find((call) => call.body?.command === 'app_compare_and_set_terminal_command_history')
+  assert.deepEqual(historyCall.body.args, {
+    profileId: 'profile',
+    expected: [],
+    entries: [{ command: 'pwd', createdAt: 1 }]
+  })
 
   // WS broadcast event dispatch
   const receivedEvents = []

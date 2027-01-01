@@ -9,6 +9,7 @@ import { SessionSendTargetPicker } from '../common/session-send-target-picker'
 import type { SendScope, SessionSendTarget } from '../common/session-send-targets'
 import { summarizeSendTarget } from '../common/session-send-targets'
 import { createTerminalModifierTapTracker } from './terminal-modifier-tap'
+import { CommandHistoryWriter } from './command-history-writer'
 
 type DockPanel = 'history' | 'options' | null
 
@@ -68,6 +69,21 @@ export function TerminalDock({
   const [command, setCommand] = useState('')
   const [panel, setPanel] = useState<DockPanel>(null)
   const [history, setHistory] = useState<TerminalCommandHistoryEntry[]>([])
+  const historyRef = useRef<TerminalCommandHistoryEntry[]>([])
+  const historyWriter = useRef(new CommandHistoryWriter())
+  const historyVersion = useRef(0)
+  const historyTab = useRef(activeTab.id)
+  historyTab.current = activeTab.id
+  const historyProfile = useRef(activeTab.profileId)
+  if (historyProfile.current !== activeTab.profileId) {
+    historyProfile.current = activeTab.profileId
+    historyVersion.current += 1
+    historyRef.current = []
+  }
+  const publishHistory = (next: TerminalCommandHistoryEntry[]) => {
+    historyRef.current = next
+    setHistory(next)
+  }
   const [preferences, setPreferences] = useState<DockPreferences>(DEFAULT_PREFERENCES)
   const inputRef = useRef<HTMLTextAreaElement | null>(null)
   const rootRef = useRef<HTMLElement | null>(null)
@@ -103,15 +119,45 @@ export function TerminalDock({
     }
   }, [])
 
-  const persistHistory = async (entries: TerminalCommandHistoryEntry[]) => {
-    if (!window.fileterm?.setTerminalCommandHistory) {
+  const persistHistory = (
+    profile: string,
+    expected: TerminalCommandHistoryEntry[],
+    next: TerminalCommandHistoryEntry[],
+    afterSend: boolean
+  ) => {
+    const api = window.fileterm
+    const current = historyProfile.current === profile
+    const version = current ? ++historyVersion.current : -1
+    if (current) publishHistory(next)
+    const report = (message: string) => dispatchAppEvent(APP_EVENT.commandHistoryError, message)
+    if (!api?.compareAndSetTerminalCommandHistory || !api.getTerminalCommandHistory) {
+      report(afterSend ? t.commandHistorySentNotSaved : t.commandHistorySaveFailed)
+      if (current) publishHistory(expected)
       return
     }
-    await window.fileterm.setTerminalCommandHistory(activeTab.profileId, entries)
+    void historyWriter.current
+      .save(api, profile, expected, next)
+      .then(async (result) => {
+        if (result.saved) return
+        if (historyProfile.current === profile && historyVersion.current === version) publishHistory(result.current)
+        report(afterSend ? t.commandHistorySentNotSaved : t.commandHistoryChanged)
+      })
+      .catch(async () => {
+        report(afterSend ? t.commandHistorySentNotSaved : t.commandHistorySaveFailed)
+        if (historyProfile.current !== profile || historyVersion.current !== version) return
+        try {
+          const restored = await api.getTerminalCommandHistory(profile)
+          if (historyProfile.current === profile && historyVersion.current === version) publishHistory(restored)
+        } catch {
+          if (historyProfile.current === profile && historyVersion.current === version) publishHistory(expected)
+        }
+      })
   }
 
   useEffect(() => {
     let canceled = false
+    const version = historyVersion.current
+    publishHistory([])
 
     async function loadHistory() {
       const desktopApi = window.fileterm
@@ -120,12 +166,15 @@ export function TerminalDock({
       }
 
       const storedHistory = await desktopApi.getTerminalCommandHistory(activeTab.profileId)
-      if (!canceled) {
-        setHistory(storedHistory)
+      if (!canceled && version === historyVersion.current) {
+        publishHistory(storedHistory)
       }
     }
 
-    void loadHistory()
+    void loadHistory().catch(() => {
+      if (!canceled && version === historyVersion.current)
+        dispatchAppEvent(APP_EVENT.commandHistoryError, t.commandHistorySaveFailed)
+    })
 
     return () => {
       canceled = true
@@ -374,6 +423,9 @@ export function TerminalDock({
       return false
     }
 
+    const profile = activeTab.profileId
+    const tabId = activeTab.id
+    const initialHistory = historyRef.current
     try {
       if (scopeOverride) {
         await onSendCommand(trimmed, undefined, scopeOverride, [])
@@ -386,19 +438,18 @@ export function TerminalDock({
     }
 
     const now = Date.now()
-    setHistory((prev) => {
-      const deduped = prev.filter((entry) => entry.command !== trimmed)
-      const next = [{ command: trimmed, createdAt: now }, ...deduped].slice(0, HISTORY_LIMIT)
-      void persistHistory(next)
-      return next
-    })
+    const expected = historyProfile.current === profile ? historyRef.current : initialHistory
+    const next = [{ command: trimmed, createdAt: now }, ...expected.filter((entry) => entry.command !== trimmed)].slice(
+      0,
+      HISTORY_LIMIT
+    )
+    persistHistory(profile, expected, next, true)
 
-    if (preferences.clearAfterSend) {
-      setCommand((current) => (current === command ? '' : current))
+    if (historyProfile.current === profile && historyTab.current === tabId) {
+      if (preferences.clearAfterSend) setCommand((current) => (current === command ? '' : current))
+      setPanel(null)
+      window.requestAnimationFrame(() => inputRef.current?.focus())
     }
-
-    setPanel(null)
-    window.requestAnimationFrame(() => inputRef.current?.focus())
     return true
   }
 
@@ -451,11 +502,9 @@ export function TerminalDock({
       setPanel(null)
       window.requestAnimationFrame(() => inputRef.current?.focus())
     } else if (actionIndex === 2) {
-      setHistory((prev) => {
-        const next = prev.filter((entry) => entry.command !== cmd)
-        void persistHistory(next)
-        return next
-      })
+      const expected = historyRef.current
+      const next = expected.filter((entry) => entry.command !== cmd)
+      persistHistory(activeTab.profileId, expected, next, false)
     }
   }
 
@@ -561,8 +610,7 @@ export function TerminalDock({
           className="terminal-dock-clear-btn"
           type="button"
           onClick={() => {
-            setHistory([])
-            void persistHistory([])
+            persistHistory(activeTab.profileId, historyRef.current, [], false)
           }}
         >
           <AlignedLabel alignTo="button">{t.terminalDockClearList}</AlignedLabel>

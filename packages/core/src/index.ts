@@ -3409,6 +3409,11 @@ export interface FileTermDesktopApi {
   }>
   getTerminalCommandHistory(profileId: string): Promise<TerminalCommandHistoryEntry[]>
   setTerminalCommandHistory(profileId: string, entries: TerminalCommandHistoryEntry[]): Promise<void>
+  compareAndSetTerminalCommandHistory(
+    profileId: string,
+    expected: TerminalCommandHistoryEntry[],
+    entries: TerminalCommandHistoryEntry[]
+  ): Promise<boolean>
   getCommandSendPreferences(): Promise<CommandSendPreferences>
   setCommandSendPreferences(preferences: CommandSendPreferences): Promise<void>
   createProfile(input: CreateProfileInput): Promise<WorkspaceSnapshot & { createdProfileId: string }>

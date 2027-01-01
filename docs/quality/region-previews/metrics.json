@@ -4004,6 +4004,26 @@
     }
   },
   {
+    "id": "workspace-history-conflict",
+    "title": "终端 · 历史并发冲突",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(36, 36, 36)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
     "id": "workspace-background-pending",
     "title": "终端 · 后台连接时传输摘要",
     "variant": "dark",
@@ -4324,6 +4344,26 @@
     }
   },
   {
+    "id": "workspace-history-conflict",
+    "title": "终端 · 历史并发冲突",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(36, 36, 36)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
     "id": "workspace-background-pending",
     "title": "终端 · 后台连接时传输摘要",
     "variant": "dark",
@@ -4644,6 +4684,26 @@
     }
   },
   {
+    "id": "workspace-history-conflict",
+    "title": "终端 · 历史并发冲突",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(240, 240, 242)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
     "id": "workspace-background-pending",
     "title": "终端 · 后台连接时传输摘要",
     "variant": "light",
@@ -4946,6 +5006,26 @@
   {
     "id": "workspace-connecting",
     "title": "SSH 工作区 · 连接中",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(240, 240, 242)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-history-conflict",
+    "title": "终端 · 历史并发冲突",
     "variant": "light",
     "shape": "classic",
     "target": ".workspace-preview-region",

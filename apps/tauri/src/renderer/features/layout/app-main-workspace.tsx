@@ -39,6 +39,7 @@ import {
   getWorkspacePaneWidths
 } from '../../app/app-shell-utils'
 import { t, setLocale } from '../../i18n'
+import { APP_EVENT, onAppEvent } from '../../lib/app-events'
 import { resolveSshJumpRoute } from '../../app/ssh-jump-route'
 import { isTemporarySshTab } from '../../hooks/workspace-tabs-utils'
 import type { ServerManagementNavigation, ServerManagementPage } from '../server-management/server-management-types'
@@ -87,6 +88,7 @@ export function AppMainWorkspace({ model }: { model: AppViewModel }) {
     setSettingsInitialTab,
     sessionSecurity
   } = shell
+  useEffect(() => onAppEvent(APP_EVENT.commandHistoryError, setError), [setError])
   const [serverManagementPage, setServerManagementPage] = useState<ServerManagementPage>('overview')
   const [serverManagementFolderId, setServerManagementFolderId] = useState<string | null>(null)
   const {

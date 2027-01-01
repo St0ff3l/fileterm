@@ -326,6 +326,11 @@ export function createSharedDesktopApi(
       invoke<TerminalCommandHistoryEntry[]>('app_get_terminal_command_history', { profileId }),
     setTerminalCommandHistory: (profileId: string, entries: TerminalCommandHistoryEntry[]) =>
       invoke<void>('app_set_terminal_command_history', { profileId, entries }),
+    compareAndSetTerminalCommandHistory: (
+      profileId: string,
+      expected: TerminalCommandHistoryEntry[],
+      entries: TerminalCommandHistoryEntry[]
+    ) => invoke<boolean>('app_compare_and_set_terminal_command_history', { profileId, expected, entries }),
     getCommandSendPreferences: () => invoke<CommandSendPreferences>('app_get_command_send_preferences'),
     setCommandSendPreferences: (preferences: CommandSendPreferences) =>
       invoke<void>('app_set_command_send_preferences', { preferences }),

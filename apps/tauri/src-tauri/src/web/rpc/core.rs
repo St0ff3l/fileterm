@@ -265,6 +265,17 @@ pub(super) async fn dispatch(
                 entries,
             ))
         })(),
+        "app_compare_and_set_terminal_command_history" => (|| {
+            let profile_id = required_arg(args, "profileId")?;
+            let expected = required_arg(args, "expected")?;
+            let entries = required_arg(args, "entries")?;
+            serialize(shared::app_compare_and_set_terminal_command_history(
+                app.clone(),
+                profile_id,
+                expected,
+                entries,
+            ))
+        })(),
         "app_get_path_bookmarks" => match required_arg(args, "scope") {
             Ok(scope) => serialize(shared::app_get_path_bookmarks(app.clone(), scope)),
             Err(e) => Err(e),

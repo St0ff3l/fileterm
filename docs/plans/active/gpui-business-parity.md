@@ -1,5 +1,9 @@
 # FileTerm GPUI 业务模块源码对照
 
+## 2027-01-02 深层入口复核
+
+第 95 批完成[Tauri/Web 与 GPUI 命令历史条件写入](../../quality/gpui-parity/command-history-concurrency.md#第-95-批--tauri-与-web)，补齐并发冲突、失败反馈和双端预览。
+
 ## 2027-01-01 深层入口复核
 
 第 93 批跟踪终端命令历史的跨连接并发写入与 GPUI 命令面板过期保存。核对共享运行时、Tauri/Web 与 GPUI 调用链，复现后修复并验证文件格式兼容；同连接旧快照和跨进程访问另列剩余范围。

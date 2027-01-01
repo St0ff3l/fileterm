@@ -11,6 +11,7 @@ import { SerialToolbar } from '../../../src/renderer/features/serial/serial-tool
 import { t } from '../../../src/renderer/i18n'
 import { ConfirmActionDialog } from '../../../src/renderer/components/common/confirm-action-dialog/confirm-action-dialog'
 import React from 'react'
+import { APP_EVENT, onAppEvent } from '../../../src/renderer/lib/app-events'
 import { withParentRow } from '../../../src/renderer/app/app-utils'
 import { AiCopilotPanel } from '../../../src/renderer/features/ai/ai-copilot-panel'
 import { HostToolsWing } from '../../../src/renderer/features/layout/host-tools-wing'
@@ -42,6 +43,7 @@ export const workspaceApi = {
   getSnapshot: async () => session,
   onWorkspaceSnapshot: async () => noop,
   getTerminalCommandHistory: async () => [],
+  compareAndSetTerminalCommandHistory: async () => true,
   getUiPreferences: async () => ({ compactTabBar: true }),
   onUiPreferencesChanged: subscribe,
   onTerminalData: subscribe,
@@ -120,6 +122,10 @@ export function WorkspacePreview({ id }) {
       : id === 'workspace-log-failed'
         ? formatAppError(t.sessionLogSaveFailed, 'Session disconnected', 'zhCN')
         : null
+  )
+  React.useEffect(
+    () => (id === 'workspace-history-conflict' ? onAppEvent(APP_EVENT.commandHistoryError, setError) : undefined),
+    [id]
   )
   const [height, setHeight] = React.useState(id === 'workspace-sftp' ? 320 : 216)
   if (id.startsWith('workspace-serial-')) {

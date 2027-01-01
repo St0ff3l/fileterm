@@ -654,6 +654,7 @@ pub fn run() {
             crate::commands::tauri_ipc::app_remove_ui_state_item,
             crate::commands::tauri_ipc::app_get_terminal_command_history,
             crate::commands::tauri_ipc::app_set_terminal_command_history,
+            crate::commands::tauri_ipc::app_compare_and_set_terminal_command_history,
             crate::commands::tauri_ipc::app_get_path_bookmarks,
             crate::commands::tauri_ipc::app_update_path_bookmark,
             crate::commands::tauri_ipc::app_get_command_send_preferences,

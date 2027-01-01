@@ -374,6 +374,42 @@ impl Workspace {
 #[cfg(test)]
 mod tests {
     use super::Entry;
+    #[cfg(target_os = "macos")]
+    #[test]
+    #[ignore = "renders the history conflict with Metal"]
+    fn history_conflict_region_preview() {
+        use crate::visual::region_previews::{capture, render_regions};
+        use gpui_kit::test::TestWindowExt;
+        render_regions(Some(|app, view, dir| {
+            let main = app.update(|cx| view.read(cx).main_window);
+            app.simulate_window_scale_factor_change(main, 1.25);
+            app.update_window(main, |_, w, cx| {
+                crate::visual::connected_workspace(view, w, cx);
+                w.click("dock-history", cx);
+                view.update(cx, |ws, cx| {
+                    let profile = ws.dock_mut().unwrap().profile.clone();
+                    super::commands::app_set_terminal_command_history(
+                        ws.store.app.clone(),
+                        profile,
+                        vec![Entry {
+                            command: "另一窗口的命令".into(),
+                            created_at: 1,
+                        }],
+                    )
+                    .unwrap();
+                    ws.remove_history(None, cx);
+                    assert!(
+                        ws.error
+                            .as_ref()
+                            .is_some_and(|error| error.contains("历史已更改"))
+                    );
+                });
+                capture(dir, "workspace-history-conflict", w, cx);
+            })
+            .unwrap();
+        }));
+    }
+
     #[gpui_kit::test]
     fn stale_dock_cannot_clear_newer_command_history(cx: &mut gpui_kit::TestAppContext) {
         let (view, cx, root) = crate::visual::open_workspace(cx);

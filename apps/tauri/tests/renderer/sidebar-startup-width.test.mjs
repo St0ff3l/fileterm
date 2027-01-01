@@ -277,6 +277,8 @@ function renderWorkspace({
       if (name.endsWith('/use-host-navigation')) return { useHostNavigation: () => ({ groups: [] }) }
       if (name === '@fileterm/core') return { isDesktopOnlySession }
       if (name.endsWith('/use-workspace-tab-shortcuts')) return { useWorkspaceTabShortcuts() {} }
+      if (name.endsWith('/lib/app-events'))
+        return { APP_EVENT: { commandHistoryError: 'history-error' }, onAppEvent: () => () => {} }
       if (name.endsWith('/tauri-api')) return { setHostToolsMinimumWidth: async () => 0 }
       if (name === './host-tools-wing') {
         return {

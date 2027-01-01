@@ -43,7 +43,8 @@ export const APP_EVENT = {
   /** 请求最后聚焦的终端调整字号。 */
   terminalZoom: 'fileterm:terminal-zoom',
   /** 导入字体的 @font-face 已更新，需要重新测量画布文字。 */
-  importedFontsChanged: 'fileterm:imported-fonts-changed'
+  importedFontsChanged: 'fileterm:imported-fonts-changed',
+  commandHistoryError: 'fileterm:command-history-error'
 } as const
 
 export type AppEventName = (typeof APP_EVENT)[keyof typeof APP_EVENT]
@@ -65,6 +66,7 @@ export interface AppEventDetailMap {
   [APP_EVENT.terminalFind]: never
   [APP_EVENT.terminalZoom]: TerminalZoomOperation
   [APP_EVENT.importedFontsChanged]: never
+  [APP_EVENT.commandHistoryError]: string
 }
 
 /** 派发一个类型化的应用事件。`detail` 为 `never` 的事件不需要传第二参。 */

@@ -1285,6 +1285,22 @@ with sync_playwright() as playwright:
                     page.locator(".confirm-action-dialog").wait_for()
                     assert not page.locator(".confirm-action-dialog button:focus").count()
                 elif case_id.startswith(("workspace-", "copilot-")):
+                    if case_id == "workspace-history-conflict":
+                        page.locator(".terminal-dock-actions > button").first.wait_for()
+                        page.wait_for_timeout(150)
+                        page.evaluate("""() => {
+                          window.__previewHistory = [{command:'另一窗口的命令', createdAt:1}];
+                          window.fileterm.getTerminalCommandHistory = async () => structuredClone(window.__previewHistory);
+                          window.fileterm.compareAndSetTerminalCommandHistory = async (_, expected, next) => {
+                            if (JSON.stringify(expected) !== JSON.stringify(window.__previewHistory)) return false;
+                            window.__previewHistory = structuredClone(next); return true;
+                          };
+                        }""")
+                        page.locator(".terminal-dock-actions > button").first.click()
+                        page.locator(".terminal-dock-clear-btn").click()
+                        page.locator(".status-message[role=alert]").get_by_text("历史已更改，请重试操作。", exact=True).wait_for()
+                        assert page.evaluate("window.__previewHistory[0].command") == "另一窗口的命令"
+                        page.locator(".terminal-dock-history-list").get_by_text("另一窗口的命令", exact=True).wait_for()
                     if case_id == "workspace-background-pending":
                         page.locator(".transfer-strip").get_by_text("更新中...", exact=True).wait_for()
                     if case_id.startswith("workspace-"):
@@ -1706,6 +1722,64 @@ with sync_playwright() as playwright:
                     page.screenshot(path=str(image_path), animations="disabled")
                 else:
                     locator.screenshot(path=str(image_path), animations="disabled")
+                if case_id == "session-temporary":
+                    page.evaluate("""() => {
+                      window.__previewHistory = [{command:'另一窗口的命令', createdAt:1}];
+                      window.__historyErrors = [];
+                      window.addEventListener('fileterm:command-history-error', e => window.__historyErrors.push(e.detail));
+                      window.fileterm.getTerminalCommandHistory = async () => structuredClone(window.__previewHistory);
+                      window.fileterm.compareAndSetTerminalCommandHistory = async (_, expected, next) => {
+                        if (JSON.stringify(expected) !== JSON.stringify(window.__previewHistory)) return false;
+                        window.__previewHistory = structuredClone(next); return true;
+                      };
+                    }""")
+                    editor = page.locator(".command-temporary-editor textarea")
+                    editor.fill("待保存草稿")
+                    page.locator(".command-pane-edit-actions button").nth(1).click()
+                    page.wait_for_function("window.__historyErrors.includes('历史已更改，请重试操作。')")
+                    assert page.evaluate("window.__previewHistory[0].command") == "另一窗口的命令"
+                    page.locator(".command-temporary-history").get_by_text("另一窗口的命令", exact=True).wait_for()
+                    assert editor.input_value() == "待保存草稿" and not editor.is_disabled()
+                    send = page.locator(".command-pane-head .primary-button")
+                    editor.fill("first pending")
+                    send.click()
+                    assert send.get_attribute("aria-busy") == "true"
+                    page.evaluate("window.dispatchEvent(new Event('preview-switch-history-tab'))")
+                    send.wait_for(state="visible")
+                    page.wait_for_function("document.querySelector('.command-pane-head .primary-button').getAttribute('aria-busy') === 'false'")
+                    editor.fill("second pending")
+                    send.click()
+                    page.evaluate("window.dispatchEvent(new Event('preview-send-complete:first pending'))")
+                    page.wait_for_function("window.__previewHistory[0]?.command === 'first pending'")
+                    assert editor.input_value() == "second pending"
+                    assert send.get_attribute("aria-busy") == "true"
+                    page.evaluate("window.dispatchEvent(new Event('preview-send-complete:second pending'))")
+                    page.wait_for_function("window.__previewHistory[0]?.command === 'second pending'")
+                    assert page.evaluate("window.__previewHistory.map(entry => entry.command)") == ["second pending", "first pending", "另一窗口的命令"]
+                    assert editor.input_value() == "second pending"
+                    page.evaluate("""() => {
+                      window.fileterm.compareAndSetTerminalCommandHistory = (_, expected, next) => new Promise(resolve => {
+                        window.__historyRelease = () => {
+                          const matches = JSON.stringify(expected) === JSON.stringify(window.__previewHistory);
+                          if (matches) window.__previewHistory = structuredClone(next);
+                          resolve(matches);
+                        };
+                      });
+                    }""")
+                    editor.fill("save then edit")
+                    page.locator(".command-pane-edit-actions button").nth(1).click()
+                    page.wait_for_function("typeof window.__historyRelease === 'function'")
+                    editor.fill("save then edit ")
+                    page.evaluate("window.__historyRelease()")
+                    page.wait_for_function("window.__previewHistory[0]?.command === 'save then edit'")
+                    assert editor.input_value() == "save then edit " and not editor.is_disabled()
+                    assert editor.get_attribute("readonly") is None
+                    page.evaluate("() => { window.fileterm.compareAndSetTerminalCommandHistory = async () => { throw new Error('storage failed') } }")
+                    editor.fill("unsaved after failure")
+                    page.locator(".command-pane-edit-actions button").nth(1).click()
+                    page.wait_for_function("window.__historyErrors.includes('无法保存命令历史，请重试。')")
+                    assert editor.input_value() == "unsaved after failure" and editor.get_attribute("readonly") is None
+                    assert page.evaluate("window.__previewHistory[0].command") == "save then edit"
                 if case_id == "workspace-send-split":
                     dock = page.locator(".terminal-dock-input-shell textarea")
                     dock.fill("unavailable")
@@ -1722,6 +1796,27 @@ with sync_playwright() as playwright:
                     dock.press("Enter")
                     page.evaluate("window.dispatchEvent(new Event('preview-send-complete'))")
                     page.wait_for_function("document.querySelector('.terminal-dock-input-shell textarea').value === ''", timeout=3000)
+                    page.evaluate("""() => {
+                      window.__previewHistory = [{command:'另一窗口的命令', createdAt:1}];
+                      window.__historyErrors = [];
+                      window.addEventListener('fileterm:command-history-error', e => window.__historyErrors.push(e.detail));
+                      window.fileterm.getTerminalCommandHistory = async () => structuredClone(window.__previewHistory);
+                      window.fileterm.compareAndSetTerminalCommandHistory = async (_, expected, next) => {
+                        if (JSON.stringify(expected) !== JSON.stringify(window.__previewHistory)) return false;
+                        window.__previewHistory = structuredClone(next); return true;
+                      };
+                    }""")
+                    dock.fill("sent but stale")
+                    dock.press("Enter")
+                    page.evaluate("window.dispatchEvent(new Event('preview-send-complete'))")
+                    page.wait_for_function("window.__historyErrors.includes('命令已发送，但历史未保存，请勿重复发送。')")
+                    assert page.evaluate("window.__previewHistory[0].command") == "另一窗口的命令"
+                    page.evaluate("() => { window.fileterm.compareAndSetTerminalCommandHistory = async () => { throw new Error('storage failed') } }")
+                    page.mouse.click(10, 10)
+                    page.locator(".terminal-dock-actions > button").first.click()
+                    page.locator(".terminal-dock-clear-btn").click()
+                    page.wait_for_function("window.__historyErrors.includes('无法保存命令历史，请重试。')")
+                    page.locator(".terminal-dock-history-list").get_by_text("另一窗口的命令", exact=True).wait_for()
                 if case_id == "workspace-find-clear":
                     field.fill("demo")
                     bar.locator(".terminal-find-count:not(:empty)").wait_for(timeout=3000)

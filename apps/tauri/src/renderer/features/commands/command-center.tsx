@@ -9,6 +9,8 @@ import type {
   WorkspaceTab
 } from '@fileterm/core'
 import { t } from '../../i18n'
+import { APP_EVENT, dispatchAppEvent } from '../../lib/app-events'
+import { CommandHistoryWriter } from '../terminal/command-history-writer'
 import { CloseButton } from '../common/close-button'
 import type { SendScope, SessionSendTarget } from '../common/session-send-targets'
 import { WorkspaceLoadingState } from '../common/workspace-loading-state'
@@ -90,6 +92,33 @@ export function CommandCenter({
   const splitRef = useRef<HTMLDivElement | null>(null)
   const isResizingCommandSplit = useRef(false)
   const temporaryHistoryRef = useRef<TemporaryHistoryEntry[]>([])
+  const historyWriter = useRef(new CommandHistoryWriter())
+  const historyVersion = useRef(0)
+  const historyBinding = useRef(0)
+  const latestHistorySelection = useRef(selectedTemporaryHistoryKey)
+  const latestTemporaryCommand = useRef(temporaryCommand)
+  const latestAppend = useRef(appendCarriageReturn)
+  const latestHistoryEditing = useRef(isEditingTemporary)
+  latestHistorySelection.current = selectedTemporaryHistoryKey
+  latestTemporaryCommand.current = temporaryCommand
+  latestAppend.current = appendCarriageReturn
+  latestHistoryEditing.current = isEditingTemporary
+  const historyTab = useRef(activeTab?.id)
+  if (historyTab.current !== activeTab?.id) {
+    historyTab.current = activeTab?.id
+    historyBinding.current += 1
+  }
+  const historyProfile = useRef(activeTab?.profileId)
+  if (historyProfile.current !== activeTab?.profileId) {
+    historyProfile.current = activeTab?.profileId
+    historyVersion.current += 1
+    historyBinding.current += 1
+    temporaryHistoryRef.current = []
+  }
+  const publishHistory = (next: TemporaryHistoryEntry[]) => {
+    temporaryHistoryRef.current = next
+    setTemporaryHistory(next)
+  }
 
   const visibleTemplates = useMemo(
     () => (isTemporaryEditor ? [] : commandTemplatesForFolder(commandTemplates, activeFolderId)),
@@ -159,10 +188,14 @@ export function CommandCenter({
   }, [sendTargets])
 
   useEffect(() => {
-    let canceled = false
+    setIsSending(false)
+  }, [activeTab?.id])
 
-    temporaryHistoryRef.current = []
-    setTemporaryHistory([])
+  useEffect(() => {
+    let canceled = false
+    const version = historyVersion.current
+    publishHistory([])
+    setIsSending(false)
     setSelectedTemporaryHistoryKey(null)
     setTemporaryCommand('')
     setIsEditingTemporary(true)
@@ -174,7 +207,7 @@ export function CommandCenter({
     void window.fileterm
       .getTerminalCommandHistory(activeTab.profileId)
       .then((entries) => {
-        if (canceled) {
+        if (canceled || version !== historyVersion.current) {
           return
         }
 
@@ -182,12 +215,11 @@ export function CommandCenter({
           ...entry,
           appendCarriageReturn: true
         }))
-        temporaryHistoryRef.current = hydratedEntries
-        setTemporaryHistory(hydratedEntries)
+        publishHistory(hydratedEntries)
       })
       .catch(() => {
-        // History is an enhancement; the temporary editor remains usable when
-        // stored history hydration fails.
+        if (!canceled && version === historyVersion.current)
+          dispatchAppEvent(APP_EVENT.commandHistoryError, t.commandHistorySaveFailed)
       })
 
     return () => {
@@ -241,61 +273,148 @@ export function CommandCenter({
     })
   }, [isLocal, preferencesLoaded, rememberSelection, sendScope, selectedTabIds])
 
-  const persistTemporaryHistory = (entries: TemporaryHistoryEntry[]) => {
-    if (activeTab?.profileId && window.fileterm?.setTerminalCommandHistory) {
-      void window.fileterm.setTerminalCommandHistory(
-        activeTab.profileId,
-        entries.map(({ command: historyCommand, createdAt }) => ({
-          command: historyCommand,
-          createdAt
+  const persistTemporaryHistory = async (
+    profile: string | undefined,
+    expected: TemporaryHistoryEntry[],
+    next: TemporaryHistoryEntry[],
+    afterSend: boolean,
+    updateView = true
+  ): Promise<boolean> => {
+    const current = updateView && historyProfile.current === profile
+    const version = current ? ++historyVersion.current : -1
+    if (current) publishHistory(next)
+    if (!profile) return true
+    const report = (message: string) => dispatchAppEvent(APP_EVENT.commandHistoryError, message)
+    const api = window.fileterm
+    if (!api?.compareAndSetTerminalCommandHistory || !api.getTerminalCommandHistory) {
+      if (current) publishHistory(expected)
+      report(afterSend ? t.commandHistorySentNotSaved : t.commandHistorySaveFailed)
+      return false
+    }
+    const plain = (items: TemporaryHistoryEntry[]) => items.map(({ command, createdAt }) => ({ command, createdAt }))
+    const selection = latestHistorySelection.current
+    const draft = latestTemporaryCommand.current
+    const editing = latestHistoryEditing.current
+    const restore = (entries: { command: string; createdAt: number }[]) => {
+      if (!updateView || historyProfile.current !== profile || historyVersion.current !== version) return
+      const known = [...next, ...expected]
+      publishHistory(
+        entries.map((entry) => ({
+          ...entry,
+          appendCarriageReturn:
+            known.find((item) => item.command === entry.command && item.createdAt === entry.createdAt)
+              ?.appendCarriageReturn ?? true
         }))
       )
+      if (
+        selection &&
+        latestHistorySelection.current === selection &&
+        latestTemporaryCommand.current === draft &&
+        latestHistoryEditing.current === editing &&
+        !entries.some((item) => `${item.createdAt}-${item.command}` === selection)
+      ) {
+        setSelectedTemporaryHistoryKey(null)
+        setIsEditingTemporary(true)
+      }
     }
+    try {
+      const result = await historyWriter.current.save(api, profile, plain(expected), plain(next))
+      if (result.saved) {
+        if (
+          !updateView &&
+          historyProfile.current === profile &&
+          JSON.stringify(plain(temporaryHistoryRef.current)) === JSON.stringify(plain(expected))
+        ) {
+          historyVersion.current += 1
+          publishHistory(next)
+        }
+        return true
+      }
+      restore(result.current)
+      report(afterSend ? t.commandHistorySentNotSaved : t.commandHistoryChanged)
+    } catch {
+      report(afterSend ? t.commandHistorySentNotSaved : t.commandHistorySaveFailed)
+      try {
+        restore(await api.getTerminalCommandHistory(profile))
+      } catch {
+        restore(plain(expected))
+      }
+    }
+    return false
   }
 
-  const addTemporaryHistoryEntry = (command: string, nextAppendCarriageReturn: boolean, replacedEntryKey?: string) => {
-    const entry = {
-      command,
-      createdAt: Date.now(),
-      appendCarriageReturn: nextAppendCarriageReturn
-    }
-    const nextHistory = [
+  const addTemporaryHistoryEntry = (
+    command: string,
+    nextAppendCarriageReturn: boolean,
+    replacedEntryKey?: string,
+    afterSend = false,
+    source?: { profile: string | undefined; history: TemporaryHistoryEntry[] }
+  ) => {
+    const entry = { command, createdAt: Date.now(), appendCarriageReturn: nextAppendCarriageReturn }
+    const expected = source?.history ?? temporaryHistoryRef.current
+    const next = [
       entry,
-      ...temporaryHistoryRef.current.filter(
-        (item) => item.command !== command && temporaryHistoryKey(item) !== replacedEntryKey
-      )
+      ...expected.filter((item) => item.command !== command && temporaryHistoryKey(item) !== replacedEntryKey)
     ].slice(0, TEMPORARY_HISTORY_LIMIT)
-
-    temporaryHistoryRef.current = nextHistory
-    setTemporaryHistory(nextHistory)
-    persistTemporaryHistory(nextHistory)
-    return entry
+    const saved = persistTemporaryHistory(source?.profile ?? activeTab?.profileId, expected, next, afterSend, !source)
+    return { entry, saved }
   }
 
   const handleTemporaryHistoryDelete = (entry: TemporaryHistoryEntry) => {
     const key = temporaryHistoryKey(entry)
-    const nextHistory = temporaryHistoryRef.current.filter((item) => temporaryHistoryKey(item) !== key)
-    temporaryHistoryRef.current = nextHistory
-    setTemporaryHistory(nextHistory)
-    persistTemporaryHistory(nextHistory)
-    if (selectedTemporaryHistoryKey === key) {
+    const expected = temporaryHistoryRef.current
+    const next = expected.filter((item) => temporaryHistoryKey(item) !== key)
+    const binding = historyBinding.current
+    const command = temporaryCommand
+    const append = appendCarriageReturn
+    const editing = isEditingTemporary
+    const pending = persistTemporaryHistory(activeTab?.profileId, expected, next, false)
+    const version = historyVersion.current
+    void pending.then((saved) => {
+      if (
+        !saved ||
+        historyBinding.current !== binding ||
+        historyVersion.current !== version ||
+        latestHistorySelection.current !== key ||
+        latestTemporaryCommand.current !== command ||
+        latestAppend.current !== append ||
+        latestHistoryEditing.current !== editing
+      )
+        return
       setSelectedTemporaryHistoryKey(null)
       setTemporaryCommand('')
       setAppendCarriageReturn(true)
       setIsEditingTemporary(true)
       setTemporaryEditorVersion((version) => version + 1)
-    }
+    })
   }
 
   const handleTemporaryHistoryClear = () => {
-    temporaryHistoryRef.current = []
-    setTemporaryHistory([])
-    persistTemporaryHistory([])
-    setSelectedTemporaryHistoryKey(null)
-    setTemporaryCommand('')
-    setAppendCarriageReturn(true)
-    setIsEditingTemporary(true)
-    setTemporaryEditorVersion((version) => version + 1)
+    const expected = temporaryHistoryRef.current
+    const binding = historyBinding.current
+    const selection = selectedTemporaryHistoryKey
+    const command = temporaryCommand
+    const append = appendCarriageReturn
+    const editing = isEditingTemporary
+    const pending = persistTemporaryHistory(activeTab?.profileId, expected, [], false)
+    const version = historyVersion.current
+    void pending.then((saved) => {
+      if (
+        !saved ||
+        historyBinding.current !== binding ||
+        historyVersion.current !== version ||
+        latestHistorySelection.current !== selection ||
+        latestTemporaryCommand.current !== command ||
+        latestAppend.current !== append ||
+        latestHistoryEditing.current !== editing
+      )
+        return
+      setSelectedTemporaryHistoryKey(null)
+      setTemporaryCommand('')
+      setAppendCarriageReturn(true)
+      setIsEditingTemporary(true)
+      setTemporaryEditorVersion((version) => version + 1)
+    })
   }
 
   const handleRun = () => {
@@ -303,10 +422,13 @@ export function CommandCenter({
       return
     }
     if (isLocal) {
+      const binding = historyBinding.current
       setIsSending(true)
       void onSendTerminalCommand(previewCommand, { appendCarriageReturn }, 'current', [])
         .catch(() => undefined)
-        .finally(() => setIsSending(false))
+        .finally(() => {
+          if (historyBinding.current === binding) setIsSending(false)
+        })
       return
     }
     const args = paramIndexes.map((index) => paramValues[index] ?? '')
@@ -341,13 +463,23 @@ export function CommandCenter({
       return
     }
     const command = temporaryCommand.trim()
+    const binding = historyBinding.current
+    const source = { profile: activeTab?.profileId, history: temporaryHistoryRef.current }
     setIsSending(true)
     void onSendTerminalCommand(command, { appendCarriageReturn }, sendScope, selectedTabIds)
       .then(() => {
-        addTemporaryHistoryEntry(command, appendCarriageReturn)
+        addTemporaryHistoryEntry(
+          command,
+          appendCarriageReturn,
+          undefined,
+          true,
+          historyBinding.current === binding ? undefined : source
+        )
       })
       .catch(() => undefined)
-      .finally(() => setIsSending(false))
+      .finally(() => {
+        if (historyBinding.current === binding) setIsSending(false)
+      })
   }
 
   const handleTemporaryHistorySelect = (entry: TemporaryHistoryEntry) => {
@@ -371,9 +503,27 @@ export function CommandCenter({
       return
     }
 
-    const savedEntry = addTemporaryHistoryEntry(command, appendCarriageReturn, selectedTemporaryHistoryKey ?? undefined)
-    setSelectedTemporaryHistoryKey(temporaryHistoryKey(savedEntry))
-    setIsEditingTemporary(false)
+    const binding = historyBinding.current
+    const draft = temporaryCommand
+    const append = appendCarriageReturn
+    const selection = selectedTemporaryHistoryKey
+    const editing = isEditingTemporary
+    const { entry, saved } = addTemporaryHistoryEntry(command, append, selectedTemporaryHistoryKey ?? undefined)
+    const version = historyVersion.current
+    void saved.then((ok) => {
+      if (
+        !ok ||
+        historyBinding.current !== binding ||
+        historyVersion.current !== version ||
+        latestTemporaryCommand.current !== draft ||
+        latestAppend.current !== append ||
+        latestHistorySelection.current !== selection ||
+        latestHistoryEditing.current !== editing
+      )
+        return
+      setSelectedTemporaryHistoryKey(temporaryHistoryKey(entry))
+      setIsEditingTemporary(false)
+    })
   }
 
   const handleSaveTemporaryToCommandManager = () => {

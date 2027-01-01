@@ -790,3 +790,52 @@ async fn discard_import_plan_via_web_rpc_preserves_other_plans() {
     assert!(!plans.contains_key(first));
     assert!(plans.contains_key(second));
 }
+
+#[tokio::test]
+async fn history_compare_and_set_rpc_preserves_newer_entries() {
+    let temp = TempDirGuard::new("fileterm-web-history-cas");
+    let router = build_router(test_state(&temp));
+    let call = |command: &str, args: Value| {
+        Request::builder()
+            .method("POST")
+            .uri("/api/rpc")
+            .header(HOST, "127.0.0.1:18420")
+            .header(ORIGIN, "http://127.0.0.1:18420")
+            .header("content-type", "application/json")
+            .body(Body::from(
+                serde_json::to_vec(&json!({ "command": command, "args": args })).unwrap(),
+            ))
+            .unwrap()
+    };
+    let send = |next: &str| {
+        call(
+            "app_compare_and_set_terminal_command_history",
+            json!({
+                "profileId": "profile", "expected": [], "entries": [{"command": next, "createdAt": 1}]
+            }),
+        )
+    };
+    let first = router.clone().oneshot(send("first")).await.unwrap();
+    assert_eq!(first.status(), StatusCode::OK);
+    let body: Value =
+        serde_json::from_slice(&axum::body::to_bytes(first.into_body(), 4096).await.unwrap())
+            .unwrap();
+    assert_eq!(body["data"], true);
+    let stale = router.clone().oneshot(send("stale")).await.unwrap();
+    assert_eq!(stale.status(), StatusCode::OK);
+    let body: Value =
+        serde_json::from_slice(&axum::body::to_bytes(stale.into_body(), 4096).await.unwrap())
+            .unwrap();
+    assert_eq!(body["data"], false);
+    let read = router
+        .oneshot(call(
+            "app_get_terminal_command_history",
+            json!({"profileId": "profile"}),
+        ))
+        .await
+        .unwrap();
+    let body: Value =
+        serde_json::from_slice(&axum::body::to_bytes(read.into_body(), 4096).await.unwrap())
+            .unwrap();
+    assert_eq!(body["data"], json!([{"command":"first", "createdAt":1}]));
+}

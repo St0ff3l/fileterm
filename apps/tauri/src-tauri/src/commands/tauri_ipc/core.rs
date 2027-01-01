@@ -240,6 +240,21 @@ pub fn app_set_terminal_command_history(
 }
 
 #[tauri::command]
+pub fn app_compare_and_set_terminal_command_history(
+    app: AppHandle,
+    profile_id: String,
+    expected: Vec<shared::TerminalCommandHistoryEntry>,
+    entries: Vec<shared::TerminalCommandHistoryEntry>,
+) -> Result<bool, AppError> {
+    shared::app_compare_and_set_terminal_command_history(
+        crate::runtime_app(&app),
+        profile_id,
+        expected,
+        entries,
+    )
+}
+
+#[tauri::command]
 pub fn app_get_path_bookmarks(
     app: AppHandle,
     scope: String,
