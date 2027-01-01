@@ -39,6 +39,7 @@ wide_cases = {
     "settings-sync-password",
     "settings-agent",
     "settings-updates",
+    "settings-update-route-remove",
     "settings-ai",
     "settings-ai-actions",
     "settings-ai-auto",
@@ -1054,6 +1055,10 @@ with sync_playwright() as playwright:
                         versions.blur()
                     page.mouse.move(0, 0)
                     page.wait_for_timeout(320)
+                elif case_id == "settings-update-route-remove":
+                    page.get_by_role("button", name="移除 gh-proxy.com").click()
+                    page.get_by_role("dialog").filter(has_text="移除这条线路").wait_for()
+                    assert "https://gh-proxy.com" in page.get_by_role("dialog").inner_text()
                 elif case_id.startswith("settings-ai"):
                     delete = page.locator(".ai-settings-footer-actions .ai-settings-danger-button")
                     delete.wait_for()

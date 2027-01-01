@@ -6364,6 +6364,26 @@
     }
   },
   {
+    "id": "settings-update-route-remove",
+    "title": "设置 · 更新线路移除确认",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".settings-modal",
+    "x": 200,
+    "y": 40,
+    "width": 1040,
+    "height": 680,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1440,
+      "height": 760
+    }
+  },
+  {
     "id": "server-update-available",
     "title": "应用更新 · 发现新版与下载入口",
     "variant": "dark",
@@ -6424,6 +6444,26 @@
     }
   },
   {
+    "id": "settings-update-route-remove",
+    "title": "设置 · 更新线路移除确认",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".settings-modal",
+    "x": 200,
+    "y": 40,
+    "width": 1040,
+    "height": 680,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1440,
+      "height": 760
+    }
+  },
+  {
     "id": "server-update-available",
     "title": "应用更新 · 发现新版与下载入口",
     "variant": "light",
@@ -6484,6 +6524,26 @@
     }
   },
   {
+    "id": "settings-update-route-remove",
+    "title": "设置 · 更新线路移除确认",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".settings-modal",
+    "x": 200,
+    "y": 40,
+    "width": 1040,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 1440,
+      "height": 760
+    }
+  },
+  {
     "id": "server-update-available",
     "title": "应用更新 · 发现新版与下载入口",
     "variant": "light",
@@ -6537,6 +6597,26 @@
     "borderRadius": "16px",
     "headerBackground": "rgb(240, 240, 242)",
     "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 1440,
+      "height": 760
+    }
+  },
+  {
+    "id": "settings-update-route-remove",
+    "title": "设置 · 更新线路移除确认",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".settings-modal",
+    "x": 200,
+    "y": 40,
+    "width": 1040,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
     "titleColor": "rgb(46, 46, 50)",
     "viewport": {
       "width": 1440,

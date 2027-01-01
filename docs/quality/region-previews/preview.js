@@ -16,6 +16,7 @@ const samples = [
   ['settings', '外观与主题'],
   ['settings-security', '会话安全'],
   ['settings-updates', '应用更新'],
+  ['settings-update-route-remove', '更新线路 · 移除确认'],
   ['settings-sync', '配置同步'],
   ['settings-agent', 'MCP / CLI 和设置副标签'],
   ['connection-editor', '连接对象分段控件'],

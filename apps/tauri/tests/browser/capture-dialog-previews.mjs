@@ -296,6 +296,7 @@ const captureTargets = {
   'settings-agent-cli': '.settings-modal',
   'settings-agent-copied': '.settings-modal',
   'settings-updates': '.settings-modal',
+  'settings-update-route-remove': '.settings-modal',
   'settings-ai': '.settings-modal',
   'settings-ai-clear': '.settings-modal',
   'settings-ai-actions': '.settings-modal',

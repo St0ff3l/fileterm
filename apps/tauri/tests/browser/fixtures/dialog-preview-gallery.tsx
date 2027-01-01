@@ -793,6 +793,10 @@ function renderContent(id, theme) {
     )
   }
   if (id.startsWith('settings-sync')) return settings(theme, 'sync')
+  if (id === 'settings-update-route-remove')
+    return settings(theme, 'updates', false, {
+      updateRoutes: { selected: 'github', builtins: ['https://gh-proxy.com'], custom: [] }
+    })
   if (id === 'settings-updates') return settings(theme, 'updates')
   if (id.startsWith('settings-agent')) {
     const mcpAgent =
@@ -942,7 +946,7 @@ window.renderPreview = (id, mode, shape) => {
     id.startsWith('settings-file-icons') ||
     id.startsWith('settings-security') ||
     id.startsWith('settings-sync') ||
-    ['settings-local-terminal', 'settings-updates'].includes(id)
+    ['settings-local-terminal', 'settings-updates', 'settings-update-route-remove'].includes(id)
       ? {
           ...previewFileterm,
           ...serverApi,
@@ -953,6 +957,16 @@ window.renderPreview = (id, mode, shape) => {
               : id.startsWith('settings-file-icons') || id.startsWith('settings-agent')
                 ? 'darwin'
                 : serverApi.platform,
+          getUiPreferences: async () => ({
+            ...(await serverApi.getUiPreferences()),
+            ...(id === 'settings-update-route-remove'
+              ? { updateRoutes: { selected: 'github', builtins: ['https://gh-proxy.com'], custom: [] } }
+              : {})
+          }),
+          onUpdateStatus: (listener) => {
+            if (id === 'settings-update-route-remove') listener({ state: 'idle', updateMode: 'in-app' })
+            return noop
+          },
           getMcpAgentSetup: async () => agentSetup,
           setUiPreferences: async (patch) => patch,
           writeClipboardText: async () => {},
@@ -999,7 +1013,11 @@ window.renderPreview = (id, mode, shape) => {
             provider: 'custom',
             remotePath: 'fileterm-connections.json'
           }),
-          getUpdateStatus: async () => updatePreviews[id] ?? { state: 'idle', updateMode: 'release-page' }
+          getUpdateStatus: async () =>
+            updatePreviews[id] ?? {
+              state: 'idle',
+              updateMode: id === 'settings-update-route-remove' ? 'in-app' : 'release-page'
+            }
         }
       : id.startsWith('settings')
         ? undefined
