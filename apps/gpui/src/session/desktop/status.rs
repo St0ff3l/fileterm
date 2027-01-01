@@ -34,31 +34,53 @@ fn detail(session: &Value, failed: bool, masked: bool, zh: bool) -> String {
     static TIMEOUT: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(r"timed out|timeout|etimedout|os error (?:10060|110)\b|超时").unwrap()
     });
+    static ADDRESS: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r#"(?i)\bhost="([^"]+)"\s+port=(\d+)\b"#).unwrap());
+    static PREFIX: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"(?i)^(?:Telnet|Remote desktop) connect failed:\s*").unwrap());
+    let address = ADDRESS
+        .captures(summary)
+        .map(|c| format!("{}:{}", &c[1], &c[2]));
+    let endpoint = address.as_deref().unwrap_or(endpoint);
     let target = if masked || endpoint.is_empty() {
-        tr(zh, "远端电脑", "the remote computer")
+        tr(zh, "远端电脑", "the remote computer").to_string()
+    } else if zh {
+        format!("远端电脑 {endpoint}")
     } else {
-        endpoint
+        format!("remote computer {endpoint}")
+    };
+    let gap = if masked || endpoint.is_empty() {
+        ""
+    } else {
+        " "
     };
     let hint = if UNREACHABLE.is_match(&lower) {
         if zh {
-            format!("无法连接{target}。请确认电脑已开机并接入网络，再检查 VPN 和路由。")
+            format!(
+                "无法连接{target}。电脑可能已关机或当前网络无法到达它。请确认电脑已开机并接入网络，再检查 VPN 和路由。"
+            )
         } else {
             format!(
-                "Could not reach {target}. Check that it is on and connected, then check the VPN and routing."
+                "Could not reach {target}. It may be powered off or unavailable on the current network. Check that it is on and connected, then check the VPN and routing."
             )
         }
     } else if REFUSED.is_match(&lower) {
         if zh {
-            format!("{target} 拒绝了连接。请确认远程桌面服务已启用，并检查端口和防火墙。")
+            format!("{target}{gap}拒绝了连接。请确认远程桌面服务已启用，并检查端口和防火墙。")
         } else {
             format!(
-                "Connection refused by {target}. Check that its Remote Desktop service is enabled, and verify the port and firewall."
+                "{} refused the connection. Check that its Remote Desktop service is enabled, and verify the port and firewall.",
+                if masked || endpoint.is_empty() {
+                    "The remote computer".into()
+                } else {
+                    format!("Remote computer {endpoint}")
+                }
             )
         }
     } else if TIMEOUT.is_match(&lower) {
         if zh {
             format!(
-                "连接{target}超时。请确认电脑已开机并接入网络，再检查 VPN、路由、防火墙和远程桌面端口。"
+                "连接{target}{gap}超时。请确认电脑已开机并接入网络，再检查 VPN、路由、防火墙和远程桌面端口。"
             )
         } else {
             format!(
@@ -73,16 +95,17 @@ fn detail(session: &Value, failed: bool, masked: bool, zh: bool) -> String {
         )
         .into();
     } else {
-        return summary.into();
+        return crate::editor::localize_connection_error(summary, zh);
     };
     if masked {
         return hint;
     }
-    let raw = summary
-        .strip_prefix("Remote desktop connect failed:")
-        .unwrap_or(summary)
-        .trim();
-    format!("{hint} {raw}")
+    let raw = PREFIX.replace(summary, "");
+    if zh {
+        format!("{hint}系统信息：{raw}")
+    } else {
+        format!("{hint} System detail: {raw}")
+    }
 }
 
 impl Workspace {
@@ -95,20 +118,21 @@ impl Workspace {
             .items_center()
             .justify_center()
             .px(unit(16.))
-            .text_color(p.muted);
-        if session["connected"] == true {
-            return area.child(tr(
-                zh,
-                "正在等待远端画面…",
-                "Waiting for the remote display…",
-            ));
-        }
-        if tab["status"] == "connecting" {
-            return area.child(tr(
-                zh,
-                "正在连接远程桌面…",
-                "Connecting to the remote desktop…",
-            ));
+            .text_color(p.faint);
+        if session["connected"] == true || tab["status"] == "connecting" {
+            let label = if session["connected"] == true {
+                tr(zh, "正在等待远端画面…", "Waiting for the remote display…")
+            } else {
+                tr(zh, "正在连接远程桌面…", "Connecting to the remote desktop…")
+            };
+            return area.child(
+                div()
+                    .id("desktop-status")
+                    .test_support()
+                    .role(Role::Status)
+                    .py(unit(10.))
+                    .child(label),
+            );
         }
         let failed = tab["status"] == "error";
         let title = if failed {
@@ -123,8 +147,9 @@ impl Workspace {
             zh,
         );
         area.child(
-            div()
+            crate::ui::inline_notice(div())
                 .id("desktop-disconnected")
+                .role(Role::Alert)
                 .test_support()
                 .flex()
                 .items_start()
@@ -133,9 +158,7 @@ impl Workspace {
                 .px(unit(16.))
                 .py(unit(14.))
                 .gap(unit(10.))
-                .border_1()
                 .border_color(p.danger.opacity(0.25))
-                .rounded(unit(10.))
                 .bg(p.panel.blend(p.danger.opacity(0.08)))
                 .child(
                     div()
@@ -143,12 +166,8 @@ impl Workspace {
                         .flex()
                         .items_center()
                         .justify_center()
-                        .size(unit(18.))
-                        .rounded_full()
-                        .bg(p.danger)
-                        .text_color(p.panel)
-                        .font_weight(FontWeight::BOLD)
-                        .child("!"),
+                        .size(unit(20.))
+                        .child(icon("material-error", 18., p.danger)),
                 )
                 .child(
                     div()
@@ -161,13 +180,14 @@ impl Workspace {
                             div()
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .line_height(unit(20.))
-                                .text_size(text(13.))
+                                .text_size(text(12.))
                                 .text_color(p.text)
                                 .child(title),
                         )
                         .child(
                             div()
-                                .text_size(text(12.))
+                                .text_size(text(11.))
+                                .line_height(text(16.5))
                                 .text_color(p.muted)
                                 .child(message),
                         ),
@@ -179,6 +199,18 @@ impl Workspace {
 mod tests {
     use super::detail;
     use serde_json::json;
+    #[test]
+    fn hints_use_reported_endpoint_and_keep_private_diagnostics_hidden() {
+        let session = json!({"accessHost":"fallback:3389","summary":r#"REMOTE DESKTOP connect failed: host="office.example" port=3390 connection refused"#});
+        let message = detail(&session, true, false, true);
+        assert!(message.starts_with("远端电脑 office.example:3390 拒绝了连接。"));
+        assert!(message.contains("系统信息：host="));
+        let hidden = detail(&session, true, true, true);
+        assert!(!hidden.contains("office") && !hidden.contains("fallback"));
+        let cert = json!({"summary":"RDP certificate was not trusted"});
+        assert!(detail(&cert, true, false, true).contains("证书"));
+        assert!(detail(&cert, true, true, true).contains("已隐藏"));
+    }
     #[test]
     fn disconnect_filters_address_and_localizes_masked_errors() {
         let mut session = json!({"accessHost":"demo.example:3389","summary":"user@demo.example"});
@@ -195,5 +227,69 @@ mod tests {
             assert!(!hidden.contains("demo.example"));
             assert!(detail(&session, true, false, false).contains("demo.example"));
         }
+    }
+
+    #[gpui_kit::test]
+    fn offline_first_open_keeps_controls_without_reading_frames(cx: &mut gpui_kit::TestAppContext) {
+        use gpui_kit::test::TestWindowExt;
+        let (view, cx, root) = crate::visual::open_workspace(cx);
+        let id = "terminal-demo";
+        cx.update(|w, cx| {
+            view.update(cx, |ws, cx| {
+                ws.desktop_fixture("rdp", w, cx);
+                ws.sessions.active = None;
+                ws.sync_desktop(w, cx);
+                ws.sessions.desktop_settings.clear();
+                ws.sessions.active = Some(id.to_owned());
+                ws.sessions.snapshot["sessions"][id]["connected"] = false.into();
+                ws.sessions.tabs[0]["status"] = "error".into();
+                ws.sync_desktop(w, cx);
+                let d = ws.sessions.desktop.as_ref().unwrap();
+                assert!(d.frames.is_none() && d.surface.is_none() && d.images.is_empty());
+                assert!(ws.sessions.desktop_settings.contains_key(id));
+                cx.notify();
+            });
+            w.render_frame(cx);
+            w.find("desktop-disconnected");
+            let viewport = view
+                .read(cx)
+                .sessions
+                .desktop
+                .as_ref()
+                .unwrap()
+                .resize
+                .viewport
+                .get();
+            assert!(viewport.width > gpui_kit::px(0.) && viewport.height > gpui_kit::px(0.));
+            w.find("desktop-type-text");
+            w.find("desktop-audio");
+            w.click("desktop-display", cx);
+            w.render_frame(cx);
+            w.find("desktop-resolution-panel");
+            w.find("desktop-custom-apply");
+            view.update(cx, |ws, cx| {
+                ws.desktop_connection_task(
+                    id,
+                    async { Err(fileterm_lib::AppError::Command("test reconnect".into())) },
+                    w,
+                    cx,
+                );
+                assert!(ws.sessions.desktop_settings[id].connection_busy);
+            });
+        });
+        crate::visual::run_until(&view, cx, std::time::Duration::from_secs(4), |_, cx| {
+            !view.read(cx).sessions.desktop_settings[id].connection_busy
+        });
+        cx.update(|w, cx| {
+            view.update(cx, |ws, cx| {
+                ws.sessions.snapshot["sessions"][id]["connected"] = true.into();
+                ws.sync_desktop(w, cx);
+                assert!(ws.sessions.desktop.as_ref().unwrap().frames.is_some());
+                ws.store.locked = true;
+                ws.sync_desktop(w, cx);
+                assert!(ws.sessions.desktop.is_none());
+            })
+        });
+        std::fs::remove_dir_all(root).unwrap();
     }
 }

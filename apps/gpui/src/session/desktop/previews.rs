@@ -5,7 +5,7 @@ use gpui_kit::{HeadlessAppContext, test::TestWindowExt};
 use std::path::Path;
 use std::time::Duration;
 
-struct Toolbar(Entity<Workspace>);
+struct Toolbar(Entity<Workspace>, bool);
 impl Render for Toolbar {
     fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.0.update(cx, |ws, cx| {
@@ -18,7 +18,12 @@ impl Render for Toolbar {
                 .line_height(crate::ui::text(20.))
                 .text_color(ws.palette.text)
                 .bg(ws.palette.bg)
-                .child(ws.desktop_toolbar("terminal-demo", &ws.sessions.tabs[0], w, cx))
+                .when(self.1, |el| {
+                    el.child(ws.desktop_view("terminal-demo", w, cx))
+                })
+                .when(!self.1, |el| {
+                    el.child(ws.desktop_toolbar("terminal-demo", &ws.sessions.tabs[0], w, cx))
+                })
         })
     }
 }
@@ -42,53 +47,86 @@ fn record(app: &mut HeadlessAppContext, view: &Entity<Workspace>, dir: &Path) {
         "desktop-rdp-screenshot-busy",
         "desktop-vnc-readonly",
         "desktop-rdp-reconnecting",
+        "desktop-rdp-status-connecting",
+        "desktop-rdp-status-waiting",
+        "desktop-rdp-status-disconnected",
+        "desktop-rdp-status-display",
+        "desktop-rdp-status-refused",
+        "desktop-rdp-status-certificate",
     ] {
         let screenshot = name.contains("screenshot");
         let folders = name.contains("folders");
         let busy = name.ends_with("reconnecting");
+        let status = name.strip_prefix("desktop-rdp-status-");
         let id = "terminal-demo";
+        let display = status == Some("display");
         let region = app
-            .open_window(size(px(1060.), px(340.)), |w, cx| {
-                cx.set_reduce_motion(true);
-                view.update(cx, |ws, cx| {
-                    ws.desktop_fixture(if name.contains("vnc") { "vnc" } else { "rdp" }, w, cx);
-                    ws.sessions.desktop.as_mut().unwrap().screenshot_busy =
-                        screenshot && name.ends_with("busy");
-                    let o = ws.sessions.desktop_settings.get_mut(id).unwrap();
-                    if name.ends_with("-push") {
-                        o.pending.insert(super::toolbar::Key::Send);
-                    }
-                    o.connection_busy = busy;
-                    o.sync_clipboard = true;
-                    o.read_only = name.ends_with("readonly");
-                    let clipboard = &mut ws.sessions.desktop.as_mut().unwrap().clipboard;
-                    clipboard.file_busy = name.ends_with("-files");
-                    if name.ends_with("-download") {
-                        clipboard.download_busy = true;
-                        clipboard.preview_files =
-                            [("archive.zip", 1 << 30, false), ("Projects", 0, true)]
-                                .into_iter()
-                                .enumerate()
-                                .map(|(i, (name, size, is_directory))| {
-                                    super::native_desktop::RemoteClipboardFile {
-                                        index: i as u32,
-                                        name: name.into(),
-                                        size,
-                                        is_directory,
-                                    }
-                                })
-                                .collect();
-                    }
-                });
-                let scene = cx.new(|_| Toolbar(view.clone()));
-                cx.new(|cx| gpui_kit::base::Root::new(scene, w, cx))
-            })
+            .open_window(
+                size(px(1060.), px(if display { 680. } else { 340. })),
+                |w, cx| {
+                    cx.set_reduce_motion(true);
+                    view.update(cx, |ws, cx| {
+                        ws.desktop_fixture(if name.contains("vnc") { "vnc" } else { "rdp" }, w, cx);
+                        ws.sessions.desktop.as_mut().unwrap().screenshot_busy =
+                            screenshot && name.ends_with("busy");
+                        if let Some(state) = status {
+                            ws.sessions.desktop.as_mut().unwrap().size = (0, 0);
+                            ws.sessions.tabs[0]["status"] = match state {
+                                "connecting" => "connecting",
+                                "waiting" => "connected",
+                                "disconnected" | "display" => "disconnected",
+                                _ => "error",
+                            }
+                            .into();
+                            let session = &mut ws.sessions.snapshot["sessions"][id];
+                            session["connected"] = (state == "waiting").into();
+                            session["accessHost"] = "demo.example:3389".into();
+                            session["summary"] = match state {
+                                "refused" => "Remote desktop connect failed: Connection refused",
+                                "certificate" => "RDP certificate was not trusted",
+                                _ => "Disconnected",
+                            }
+                            .into();
+                        }
+                        let o = ws.sessions.desktop_settings.get_mut(id).unwrap();
+                        if name.ends_with("-push") {
+                            o.pending.insert(super::toolbar::Key::Send);
+                        }
+                        o.connection_busy = busy;
+                        o.sync_clipboard = true;
+                        o.read_only = name.ends_with("readonly");
+                        let clipboard = &mut ws.sessions.desktop.as_mut().unwrap().clipboard;
+                        clipboard.file_busy = name.ends_with("-files");
+                        if name.ends_with("-download") {
+                            clipboard.download_busy = true;
+                            clipboard.preview_files =
+                                [("archive.zip", 1 << 30, false), ("Projects", 0, true)]
+                                    .into_iter()
+                                    .enumerate()
+                                    .map(|(i, (name, size, is_directory))| {
+                                        super::native_desktop::RemoteClipboardFile {
+                                            index: i as u32,
+                                            name: name.into(),
+                                            size,
+                                            is_directory,
+                                        }
+                                    })
+                                    .collect();
+                        }
+                    });
+                    let scene = cx.new(|_| Toolbar(view.clone(), status.is_some()));
+                    cx.new(|cx| gpui_kit::base::Root::new(scene, w, cx))
+                },
+            )
             .unwrap();
         app.simulate_window_scale_factor_change(region.into(), 1.25);
         app.run_until_parked();
         app.update_window(region.into(), |_, w, cx| {
             w.render_frame(cx);
-            if !busy {
+            if display {
+                w.click("desktop-display", cx);
+            }
+            if !busy && status.is_none() {
                 w.click(
                     if screenshot {
                         "desktop-screenshot"
@@ -133,7 +171,7 @@ fn record(app: &mut HeadlessAppContext, view: &Entity<Workspace>, dir: &Path) {
         app.advance_clock(Duration::from_millis(300));
         app.update_window(region.into(), |_, w, cx| {
             w.render_frame(cx);
-            if !busy {
+            if !busy && status.is_none() {
                 w.find(if screenshot {
                     "desktop-screenshot-panel"
                 } else if folders {
@@ -141,6 +179,16 @@ fn record(app: &mut HeadlessAppContext, view: &Entity<Workspace>, dir: &Path) {
                 } else {
                     "desktop-clipboard-panel"
                 });
+            }
+            if let Some(state) = status {
+                w.find(if matches!(state, "waiting" | "connecting") {
+                    "desktop-status"
+                } else {
+                    "desktop-disconnected"
+                });
+            }
+            if display {
+                w.find("desktop-resolution-panel");
             }
             capture(dir, name, w, cx);
             if screenshot {

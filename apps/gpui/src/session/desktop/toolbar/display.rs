@@ -98,12 +98,7 @@ impl Workspace {
                 d.release();
                 change.map_cmd_to_ctrl = Some(map);
             }
-            Action::Mode(mode) => {
-                change.view_mode = Some(mode.into());
-                if !legacy && !o.read_only && o.resolution == "follow" {
-                    change.resolution = Some("keep".into());
-                }
-            }
+            Action::Mode(mode) => change.view_mode = Some(mode.into()),
             Action::Custom(width, height) => change.resolution = Some(format!("{width}x{height}")),
             Action::Rate(rate) => change.frame_rate = Some(rate),
             Action::Resolution("follow") if legacy => {
@@ -116,7 +111,7 @@ impl Workspace {
             Action::Resolution(value) => change.resolution = Some(value.into()),
             Action::Retina => change.retina_scale = Some(retina),
             Action::Scale(value) => change.rdp_scale = Some(value),
-            Action::Layout(mode) if d.size.0 > 0 && d.size.1 > 0 => {
+            Action::Layout(mode) => {
                 d.release();
                 change.monitor_layout = Some(mode.into());
             }
@@ -198,6 +193,9 @@ impl Workspace {
                 let Some(d) = ws.sessions.desktop.as_mut().filter(|d| d.id == id) else {
                     return;
                 };
+                if matches!(action, Action::Layout(_)) && d.size == (0, 0) {
+                    return;
+                }
                 let Some(surface) = d
                     .surface
                     .clone()
@@ -427,6 +425,65 @@ impl Workspace {
 #[cfg(test)]
 mod tests {
     use super::{Action, Options, can_apply, reconnect};
+
+    #[gpui_kit::test]
+    fn offline_display_changes_persist_without_resetting_follow(cx: &mut gpui_kit::TestAppContext) {
+        use crate::visual::{open_workspace, run_until};
+        use serde_json::json;
+        for (action, field, value) in [
+            (Action::Layout("dual"), "rdpMonitorLayout", "dual"),
+            (Action::Mode("actual"), "desktopViewMode", "actual"),
+        ] {
+            let (view, cx, root) = open_workspace(cx);
+            let id = cx.update(|w, cx| {
+                view.update(cx, |ws, cx| {
+                    use fileterm_lib::runtime::{AppHandle, StandaloneRuntime};
+                    ws.store.app = AppHandle::from_gpui(StandaloneRuntime::new(
+                        root.clone(),
+                        root.clone(),
+                        root.clone(),
+                    ));
+                    let profile = json!({
+                        "name":"Preview", "group":"开发环境", "remotePath":".",
+                        "type":"rdp", "host":"demo.example", "port":3389,
+                        "desktopResolution":"follow"
+                    });
+                    let id = ws.store.save_profile(None, profile).unwrap();
+                    ws.desktop_fixture("rdp", w, cx);
+                    ws.store.reload().unwrap();
+                    ws.sessions.tabs[0]["profileId"] = id.clone().into();
+                    ws.sessions.snapshot["workspaceRevision"] = 200.into();
+                    ws.sessions.snapshot["sessions"]["terminal-demo"]["connected"] = false.into();
+                    ws.sessions.desktop_settings.clear();
+                    ws.sync_desktop(w, cx);
+                    ws.desktop_action("terminal-demo", action, w, cx);
+                    assert!(
+                        !ws.sessions.desktop_settings["terminal-demo"]
+                            .pending
+                            .is_empty()
+                    );
+                    id
+                })
+            });
+            run_until(&view, cx, std::time::Duration::from_secs(5), |_, cx| {
+                let ws = view.read(cx);
+                ws.sessions
+                    .desktop_settings
+                    .get("terminal-demo")
+                    .is_none_or(|o| o.pending.is_empty())
+            });
+            cx.update(|_, cx| {
+                view.update(cx, |ws, _| {
+                    assert!(ws.error.is_none(), "{:?}", ws.error);
+                    ws.store.reload().unwrap();
+                    let profile = ws.store.profiles.iter().find(|p| p["id"] == id).unwrap();
+                    assert_eq!(profile[field], value);
+                    assert_eq!(profile["desktopResolution"], "follow");
+                })
+            });
+            std::fs::remove_dir_all(root).unwrap();
+        }
+    }
 
     #[test]
     fn pending_or_failed_layout_keeps_the_current_crop_until_reconnect() {

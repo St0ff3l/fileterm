@@ -642,3 +642,5 @@ cargo test --locked --manifest-path apps/tauri/src-tauri/Cargo.toml --no-fail-fa
 第 41 批补充[原生保存与桌面截图](../../quality/gpui-parity/native-save.md)。三端系统面板和跨操作队列仍待验证。
 
 第 42 批记录[远程桌面工具栏并发与剪贴板](../../quality/gpui-parity/desktop-session.md)，首帧重建时序另列 6.17。
+
+第 43 批核对[首帧重试、离线重连和显示配置](../../quality/gpui-parity/desktop-session.md#617-重连后的首帧与后台帧)，新增六组状态对照。混合 DPI、真实断线与三端验收见[路径清单](../../quality/gpui-parity/paths.md)。

@@ -37,3 +37,25 @@
 ### 6.17 重连后的首帧与后台帧
 
 [Tauri 帧循环](../../../apps/tauri/src/renderer/features/workspace/use-desktop-frame-loop.ts)在切换时处理已预读的数据，代次变化时清除输入状态。[GPUI 同步](../../../apps/gpui/src/session/desktop/mod.rs)重新附加后请求完整帧，按代次过滤旧结果。[共享运行时](../../../crates/fileterm-runtime/src/sessions/desktop/mod.rs)先登记帧句柄，[原生读取](../../../crates/fileterm-runtime/src/commands/native_desktop.rs)在句柄关闭时结束。初查发现附加任务返回空时直接退出，同标签无句柄也可能进入复用分支。需构造延迟登记、断开重建、后台切回及锁屏时序，确认是否可达，尚未判为已修复。
+
+第 43 批补证。[Tauri IPC](../../../apps/tauri/src-tauri/src/commands/tauri_ipc/desktop.rs)无句柄时返回空帧或未就绪，前端继续等待。GPUI 原先只附加一次，现在每 250 ms 重试缺失或关闭的句柄，切换、锁屏、断开时释放读取任务。模拟时钟覆盖 249 ms 未重试、下一毫秒恢复与取消。运行时正常先登记，未在真实主机复现登记延迟，后台切回仍需实机压测。
+
+### 6.18 首次失败与重连
+
+[Tauri 工作区](../../../apps/tauri/src/renderer/features/workspace/remote-desktop-workspace.tsx)未连接时保留工具栏。[GPUI](../../../apps/gpui/src/session/desktop/mod.rs)原来只有连上后才初始化选项，首次失败时重连找不到选项。现将工具栏状态与帧任务分离。[提示和测试](../../../apps/gpui/src/session/desktop/status.rs)覆盖离线打开菜单、重连失败、恢复和锁屏。诊断优先使用错误中报告的端点，保留隐私过滤与证书提示，区分状态和警报。
+
+### 6.19 离线显示菜单与保存
+
+[Tauri 菜单](../../../apps/tauri/src/renderer/features/workspace/remote-desktop-toolbar-menus.tsx)与工作区按配置提供操作。[GPUI 菜单](../../../apps/gpui/src/session/desktop/toolbar/resolution.rs)对齐无画面尺寸、默认自定义值、图标和输入高度。[保存](../../../apps/gpui/src/session/desktop/toolbar/display.rs)切换视图不再重置跟随窗口。无帧时允许保存布局，跳过实时应用。写入经过[共享配置服务](../../../crates/fileterm-runtime/src/services/profile_ops/profiles.rs)。
+
+### 6.20 旧版 RDP 离线跟随窗口
+
+Tauri 的 ResizeObserver 在等待与失败状态继续测量，[尺寸换算](../../../apps/tauri/src/renderer/features/workspace/desktop-display.ts)拒绝零尺寸。GPUI 原先只在有画面时测量。现在状态页也记录工具栏下方区域，沿用[原有换算](../../../apps/gpui/src/session/desktop/resize.rs)。断线时不主动发起重连。真实旧版服务端及混合 DPI 待验。
+
+[六组并排预览](../region-previews/index.html?client=compare&q=desktop-rdp-status)包括连接中、等待画面、断开、拒绝、证书和离线显示菜单。Tauri 使用真实工具栏并在夹具中复现状态区，GPUI 渲染工作区。预览使用合成会话，不能证明真实认证、后台恢复和跨屏操作。
+
+离线回归使用临时目录和 GPUI 原生运行时，分别保存双屏布局和实际尺寸，重新读取后验证字段与原来的 follow。默认 Web 测试运行时不提供原生桌面命令。另验状态页视口非零和尺寸换算，未模拟旧版服务器端重连结果。
+
+### 6.21 匹配本机显示器（待续）
+
+[Tauri 原生枚举](../../../apps/tauri/src-tauri/src/commands/tauri_ipc/desktop_media.rs)逐屏读取物理位置、尺寸与缩放。[GPUI](../../../apps/gpui/src/session/desktop/toolbar/display.rs)在 Windows 询问各屏 DPI，其他平台沿用窗口缩放。继续核对屏幕插拔、主屏变更、应用失败和裁切的坐标映射。

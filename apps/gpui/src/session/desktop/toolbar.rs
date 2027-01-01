@@ -571,7 +571,7 @@ impl Workspace {
                 tool(
                     "desktop-reconnect",
                     "app-rotate-ccw",
-                    tr(zh, "重新连接", "Reconnect"),
+                    tr(zh, "重连", "Reconnect"),
                 )
                 .disabled(connecting)
                 .on_click(cx.listener(move |ws, _, w, cx| {

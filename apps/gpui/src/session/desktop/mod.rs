@@ -59,6 +59,19 @@ impl Options {
     }
 }
 
+// The tab snapshot can arrive before its frame handle. Dropping Desktop cancels this wait.
+async fn wait_for_surface<T>(
+    executor: &BackgroundExecutor,
+    mut lookup: impl AsyncFnMut() -> Option<T>,
+) -> T {
+    loop {
+        if let Some(surface) = lookup().await {
+            return surface;
+        }
+        executor.timer(Duration::from_millis(250)).await;
+    }
+}
+
 struct Tile {
     data: Arc<RenderImage>,
     width: u16,
@@ -129,7 +142,7 @@ pub(super) struct Desktop {
     stats: stats::Stats,
     audio: audio::Audio,
     volume_control: Option<toolbar::volume::VolumeControl>,
-    _task: Task<()>,
+    frames: Option<Task<()>>,
 }
 
 impl Desktop {
@@ -275,14 +288,15 @@ impl Workspace {
             .sessions
             .active
             .as_ref()
-            .filter(|id| {
-                !self.store.locked
-                    && self.sessions.is_desktop()
-                    && self.sessions.snapshot["sessions"][*id]["connected"] == true
-            })
+            .filter(|_| !self.store.locked && self.sessions.is_desktop())
             .cloned();
+        // A failed first connection still needs toolbar settings and a reconnect action.
+        let connected = active
+            .as_ref()
+            .is_some_and(|id| self.sessions.snapshot["sessions"][id]["connected"] == true);
         if let Some(d) = &mut self.sessions.desktop
             && Some(&d.id) == active.as_ref()
+            && d.frames.is_some() == connected
             && d.surface.as_ref().is_none_or(|s| !s.closed())
         {
             if d.monitor != Monitor::All
@@ -363,95 +377,100 @@ impl Workspace {
         let audio_enabled = profile["type"] == "rdp"
             && profile["rdpStandardSecurity"] != true
             && self.sessions.snapshot["sessions"][&id]["rdpStandardSecurity"] != true;
-        let job = self
-            .store
-            .runtime
-            .spawn(native_desktop::attach(self.store.app.clone(), id.clone()));
+        let app = self.store.app.clone();
         let attach_id = id.clone();
-        let task = cx.spawn_in(w, async move |view, cx| {
-            let Ok(Some(surface)) = job.await else { return };
-            let _ = view.update_in(cx, |ws, _, cx| {
-                if let Some(d) = ws.sessions.desktop.as_mut().filter(|d| d.id == attach_id) {
-                    if let Some(o) = ws.sessions.desktop_settings.get_mut(&attach_id) {
-                        let generation = surface.generation();
-                        o.live_dual = Some((generation, o.dual(Some(generation), configured_dual)));
-                    }
-                    d.surface = Some(surface.clone());
-                    cx.notify();
-                }
-            });
-            let mut full = true;
-            loop {
-                let start = cx.background_executor().now();
-                let source = surface.clone();
-                let frame = cx
-                    .background_executor()
-                    .spawn(async move {
-                        source.next_frame(full).await.map(|(frame, read)| {
-                            let start = std::time::Instant::now();
-                            let bytes =
-                                frame.tiles.iter().map(|t| t.rgba.len() as u64).sum::<u64>();
-                            (convert(frame), bytes, read + start.elapsed())
-                        })
-                    })
-                    .await;
-                let Some(((size, tiles), bytes, read)) = frame else {
-                    let _ = view.update_in(cx, |ws, w, cx| {
-                        if let Some(d) = ws
-                            .sessions
-                            .desktop
-                            .as_mut()
-                            .filter(|d| d.owns_surface(&attach_id, surface.generation()))
-                        {
-                            d.release();
-                            d.clear(w);
-                            d.size = (0, 0);
-                            cx.notify();
+        let frames = connected.then(|| {
+            cx.spawn_in(w, async move |view, cx| {
+                let surface = wait_for_surface(cx.background_executor(), async || {
+                    native_desktop::attach(app.clone(), attach_id.clone())
+                        .await
+                        .filter(|s| !s.closed())
+                })
+                .await;
+                let _ = view.update_in(cx, |ws, _, cx| {
+                    if let Some(d) = ws.sessions.desktop.as_mut().filter(|d| d.id == attach_id) {
+                        if let Some(o) = ws.sessions.desktop_settings.get_mut(&attach_id) {
+                            let generation = surface.generation();
+                            o.live_dual =
+                                Some((generation, o.dual(Some(generation), configured_dual)));
                         }
-                    });
-                    break;
-                };
-                full = false;
-                let Some(rate) = view
-                    .update_in(cx, |ws, w, cx| {
-                        let Some(d) = &mut ws.sessions.desktop else {
-                            return None;
-                        };
-                        if !d.owns_surface(&attach_id, surface.generation()) {
-                            return None;
-                        }
-                        d.stats.record(bytes, read, cx);
-                        if d.size == (0, 0) && audio_enabled {
-                            d.audio.start(surface.clone(), cx);
-                            if let Some(o) = ws.sessions.desktop_settings.get(&d.id) {
-                                d.audio.gain(o);
-                            }
-                        }
-                        if d.size != size {
-                            d.clear(w);
-                            d.resize.clear_feedback();
-                            d.size = size;
-                        }
-                        for (key, tile) in tiles {
-                            if let Some(old) = d.images.insert(key, tile) {
-                                let _ = w.drop_image(old.data);
-                            }
-                        }
-                        let rate = ws.sessions.desktop_settings.get(&d.id)?.rate;
+                        d.surface = Some(surface.clone());
                         cx.notify();
-                        Some(rate)
-                    })
-                    .ok()
-                    .flatten()
-                else {
-                    break;
-                };
-                let remaining = Duration::from_secs_f64(1. / rate as f64)
-                    .saturating_sub(cx.background_executor().now() - start);
-                if !remaining.is_zero() {
-                    cx.background_executor().timer(remaining).await;
+                    }
+                });
+                let mut full = true;
+                loop {
+                    let start = cx.background_executor().now();
+                    let source = surface.clone();
+                    let frame = cx
+                        .background_executor()
+                        .spawn(async move {
+                            source.next_frame(full).await.map(|(frame, read)| {
+                                let start = std::time::Instant::now();
+                                let bytes =
+                                    frame.tiles.iter().map(|t| t.rgba.len() as u64).sum::<u64>();
+                                (convert(frame), bytes, read + start.elapsed())
+                            })
+                        })
+                        .await;
+                    let Some(((size, tiles), bytes, read)) = frame else {
+                        let _ = view.update_in(cx, |ws, w, cx| {
+                            if let Some(d) = ws
+                                .sessions
+                                .desktop
+                                .as_mut()
+                                .filter(|d| d.owns_surface(&attach_id, surface.generation()))
+                            {
+                                d.release();
+                                d.clear(w);
+                                d.size = (0, 0);
+                                cx.notify();
+                            }
+                        });
+                        break;
+                    };
+                    full = false;
+                    let Some(rate) = view
+                        .update_in(cx, |ws, w, cx| {
+                            let Some(d) = &mut ws.sessions.desktop else {
+                                return None;
+                            };
+                            if !d.owns_surface(&attach_id, surface.generation()) {
+                                return None;
+                            }
+                            d.stats.record(bytes, read, cx);
+                            if d.size == (0, 0) && audio_enabled {
+                                d.audio.start(surface.clone(), cx);
+                                if let Some(o) = ws.sessions.desktop_settings.get(&d.id) {
+                                    d.audio.gain(o);
+                                }
+                            }
+                            if d.size != size {
+                                d.clear(w);
+                                d.resize.clear_feedback();
+                                d.size = size;
+                            }
+                            for (key, tile) in tiles {
+                                if let Some(old) = d.images.insert(key, tile) {
+                                    let _ = w.drop_image(old.data);
+                                }
+                            }
+                            let rate = ws.sessions.desktop_settings.get(&d.id)?.rate;
+                            cx.notify();
+                            Some(rate)
+                        })
+                        .ok()
+                        .flatten()
+                    else {
+                        break;
+                    };
+                    let remaining = Duration::from_secs_f64(1. / rate as f64)
+                        .saturating_sub(cx.background_executor().now() - start);
+                    if !remaining.is_zero() {
+                        cx.background_executor().timer(remaining).await;
+                    }
                 }
-            }
+            })
         });
         let volume_control = audio_enabled.then(|| {
             toolbar::volume::VolumeControl::new(
@@ -482,7 +501,7 @@ impl Workspace {
             stats: Default::default(),
             audio: Default::default(),
             volume_control,
-            _task: task,
+            frames,
         });
     }
 
@@ -511,7 +530,16 @@ impl Workspace {
                 && d.id == id
                 && !self.sessions.desktop_settings[id].connection_busy
         }) else {
-            return panel.child(self.desktop_status(session, tab));
+            let mut status = self.desktop_status(session, tab);
+            if let Some(d) = self.sessions.desktop.as_ref().filter(|d| d.id == id) {
+                let viewport = d.resize.viewport.clone();
+                status = status.relative().child(
+                    canvas(move |area, _, _| viewport.set(area.size), |_, _, _, _| ())
+                        .absolute()
+                        .size_full(),
+                );
+            }
+            return panel.bg(p.terminal_surface).child(status);
         };
         let options = &self.sessions.desktop_settings[id];
         let mode = options.view_mode.clone();
@@ -700,5 +728,38 @@ fn display_scale(view: Size<Pixels>, remote: (u16, u16), mode: &str, dpr: f32) -
     } else {
         let percent = (display_factor(view, remote, mode, dpr) * dpr * 100.).round();
         format!("{percent}%")
+    }
+}
+
+#[cfg(test)]
+mod attach_tests {
+    use super::{Arc, Duration, wait_for_surface};
+    #[gpui_kit::test]
+    fn delayed_surface_retries_until_ready_and_stops_on_teardown(
+        cx: &mut gpui_kit::TestAppContext,
+    ) {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        for cancel in [false, true] {
+            let count = Arc::new(AtomicUsize::new(0));
+            let attempts = count.clone();
+            let executor = cx.executor();
+            let task = cx.foreground_executor.spawn(async move {
+                wait_for_surface(&executor, async || {
+                    (attempts.fetch_add(1, Ordering::SeqCst) == 1).then_some(())
+                })
+                .await;
+            });
+            cx.run_until_parked();
+            assert_eq!(count.load(Ordering::SeqCst), 1);
+            let _keep_alive = (!cancel).then_some(task);
+            cx.executor().advance_clock(Duration::from_millis(249));
+            cx.run_until_parked();
+            assert_eq!(count.load(Ordering::SeqCst), 1);
+            cx.executor().advance_clock(Duration::from_millis(1));
+            cx.run_until_parked();
+            cx.executor().advance_clock(Duration::from_secs(1));
+            cx.run_until_parked();
+            assert_eq!(count.load(Ordering::SeqCst), if cancel { 1 } else { 2 });
+        }
     }
 }

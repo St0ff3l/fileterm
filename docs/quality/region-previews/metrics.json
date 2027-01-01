@@ -33502,5 +33502,485 @@
       "width": 1200,
       "height": 900
     }
+  },
+  {
+    "id": "desktop-rdp-status-certificate",
+    "title": "远程桌面 · RDP 证书未受信任",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".remote-desktop",
+    "x": 0,
+    "y": 0,
+    "width": 1060,
+    "height": 340,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "desktop-rdp-status-connecting",
+    "title": "远程桌面 · RDP 正在连接",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".remote-desktop",
+    "x": 0,
+    "y": 0,
+    "width": 1060,
+    "height": 340,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "desktop-rdp-status-disconnected",
+    "title": "远程桌面 · RDP 已断开",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".remote-desktop",
+    "x": 0,
+    "y": 0,
+    "width": 1060,
+    "height": 340,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "desktop-rdp-status-refused",
+    "title": "远程桌面 · RDP 连接被拒绝",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".remote-desktop",
+    "x": 0,
+    "y": 0,
+    "width": 1060,
+    "height": 340,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "desktop-rdp-status-waiting",
+    "title": "远程桌面 · RDP 等待首帧",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".remote-desktop",
+    "x": 0,
+    "y": 0,
+    "width": 1060,
+    "height": 340,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "desktop-rdp-status-certificate",
+    "title": "远程桌面 · RDP 证书未受信任",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".remote-desktop",
+    "x": 0,
+    "y": 0,
+    "width": 1060,
+    "height": 340,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "desktop-rdp-status-connecting",
+    "title": "远程桌面 · RDP 正在连接",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".remote-desktop",
+    "x": 0,
+    "y": 0,
+    "width": 1060,
+    "height": 340,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "desktop-rdp-status-disconnected",
+    "title": "远程桌面 · RDP 已断开",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".remote-desktop",
+    "x": 0,
+    "y": 0,
+    "width": 1060,
+    "height": 340,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "desktop-rdp-status-refused",
+    "title": "远程桌面 · RDP 连接被拒绝",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".remote-desktop",
+    "x": 0,
+    "y": 0,
+    "width": 1060,
+    "height": 340,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "desktop-rdp-status-waiting",
+    "title": "远程桌面 · RDP 等待首帧",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".remote-desktop",
+    "x": 0,
+    "y": 0,
+    "width": 1060,
+    "height": 340,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "desktop-rdp-status-certificate",
+    "title": "远程桌面 · RDP 证书未受信任",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".remote-desktop",
+    "x": 0,
+    "y": 0,
+    "width": 1060,
+    "height": 340,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "desktop-rdp-status-connecting",
+    "title": "远程桌面 · RDP 正在连接",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".remote-desktop",
+    "x": 0,
+    "y": 0,
+    "width": 1060,
+    "height": 340,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "desktop-rdp-status-disconnected",
+    "title": "远程桌面 · RDP 已断开",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".remote-desktop",
+    "x": 0,
+    "y": 0,
+    "width": 1060,
+    "height": 340,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "desktop-rdp-status-refused",
+    "title": "远程桌面 · RDP 连接被拒绝",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".remote-desktop",
+    "x": 0,
+    "y": 0,
+    "width": 1060,
+    "height": 340,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "desktop-rdp-status-waiting",
+    "title": "远程桌面 · RDP 等待首帧",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".remote-desktop",
+    "x": 0,
+    "y": 0,
+    "width": 1060,
+    "height": 340,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "desktop-rdp-status-certificate",
+    "title": "远程桌面 · RDP 证书未受信任",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".remote-desktop",
+    "x": 0,
+    "y": 0,
+    "width": 1060,
+    "height": 340,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "desktop-rdp-status-connecting",
+    "title": "远程桌面 · RDP 正在连接",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".remote-desktop",
+    "x": 0,
+    "y": 0,
+    "width": 1060,
+    "height": 340,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "desktop-rdp-status-disconnected",
+    "title": "远程桌面 · RDP 已断开",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".remote-desktop",
+    "x": 0,
+    "y": 0,
+    "width": 1060,
+    "height": 340,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "desktop-rdp-status-refused",
+    "title": "远程桌面 · RDP 连接被拒绝",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".remote-desktop",
+    "x": 0,
+    "y": 0,
+    "width": 1060,
+    "height": 340,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "desktop-rdp-status-waiting",
+    "title": "远程桌面 · RDP 等待首帧",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".remote-desktop",
+    "x": 0,
+    "y": 0,
+    "width": 1060,
+    "height": 340,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "desktop-rdp-status-display",
+    "title": "远程桌面 · RDP 离线显示设置",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".remote-desktop",
+    "x": 0,
+    "y": 0,
+    "width": 1060,
+    "height": 680,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "desktop-rdp-status-display",
+    "title": "远程桌面 · RDP 离线显示设置",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".remote-desktop",
+    "x": 0,
+    "y": 0,
+    "width": 1060,
+    "height": 680,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "desktop-rdp-status-display",
+    "title": "远程桌面 · RDP 离线显示设置",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".remote-desktop",
+    "x": 0,
+    "y": 0,
+    "width": 1060,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "desktop-rdp-status-display",
+    "title": "远程桌面 · RDP 离线显示设置",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".remote-desktop",
+    "x": 0,
+    "y": 0,
+    "width": 1060,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
   }
 ]
