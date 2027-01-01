@@ -941,6 +941,19 @@ with sync_playwright() as playwright:
                         page.locator(".metric-hover-detail-tooltip").wait_for()
                 elif case_id.startswith("session-"):
                     page.locator(".workspace-loading-state").first.wait_for(state="hidden")
+                    if case_id.startswith("session-command-param"):
+                        page.locator(".command-template-select").nth(1 if case_id.endswith("-many") else 0).click()
+                        field = page.locator(".command-param-chip input").first
+                        field.wait_for()
+                        if case_id.endswith(("-focus", "-clear")):
+                            field.fill("100")
+                            clear = page.locator(".command-param-chip-clear")
+                            clear.wait_for()
+                            if case_id.endswith("-clear"):
+                                clear.click()
+                                clear.wait_for(state="hidden")
+                        page.mouse.move(0, 0)
+                        page.wait_for_timeout(400)
                     if case_id == "session-command-list":
                         page.locator(".command-template-select").nth(1).wait_for(state="visible")
                     if case_id == "session-tunnel-list":

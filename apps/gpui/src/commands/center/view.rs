@@ -7,7 +7,7 @@ use crate::{
 use gpui_kit::{Focusable, FontWeight};
 use gpui_kit::{
     KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, Role, TestSupportExt,
-    component::{Disableable, Sizable, button::ButtonVariants, scroll::ScrollableElement},
+    component::{Disableable, Sizable, button::ButtonVariants},
 };
 
 impl Center {
@@ -342,6 +342,21 @@ impl Center {
             )))
     }
 
+    pub(super) fn clear_param(&mut self, n: usize, w: &mut Window, cx: &mut Context<Self>) {
+        if self.busy.is_some() {
+            return;
+        }
+        if let Some(field) = self.params.get(&n) {
+            field.update(cx, |f, cx| f.set_value("", w, cx));
+            w.blur(cx);
+            if self.editing {
+                cx.notify();
+            } else {
+                self.update_preview(w, cx);
+            }
+        }
+    }
+
     fn preview(&self, w: &mut Window, cx: &mut Context<Self>) -> Div {
         let (zh, p) = (self.zh, self.p);
         let temporary = self.temporary_mode();
@@ -532,30 +547,115 @@ impl Center {
                 }),
         );
         if !temporary && !self.params.is_empty() {
-            let mut fields = div().flex().items_center().gap(unit(8.)).px(unit(8.));
+            let label = tr(zh, "参数", "Param");
+            let hint = format!("{label} ({})", self.params.len());
+            let mut fields = div()
+                .id("cmd-params")
+                .flex()
+                .items_center()
+                .gap(unit(6.))
+                .min_w_0()
+                .flex_1();
             for (&n, input) in &self.params {
+                let focused = input.read(cx).focus_handle(cx).is_focused(w);
+                let value = input.read(cx).value();
+                let title = if value.is_empty() {
+                    format!("[p#{n}]")
+                } else {
+                    format!("{label} {n}: {value}")
+                };
+
                 fields = fields.child(
                     div()
+                        .id(("cmd-param", n))
                         .flex()
+                        .flex_auto()
                         .items_center()
-                        .gap(unit(4.))
-                        .flex_none()
-                        .child(div().text_color(p.muted).child(format!("p#{n}")))
+                        .h(unit(20.))
+                        .min_w(unit(if focused { 180. } else { 120. }))
+                        .max_w(unit(if focused { 520. } else { 420. }))
+                        .relative()
+                        .rounded(unit(4.))
+                        .overflow_hidden()
+                        .bg(p.card)
+                        .border_1()
+                        .border_color(p.border)
+                        .hover(|d| d.border_color(p.border_strong))
+                        .when(focused, |d| p.focused_field(d, "param-ring").bg(p.inset))
+                        .test_support()
+                        .tooltip(move |w, cx| crate::ui::compact_tip(title.clone(), w, cx))
                         .child(
-                            div().w(unit(116.)).child(
-                                crate::ui::compact_input(input, p, w, cx, 28.)
-                                    .aria_label(format!("p#{n}"))
-                                    .cleanable(true)
-                                    .readonly(busy || editing),
+                            div()
+                                .flex()
+                                .flex_none()
+                                .h_full()
+                                .items_center()
+                                .px(unit(5.))
+                                .bg(p.chip)
+                                .border_r_1()
+                                .border_color(p.border)
+                                .text_size(text(10.))
+                                .text_color(p.muted)
+                                .child(format!("p#{n}")),
+                        )
+                        .child(
+                            div().flex_1().min_w_0().child(
+                                gpui_kit::Styled::h(
+                                    gpui_kit::component::input::Input::new(input),
+                                    unit(18.),
+                                )
+                                .appearance(false)
+                                .bordered(false)
+                                .py_0()
+                                .px(unit(5.))
+                                .text_size(text(9.))
+                                .line_height(text(9.))
+                                .aria_label(format!("{label} {n}"))
+                                .readonly(busy),
                             ),
-                        ),
+                        )
+                        .when(!value.is_empty(), |d| {
+                            d.child(
+                                p.action_button(("param-clear", n))
+                                    .size(unit(14.))
+                                    .mr(unit(2.))
+                                    .p_0()
+                                    .rounded_full()
+                                    .tab_index(-1)
+                                    .disabled(busy)
+                                    .map(crate::ui::button_tip(tr(zh, "清空", "Clear")))
+                                    .child(icon("window-app-close", 9., p.muted))
+                                    .on_click(
+                                        cx.listener(move |s, _, w, cx| s.clear_param(n, w, cx)),
+                                    ),
+                            )
+                        }),
                 );
             }
             panel = panel.child(
                 div()
+                    .flex()
+                    .items_center()
+                    .gap(unit(6.))
                     .flex_none()
-                    .h(unit(40.))
-                    .child(fields.overflow_x_scrollbar()),
+                    .h(unit(26.))
+                    .px(unit(8.))
+                    .bg(p.bg)
+                    .border_t_1()
+                    .border_color(p.border)
+                    .child(
+                        div()
+                            .id("cmd-param-label")
+                            .flex()
+                            .items_center()
+                            .h(unit(14.))
+                            .pr(unit(6.))
+                            .border_r_1()
+                            .border_color(p.border)
+                            .tooltip(move |w, cx| crate::ui::compact_tip(hint.clone(), w, cx))
+                            .child(icon("app-code", 11., p.muted)),
+                    )
+                    .child(scroll::horizontal(fields, &self.param_scroll, cx).test_support()),
             );
         }
         panel

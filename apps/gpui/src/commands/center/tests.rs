@@ -34,6 +34,9 @@ fn preview_delivery_and_stale_completion_are_bound_to_the_original_pane(
             s.params[&10].update(cx, |v, cx| v.set_value("ten", w, cx));
             assert_eq!(s.resolved(true, cx), "ten [p#2] ten");
             assert_eq!(s.prepare(ws.read(cx), cx).unwrap().payload, "ten  ten");
+            s.clear_param(10, w, cx);
+            assert_eq!(s.template.read(cx).value().as_ref(), "[p#10] [p#2] [p#10]");
+            assert!(!s.ready(cx));
             s.change_folder("folder".into(), w, cx);
             assert!(s.params.is_empty() && s.append);
             assert_eq!(s.visible().count(), 1);

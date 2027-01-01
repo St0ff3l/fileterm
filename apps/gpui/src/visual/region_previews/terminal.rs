@@ -157,3 +157,75 @@ fn save(w: &mut Window, name: &str, dir: &Path) {
         .save(dir.join(format!("workspace-{name}.png")))
         .unwrap();
 }
+
+pub(super) fn capture_commands(app: &mut HeadlessAppContext, view: &Entity<Workspace>, dir: &Path) {
+    let main = app.update(|cx| view.read(cx).main_window);
+    app.simulate_window_scale_factor_change(main, 1.25);
+    app.update_window(main, |_, w, cx| {
+        cx.set_reduce_motion(true);
+        super::super::connected_workspace(view, w, cx);
+        view.update(cx, |ws, cx| {
+            ws.sessions.snapshot["sessions"]["terminal-demo"]["aiSessionRevision"] = "1".into();
+            cx.notify();
+        });
+    })
+    .unwrap();
+    app.advance_clock(Duration::from_millis(400));
+    app.update_window(main, |_, w, cx| {
+        w.render_frame(cx);
+        let b = w.find("session-file-region").bounds();
+        let from = point(b.center().x, b.top());
+        w.drag(from, point(from.x, b.bottom() - px(427.)), cx);
+        w.render_frame(cx);
+        w.click("file-tab-commands", cx);
+        let data: Value = serde_json::from_str(include_str!("../session_regions.json")).unwrap();
+        view.update(cx, |ws, cx| {
+            ws.commands.folders = data["folders"].as_array().unwrap().clone();
+            ws.commands.templates = data["params"].as_array().unwrap().clone();
+            cx.notify();
+        });
+    })
+    .unwrap();
+    app.advance_clock(Duration::from_millis(400));
+    for state in ["empty", "focus", "clear", "many"] {
+        app.update_window(main, |_, w, cx| {
+            w.render_frame(cx);
+            match state {
+                "empty" => w.click(("cmd-item", 0usize), cx),
+                "focus" => {
+                    w.click(("cmd-param", 1usize), cx);
+                    w.input("100", cx);
+                }
+                "clear" => w.click(("param-clear", 1usize), cx),
+                "many" => w.click(("cmd-item", 1usize), cx),
+                _ => unreachable!(),
+            }
+        })
+        .unwrap();
+        app.advance_clock(Duration::from_millis(400));
+        app.update_window(main, |_, w, cx| {
+            park_mouse(w, cx);
+            w.render_frame(cx);
+            assert_eq!(
+                w.try_find(("param-clear", 1usize)).is_some(),
+                state == "focus"
+            );
+            w.find(("cmd-param", if state == "many" { 8usize } else { 2usize }));
+            let b = w.find("session-file-region").bounds();
+            let scale = |v| (f32::from(v) * 1.25).round() as u32;
+            let img = w.render_to_image().unwrap();
+            assert_eq!((scale(b.size.width), scale(b.size.height)), (1310, 534));
+            image::imageops::crop_imm(
+                &img,
+                scale(b.left()),
+                scale(b.top()),
+                scale(b.size.width),
+                scale(b.size.height),
+            )
+            .to_image()
+            .save(dir.join(format!("session-command-param-{state}.png")))
+            .unwrap();
+        })
+        .unwrap();
+    }
+}

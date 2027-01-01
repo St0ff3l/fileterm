@@ -2,6 +2,8 @@
 
 ## 2027-01-01 深层入口复核
 
+第 21 批核对[命令面板](../../quality/gpui-parity/command-panel.md)，补充参数输入、清空、焦点和多参数预览。
+
 第 20 批核对[终端查找和分屏](../../quality/gpui-parity/terminal-search.md)，关闭失败与过期响应继续跟踪。
 
 第 19 批将密钥目录与代理、隧道管理纳入[九组路径跟踪](../../quality/gpui-parity/paths.md)，未枚举分支继续单列。

@@ -50,5 +50,27 @@
       "runtimeOnly": true,
       "status": "stopped"
     }
+  ],
+  "params": [
+    {
+      "id": "params",
+      "type": "command-template",
+      "parentId": "ops",
+      "name": "查看日志",
+      "description": "查看已挂载卷的可用空间",
+      "command": "tail -n [p#1] [p#2]",
+      "appendCarriageReturn": true,
+      "order": 0
+    },
+    {
+      "id": "many",
+      "type": "command-template",
+      "parentId": "ops",
+      "name": "多个参数",
+      "description": "查看当前系统负载",
+      "command": "echo [p#1] [p#2] [p#3] [p#4] [p#5] [p#6] [p#7] [p#8]",
+      "appendCarriageReturn": true,
+      "order": 1
+    }
   ]
 }

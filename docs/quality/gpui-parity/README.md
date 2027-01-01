@@ -1,6 +1,6 @@
 # GPUI 深层功能覆盖清单
 
-[终端查找与分屏](terminal-search.md) · [终端粘贴](terminal-paste.md) · [九组路径跟踪](paths.md) · [代理与隧道](proxy-manager.md) · [密钥文件夹](key-menu.md)
+[命令面板](command-panel.md) · [终端查找与分屏](terminal-search.md) · [终端粘贴](terminal-paste.md) · [九组路径跟踪](paths.md) · [代理与隧道](proxy-manager.md) · [密钥文件夹](key-menu.md)
 
 本轮基准为 `origin/main` 的 `321d4f8f`。以原版可进入的操作路径为单位。每项分别记录入口、分支、两端源码、修改和证据。仅找到同名组件、文件或截图时不计为已核对。下表链接到逐项记录，未列出的分支仍待核对。
 

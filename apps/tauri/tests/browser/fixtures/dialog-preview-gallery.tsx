@@ -316,8 +316,14 @@ function renderContent(id, theme) {
           remoteFileAccessMode="user"
           filePaneMode="local"
           commandPaneWidth={300}
-          commandFolders={id === 'session-command-list' ? sessionRegions.folders : []}
-          commandTemplates={id === 'session-command-list' ? sessionRegions.templates : []}
+          commandFolders={id.startsWith('session-command-') ? sessionRegions.folders : []}
+          commandTemplates={
+            id.startsWith('session-command-param')
+              ? sessionRegions.params
+              : id === 'session-command-list'
+                ? sessionRegions.templates
+                : []
+          }
           sendTargets={[{ tabId: tabs[0].id, index: 2, title: tabs[0].title }]}
           onCommandPaneWidthChange={noop}
         />

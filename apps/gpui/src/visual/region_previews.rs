@@ -339,16 +339,23 @@ fn background_sessions(app: &mut HeadlessAppContext, view: &Entity<Workspace>, d
 #[test]
 #[ignore = "renders the region gallery with Metal"]
 fn mac_region_previews() {
-    render_regions(false);
+    render_regions(None);
 }
 
 #[test]
 #[ignore = "renders terminal states with Metal"]
 fn mac_region_previews_terminal() {
-    render_regions(true);
+    render_regions(Some(terminal::capture_terminal));
 }
 
-fn render_regions(terminal_only: bool) {
+#[test]
+#[ignore = "renders command parameters with Metal"]
+fn mac_region_previews_commands() {
+    render_regions(Some(terminal::capture_commands));
+}
+
+type Capture = fn(&mut HeadlessAppContext, &Entity<Workspace>, &Path);
+fn render_regions(focused: Option<Capture>) {
     for variant in ["dark", "light", "dark-classic", "light-classic"] {
         let mut app = HeadlessAppContext::with_platform(
             Arc::new(gpui_platform_apple::AppleTextSystem::new()),
@@ -364,7 +371,7 @@ fn render_regions(terminal_only: bool) {
         }
         .into();
         store.preferences["pillButtons"] = (!variant.ends_with("classic")).into();
-        if terminal_only {
+        if focused.is_some() {
             store.preferences["compactTabBar"] = true.into();
             store.preferences["maskConnectionAddresses"] = false.into();
         }
@@ -381,7 +388,7 @@ fn render_regions(terminal_only: bool) {
             .unwrap();
         let view = view.unwrap();
         // With PingFang the English action row needs 599.6 of the available 600 points.
-        if !terminal_only
+        if focused.is_none()
             && variant == "dark"
             && crate::ui::ui_font(&Value::Null).family.as_ref() == "PingFang SC"
         {
@@ -411,8 +418,8 @@ fn render_regions(terminal_only: bool) {
             .join("target/dialog-previews")
             .join(variant);
         std::fs::create_dir_all(&dir).unwrap();
-        if terminal_only {
-            terminal::capture_terminal(&mut app, &view, &dir);
+        if let Some(capture_group) = focused {
+            capture_group(&mut app, &view, &dir);
             drop(app);
             fileterm_lib::services::logging::flush();
             std::fs::remove_dir_all(root).unwrap();
