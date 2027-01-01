@@ -437,6 +437,10 @@ mod tests {
                     w,
                     cx,
                 );
+                b.branch = "current".into();
+                b.remotes = false;
+                b.log_filter
+                    .update(cx, |i, cx| i.set_value("missing", w, cx));
                 let next = b.next_log_page().unwrap();
                 assert_eq!(next, json!({"action":"log","skip":1,"limit":200}));
                 b.apply(
@@ -457,8 +461,23 @@ mod tests {
                     cx,
                 );
                 assert!(b.next_log_page().is_none());
+                assert_eq!(b.branch, "current");
+                assert!(!b.remotes);
+                assert_eq!(b.log_filter.read(cx).value(), "missing");
                 b.leave_history();
                 assert!(!b.history && b.logs.is_empty());
+                b.apply(
+                    Response::Data(json!({"logs":[{"hash":"c"}]})),
+                    &json!({"action":"log","skip":0}),
+                    &ws.store,
+                    true,
+                    w,
+                    cx,
+                );
+                assert_eq!(b.branch, "all");
+                assert!(b.remotes);
+                assert!(b.log_filter.read(cx).value().is_empty());
+                b.leave_history();
                 assert_eq!(b.preview["path"], "a");
                 b.busy = true;
                 assert!(b.foreground_busy());

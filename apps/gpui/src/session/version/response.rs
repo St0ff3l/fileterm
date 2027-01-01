@@ -121,7 +121,7 @@ impl Board {
                 self.remember(&store.app);
                 return Some(json!({"action":"status"}));
             }
-            "status" => return self.accept_status(data),
+            "status" => return self.accept_status(data, req["activated"] == true),
             "cat" if req["previewOnly"] == true => {
                 self.preview = data;
             }
@@ -155,6 +155,11 @@ impl Board {
                 return Some(json!({"action":"log","path":req["path"],"revision":req["revision"]}));
             }
             "log" => {
+                if !self.repo && !self.history {
+                    self.branch = "all".into();
+                    self.remotes = true;
+                    self.log_filter.update(cx, |i, cx| i.set_value("", w, cx));
+                }
                 self.apply_logs(req, &data, zh);
                 if self.repo && !string(&req["reopen"]).is_empty() {
                     return Some(

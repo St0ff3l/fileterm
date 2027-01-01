@@ -750,6 +750,7 @@ impl Render for Workspace {
             shell = shell.child(self.menubar(window, cx));
         }
         self.sync_transfer_center();
+        self.sync_version_activation(window, cx);
         if self.store.locked || self.sessions.active.is_none() || self.sessions.inspector.is_some()
         {
             self.sessions.entrance.interrupt();

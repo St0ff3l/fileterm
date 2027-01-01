@@ -65,22 +65,27 @@ fn version_control_tabs_preserve_home_and_reject_reconnected_ssh(
             b.kind = "git".into();
             b.staged = true;
             b.selected = vec!["a".into(), "b".into()];
-            let first = b.accept_status(json!({"changes":[{"path":"a","staged":true},{"path":"b","unstaged":true}]}));
+            let first = b.accept_status(json!({"changes":[{"path":"a","staged":true},{"path":"b","unstaged":true}]}), false);
             assert_eq!(b.selected, ["a"]);
             assert_eq!(b.staged_paths(), ["a"]);
             b.preview = first.unwrap();
             assert_eq!(b.preview, json!({"action":"compare","path":"a","staged":true}));
-            assert!(b.accept_status(b.status.clone()).is_some());
+            assert!(b.accept_status(b.status.clone(), false).is_some());
             b.history = true;
-            let next = b.accept_status(json!({"changes":[]}));
+            let next = b.accept_status(json!({"changes":[]}), false);
             assert_eq!(next.unwrap()["action"], "log");
             b.history = false;
-            b.accept_status(json!({"changes":[{"path":"a","unstaged":true}]}));
+            b.accept_status(json!({"changes":[{"path":"a","unstaged":true}]}), false);
             assert!(b.preview.is_null());
             ws.sessions.tabs.push(json!({"id":"ssh-a","sessionType":"ssh","status":"connected"}));
             ws.sessions.snapshot["sessions"]["ssh-a"] = json!({"connected":true,"sshConnectionId":"1","aiSessionRevision":"unchanged","capabilities":{"shellIntegration":true}});
             let src = Source::Remote { id:"ssh-a".into(), revision:"1".into(), host:"demo".into() };
             assert!(src.available(ws));
+            let b = ws.sessions.versions.get_mut("vc:0").unwrap();
+            b.source = src.clone();
+            b.preview = json!({"action":"compare","path":"a","staged":false});
+            assert!(b.accept_status(b.status.clone(), false).is_none());
+            assert_eq!(b.accept_status(b.status.clone(), true), Some(b.preview.clone()));
             ws.sessions.snapshot["sessions"]["ssh-a"]["sshConnectionId"] = "2".into();
             assert!(!src.available(ws));
             ws.navigate(Page::Connections, cx);
@@ -271,6 +276,23 @@ fn check_working_copy_refresh(cx: &mut gpui_kit::TestAppContext, kind: &str) {
     };
     if git {
         run("git", &["init", "-q", "working copy"]);
+        run(
+            "git",
+            &[
+                "-C",
+                "working copy",
+                "-c",
+                "user.name=Fixture",
+                "-c",
+                "user.email=fixture@example.invalid",
+                "-c",
+                "commit.gpgSign=false",
+                "commit",
+                "--allow-empty",
+                "-m",
+                "fixture",
+            ],
+        );
     } else {
         let url = format!("file://{}/repo", root.display());
         run("svnadmin", &["create", "repo"]);
@@ -314,5 +336,71 @@ fn check_working_copy_refresh(cx: &mut gpui_kit::TestAppContext, kind: &str) {
             }
         });
     }
+    for reopen in [false, true] {
+        cx.update(|w, cx| {
+            w.render_frame(cx);
+            w.click("history", cx);
+        });
+        crate::visual::run_until(&view, cx, Duration::from_secs(10), |_, cx| {
+            !view.read(cx).sessions.versions["vc:0"].busy
+        });
+        cx.update(|w, cx| {
+            w.render_frame(cx);
+            let b = &view.read(cx).sessions.versions["vc:0"];
+            assert!(b.history && !b.logs.is_empty(), "{:?}", b.error);
+            assert!(b.log_filter.read(cx).value().is_empty());
+            assert!(b.remotes);
+            if !reopen {
+                let filter = b.log_filter.clone();
+                if git {
+                    w.click("vc-remotes", cx);
+                }
+                filter.update(cx, |i, cx| i.set_value("missing", w, cx));
+                w.render_frame(cx);
+                w.click("comparison", cx);
+                assert!(!view.read(cx).sessions.versions["vc:0"].history);
+            }
+        });
+    }
+    cx.update(|w, cx| {
+        w.click("comparison", cx);
+        w.activate_window();
+    });
+    crate::visual::run_until(&view, cx, Duration::from_secs(10), |_, cx| {
+        !view.read(cx).sessions.versions["vc:0"].busy
+    });
+    edit("third change\nextra line\nnew\n");
+    for elapsed in [0, 1] {
+        cx.deactivate_window();
+        cx.run_until_parked();
+        let previous = cx.update(|w, cx| {
+            let token = view.update(cx, |ws, cx| {
+                ws.sync_version_activation(w, cx);
+                assert!(ws.sessions.active_version.is_none());
+                let b = ws.sessions.versions.get_mut("vc:0").unwrap();
+                b.next = std::time::Instant::now() + Duration::from_secs(60);
+                b.last_sync = Some(std::time::Instant::now() - Duration::from_secs(elapsed));
+                b.token.clone()
+            });
+            w.activate_window();
+            token
+        });
+        cx.run_until_parked();
+        cx.update(|w, cx| {
+            w.render_frame(cx);
+            assert_eq!(
+                view.read(cx).sessions.active_version.as_deref(),
+                Some("vc:0")
+            );
+            assert_eq!(
+                view.read(cx).sessions.versions["vc:0"].token != previous,
+                elapsed == 1
+            );
+        });
+    }
+    crate::visual::run_until(&view, cx, Duration::from_secs(10), |_, cx| {
+        !view.read(cx).sessions.versions["vc:0"].busy
+    });
+    cx.update(|_, cx| assert_eq!(view.read(cx).sessions.versions["vc:0"].comparison.added, 3));
     fs::remove_dir_all(dir).unwrap();
 }

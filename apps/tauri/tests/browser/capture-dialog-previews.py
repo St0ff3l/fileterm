@@ -923,6 +923,18 @@ with sync_playwright() as playwright:
                         page.locator(".vc-review-path").wait_for()
                         page.locator(".vc-tab").nth(1).click()
                         page.locator(".vc-graph-virtual-item").nth(1).wait_for()
+                        if case_id == "version-git-history":
+                            query = page.locator(".vc-graph-filter input")
+                            remote = page.locator(".vc-graph-remote-toggle input")
+                            query.fill("missing-fixture")
+                            page.locator(".vc-graph-remote-toggle").click()
+                            assert not remote.is_checked()
+                            page.locator(".vc-tab").first.click()
+                            page.locator(".vc-review-path").wait_for()
+                            page.locator(".vc-tab").nth(1).click()
+                            page.locator(".vc-graph-virtual-item").nth(1).wait_for()
+                            assert query.input_value() == "" and remote.is_checked()
+                            page.mouse.move(0, 0)
                         if case_id.endswith("-expanded"):
                             page.locator(".vc-graph-entry .vc-graph-row[aria-expanded]").first.click()
                             page.locator(".vc-graph-detail-msg").first.wait_for()

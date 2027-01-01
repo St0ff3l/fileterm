@@ -1,5 +1,13 @@
 # Git 与 SVN 版本控制工具页
 
+## 第 78 批工作副本切回与历史重开
+
+[Tauri 工作副本](../../../apps/tauri/src/renderer/features/version-control/working-copy.tsx)退出历史时卸载提交图。[GPUI 日志回调](../../../apps/gpui/src/session/version/response.rs)重新进入时恢复全部分支、显示远程和空查询，同页加载保留筛选。独立 SVN 仓库浏览沿用原流程。
+
+[自动刷新](../../../apps/tauri/src/renderer/features/version-control/use-working-copy-auto-refresh.ts)在标签激活和窗口重新获得焦点时检查 600 ms 冷却。[GPUI 请求入口](../../../apps/gpui/src/session/version/mod.rs)复用只读刷新，重新激活时即使远程状态标记相同也重读已选差异，普通远程轮询仍跳过重复读取。
+
+[窗口测试](../../../apps/gpui/src/session/version/tests.rs)使用临时 Git、SVN 工作副本验证筛选后返回差异、重开历史、冷却内外切回及内容更新。远程同状态分支使用模拟会话。Chrome 验证 Git 历史重开，Metal 预览展示最终状态。真实 SSH 和三平台系统切窗仍待实测。
+
 ## 第 64 批手动刷新差异
 
 [Tauri 刷新按钮](../../../apps/tauri/src/renderer/features/version-control/working-copy.tsx)调用 refresh(true)，清除勾选和历史后，比较第一项受控、无冲突且路径不是当前目录的变更。[GPUI 入口](../../../apps/gpui/src/session/version/actions.rs)原先按普通状态更新处理，清空差异后没有再发比较请求。[请求处理](../../../apps/gpui/src/session/version/mod.rs)现在只在用户刷新成功后重新走首次预览逻辑。标记留在 UI，轮询、写入后重载和后端参数保持原状。

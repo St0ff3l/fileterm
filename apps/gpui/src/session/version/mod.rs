@@ -96,6 +96,7 @@ pub(crate) struct Board {
     error: Option<String>,
     notice: String,
     failures: u32,
+    last_sync: Option<Instant>,
     next: Instant,
     timer: bool,
 }
@@ -220,6 +221,7 @@ impl Board {
             error: None,
             notice: String::new(),
             failures: 0,
+            last_sync: None,
             next: Instant::now(),
             timer: false,
         }
@@ -255,7 +257,7 @@ impl Board {
             .map(|r| string(&r["path"]))
             .collect()
     }
-    fn accept_status(&mut self, status: Value) -> Option<Value> {
+    fn accept_status(&mut self, status: Value, activated: bool) -> Option<Value> {
         let first = self.status.is_null();
         let changed = self.status != status;
         let reload_history = self.history
@@ -302,7 +304,7 @@ impl Board {
             if rows.iter().any(|r| {
                 r["path"] == self.preview["path"] && (self.kind != "git" || r[side] == true)
             }) {
-                return (changed || !matches!(self.source, Source::Remote { .. }))
+                return (activated || changed || !matches!(self.source, Source::Remote { .. }))
                     .then(|| self.preview.clone());
             }
         }
@@ -354,6 +356,53 @@ impl Workspace {
                 .and_then(|b| b.pending_read.take())
         {
             self.run_version(key, req, auto, w, cx)
+        }
+    }
+
+    pub(crate) fn sync_version_activation(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        if self.sessions.versions.is_empty() || !w.is_window_active() || self.store.locked {
+            self.sessions.active_version = None;
+            return;
+        }
+        if self
+            .sessions
+            .active_version
+            .as_deref()
+            .is_some_and(|id| self.vc_visible(id))
+        {
+            return;
+        }
+        self.sessions.active_version = None;
+        let key = if let Some(id) = &self.sessions.active {
+            if !self.sessions.versions.contains_key(id) {
+                return;
+            }
+            id.clone()
+        } else if let Page::VersionControl(i) = self.page {
+            format!("vc:{i}")
+        } else {
+            return;
+        };
+        let Some(board) = self.sessions.versions.get(&key) else {
+            return;
+        };
+        self.sessions.active_version = Some(key.clone());
+        if !board.repo
+            && !board.status.is_null()
+            && board.pending_read.is_none()
+            && board.transfer.is_none()
+            && !w.has_active_dialog(cx)
+            && board
+                .last_sync
+                .is_none_or(|time| time.elapsed() >= Duration::from_millis(600))
+        {
+            self.run_version(
+                &key,
+                json!({"action":"status","activated":true}),
+                true,
+                w,
+                cx,
+            );
         }
     }
 
@@ -437,6 +486,7 @@ impl Workspace {
             fields.remove("reopen");
             fields.remove("previewOnly");
             fields.remove("previewFirst");
+            fields.remove("activated");
         }
         let key = key.to_owned();
         let start = Instant::now();
@@ -521,6 +571,9 @@ impl Workspace {
                         None
                     }
                 };
+                if polling {
+                    board.last_sync = Some(Instant::now());
+                }
                 board.next = Instant::now()
                     + delay(
                         matches!(board.source, Source::Remote { .. }),

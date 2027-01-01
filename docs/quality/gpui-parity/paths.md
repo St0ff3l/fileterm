@@ -40,6 +40,8 @@
 
 第 77 批补查 [3.09 分屏发送范围](command-panel.md)。修正右窗格单发、批量目标重复和底栏发送失败后的草稿处理。新增[双端预览](../region-previews/index.html?client=compare&q=workspace-send-split)，共 494 组入口。
 
+第 78 批补查 [5.01、5.03](version-tabs.md)。工作副本重新激活时刷新差异，重新打开历史时重置筛选。[双端预览](../region-previews/index.html?client=compare&q=version-git-history)沿用原卡片。
+
 ## 路径计数
 
 [返回原清单](README.md) · 第 60 批。每行是一条可复走的路径，链接指向源码与证据。✓ 表示该列有对应证据，— 表示尚未确认或未单独记录。测试与截图仅覆盖链接内列出的状态。待实机涵盖三端，任何单列都不表示整条路径完成。

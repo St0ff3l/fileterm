@@ -7765,7 +7765,7 @@
   },
   {
     "id": "version-git-history",
-    "title": "版本控制 · Git 提交历史",
+    "title": "版本控制 · Git 提交历史重新打开后重置筛选",
     "variant": "dark",
     "shape": "pill",
     "target": ".svn-workspace",
@@ -7805,7 +7805,7 @@
   },
   {
     "id": "version-git-history",
-    "title": "版本控制 · Git 提交历史",
+    "title": "版本控制 · Git 提交历史重新打开后重置筛选",
     "variant": "dark",
     "shape": "classic",
     "target": ".svn-workspace",
@@ -7845,7 +7845,7 @@
   },
   {
     "id": "version-git-history",
-    "title": "版本控制 · Git 提交历史",
+    "title": "版本控制 · Git 提交历史重新打开后重置筛选",
     "variant": "light",
     "shape": "pill",
     "target": ".svn-workspace",
@@ -7885,7 +7885,7 @@
   },
   {
     "id": "version-git-history",
-    "title": "版本控制 · Git 提交历史",
+    "title": "版本控制 · Git 提交历史重新打开后重置筛选",
     "variant": "light",
     "shape": "classic",
     "target": ".svn-workspace",
