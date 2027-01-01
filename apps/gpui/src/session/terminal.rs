@@ -238,9 +238,14 @@ impl Write {
         if self.receipt.as_ref().is_some_and(|tx| tx.is_closed()) {
             return Ok(());
         }
-        commands::app_write_terminal(app, self.id, self.data, Some(self.ime), self.revision)
-            .await?;
-        if let Some(tx) = self.receipt {
+        let result =
+            commands::app_write_terminal(app, self.id, self.data, Some(self.ime), self.revision)
+                .await;
+        let Some(tx) = self.receipt else {
+            return result;
+        };
+        // Paste and serial quick send report dropped receipts in their original pane.
+        if result.is_ok() {
             let _ = tx.send(());
         }
         Ok(())

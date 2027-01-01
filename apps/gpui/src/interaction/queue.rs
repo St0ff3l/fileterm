@@ -16,18 +16,20 @@ impl Workspace {
     pub(crate) fn interaction_owner(
         &self,
         payload: &serde_json::Value,
-    ) -> gpui_kit::AnyWindowHandle {
-        if let Some(flow) = payload.as_str()
-            && let Some(prompt) = self.interactions.iter().find(|i| flow_id(i) == flow)
-        {
-            return prompt.owner;
+    ) -> Option<gpui_kit::AnyWindowHandle> {
+        if let Some(flow) = payload.as_str() {
+            return self
+                .interactions
+                .iter()
+                .find(|i| flow_id(i) == flow)
+                .map(|i| i.owner);
         }
-        if text(payload, "tabId").starts_with("connection-test-")
-            && let Some(child) = self.editor_window
-        {
-            return child;
+        if text(payload, "tabId").starts_with("connection-test-") {
+            // A late test challenge must not become a workspace login after the form closes.
+            self.editor.as_ref()?;
+            return Some(self.editor_window.unwrap_or(self.main_window));
         }
-        self.main_window
+        Some(self.main_window)
     }
 
     // Each window owns a contiguous range, each flow a contiguous group within it.
@@ -399,12 +401,12 @@ fn detached_editor_and_main_keep_independent_jump_challenges(cx: &mut gpui_kit::
             .unwrap();
         view.update(cx, |ws, cx| {
             let direct = prompt("b", "login", "session");
-            assert_eq!(ws.interaction_owner(&direct), main);
+            assert_eq!(ws.interaction_owner(&direct), Some(main));
             ws.request_interaction(direct, w, cx);
             ws.request_interaction(prompt("c", "login", "session"), w, cx);
             ws.request_interaction(prompt("d", "other", "second"), w, cx);
-            assert_eq!(ws.interaction_owner(&json!("test")), child);
-            assert_eq!(ws.interaction_owner(&json!("login")), main);
+            assert_eq!(ws.interaction_owner(&json!("test")), Some(child));
+            assert_eq!(ws.interaction_owner(&json!("login")), Some(main));
             assert!(!ws.can_navigate());
         });
         w.render_frame(cx);
@@ -434,6 +436,12 @@ fn detached_editor_and_main_keep_independent_jump_challenges(cx: &mut gpui_kit::
                     ws.end_interaction_flow("retry", w, cx);
                     ws.close_editor(w, cx);
                     assert!(ws.editor_window.is_none());
+                    assert_eq!(
+                        ws.interaction_owner(&prompt("late", "retry", "connection-test-a")),
+                        None
+                    );
+                    assert_eq!(ws.interaction_owner(&json!("retry")), None);
+                    assert_eq!(ws.interaction_owner(&json!("login")), Some(main));
                 });
             })
             .unwrap();

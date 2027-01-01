@@ -3,6 +3,26 @@ use gpui_kit::{ScrollDelta, component::WindowExt, point, px, size, test::TestWin
 use serde_json::{Value, json};
 
 #[test]
+fn meters_follow_profile_overrides_and_session_capability() {
+    let mut profile = json!({"type":"ssh"});
+    let mut session = json!({"deviceMode":"network-device"});
+    let prefs = json!({"connectionDefaults":{"enableResourceMonitoring":false}});
+    assert!(!show_meters(&Value::Null, &session, &Value::Null));
+    assert!(show_meters(&profile, &session, &Value::Null));
+    assert!(!show_meters(&profile, &session, &prefs));
+    profile["enableResourceMonitoring"] = true.into();
+    assert!(show_meters(&profile, &session, &prefs));
+    profile["connectionOverrides"] = json!({"enableResourceMonitoring":false});
+    assert!(!show_meters(&profile, &session, &prefs));
+    profile["connectionOverrides"]["enableResourceMonitoring"] = true.into();
+    session["capabilities"] = json!({"resourceMonitoring":false});
+    assert!(!show_meters(&profile, &session, &prefs));
+    session["capabilities"] = Value::Null;
+    profile["deviceMode"] = "network-device".into();
+    assert!(!show_meters(&profile, &session, &prefs));
+}
+
+#[test]
 fn legacy_uptime_preserves_unknown_formats_and_prefers_seconds() {
     for (raw, zh, en) in [
         (" 2 Days, 03:07 ", "2天 3小时 7分钟", "2d 3h 7m"),

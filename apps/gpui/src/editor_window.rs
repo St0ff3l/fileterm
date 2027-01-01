@@ -173,11 +173,11 @@ mod tests {
             view.update(cx, |ws, cx| {
                 let test = serde_json::json!({"tabId":"connection-test-demo"});
                 let session = serde_json::json!({"tabId":"demo","kind":"host-verification","requestId":"one"});
-                assert_eq!(ws.interaction_owner(&test), child);
-                assert_eq!(ws.interaction_owner(&session), w.window_handle());
+                assert_eq!(ws.interaction_owner(&test), Some(child));
+                assert_eq!(ws.interaction_owner(&session), Some(w.window_handle()));
                 ws.request_interaction(session, w, cx);
                 assert!(!ws.can_navigate());
-                assert_eq!(ws.interaction_owner(&test), child);
+                assert_eq!(ws.interaction_owner(&test), Some(child));
             });
         });
         std::fs::remove_dir_all(root).unwrap();

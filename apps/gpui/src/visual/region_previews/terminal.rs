@@ -1,7 +1,10 @@
 use super::*;
 use gpui_kit::{ClipboardItem, EntityInputHandler};
 
-pub(super) fn capture_terminal(app: &mut HeadlessAppContext, view: &Entity<Workspace>, dir: &Path) {
+fn prepare_terminal(
+    app: &mut HeadlessAppContext,
+    view: &Entity<Workspace>,
+) -> gpui_kit::AnyWindowHandle {
     let main = app.update(|cx| view.read(cx).main_window);
     app.simulate_window_scale_factor_change(main, 1.25);
     app.update_window(main, |_, w, cx| {
@@ -22,6 +25,44 @@ pub(super) fn capture_terminal(app: &mut HeadlessAppContext, view: &Entity<Works
     })
     .unwrap();
     app.advance_clock(Duration::from_millis(400));
+    main
+}
+
+#[test]
+#[ignore = "renders a rejected device paste with Metal"]
+fn mac_region_previews_paste_failure() {
+    render_regions(Some(|app, view, dir| {
+        let main = prepare_terminal(app, view);
+        app.update_window(main, |_, w, cx| {
+            view.update(cx, |ws, cx| {
+                ws.sessions.disconnect_preview_writer();
+                ws.paste(ClipboardItem::new_string("first\nsecond".into()), w, cx);
+            });
+        })
+        .unwrap();
+        app.advance_clock(Duration::from_millis(350));
+        app.update_window(main, |_, w, cx| {
+            w.render_frame(cx);
+            w.click("paste-wait", cx);
+            w.render_frame(cx);
+            w.click("ok", cx);
+        })
+        .unwrap();
+        app.advance_clock(Duration::from_millis(500));
+        app.update_window(main, |_, w, cx| {
+            park_mouse(w, cx);
+            w.render_frame(cx);
+            assert!(!w.has_active_dialog(cx));
+            assert!(view.read(cx).sessions.line_paste.is_none());
+            assert!(view.read(cx).sessions.focus.is_focused(w));
+            save(w, "paste-write-failed", dir);
+        })
+        .unwrap();
+    }));
+}
+
+pub(super) fn capture_terminal(app: &mut HeadlessAppContext, view: &Entity<Workspace>, dir: &Path) {
+    let main = prepare_terminal(app, view);
     for state in ["menu", "empty", "hit", "regex", "miss"] {
         app.update_window(main, |_, w, cx| {
             w.render_frame(cx);

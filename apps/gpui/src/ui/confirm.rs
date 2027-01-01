@@ -545,7 +545,8 @@ pub fn action(
         .bg(p.modal)
         .rounded(unit(CONFIRM_RADIUS))
         .border_1()
-        .border_color(p.border)
+        // The dark workstation skin overrides .modal-card, including confirmations.
+        .border_color(if p.dark { p.border_default } else { p.border })
         .px(unit(24.))
         .pt(unit(24.))
         .pb(unit(12.))

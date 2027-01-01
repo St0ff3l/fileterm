@@ -49,7 +49,7 @@ impl Target {
 struct Reply {
     tail: String,
     ready: Option<Instant>,
-    stopped: bool,
+    blocked: Option<&'static str>,
 }
 
 fn prompt(line: &str) -> Option<(&str, bool)> {
@@ -74,13 +74,32 @@ impl Reply {
     fn observe(&mut self, expected: (&str, bool), chunk: &str, gap: bool) {
         static CSI: LazyLock<Regex> =
             LazyLock::new(|| Regex::new(r"\x1b\[[0-?]*[ -/]*[@-~]|\x08").unwrap());
-        static STOP: LazyLock<Regex> = LazyLock::new(|| {
-            Regex::new(
-            r"(?im)\[fileterm: window display skipped|--\s*more(?-u:\b)|(?:^|\r)[ \t]*(?:%[ \t]*(?:invalid|incomplete|ambiguous|unknown|unrecognized|too many parameters|wrong parameter|error|failed|denied|authorization failed)(?-u:\b)|error\s*:)|(?:password|passphrase|username|login|密码|用户名)\s*[:：]\s*(?:\r|$)|[\[(]\s*(?:confirm|y/n|yes/no|y/n/q)\s*[\])]\s*[:?]?\s*(?:\r|$)").unwrap()
+        static GAP: LazyLock<Regex> =
+            LazyLock::new(|| Regex::new(r"(?i)\[fileterm: window display skipped").unwrap());
+        static PAGER: LazyLock<Regex> =
+            LazyLock::new(|| Regex::new(r"(?i)--\s*more(?-u:\b)").unwrap());
+        static ERROR: LazyLock<Regex> = LazyLock::new(|| {
+            Regex::new(r"(?im)(?:^|\r)[ \t]*(?:%[ \t]*(?:invalid|incomplete|ambiguous|unknown|unrecognized|too many parameters|wrong parameter|error|failed|denied|authorization failed)(?-u:\b)|error\s*:)").unwrap()
         });
+        static QUESTION: LazyLock<Regex> = LazyLock::new(|| {
+            Regex::new(r"(?im)(?:password|passphrase|username|login|密码|用户名)\s*[:：]\s*(?:\r|$)|[\[(]\s*(?:confirm|y/n|yes/no|y/n/q)\s*[\])]\s*[:?]?\s*(?:\r|$)").unwrap()
+        });
+        if self.blocked.is_some() {
+            return;
+        }
         self.tail.push_str(chunk);
         let visible = CSI.replace_all(&self.tail, "");
-        self.stopped |= gap || STOP.is_match(&visible);
+        self.blocked = if gap || GAP.is_match(&visible) {
+            Some("output-gap")
+        } else if PAGER.is_match(&visible) {
+            Some("pager")
+        } else if ERROR.is_match(&visible) {
+            Some("cli-error")
+        } else if QUESTION.is_match(&visible) {
+            Some("interactive")
+        } else {
+            None
+        };
         self.ready = prompt(visible.rsplit(['\n', '\r']).next().unwrap_or_default())
             .filter(|(name, view)| {
                 *name == expected.0
@@ -105,7 +124,52 @@ pub(crate) struct Pending {
     target: Target,
     expected: Option<(String, bool)>,
     reply: Reply,
+    app: fileterm_lib::runtime::AppHandle,
+    started: Instant,
+    written: usize,
+    outcome: &'static str,
     _task: Task<()>,
+}
+
+impl Target {
+    fn report(
+        &self,
+        app: &fileterm_lib::runtime::AppHandle,
+        wait: bool,
+        outcome: &str,
+        written: usize,
+        elapsed: u128,
+    ) {
+        let level = if matches!(outcome, "complete" | "interrupted") {
+            "INFO"
+        } else {
+            "WARN"
+        };
+        let protocol = if self.serial { "serial" } else { "ssh" };
+        let mode = if wait { "prompt" } else { "timed" };
+        let _ = fileterm_lib::commands::app_write_diagnostic_log(
+            app.clone(),
+            level.into(),
+            "terminal:device-paste".into(),
+            format!(
+                "tab={} protocol={protocol} mode={mode} outcome={outcome} written_lines={written} elapsed_ms={elapsed}",
+                self.id
+            ),
+        );
+    }
+}
+
+// Input, tab changes and disconnects can drop the task before its final callback.
+impl Drop for Pending {
+    fn drop(&mut self) {
+        self.target.report(
+            &self.app,
+            self.expected.is_some(),
+            self.outcome,
+            self.written,
+            self.started.elapsed().as_millis(),
+        );
+    }
 }
 
 impl Pending {
@@ -123,6 +187,11 @@ fn normalize(text: &str) -> String {
 }
 
 impl super::super::Sessions {
+    #[cfg(all(test, target_os = "macos"))]
+    pub(crate) fn disconnect_preview_writer(&mut self) {
+        self.input = tokio::sync::mpsc::channel(1).0;
+    }
+
     pub(crate) fn stop_stale_paste(&mut self) {
         if self
             .line_paste
@@ -254,6 +323,7 @@ impl Workspace {
                                 };
                                 let line = term.screen().cursor_line();
                                 let Some((name, view)) = prompt(&line) else {
+                                    target.report(&ws.store.app, true, "no-initial-prompt", 0, 0);
                                     error.set(true);
                                     w.refresh();
                                     return false;
@@ -281,7 +351,7 @@ impl Workspace {
     ) {
         let task = cx.spawn(async move |view, cx| {
             let mut lines = text.split_inclusive('\r').peekable();
-            let mut failed = false;
+            let mut outcome = "interrupted";
             'sending: while let Some(line) = lines.next() {
                 let Ok(Some(receipt)) = view.update(cx, |ws, _| {
                     let pending = ws.sessions.line_paste.as_ref()?;
@@ -297,10 +367,14 @@ impl Workspace {
                     break;
                 };
                 if receipt.await.is_err() {
-                    failed = true;
+                    outcome = "write-failed";
                     break;
                 }
+                if view.update(cx, |ws, _| {
+                    if let Some(p) = ws.sessions.line_paste.as_mut() { p.written += 1; }
+                }).is_err() { return; }
                 if lines.peek().is_none() {
+                    outcome = "complete";
                     break;
                 }
                 let deadline = cx.background_executor().now() + Duration::from_secs(10);
@@ -311,23 +385,30 @@ impl Workspace {
                         if !p.target.current(ws) {
                             return None;
                         }
-                        failed = p.reply.stopped || cx.background_executor().now() >= deadline;
+                        if let Some(reason) = p.reply.blocked {
+                            outcome = reason;
+                        } else if p.expected.is_some() && cx.background_executor().now() >= deadline {
+                            outcome = "prompt-timeout";
+                        }
                         Some(p.expected.is_none() || p.reply.ready.is_some_and(|at| Instant::now() >= at))
                     }) else {
                         break 'sending;
                     };
-                    if failed || ready {
+                    if outcome != "interrupted" { break 'sending; }
+                    if ready {
                         break;
                     }
                 }
-                if failed {
-                    break;
-                }
             }
             let _ = view.update(cx, |ws, cx| {
-                ws.sessions.line_paste = None;
-                if failed {
-                    ws.show_error(tr(ws.zh, "逐行粘贴已停止。请检查终端输出，确认设备已收到哪些行。", "Line-by-line paste stopped. Check terminal output to confirm which lines were received.").into(), cx);
+                let Some(mut pending) = ws.sessions.line_paste.take() else { return };
+                pending.outcome = outcome;
+                if !matches!(outcome, "complete" | "interrupted") && pending.target.current(ws) {
+                    let msg = tr(ws.zh, "逐行粘贴已停止。请检查终端输出，确认设备已收到哪些行。", "Line-by-line paste stopped. Check the terminal to see which lines reached the device.");
+                    if let Some(term) = ws.active_terminal_mut() {
+                        term.process(format!("\r\n{msg}\r\n").as_bytes());
+                        cx.notify();
+                    }
                 }
             });
         });
@@ -335,6 +416,10 @@ impl Workspace {
             target,
             expected,
             reply: Reply::default(),
+            app: self.store.app.clone(),
+            started: Instant::now(),
+            written: 0,
+            outcome: "interrupted",
             _task: task,
         });
     }
@@ -445,6 +530,32 @@ mod tests {
             revision: "second".into(),
             serial: false,
         };
+        cx.update(|_, cx| {
+            view.update(cx, |ws, cx| {
+                ws.zh = false;
+                ws.start_lines(
+                    target.clone(),
+                    std::rc::Rc::new("one\rtwo".into()),
+                    None,
+                    cx,
+                );
+            })
+        });
+        cx.run_until_parked();
+        drop(rx.try_recv().unwrap().receipt.unwrap());
+        cx.run_until_parked();
+        cx.update(|_, cx| {
+            let ws = view.read(cx);
+            assert!(ws.sessions.line_paste.is_none());
+            assert!(
+                ws.active_terminal()
+                    .unwrap()
+                    .screen()
+                    .contents()
+                    .contains("Line-by-line paste stopped")
+            );
+        });
+        assert!(rx.try_recv().is_err());
         for composing in [true, false] {
             cx.update(|w, cx| {
                 view.update(cx, |ws, cx| {
@@ -556,6 +667,17 @@ mod tests {
         let mut r = Reply::default();
         r.observe(("demo", false), "\x1b[32m[demo-view]\x1b[0m", false);
         assert!(r.ready.is_some());
+        for (msg, reason) in [
+            ("--More--", "pager"),
+            ("[fileterm: window display skipped", "output-gap"),
+            ("% Invalid input", "cli-error"),
+            ("Password:", "interactive"),
+        ] {
+            let mut reply = Reply::default();
+            reply.observe(("demo", false), msg, false);
+            reply.observe(("demo", false), "\rdemo#", false);
+            assert_eq!(reply.blocked, Some(reason));
+        }
         for (msg, gap) in [
             ("\r--More--\rdemo#", false),
             ("\r% Invalid input\rdemo#", false),
@@ -568,7 +690,7 @@ mod tests {
         ] {
             let mut r = Reply::default();
             r.observe(("demo", false), msg, gap);
-            assert!(r.stopped);
+            assert!(r.blocked.is_some());
         }
     }
 }

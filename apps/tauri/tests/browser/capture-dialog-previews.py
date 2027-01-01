@@ -986,8 +986,18 @@ with sync_playwright() as playwright:
                             }""")
                             dialog = page.locator(".confirm-action-dialog")
                             dialog.wait_for()
-                            if case_id.endswith("-timed"):
+                            if case_id.endswith(("-timed", "-write-failed")):
                                 dialog.locator("label").first.click()
+                                if case_id.endswith("-write-failed"):
+                                    page.evaluate("""() => {
+                                      window.fileterm.writeDiagnosticLog = async (_, scope, message) => {
+                                        if (scope === 'terminal:device-paste') window.pasteOutcome = message
+                                      }
+                                      window.fileterm.writeTerminal = async () => { throw new Error('fixture write failed') }
+                                    }""")
+                                    dialog.get_by_role("button", name="逐行发送", exact=True).click()
+                                    dialog.wait_for(state="hidden")
+                                    page.wait_for_function("() => window.pasteOutcome?.includes('outcome=write-failed written_lines=0')")
                             elif case_id.endswith("-error"):
                                 dialog.get_by_role("button", name="逐行发送", exact=True).click()
                                 dialog.get_by_text("未识别到交换机提示符", exact=False).wait_for()

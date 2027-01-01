@@ -2,6 +2,8 @@
 
 ## 2027-01-01 深层入口复核
 
+第 32 批核对[设备粘贴失败](../../quality/gpui-parity/terminal-paste.md)、深色确认框和关闭测试表单后的迟到请求，新增写入失败对照。
+
 第 31 批隔离[跳板认证和独立测试窗口](../../quality/gpui-parity/ssh-login-response.md)，补三组双端预览。实机重连待验证。
 
 第 30 批对照[独立隧道和会话隧道](../../quality/gpui-parity/proxy-manager.md)。分开处理操作失败、后台状态错误和删除弹窗反馈，补充七组双端预览。

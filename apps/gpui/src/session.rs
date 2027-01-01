@@ -170,7 +170,11 @@ impl Sessions {
                 ) {
                     // Inputs and their Enter handlers must belong to the window showing the prompt.
                     let Some(view) = this.upgrade() else { break };
-                    let owner = view.read_with(cx, |ws, _| ws.interaction_owner(&event.payload));
+                    let Some(owner) =
+                        view.read_with(cx, |ws, _| ws.interaction_owner(&event.payload))
+                    else {
+                        continue;
+                    };
                     let _ = owner.update(cx, |_, w, cx| {
                         view.update(cx, |ws, cx| {
                             if event.event == "ssh:interaction" {

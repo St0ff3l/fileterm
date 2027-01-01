@@ -50,3 +50,5 @@
 第 29 批按用户截图重新打开对比页，核对实际载入的 file-editor-failure 和 file-editor-discard。四种组合的未保存文字区域均能找到上表中的实色文字。深色取消按钮沿逻辑 x=705 取竖线，Tauri 的 y=428–429 与 GPUI 的物理 y=534–535 同为 #374456，内圈同为 #151515。蓝色边线会受到 125% 缩放下的像素覆盖率影响，字形粗细和按钮垂直位置仍需复核。
 
 第 31 批从 HTML 实际加载的图片复核[局部并排图](../region-previews/editor-detail.png)。左侧 Tauri、右侧 GPUI，依次截取标题中央、错误条左端和确认框中央，按相同逻辑尺寸展示。保留字重、边线与焦点环的可见差异。该图为深色胶囊样式的静态快照。
+
+第 32 批找到[深色工作台覆盖规则](../../../apps/tauri/src/renderer/styles/features/component-skins/workstation-dark-skin.css)对通用确认框的影响。[共享确认框](../../../apps/gpui/src/ui/confirm.rs)深色改用默认边框，浅色保留弱边框。实测深色左边线从 #2b2b2b 恢复为 #383838，浅色保持 #e2e2e6。[四外观截图测试](../../../apps/gpui/src/file_editor/regression.rs)新增左边线取样与未保存文字实色断言。已重录编辑器、设备粘贴、复制和隧道删除的对应预览。文字粗细与焦点环抗锯齿仍有差别。

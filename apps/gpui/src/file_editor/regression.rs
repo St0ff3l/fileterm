@@ -299,12 +299,35 @@ pub(crate) fn capture_states(
                     .join(format!("file-editor-{state}.png"));
                 let original = image::open(reference).unwrap().to_rgba8();
                 // Sample flat fills away from glyphs. Metal and Chromium round alpha differently.
+                if state == "failure" {
+                    // A matching pill fill alone cannot detect missing or miscolored text.
+                    let accent = if dir
+                        .file_name()
+                        .unwrap()
+                        .to_string_lossy()
+                        .starts_with("dark")
+                    {
+                        [128, 176, 246, 255]
+                    } else {
+                        [22, 94, 194, 255]
+                    };
+                    let has_accent = |frame: &image::RgbaImage| {
+                        let scale = |n: u32| n * frame.width() / 1200;
+                        (scale(10)..scale(32)).any(|y| {
+                            (scale(620)..scale(658)).any(|x| frame.get_pixel(x, y).0 == accent)
+                        })
+                    };
+                    assert!(
+                        has_accent(&original) && has_accent(&img),
+                        "{dir:?}: unsaved label"
+                    );
+                }
                 let points = if state == "failure" {
-                    [(612, 20), (200, 70)] // Unsaved badge and error banner
+                    &[(612, 20), (200, 70)][..] // Unsaved badge and error banner
                 } else {
-                    [(700, 410), (700, 448)] // Dialog and focused Cancel
+                    &[(330, 400), (700, 410), (700, 448)][..] // Border, surface and focused Cancel
                 };
-                for (x, y) in points {
+                for &(x, y) in points {
                     let expected = original.get_pixel(x, y);
                     let actual = img.get_pixel(x * 5 / 4, y * 5 / 4);
                     assert!(
