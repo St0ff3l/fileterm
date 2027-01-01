@@ -157,7 +157,10 @@ impl Workspace {
                 request["branch"] = b.status["branch"].clone();
                 request["upstream"] = b.status["upstream"].clone();
             }
-            "status" => b.notice.clear(),
+            "status" => {
+                b.notice.clear();
+                request["previewFirst"] = true.into();
+            }
             "commit" | "add" | "delete" | "revert" | "unstage" | "diff" => {
                 request["paths"] = if action == "commit" && git {
                     json!(b.staged_paths())

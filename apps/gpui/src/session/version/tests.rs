@@ -236,3 +236,83 @@ impl crate::Workspace {
         self.render_version(&key, w, cx)
     }
 }
+
+#[cfg(unix)]
+#[gpui_kit::test]
+#[ignore = "requires svn and svnadmin on PATH"]
+fn local_svn_refresh_reopens_first_diff(cx: &mut gpui_kit::TestAppContext) {
+    check_working_copy_refresh(cx, "svn");
+}
+
+#[gpui_kit::test]
+fn local_git_refresh_reopens_staged_diff(cx: &mut gpui_kit::TestAppContext) {
+    check_working_copy_refresh(cx, "git");
+}
+
+fn check_working_copy_refresh(cx: &mut gpui_kit::TestAppContext, kind: &str) {
+    use gpui_kit::test::TestWindowExt;
+    use std::{fs, process::Command, time::Duration};
+
+    cx.executor().allow_parking();
+    let (view, cx, dir) = crate::visual::open_workspace(cx);
+    let root = dir.canonicalize().unwrap();
+    let git = kind == "git";
+    let run = |tool: &str, args: &[&str]| {
+        let result = Command::new(tool)
+            .current_dir(&root)
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(
+            result.status.success(),
+            "{}",
+            String::from_utf8_lossy(&result.stderr)
+        );
+    };
+    if git {
+        run("git", &["init", "-q", "working copy"]);
+    } else {
+        let url = format!("file://{}/repo", root.display());
+        run("svnadmin", &["create", "repo"]);
+        fs::create_dir(root.join("seed")).unwrap();
+        fs::write(root.join("seed/file.txt"), "initial\n").unwrap();
+        run("svn", &["import", "seed", &url, "-m", "fixture"]);
+        run("svn", &["checkout", &url, "working copy"]);
+    }
+    let wc = root.join("working copy");
+    let file = wc.join("file.txt");
+    let edit = |text| {
+        fs::write(&file, text).unwrap();
+        if git {
+            run("git", &["-C", "working copy", "add", "file.txt"]);
+        }
+    };
+    edit("first change\n");
+    cx.update(|w, cx| {
+        view.update(cx, |ws, cx| {
+            ws.navigate(Page::VersionControl(0), cx);
+            ws.init_version(0, wc.to_str().unwrap().into(), w, cx);
+        });
+    });
+    for expected in [1, 2] {
+        crate::visual::run_until(&view, cx, Duration::from_secs(10), |_, cx| {
+            !view.read(cx).sessions.versions["vc:0"].busy
+        });
+        cx.update(|w, cx| {
+            w.render_frame(cx);
+            let board = &view.read(cx).sessions.versions["vc:0"];
+            assert!(board.error.is_none(), "{:?}", board.error);
+            assert_eq!(board.kind, kind);
+            assert_eq!(board.preview["staged"], git);
+            assert_eq!(board.preview["path"], "file.txt");
+            assert_eq!(board.comparison.removed, usize::from(!git));
+            assert_eq!(board.comparison.added, expected);
+            if expected == 1 {
+                edit("second change\nextra line\n");
+                w.click("vc-refresh", cx);
+                assert!(view.read(cx).sessions.versions["vc:0"].busy);
+            }
+        });
+    }
+    fs::remove_dir_all(dir).unwrap();
+}

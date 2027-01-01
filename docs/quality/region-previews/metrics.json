@@ -7145,7 +7145,7 @@
   },
   {
     "id": "version-svn-diff",
-    "title": "版本控制 · SVN 工作副本差异",
+    "title": "版本控制 · SVN 刷新后首项差异",
     "variant": "dark",
     "shape": "pill",
     "target": ".svn-workspace",
@@ -7325,7 +7325,7 @@
   },
   {
     "id": "version-svn-diff",
-    "title": "版本控制 · SVN 工作副本差异",
+    "title": "版本控制 · SVN 刷新后首项差异",
     "variant": "dark",
     "shape": "classic",
     "target": ".svn-workspace",
@@ -7505,7 +7505,7 @@
   },
   {
     "id": "version-svn-diff",
-    "title": "版本控制 · SVN 工作副本差异",
+    "title": "版本控制 · SVN 刷新后首项差异",
     "variant": "light",
     "shape": "pill",
     "target": ".svn-workspace",
@@ -7685,7 +7685,7 @@
   },
   {
     "id": "version-svn-diff",
-    "title": "版本控制 · SVN 工作副本差异",
+    "title": "版本控制 · SVN 刷新后首项差异",
     "variant": "light",
     "shape": "classic",
     "target": ".svn-workspace",

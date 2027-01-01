@@ -44,7 +44,7 @@ export function versionApi(id: string) {
         case 'status':
           return scene.status
         case 'compare':
-          return scene.diff
+          return { original: scene.diff.original, modified: scene.diff.modified }
         case 'log':
           return { logs: scene.logs }
         default:

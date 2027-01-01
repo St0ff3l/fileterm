@@ -1,5 +1,13 @@
 # Git 与 SVN 版本控制工具页
 
+## 第 64 批手动刷新差异
+
+[Tauri 刷新按钮](../../../apps/tauri/src/renderer/features/version-control/working-copy.tsx)调用 refresh(true)，清除勾选和历史后，比较第一项受控、无冲突且路径不是当前目录的变更。[GPUI 入口](../../../apps/gpui/src/session/version/actions.rs)原先按普通状态更新处理，清空差异后没有再发比较请求。[请求处理](../../../apps/gpui/src/session/version/mod.rs)现在只在用户刷新成功后重新走首次预览逻辑。标记留在 UI，轮询、写入后重载和后端参数保持原状。
+
+[本机交互测试](../../../apps/gpui/src/session/version/tests.rs)在真实 SVN 工作副本复现刷新后路径为空。修复后点击刷新，SVN 修改和 Git 暂存变更的新增行均从一行更新为两行。SVN 用例需另跑 `cargo test --locked local_svn_refresh_reopens_first_diff -- --ignored`。
+
+[浏览器场景](../../../apps/tauri/tests/browser/capture-dialog-previews.py)勾选并打开 docs/guide.md，刷新后回到 README.md，取消勾选并重新显示统计。预览接口只返回 FileComparison 的两份文本，避免夹具的固定路径覆盖当前文件名。[双端对照](../region-previews/index.html?client=compare&q=version-svn-diff)展示刷新后的首项。GPUI 截图用同状态数据，点击链由本机测试验证。
+
 ## 第 63 批 SVN 工作副本与安装重试
 
 - 本机 svn 和 svnadmin 均为 1.15.0。[共享运行时的临时仓库测试](../../../crates/fileterm-runtime/src/sessions/svn/client/tests.rs)单独带 `--nocapture` 运行，确认没有跳过。覆盖两份本机工作副本、选择性提交、历史、更新、还原和删除。未据此推断两端窗口操作已通过。

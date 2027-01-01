@@ -436,6 +436,7 @@ impl Workspace {
         if let Some(fields) = request.as_object_mut() {
             fields.remove("reopen");
             fields.remove("previewOnly");
+            fields.remove("previewFirst");
         }
         let key = key.to_owned();
         let start = Instant::now();
@@ -493,6 +494,10 @@ impl Workspace {
                             board.staged = false;
                             board.leave_history();
                             board.preview = Value::Null;
+                            // Explicit refresh previews the first change, unlike a post-write reload.
+                            if req["previewFirst"] == true {
+                                board.status = Value::Null;
+                            }
                         }
                         board.failures = 0;
                         board.apply(result, &req, &ws.store, ws.zh, w, cx)

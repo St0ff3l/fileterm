@@ -823,7 +823,16 @@ with sync_playwright() as playwright:
                     if case_id.endswith("-diff") or case_id == "version-git-inline":
                         page.locator(".vc-review-path .vc-added").wait_for()
                         page.locator(".monaco-diff-editor .view-line").first.wait_for()
-                        if case_id == "version-git-inline":
+                        if case_id == "version-svn-diff":
+                            row = page.locator('.vc-file input[aria-label="docs/guide.md"]')
+                            row.check()
+                            page.locator('.vc-file button[aria-label="docs/guide.md"]').click()
+                            page.locator('.vc-review-path strong[title="docs/guide.md"]').wait_for()
+                            page.locator('.vc-bar button[aria-label="刷新"]').click()
+                            page.locator('.vc-review-path strong[title="README.md"]').wait_for()
+                            assert not row.is_checked()
+                            page.locator(".vc-review-path .vc-added").wait_for()
+                        elif case_id == "version-git-inline":
                             page.get_by_role("button", name="并排对比", exact=True).click()
                             page.locator(".monaco-diff-editor .inline-deleted-margin-view-zone").first.wait_for()
                         elif case_id == "version-ssh-diff":
