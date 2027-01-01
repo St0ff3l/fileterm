@@ -69,7 +69,10 @@ pub fn app_set_ui_preferences(
     app: AppHandle,
     input: UiPreferencesInput,
 ) -> Result<UiPreferences, AppError> {
-    let path = crate::storage::state_path(&app)?;
+    let _preferences_lock = crate::storage::lock_store(&crate::storage::workspace_file(
+        &app,
+        ".ui-preferences.lock",
+    )?)?;
     let mut preferences = app_get_ui_preferences(app.clone())?;
     let previous_locale = preferences.locale.clone();
     let previous_terminal_zoom_locked = preferences.terminal_zoom_locked;
@@ -284,9 +287,11 @@ pub fn app_set_ui_preferences(
         preferences.overview_section_order = overview_section_order;
     }
     let preferences = normalize_ui_preferences(preferences);
-    let content = serde_json::to_string_pretty(&preferences)
+    let value = serde_json::to_value(&preferences)
         .map_err(|error| AppError::Serialization(error.to_string()))?;
-    std::fs::write(path, content).map_err(|error| AppError::Storage(error.to_string()))?;
+    write_json_object(&app, "ui-preferences.json", &value)?;
+    let _ = app.emit("app:ui-preferences-changed", &preferences);
+    drop(_preferences_lock);
     crate::services::logging::set_preferences(
         preferences.basic_logging_enabled,
         preferences.diagnostic_log_categories.clone(),
@@ -339,7 +344,6 @@ pub fn app_set_ui_preferences(
         if monitoring_defaults_changed {
             schedule_disabled_monitoring_cleanup(&app, &preferences.connection_defaults);
         }
-        let _ = app.emit("app:ui-preferences-changed", &preferences);
         // Page zoom, font size and the tab bar height change renderer layout without a native
         // window resize. Sync AppKit appearance and control geometry after theme or
         // layout preference changes.
@@ -363,14 +367,12 @@ pub fn app_set_ui_preferences(
         if monitoring_defaults_changed {
             schedule_disabled_monitoring_cleanup(&app, &preferences.connection_defaults);
         }
-        let _ = app.emit("app:ui-preferences-changed", &preferences);
     }
     #[cfg(feature = "desktop")]
     if app.is_standalone() {
         if monitoring_defaults_changed {
             schedule_disabled_monitoring_cleanup(&app, &preferences.connection_defaults);
         }
-        let _ = app.emit("app:ui-preferences-changed", &preferences);
     }
     Ok(preferences)
 }

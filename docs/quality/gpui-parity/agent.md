@@ -49,3 +49,11 @@ Tauri 的 [面板](../../../apps/tauri/src/renderer/features/settings/settings-m
 - GPUI 使用当前可执行文件和 `fileterm-gpui` 注册名，Tauri 使用 `fileterm`。两个桌面端分别管理配置。扩大到完全访问或全部连接时 GPUI 保留额外确认，Tauri 直接保存。
 - GPUI 在探测失败时允许重新检测。Tauri 显示接口返回的异常。GPUI 原生剪贴板写入 API 没有错误返回，无法像 Tauri 那样报告系统拒绝写入。退出整个设置分类后，GPUI 会清空临时搜索和子页签，Tauri 在同一设置实例中可保留。
 - 待实机验证各系统上的剪贴板权限、客户端安装路径和登录交互、真实终端启动故障、多个窗口同时修改连接库及窄屏键盘焦点。原生文字栅格化和滚动条占位可能与 WebView 不同。
+
+## 第 107 批：跨窗口并发授权保存
+
+[Tauri 控制器](../../../apps/tauri/src/renderer/features/settings/settings-modal/controller/agent.ts)此前修改一个字段时提交整份本地快照，迟到的成功或失败回执也能覆盖较新的偏好事件。现在只提交修改字段，并在较新事件到达后保留该事件的状态。GPUI 原本已按字段提交。
+
+[共享偏好写入](../../../crates/fileterm-runtime/src/commands/ui_preferences_commands.rs)与[删除连接时清理授权](../../../crates/fileterm-runtime/src/commands/profile_commands.rs)现在复用独立文件锁，锁内完成读取、合并、原子替换和广播，避免并发丢失及读取半截文件。共享后端为 Tauri、GPUI 和 Web 提供相同持久化行为；各端默认数据目录仍独立。多个进程共用目录时文件锁保护写入，但事件仍只在各自进程内广播。
+
+[运行时测试](../../../crates/fileterm-runtime/src/commands/tests/ui_preferences_race.rs)在隔离目录并发修改范围与策略，以及同时删除授权连接和修改策略，核对最终文件与最后的广播，并使用两个独立进程并发写入不同字段。修复前第一项可复现丢失；[浏览器回归](../../../apps/tauri/tests/browser/agent-preferences-concurrency.mjs)覆盖旧快照提交、迟到成功和失败回执。均使用合成偏好，不触碰真实连接或授权。同一授权列表由不同窗口同时编辑时仍按最后一次保存为准，未合并各自的勾选；三端原生多窗口及跨进程事件刷新仍待实机验证。

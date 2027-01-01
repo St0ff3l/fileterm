@@ -1,4 +1,7 @@
 #[cfg(test)]
+mod ui_preferences_race;
+
+#[cfg(test)]
 mod command_template_sparse;
 
 // Command contract and behavior tests.

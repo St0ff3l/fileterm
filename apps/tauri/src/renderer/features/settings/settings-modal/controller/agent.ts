@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { DEFAULT_MCP_AGENT_PREFERENCES, type McpAgentClientStatus, type McpAgentPreferences } from '@fileterm/core'
 import { t } from '../../../../i18n'
 import type { SettingsModalState } from './state'
@@ -28,6 +28,14 @@ export function useAgentSettingsController({
     agentSubTab,
     setAgentSubTab
   } = state
+
+  const preferencesRevision = useRef(0)
+  useEffect(() => {
+    if (!desktopApi) return
+    return desktopApi.onUiPreferencesChanged(() => {
+      preferencesRevision.current += 1
+    })
+  }, [desktopApi])
 
   const filteredMcpAgentProfiles = useMemo(() => {
     const query = mcpAgentProfileSearch.trim().toLocaleLowerCase()
@@ -88,6 +96,7 @@ export function useAgentSettingsController({
     }
 
     const previousPreferences = mcpAgentPreferences
+    const saveRevision = preferencesRevision.current
     const nextPreferences = { ...mcpAgentPreferences, ...patch }
     if (
       nextPreferences.connectionScope === previousPreferences.connectionScope &&
@@ -103,13 +112,15 @@ export function useAgentSettingsController({
     setMcpAgentMessage(null)
     setMcpAgentOperation('save')
     void desktopApi
-      .setUiPreferences({ mcpAgent: nextPreferences })
+      .setUiPreferences({ mcpAgent: patch })
       .then((preferences) => {
-        setMcpAgentPreferences({ ...DEFAULT_MCP_AGENT_PREFERENCES, ...preferences.mcpAgent })
+        if (preferencesRevision.current === saveRevision) {
+          setMcpAgentPreferences({ ...DEFAULT_MCP_AGENT_PREFERENCES, ...preferences.mcpAgent })
+        }
         setMcpAgentMessage(t.agentMcpSaved)
       })
       .catch((error: unknown) => {
-        setMcpAgentPreferences(previousPreferences)
+        if (preferencesRevision.current === saveRevision) setMcpAgentPreferences(previousPreferences)
         setMcpAgentMessage(error instanceof Error ? error.message : String(error))
       })
       .finally(() => setMcpAgentOperation(null))

@@ -280,6 +280,10 @@ fn clear_deleted_profile_from_mcp_policy(
     app: &AppHandle,
     profile_id: &str,
 ) -> Result<(), AppError> {
+    let _preferences_lock = crate::storage::lock_store(&crate::storage::workspace_file(
+        app,
+        ".ui-preferences.lock",
+    )?)?;
     let mut preferences = app_get_ui_preferences(app.clone())?;
     let original_len = preferences.mcp_agent.allowed_profile_ids.len();
     preferences
@@ -290,11 +294,11 @@ fn clear_deleted_profile_from_mcp_policy(
         return Ok(());
     }
 
-    let path = crate::storage::state_path(app)?;
-    let content = serde_json::to_string_pretty(&preferences)
+    let value = serde_json::to_value(&preferences)
         .map_err(|error| AppError::Serialization(error.to_string()))?;
-    std::fs::write(path, content).map_err(|error| AppError::Storage(error.to_string()))?;
+    write_json_object(app, "ui-preferences.json", &value)?;
     let _ = app.emit("app:ui-preferences-changed", &preferences);
+    drop(_preferences_lock);
     Ok(())
 }
 
