@@ -273,7 +273,18 @@ impl Render for Document {
                     .bg(p.editor.background)
                     .border_x_1()
                     .border_color(p.border_default)
-                    .pt(unit(8.))
+                    .pt(unit(8.)
+                        + if self.finding(cx) {
+                            let state = self.input.read(cx);
+                            let height = if state.search_session().replace_mode {
+                                59.
+                            } else {
+                                18.
+                            };
+                            (unit(height) + state.scroll_offset().y).max(px(0.))
+                        } else {
+                            px(0.)
+                        })
                     .pb(unit(8.))
                     .overflow_hidden()
                     .child(
@@ -316,15 +327,64 @@ impl Render for Document {
                                     .inset_0(),
                                 )
                             })
+                            .when(
+                                self.finding(cx) && self.input.read(cx).search_session().is_regex(),
+                                |d| {
+                                    let hits = self.search.hits(&self.input, cx);
+                                    let input = self.input.clone();
+                                    d.child(
+                                        canvas(
+                                            |_, _, _| (),
+                                            move |_, _, w, cx| {
+                                                let state = input.read(cx);
+                                                let Some(rows) = state.visible_row_range() else {
+                                                    return;
+                                                };
+                                                let text = state.text();
+                                                let start = text.line_start_offset(rows.start);
+                                                let end = if rows.end >= text.lines_len() {
+                                                    text.len()
+                                                } else {
+                                                    text.line_start_offset(rows.end)
+                                                };
+                                                for hit in hits
+                                                    .iter()
+                                                    .take(super::search::MATCHES_LIMIT)
+                                                    .skip(hits.partition_point(|r| r.start < start))
+                                                    .take_while(|r| r.start <= end)
+                                                    .filter(|r| r.is_empty())
+                                                {
+                                                    if let Some(mut rect) =
+                                                        state.range_to_bounds(hit)
+                                                    {
+                                                        rect.size.width = unit(8.);
+                                                        let color =
+                                                            if state.selected_range() == *hit {
+                                                                if p.dark {
+                                                                    0x515c6a88
+                                                                } else {
+                                                                    0xa8ac9488
+                                                                }
+                                                            } else {
+                                                                0xea5c0055
+                                                            };
+                                                        w.paint_quad(fill(rect, rgba(color)));
+                                                    }
+                                                }
+                                            },
+                                        )
+                                        .absolute()
+                                        .inset_0(),
+                                    )
+                                },
+                            )
                             .when(self.whitespace, |d| {
                                 d.child(marker(self.input.clone(), self.crlf, p))
                             }),
                     )
                     .when(self.minimap, |d| d.child(self.overview(p, cx)))
                     .relative()
-                    .when(self.input.read(cx).search_session().is_active(), |d| {
-                        d.child(self.find_panel(p, w, cx))
-                    }),
+                    .when(self.finding(cx), |d| d.child(self.find_panel(p, w, cx))),
             )
             .child(
                 div()

@@ -1,0 +1,178 @@
+use super::*;
+use regex::{Regex, RegexBuilder};
+
+#[derive(Default)]
+pub(super) struct Matches {
+    pub(super) ranges: Rc<Vec<Range<usize>>>,
+    // Capture expansion must use the same clipped text as the original search.
+    pub(super) segments: Vec<Range<usize>>,
+    pub(super) pattern: Option<Regex>,
+    pub(super) fills: Option<RangeDecorationCollection>,
+}
+
+fn multiline(query: &str) -> bool {
+    let mut chars = query.chars();
+    while let Some(c) = chars.next() {
+        if c == '\n' || (c == '\\' && matches!(chars.next(), Some('n' | 'r' | 'W'))) {
+            return true;
+        }
+    }
+    false
+}
+
+fn whole(text: &str, range: Range<usize>) -> bool {
+    let separator = |c: char| c.is_whitespace() || (c.is_ascii_punctuation() && c != '_');
+    let matched = &text[range.clone()];
+    (text[..range.start]
+        .chars()
+        .next_back()
+        .is_none_or(separator)
+        || matched.starts_with(separator))
+        && (text[range.end..].chars().next().is_none_or(separator) || matched.ends_with(separator))
+}
+
+impl Matches {
+    fn collect(&mut self, text: &str, mut scopes: Vec<Range<usize>>, lines: bool, words: bool) {
+        let Some(pattern) = &self.pattern else { return };
+        scopes.sort_unstable_by_key(|r| r.start);
+        let mut merged: Vec<Range<usize>> = Vec::new();
+        for scope in scopes {
+            if let Some(last) = merged.last_mut()
+                && scope.start <= last.end
+            {
+                last.end = last.end.max(scope.end);
+            } else {
+                merged.push(scope)
+            }
+        }
+        let mut hits = vec![];
+        for scope in merged {
+            let Some(slice) = text.get(scope.clone()) else {
+                continue;
+            };
+            let mut offset = scope.start;
+            for segment in slice.splitn(if lines { usize::MAX } else { 1 }, '\n') {
+                // Monaco allows an empty hit immediately after a nonempty hit, except at EOF.
+                let hits_in_segment = std::iter::successors(pattern.find(segment), |prev| {
+                    if prev.end() == segment.len() {
+                        return None;
+                    }
+                    let mut next = prev.end();
+                    if prev.is_empty() {
+                        next += segment[next..].chars().next()?.len_utf8();
+                    }
+                    pattern.find_at(segment, next)
+                });
+                for m in hits_in_segment {
+                    if words && !whole(segment, m.range()) {
+                        continue;
+                    }
+                    hits.push(offset + m.start()..offset + m.end());
+                    self.segments.push(offset..offset + segment.len());
+                }
+                offset += segment.len() + 1;
+            }
+        }
+        self.ranges = Rc::new(hits);
+    }
+}
+
+impl Document {
+    pub(in crate::file_editor) fn finding(&self, cx: &App) -> bool {
+        self.search.custom.is_some() || self.input.read(cx).search_session().is_active()
+    }
+    pub(in crate::file_editor) fn refresh_matches(&mut self, cx: &mut Context<Self>) {
+        if !self.finding(cx) {
+            return;
+        }
+        if let Some(old) = self.search.custom.take()
+            && let Some(fills) = old.fills
+        {
+            fills.dispose(cx)
+        }
+        let state = self.input.read(cx);
+        let s = state.search_session();
+        if self.search.scope.is_none() && !s.is_regex() {
+            if !s.is_active() {
+                let value = s.query.clone();
+                self.input.update(cx, |s, cx| {
+                    s.set_search_query(value, s.search_session().case_insensitive, cx)
+                });
+            }
+            return;
+        }
+        let mut matches = Matches::default();
+        if !s.query.is_empty() && !s.matcher.is_invalid() {
+            let text = state.value();
+            let scopes = self
+                .search
+                .scope
+                .as_ref()
+                .map(|scope| scope.get_ranges(cx))
+                .unwrap_or_else(|| std::iter::once(0..text.len()).collect());
+            let query = if s.is_regex() {
+                s.query.clone()
+            } else {
+                regex::escape(&s.query)
+            };
+            let lines = if s.is_regex() {
+                !multiline(&query)
+            } else {
+                !s.query.contains('\n')
+            };
+            matches.pattern = RegexBuilder::new(&query)
+                .case_insensitive(s.case_insensitive)
+                .multi_line(!lines)
+                .build()
+                .ok();
+            matches.collect(&text, scopes, lines, s.is_whole_word());
+        }
+        // GPUI's native search paints all document matches and drops empty ones.
+        self.input.update(cx, |state, cx| {
+            if state.search_session().is_active() {
+                state.close_search(cx)
+            }
+            let marks: Vec<_> = matches
+                .ranges
+                .iter()
+                .take(MATCHES_LIMIT)
+                .filter(|r| !r.is_empty())
+                .map(|r| {
+                    RangeDecoration::new(r.clone())
+                        .with_style(RangeDecorationStyle::Fill)
+                        .with_color(rgba(0xea5c0055).into())
+                })
+                .collect();
+            if !marks.is_empty() {
+                matches.fills = Some(state.create_range_decorations_collection(marks, cx))
+            }
+        });
+        self.search.custom = Some(matches);
+        cx.notify();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Matches, Regex, multiline};
+    #[test]
+    fn adjacent_empty_hits_advance_by_code_point_and_stop_at_segment_end() {
+        let mut m = Matches {
+            pattern: Some(Regex::new("a*").unwrap()),
+            ..Default::default()
+        };
+        m.collect("a🔥a", std::iter::once(0..6).collect(), true, false);
+        assert_eq!(*m.ranges, [0..1, 1..1, 5..6]);
+    }
+    #[test]
+    fn scopes_clip_anchors_and_keep_empty_hits() {
+        let mut m = Matches {
+            pattern: Some(Regex::new("^|$").unwrap()),
+            ..Default::default()
+        };
+        m.collect("x中y\nabc!", vec![7..9, 1..4], true, false);
+        assert_eq!(*m.ranges, [1..1, 4..4, 7..7, 9..9]);
+        assert!(multiline(r"a\nb"));
+        assert!(!multiline(r"a\\nb"));
+    }
+}

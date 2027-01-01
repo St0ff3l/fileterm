@@ -2,6 +2,9 @@ use super::*;
 use gpui_kit::component::input::RopeExt;
 use std::sync::LazyLock;
 
+// Monaco caps decorations and the counter, never replace-all.
+pub(super) const MATCHES_LIMIT: usize = 19_999;
+
 // Monaco wordHelper's default definition includes decimal numbers with a suffix.
 fn word(line: &str, cursor: usize) -> Option<&str> {
     static WORD: LazyLock<regex::Regex> = LazyLock::new(|| {
@@ -37,9 +40,12 @@ fn seed(state: &EditorState, replace: bool) -> Option<String> {
         .then(|| selected.to_string())
 }
 
+mod matches;
 mod panel;
 mod replace;
-use gpui_kit::component::input::{InputState, RangeDecoration, RangeDecorationCollection};
+use gpui_kit::component::input::{
+    InputState, RangeDecoration, RangeDecorationCollection, RangeDecorationStyle,
+};
 use std::ops::Range;
 
 #[derive(Default)]
@@ -85,6 +91,7 @@ impl History {
 
 pub(super) struct Search {
     pub(super) fields: [Entity<InputState>; 2],
+    custom: Option<matches::Matches>,
     scope: Option<RangeDecorationCollection>,
     preserve: bool,
     history: [History; 2],
@@ -104,6 +111,7 @@ impl Search {
                 doc.search.history[i].index = None;
                 if i == 0 {
                     doc.query(field.read(cx).value().to_string(), cx);
+                    doc.select_nearest(cx);
                 }
                 doc.search.pending = Some(cx.spawn(async move |this, cx| {
                     cx.background_executor()
@@ -124,6 +132,7 @@ impl Search {
         });
         Self {
             fields,
+            custom: None,
             scope: None,
             preserve: false,
             history: Default::default(),
@@ -131,26 +140,20 @@ impl Search {
         }
     }
 
-    fn hits(&self, input: &Entity<EditorState>, cx: &App) -> Rc<Vec<Range<usize>>> {
-        let hits = input.read(cx).search_session().matcher.matched_ranges();
-        let Some(scope) = &self.scope else {
-            return hits;
-        };
-        let ranges = scope.get_ranges(cx);
-        Rc::new(
-            hits.iter()
-                .filter(|r| ranges.iter().any(|s| s.start <= r.start && r.end <= s.end))
-                .cloned()
-                .collect(),
-        )
+    pub(super) fn hits(&self, input: &Entity<EditorState>, cx: &App) -> Rc<Vec<Range<usize>>> {
+        self.custom
+            .as_ref()
+            .map(|m| m.ranges.clone())
+            .unwrap_or_else(|| input.read(cx).search_session().matcher.matched_ranges())
     }
 }
 
 impl Document {
-    fn query(&self, value: String, cx: &mut Context<Self>) {
+    fn query(&mut self, value: String, cx: &mut Context<Self>) {
         self.input.update(cx, |s, cx| {
             s.set_search_query(value, s.search_session().case_insensitive, cx)
         });
+        self.refresh_matches(cx);
         cx.notify();
     }
 
@@ -184,6 +187,11 @@ impl Document {
         cx.notify();
     }
     pub(super) fn close_find(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        if let Some(m) = self.search.custom.take()
+            && let Some(fills) = m.fills
+        {
+            fills.dispose(cx)
+        }
         if let Some(scope) = self.search.scope.take() {
             scope.dispose(cx)
         }
@@ -206,10 +214,38 @@ impl Document {
                     if !r.is_empty() && s.text().offset_to_position(r.end).character == 0 {
                         r.end -= 1
                     }
-                    (!r.is_empty()).then(|| RangeDecoration::new(r))
+                    (!r.is_empty()).then(|| {
+                        RangeDecoration::new(r)
+                            .with_style(RangeDecorationStyle::Fill)
+                            .with_color(
+                                rgba(if cx.global::<crate::Palette>().dark {
+                                    0x3a3d4166
+                                } else {
+                                    0xb4b4b44d
+                                })
+                                .into(),
+                            )
+                    })
                 })
                 .collect();
             (!ranges.is_empty()).then(|| s.create_range_decorations_collection(ranges, cx))
+        });
+    }
+    pub(super) fn select_nearest(&self, cx: &mut Context<Self>) {
+        let hits = self.search.hits(&self.input, cx);
+        let start = self.input.read(cx).selected_range().start;
+        let index = hits.partition_point(|hit| hit.start < start);
+        if let Some(hit) = hits.get(index).or_else(|| hits.first()) {
+            self.reveal_hit(hit, cx)
+        }
+    }
+
+    fn reveal_hit(&self, r: &Range<usize>, cx: &mut Context<Self>) {
+        self.input.update(cx, |s, cx| {
+            for offset in [r.start, r.end] {
+                s.unfold_at(s.text().offset_to_position(offset), cx);
+            }
+            s.set_selected_range(r.clone(), cx);
         });
     }
     pub(super) fn find_next(&self, back: bool, cx: &mut Context<Self>) {
@@ -226,8 +262,7 @@ impl Document {
                 .or_else(|| hits.first())
         };
         if let Some(r) = target {
-            self.input
-                .update(cx, |s, cx| s.set_selected_range(r.clone(), cx));
+            self.reveal_hit(r, cx)
         }
         cx.notify();
     }
@@ -259,7 +294,7 @@ impl Document {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        if !self.input.read(cx).search_session().is_active() {
+        if !self.finding(cx) {
             return false;
         }
         let main = if cfg!(target_os = "macos") {
@@ -331,8 +366,9 @@ impl Document {
     pub(super) fn toggle_find(&mut self, key: &str, cx: &mut Context<Self>) {
         cx.notify();
         if key == "l" {
-            if self.input.read(cx).search_session().is_active() {
-                self.toggle_scope(cx)
+            if self.finding(cx) {
+                self.toggle_scope(cx);
+                self.refresh_matches(cx)
             }
             return;
         }
@@ -354,6 +390,7 @@ impl Document {
                 _ => state.set_search_regex(!s.is_regex(), cx),
             }
         });
+        self.refresh_matches(cx);
     }
 }
 

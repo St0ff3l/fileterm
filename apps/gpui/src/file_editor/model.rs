@@ -117,6 +117,7 @@ impl Document {
     }
     pub(super) fn changed(&mut self, cx: &mut Context<Self>) {
         self.saved = None;
+        self.refresh_matches(cx);
         cx.notify();
     }
     pub(super) fn ending(&mut self, crlf: bool, w: &mut Window, cx: &mut Context<Self>) {
@@ -168,7 +169,7 @@ impl Document {
         if !self.dirty(cx) && self.source_available(cx) {
             match result {
                 Ok(text) => {
-                    if self.input.read(cx).search_session().is_active() {
+                    if self.finding(cx) {
                         self.close_find(w, cx);
                     }
                     self.input.update(cx, |input, cx| {

@@ -1236,10 +1236,16 @@ with sync_playwright() as playwright:
                 elif case_id.startswith("file-editor"):
                     page.locator(".file-editor-modal .monaco-editor").wait_for(state="visible")
                     if case_id.startswith("file-editor-find"):
-                        scoped = case_id.endswith("-scope")
+                        partial_selection = case_id.endswith("-partial")
+                        scoped = case_id.endswith("-scope") or partial_selection
                         if scoped:
                             page.locator(".file-editor-modal .monaco-editor .view-lines").first.click()
-                            page.keyboard.press("ControlOrMeta+a")
+                            if partial_selection:
+                                page.keyboard.press("ControlOrMeta+a")
+                                page.keyboard.press("ArrowLeft")
+                                page.keyboard.press("Shift+ArrowDown")
+                            else:
+                                page.keyboard.press("ControlOrMeta+a")
                         page.locator(".file-editor-menubar-button").nth(2).click()
                         replace = scoped or case_id.endswith("-replace")
                         page.locator(".file-editor-menubar .file-editor-menu button").nth(int(replace)).click()
@@ -1249,9 +1255,17 @@ with sync_playwright() as playwright:
                             scope = page.locator(".find-widget .codicon-find-selection").first
                             scope.click()
                             assert scope.get_attribute("aria-checked") == "true"
-                            field.fill("host")
-                            page.locator(".find-widget .codicon-preserve-case").first.click()
-                            page.locator(".find-widget .replace-part .input").first.fill("address")
+                            if partial_selection:
+                                field.fill("e")
+                                page.locator(".find-widget .matchesCount").filter(has_text="of 2").wait_for()
+                            else:
+                                field.fill("host")
+                                page.locator(".find-widget .codicon-preserve-case").first.click()
+                                page.locator(".find-widget .replace-part .input").first.fill("address")
+                        elif case_id.endswith("-zero"):
+                            page.locator(".find-widget .codicon-regex").first.click()
+                            field.fill("^")
+                            page.locator(".find-widget .matchesCount").filter(has_text="of 7").wait_for()
                         elif case_id.endswith("-invalid"):
                             page.locator(".find-widget .codicon-regex").first.click()
                             field.fill("[")

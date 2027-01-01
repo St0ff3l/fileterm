@@ -28,7 +28,7 @@ impl Document {
         let s = state.search_session();
         let hits = self.search.hits(&self.input, cx);
         let selected = state.selected_range();
-        let index = hits.iter().position(|r| *r == selected).unwrap_or(0);
+        let index = hits.iter().take(MATCHES_LIMIT).position(|r| *r == selected);
         let invalid = s.matcher.is_invalid();
         let missing = hits.is_empty() && !s.query.is_empty();
         let status = if missing {
@@ -36,7 +36,12 @@ impl Document {
         } else if s.query.is_empty() {
             String::new()
         } else {
-            format!("{} of {}", index + 1, hits.len())
+            let position = index.map_or_else(|| "?".to_owned(), |i| (i + 1).to_string());
+            if hits.len() >= MATCHES_LIMIT {
+                format!("{position} of {MATCHES_LIMIT}+")
+            } else {
+                format!("{position} of {}", hits.len())
+            }
         };
         let replace = s.replace_mode;
         let blocked = hits.is_empty() || !self.editable(cx) || !state.is_replaceable();

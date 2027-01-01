@@ -286,7 +286,7 @@ impl Document {
             || (cfg!(target_os = "macos") && key.key == "g" && modifiers == main)
         {
             self.open_menu = None;
-            if !self.input.read(cx).search_session().is_active() {
+            if !self.finding(cx) {
                 self.open_find(false, w, cx);
             }
             self.find_next(key.modifiers.shift, cx);
@@ -606,7 +606,9 @@ impl Document {
             let line = text.slice_line(row);
             let offset = line.utf16_to_byte_idx(col.min(line.len_utf16()));
             let chars = line.byte_to_char_idx(offset);
-            state.set_cursor_position(Position::new(row as u32, chars as u32), w, cx);
+            let position = Position::new(row as u32, chars as u32);
+            state.unfold_at(position, cx);
+            state.set_cursor_position(position, w, cx);
         });
     }
     pub(super) fn status_menus(

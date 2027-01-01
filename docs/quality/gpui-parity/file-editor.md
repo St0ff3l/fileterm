@@ -101,3 +101,16 @@ Monaco 的 `contrib/find/browser/findController.js` 分别处理 `toggleSearchSc
 - [浮层与历史](../../../apps/gpui/src/file_editor/search/panel.rs)按焦点区分两个输入框，500 毫秒后记录非空内容，去重并跳过当前值。查找错误、无结果、上一个、下一个、关闭返回焦点和只读按钮分别处理。历史限当前文档，不写入磁盘。尚未验证跨窗口历史、输入法组合键及不同平台键盘布局。
 - [回归](../../../apps/gpui/src/file_editor/regression.rs)用三行同名文本检查中间一行大小写转换、全部替换后一次撤销、选区删除后不写入其他行。另测单次定位、保存中拒绝、Esc 焦点恢复。历史和捕获转换另有单元测试。[并排预览](../region-previews/index.html?client=compare&q=file-editor-find)更新四组并新增选区及保留大小写状态。预览选中全文以展示开关，局部边界由测试验证。
 - 4.20 待走查。GPUI 底层仍为 Rust regex，不能等同 JavaScript 的回溯引用和前后查找。范围过滤作用于计数、导航和写入，编辑器底层仍可能高亮范围外命中。零宽、多选区、折叠区和撤销后再次操作须分别验证。面板字符图标与原版 Codicon、字体、焦点色和窄窗折叠仍待视觉验收。
+
+## 第 51 批 · 多选区与零宽匹配
+
+Tauri main 321d4f8f 的 [Monaco 挂载配置](../../../apps/tauri/src/renderer/features/files/file-editor-modal.tsx)启用 addExtraSpaceOnTop。沿 findWidget 的视图区、findModel 的作用域和 textModelSearch 的逐行及跨行路径核查，发现 gpui-base 1.2.0 的 SearchMatcher 排除了空匹配，而 element.rs 直接读取全文匹配绘制。过滤最终替换列表仍会留下选区外高亮，并遗漏选区内的行首锚点。
+
+- [匹配及装饰](../../../apps/gpui/src/file_editor/search/matches.rs)按选区切片，区分逐行和跨行模式。选区或正则模式关闭内建全文高亮，计数、导航、装饰和[捕获组替换](../../../apps/gpui/src/file_editor/search/replace.rs)共享匹配范围。捕获展开使用原命中的片段。编辑及撤销后重新读取跟踪范围，写入前再次计算。
+- [视图](../../../apps/gpui/src/file_editor/view.rs)为可见零宽位置绘制竖线，按查找或替换面板高度在文首留空。[跳转](../../../apps/gpui/src/file_editor/controls.rs)和[匹配导航](../../../apps/gpui/src/file_editor/search.rs)仅展开覆盖目标的折叠区。滚动留空采用 GPUI 布局模拟，仍需实机核查长文档滚动和折行。
+- [测试](../../../apps/gpui/src/file_editor/regression.rs)覆盖两个非连续中文选区内的捕获组替换、撤销、四处零宽插入和中间同名文本保持原样。两段折叠分别通过查找和跳转展开，确认另一段不受影响。[首行选区](../region-previews/index.html?client=compare&q=file-editor-find-partial)只匹配 server 中两个 e，[行首](../region-previews/index.html?client=compare&q=file-editor-find-zero)匹配七处，包含末尾空行。
+- 4.21 保留未验证。Rust regex 不支持全部 JavaScript 正则语法，特别是前后查找和反向引用。还须核对混合换行、超大匹配集的导航与替换上限、编辑中的性能。当前不能按完全兼容验收。
+
+第 51 批用填充色替换匹配框线。深色并排复查时，两端行首位置纵向对齐，GPUI 行号栏偏窄，零宽首个高亮原先覆盖字符，改为半透明后重录确认首字可见，当前行与 Tauri 相差一行。选区整行底色宽度和字重也仍有差异。保留当前匹配定位与绘制复验，不能按像素一致验收。
+
+4.21 部分核对。Monaco textModelSearch.js 的 Searcher 在非空命中后继续从终点匹配，到片段末尾才停止。空结果按 Unicode 码点前进。GPUI 改用 find_at，测试 a🔥a 的 a* 返回字节区间 0..1、1..1、5..6。findModel.js 与 findWidget.js 限制装饰和计数为 19999，全部替换另行遍历。GPUI 自绘装饰和面板已加上限，仍缓存所有命中供导航及替换，超大文档内存、原生普通搜索装饰和 JS 断言兼容仍待查。

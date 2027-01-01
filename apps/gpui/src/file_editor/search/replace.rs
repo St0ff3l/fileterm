@@ -1,5 +1,4 @@
 use super::*;
-use regex::RegexBuilder;
 
 fn preserve(found: &str, value: &str) -> String {
     if found.is_empty() || value.is_empty() {
@@ -48,7 +47,7 @@ impl Document {
         {
             return;
         }
-        if !self.input.read(cx).search_session().is_active() {
+        if !self.finding(cx) {
             return;
         }
         // Recompute against current text even if an edit has not painted yet.
@@ -56,52 +55,40 @@ impl Document {
             let s = state.search_session();
             state.set_search_query(s.query.clone(), s.case_insensitive, cx)
         });
+        self.refresh_matches(cx);
         let state = self.input.read(cx);
         let session = state.search_session();
         if !session.replace_mode || !state.is_replaceable() || session.matcher.is_invalid() {
             return;
         }
-        let mut hits = self.search.hits(&self.input, cx);
+        let hits = self.search.hits(&self.input, cx);
         if hits.is_empty() {
             return;
         }
-        if !all {
-            let selected = state.selected_range();
-            if !hits.contains(&selected) {
-                self.find_next(false, cx);
-                return;
-            }
-            hits = Rc::new(vec![selected]);
+        let selected = state.selected_range();
+        if !all && !hits.contains(&selected) {
+            self.find_next(false, cx);
+            return;
         }
         let value = self.search.fields[1].read(cx).value();
-        let pattern = if session.is_regex() {
-            let mut query = session.query.clone();
-            if session.is_whole_word() {
-                query = format!(r"\b{{start-half}}(?:{query})\b{{end-half}}")
-            }
-            let Ok(regex) = RegexBuilder::new(&query)
-                .case_insensitive(session.case_insensitive)
-                .multi_line(true)
-                .crlf(true)
-                .build()
-            else {
-                return;
-            };
-            Some(regex)
-        } else {
-            None
-        };
         let text = state.value();
-        let mut edits = Vec::with_capacity(hits.len());
-        for range in hits.iter().cloned() {
+        let mut edits = Vec::with_capacity(if all { hits.len() } else { 1 });
+        for (idx, range) in hits.iter().cloned().enumerate() {
+            if !all && range != selected {
+                continue;
+            }
             let Some(found) = text.get(range.clone()) else {
                 return;
             };
-            let replacement = if let Some(re) = &pattern {
-                let Some(caps) = re.captures_at(&text, range.start) else {
+            let replacement = if session.is_regex() {
+                let Some(m) = &self.search.custom else { return };
+                let Some(re) = &m.pattern else { return };
+                let segment = &m.segments[idx];
+                let offset = range.start - segment.start;
+                let Some(caps) = re.captures_at(&text[segment.clone()], offset) else {
                     return;
                 };
-                if caps.get(0).map(|m| m.range()) != Some(range.clone()) {
+                if caps.get(0).map(|m| m.range()) != Some(offset..offset + range.len()) {
                     return;
                 }
                 expand(&caps, &value, self.search.preserve)
@@ -119,6 +106,7 @@ impl Document {
                 state.set_selected_range(end..end, cx)
             }
         });
+        self.refresh_matches(cx);
         if !all {
             self.find_next(false, cx)
         }
