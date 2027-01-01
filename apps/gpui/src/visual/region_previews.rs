@@ -360,6 +360,12 @@ fn mac_region_previews_file_editor() {
     render_regions(Some(crate::file_editor::capture_states));
 }
 
+#[test]
+#[ignore = "renders transfer copy policy and submitting states with Metal"]
+fn mac_region_previews_copy() {
+    render_regions(Some(tools::capture_copy));
+}
+
 type Capture = fn(&mut HeadlessAppContext, &Entity<Workspace>, &Path);
 fn render_regions(focused: Option<Capture>) {
     for variant in ["dark", "light", "dark-classic", "light-classic"] {

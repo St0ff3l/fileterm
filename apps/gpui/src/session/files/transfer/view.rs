@@ -139,7 +139,6 @@ impl Render for Board {
                     .px(unit(8.))
                     .flex_none()
                     .accessibility_label(copy)
-                    .loading(self.busy)
                     .disabled(!ready)
                     .when(!ready && !refreshing, |button| {
                         // CSS fades the entire button over the workspace, including its label.
@@ -151,7 +150,16 @@ impl Render for Board {
                     .when(refreshing, |button| {
                         button.bg(p.accent).text_color(p.on_accent)
                     })
-                    .child(size.label(copy).strong())
+                    .when(!self.busy, |b| b.child(size.label(copy).strong()))
+                    .when(self.busy, |b| {
+                        b.child(crate::motion::loading_ring(
+                            12.,
+                            p.on_accent,
+                            p.accent,
+                            std::time::Duration::from_millis(600),
+                            cx,
+                        ))
+                    })
                     .on_any_mouse_down(|_, _, cx| cx.stop_propagation())
                     .on_click(cx.listener(|b, _, w, cx| {
                         if let Some(i) = b.active {
@@ -430,11 +438,14 @@ impl Board {
                     }),
             );
         } else {
+            let can_drag = self.ready(ws);
             let list = uniform_list(
                 ("transfer-list", i),
                 files.visible.len(),
                 cx.processor(move |b, range: std::ops::Range<usize>, _, cx| {
-                    range.map(|at| b.row(i, at, p, zh, cx)).collect::<Vec<_>>()
+                    range
+                        .map(|at| b.row(i, at, p, zh, can_drag, cx))
+                        .collect::<Vec<_>>()
                 }),
             )
             .size_full()
@@ -505,7 +516,13 @@ impl Board {
             .rounded(unit(10.))
             .bg(p.panel)
             .on_any_mouse_down(|_, _, cx| cx.stop_propagation())
-            .drag_over::<Drag>(move |s, _, _, _| s.border_color(p.accent).bg(p.active))
+            .drag_over::<Drag>(move |s, drag, _, _| {
+                if i != drag.source {
+                    s.border_color(p.focus_ring).bg(p.active)
+                } else {
+                    s
+                }
+            })
             .on_drop(cx.listener(move |b, drag: &Drag, w, cx| {
                 if i != drag.source
                     && b.ends.each_ref().map(|e| e.request) == drag.requests
@@ -552,6 +569,7 @@ impl Board {
         at: usize,
         p: crate::Palette,
         zh: bool,
+        can_drag: bool,
         cx: &Context<Self>,
     ) -> AnyElement {
         let f = &self.ends[i].files;
@@ -660,7 +678,7 @@ impl Board {
                     b.open(i, item.clone(), w, cx)
                 }
             }))
-            .when(e.regular(), |d| {
+            .when(regular && can_drag, |d| {
                 d.on_drag(
                     Drag {
                         source: i,

@@ -933,7 +933,21 @@ window.renderPreview = (id, mode, shape) => {
       clearTransfers: () => new Promise(noop),
       discardTransfer: () => new Promise(noop),
       listLocalDirectory: async () => ({ path: 'fixture', items: [] }),
-      browseTransferDirectory: async () => []
+      browseTransferDirectory: async () =>
+        id.startsWith('tool-transfer-copy-')
+          ? [
+              {
+                name: 'production.yaml',
+                path: '/home/demo/production.yaml',
+                type: 'file',
+                size: '128 B',
+                modified: '-',
+                permission: '-',
+                ownerGroup: '-'
+              }
+            ]
+          : [],
+      downloadRemotePath: () => new Promise(noop)
     }
   if (id.startsWith('ssh-login')) window.fileterm = { ...previewFileterm, ...loginApi(id) }
   if (id.startsWith('version-')) window.fileterm = { ...previewFileterm, ...versionApi(id) }

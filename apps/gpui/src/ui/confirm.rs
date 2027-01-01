@@ -3,7 +3,7 @@ use crate::ui::unit;
 use gpui_kit::{component::dialog::AlertDialog, prelude::*, *};
 
 use gpui_kit::component::{
-    Disableable,
+    Disableable, FocusableExt,
     button::{ButtonVariant, ButtonVariants},
     dialog::{Cancel, Confirm, DialogEntrance},
 };
@@ -374,62 +374,72 @@ impl RenderOnce for Actions {
         let p = *cx.global::<Palette>();
 
         let narrow = compact(w.viewport_size().width);
-        let mut button =
-            |id: &'static str, label: SharedString, variant, action: Box<dyn Action>| {
-                let initial = self.cancel_focus.as_ref().filter(|_| id == "cancel");
-                let focus = initial.cloned().unwrap_or_else(|| {
-                    w.use_keyed_state(id, cx, |_, cx| cx.focus_handle())
-                        .read(cx)
-                        .clone()
-                });
-                dialog_button(cx, p, id, label, variant)
-                    .when(self.submitting && id == "ok", |b| {
-                        // reserveLoadingSpace keeps the label in layout under a centered spinner.
-                        let (fg, bg, _) = dialog_button_colors(p, variant);
-                        b.relative().text_color(transparent_black()).child(
-                            div()
-                                .absolute()
-                                .inset_0()
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .child(crate::motion::loading_ring(
-                                    12.,
-                                    fg,
-                                    bg,
-                                    std::time::Duration::from_millis(600),
-                                    cx,
-                                )),
-                        )
-                    })
-                    .when(self.submitting || (id == "ok" && self.disabled), |b| {
-                        let alpha = if !self.form {
-                            0.6
-                        } else if variant == ButtonVariant::Secondary {
-                            // The sudo prompt uses the legacy flat button for "Run once".
-                            0.5
-                        } else {
-                            super::button::DISABLED_OPACITY
-                        };
-                        b.disabled(true).opacity(alpha)
-                    })
-                    .when(narrow, |b| b.w_full())
-                    .track_focus(&focus)
-                    .when(initial.is_some() && focus.is_focused(w), |b| {
+        let mut button = |id: &'static str,
+                          label: SharedString,
+                          variant,
+                          action: Box<dyn Action>| {
+            let initial = self.cancel_focus.as_ref().filter(|_| id == "cancel");
+            let focus = initial.cloned().unwrap_or_else(|| {
+                w.use_keyed_state(id, cx, |_, cx| cx.focus_handle())
+                    .read(cx)
+                    .clone()
+            });
+            dialog_button(cx, p, id, label, variant)
+                // The initial cancel target draws the two-layer dialog ring below.
+                .focus_ring(initial.is_none() && !self.submitting && !(id == "ok" && self.disabled))
+                .when(self.submitting && id == "ok", |b| {
+                    // reserveLoadingSpace keeps the label in layout under a centered spinner.
+                    let (fg, bg, _) = dialog_button_colors(p, variant);
+                    b.relative().text_color(transparent_black()).child(
+                        div()
+                            .absolute()
+                            .inset_0()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .child(crate::motion::loading_ring(
+                                12.,
+                                fg,
+                                bg,
+                                std::time::Duration::from_millis(600),
+                                cx,
+                            )),
+                    )
+                })
+                .when(self.submitting || (id == "ok" && self.disabled), |b| {
+                    let alpha = if !self.form {
+                        0.6
+                    } else if variant == ButtonVariant::Secondary {
+                        // The sudo prompt uses the legacy flat button for "Run once".
+                        0.5
+                    } else {
+                        super::button::DISABLED_OPACITY
+                    };
+                    b.disabled(true).opacity(alpha)
+                })
+                .when(narrow, |b| b.w_full())
+                .track_focus(&focus)
+                .when(
+                    initial.is_some()
+                        && !self.submitting
+                        && focus.is_focused(w)
+                        && w.last_input_was_keyboard(),
+                    |b| {
                         b.shadow(vec![
                             BoxShadow::new(unit(0.), unit(0.), p.focus_ring)
                                 .spread_radius(unit(4.)),
                             BoxShadow::new(unit(0.), unit(0.), p.bg).spread_radius(unit(2.)),
                         ])
                         .border_color(p.highlight)
-                    })
-                    .capture_key_down(|e, w, _| {
-                        if e.is_held && matches!(e.keystroke.key.as_str(), "enter" | "space") {
-                            w.prevent_default();
-                        }
-                    })
-                    .on_click(move |_, w, cx| focus.dispatch_action(&*action, w, cx))
-            };
+                    },
+                )
+                .capture_key_down(|e, w, _| {
+                    if e.is_held && matches!(e.keystroke.key.as_str(), "enter" | "space") {
+                        w.prevent_default();
+                    }
+                })
+                .on_click(move |_, w, cx| focus.dispatch_action(&*action, w, cx))
+        };
         div()
             .flex()
             .w_full()

@@ -370,6 +370,7 @@ impl Workspace {
         .detach();
         cx.observe_window_activation(window, |ws, w, cx| {
             if !w.is_window_active() {
+                ws.reset_dock_taps();
                 ws.finish_workspace_resize(w, cx);
                 ws.release_desktop_input()
             }

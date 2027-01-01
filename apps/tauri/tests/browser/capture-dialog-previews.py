@@ -564,9 +564,24 @@ with sync_playwright() as playwright:
                     transfer = case_id.startswith("tool-transfer-")
                     page.locator(".file-transfer-workspace" if transfer else ".vc-workspace").wait_for()
                     back = page.locator(".file-transfer-workspace__back-home" if transfer else ".vc-back-home-btn")
-                    assert back.count() == (0 if case_id.endswith(("-session", "-offline")) else 1)
+                    copy = case_id.startswith("tool-transfer-copy-")
+                    assert back.count() == (0 if copy or case_id.endswith(("-session", "-offline")) else 1)
                     page.mouse.move(0, 0)
-                    if case_id.endswith("-hover"):
+                    if copy:
+                        page.get_by_text("production.yaml", exact=True).first.click()
+                        if not case_id.endswith("-skip"):
+                            page.locator(".file-transfer-workspace__policy select").select_option("replace")
+                        page.locator(".file-transfer-workspace__toolbar button").last.click()
+                        dialog = page.locator(".confirm-action-dialog")
+                        dialog.wait_for()
+                        assert dialog.locator("button").first.evaluate("b => b === document.activeElement")
+                        if case_id.endswith("-busy"):
+                            dialog.locator("button").last.click()
+                            page.locator('.confirm-action-dialog[aria-busy="true"]').wait_for()
+                            page.keyboard.press("Escape")
+                            assert dialog.locator("button:disabled").count() == 2
+                        page.mouse.move(0, 0)
+                    elif case_id.endswith("-hover"):
                         back.hover()
                     elif case_id.endswith("-policy"):
                         policy = page.locator(".file-transfer-workspace__policy select")

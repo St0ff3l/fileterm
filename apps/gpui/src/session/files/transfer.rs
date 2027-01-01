@@ -40,6 +40,8 @@ pub(in crate::session) struct Board {
     clipboard: Option<actions::Clipboard>,
     replace: bool,
     pub(super) busy: bool,
+    #[cfg(test)]
+    hold_copy: bool,
     message: Option<String>,
     pub(super) error: Option<String>,
 }
@@ -84,6 +86,19 @@ impl Workspace {
         self.sessions.transfer = None;
         self.sessions.transfer_queue = false;
     }
+    #[cfg(all(test, target_os = "macos"))]
+    pub(crate) fn preview_transfer_copy(&self, cx: &mut App) {
+        self.sessions.transfer.as_ref().unwrap().update(cx, |b,cx| {
+            b.hold_copy = true;
+            assert!(b.ready(self));
+            b.ends[0].files.update_rows(&[
+                json!({"name":"..","type":"folder","path":"/home","size":"-"}),
+                json!({"name":"production.yaml","type":"file","path":"/home/demo/production.yaml","size":"128 B"}),
+            ]);
+            cx.notify();
+        });
+    }
+
     #[cfg(all(test, windows))]
     pub(crate) fn set_transfer_busy_fixture(&self, busy: bool, cx: &mut App) {
         self.sessions
@@ -225,6 +240,8 @@ impl Board {
             clipboard: None,
             replace: false,
             busy: false,
+            #[cfg(test)]
+            hold_copy: false,
             message: None,
             error: None,
         }
@@ -508,6 +525,31 @@ mod tests {
             assert!(!w.has_active_dialog(cx));
             assert!(!board.read(cx).busy);
             assert!(board.read(cx).error.is_some());
+            board.update(cx, |b, _| b.hold_copy = true);
+            w.click("transfer-copy", cx);
+            w.render_frame(cx);
+        });
+        cx.run_until_parked();
+        cx.update(|w, cx| {
+            let board = ws.read(cx).sessions.transfer.clone().unwrap();
+            w.render_frame(cx);
+            w.click("ok", cx);
+            w.render_frame(cx);
+            assert!(board.read(cx).busy);
+            assert!(board.read(cx).error.is_none());
+            assert_eq!(w.find("ok").disabled(), Some(true));
+            assert_eq!(w.find("cancel").disabled(), Some(true));
+            w.press("escape", cx);
+            w.press("enter", cx);
+            w.render_frame(cx);
+            assert!(w.has_active_dialog(cx));
+            assert!(board.read(cx).busy);
+            w.close_dialog(cx);
+            board.update(cx, |b, cx| {
+                b.busy = false;
+                cx.notify();
+            });
+            w.render_frame(cx);
             ws.update(cx, |ws, _| {
                 ws.sessions.snapshot["sessions"]["terminal-demo"]["fileAccessMode"] = json!("root")
             });

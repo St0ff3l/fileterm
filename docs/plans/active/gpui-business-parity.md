@@ -2,6 +2,8 @@
 
 ## 2027-01-01 深层入口复核
 
+第 24 批核对[跨栏复制、冲突与断点](../../quality/gpui-parity/transfer-home.md)和[终端修饰键](../../quality/gpui-parity/command-panel.md)，补齐复制确认忙态与窗口失焦重置。
+
 第 23 批核对[编辑器读取与保存](../../quality/gpui-parity/file-editor.md)，补齐编码重试，修正离屏布局尺寸，保留外部改写保护。
 
 第 22 批核对[文件编辑器](../../quality/gpui-parity/file-editor.md)，补充保存状态、错误反馈和放弃更改的二级确认。

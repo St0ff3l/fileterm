@@ -19,3 +19,13 @@
 - GPUI 发送前检查实际文本和会话修订。Tauri 远程模板按钮条件较宽，空值和编辑态的实际发送结果尚待独立验证。保留保护，未向真实设备试发。
 - [临时命令历史](../../../apps/gpui/src/commands/center/history.rs)清空会弹二次确认，Tauri 直接清空。继续核对取消、写入失败和两个窗口同时修改。未删除保护。
 - 参数宽度动画、细小字号渲染、编辑区行号和窄窗滚动待实机核对。
+
+## 3.10 历史记录清空
+
+[原版终端栏](../../../apps/tauri/src/renderer/features/terminal/terminal-dock.tsx)按连接 ID 异步加载，切换后忽略旧请求。打开历史清空筛选，选中第一行和首个字段。单条删除过滤同名命令，清空按钮直接清空全部历史，包含被筛掉的记录，无确认或取消分支。发送成功后按命令去重，最新在前，保留 40 条。原版先改界面再写入，没有显式写入失败回滚。
+
+[GPUI 终端栏](../../../apps/gpui/src/session/dock/mod.rs)在连接 ID 改变时重建状态。[历史操作](../../../apps/gpui/src/session/dock/history.rs)复用[共享存储](../../../crates/fileterm-runtime/src/commands/workspace_commands.rs)，写成功后同步同连接各分屏并收敛行号，失败保留列表并显示错误。保留这项保护。回归覆盖字段插入、单条移除和同连接两面板同步清空。未验证磁盘写失败、跨进程竞争和远程发送与清空交错，待补历史菜单截图。
+
+## 3.11 终端修饰键与历史搜索
+
+[原版双击判定](../../../apps/tauri/src/renderer/features/terminal/terminal-modifier-tap.ts) → [终端和历史焦点切换](../../../apps/tauri/src/renderer/features/terminal/terminal-dock.tsx)对照 [GPUI 事件](../../../apps/gpui/src/session/dock/focus.rs)与[窗口失焦](../../../apps/gpui/src/main.rs)。两次相同 Control 或 Meta 释放相隔严格小于 400 毫秒，组合键中断。终端切到命令输入或已打开的历史搜索，再次双击返回终端。失焦清除各分屏的按键记录。使用 GPUI 调度器时钟，测试可控制边界，保留原断言。原版历史面板打开时监听范围更宽，GPUI 限于终端、输入和搜索，系统快捷键与输入法待实机。

@@ -77,25 +77,10 @@ pub(super) fn capture_tools(app: &mut HeadlessAppContext, view: &Entity<Workspac
         park_mouse(w, cx);
         assert_eq!(view.read(cx).sessions.versions.len(), 2);
         capture(dir, "tool-version-multiple", w, cx);
-        view.update(cx, |ws, cx| {
-            let id = "terminal-demo";
-            let mut snapshot: Value =
-                serde_json::from_str(include_str!("../../session/fixture.json")).unwrap();
-            snapshot["sessions"][id]["sshConnectionId"] = "previous".into();
-            ws.sessions.tabs = snapshot["tabs"].as_array().unwrap().clone();
-            ws.sessions.snapshot = snapshot;
-            ws.sessions.order = vec![Tab::Session(id.into())];
-            ws.sessions.versions.clear();
-            ws.sessions.active = Some(id.into());
-            ws.open_tool_tab(Page::Transfers, cx);
-        });
-        w.render_frame(cx);
     })
     .unwrap();
-    app.run_until_parked();
+    capture_copy(app, view, dir);
     app.update_window(main, |_, w, cx| {
-        capture(dir, "tool-transfer-session", w, cx);
-        assert!(w.try_find("tool-back-home").is_none());
         view.update(cx, |ws, cx| {
             let id = "terminal-demo";
             let s = &mut ws.sessions;
@@ -115,4 +100,80 @@ pub(super) fn capture_tools(app: &mut HeadlessAppContext, view: &Entity<Workspac
     })
     .unwrap();
     super::tasks::capture_strips(app, view, dir);
+}
+
+pub(super) fn capture_copy(app: &mut HeadlessAppContext, view: &Entity<Workspace>, dir: &Path) {
+    use gpui_kit::component::WindowExt;
+    let main = app.update(|cx| view.read(cx).main_window);
+    app.simulate_window_scale_factor_change(main, 1.25);
+    app.update_window(main, |_, w, cx| {
+        cx.set_reduce_motion(true);
+        view.update(cx, |ws, cx| {
+            ws.store.preferences["compactTabBar"] = false.into();
+            let id = "terminal-demo";
+            let mut snapshot: Value =
+                serde_json::from_str(include_str!("../../session/fixture.json")).unwrap();
+            snapshot["sessions"][id]["sshConnectionId"] = "previous".into();
+            ws.sessions.tabs = snapshot["tabs"].as_array().unwrap().clone();
+            ws.sessions.snapshot = snapshot;
+            ws.sessions.order = vec![Tab::Session(id.into())];
+            ws.sessions.versions.clear();
+            ws.sessions.active = Some(id.into());
+            ws.open_tool_tab(Page::Transfers, cx);
+        });
+        w.render_frame(cx);
+    })
+    .unwrap();
+    app.run_until_parked();
+    app.update_window(main, |_, w, cx| {
+        capture(dir, "tool-transfer-session", w, cx);
+        assert!(w.try_find("tool-back-home").is_none());
+
+        view.update(cx, |ws, cx| ws.preview_transfer_copy(cx));
+        w.render_frame(cx);
+        w.click(("transfer-left", 1usize), cx);
+    })
+    .unwrap();
+    for policy in ["skip", "replace"] {
+        app.update_window(main, |_, w, cx| {
+            w.render_frame(cx);
+            if policy == "replace" {
+                w.click("copy-policy", cx);
+                w.render_frame(cx);
+                w.render_frame(cx);
+                w.click(("dropdown-option", 1usize), cx);
+                w.render_frame(cx);
+            }
+        })
+        .unwrap();
+        app.run_until_parked();
+        app.advance_clock(Duration::from_millis(350));
+        app.update_window(main, |_, w, cx| {
+            w.render_frame(cx);
+            w.click("transfer-copy", cx);
+            park_mouse(w, cx);
+        })
+        .unwrap();
+        app.run_until_parked();
+        app.advance_clock(Duration::from_millis(350));
+        app.update_window(main, |_, w, cx| {
+            assert!(w.has_active_dialog(cx));
+            capture(dir, &format!("tool-transfer-copy-{policy}"), w, cx);
+            if policy == "skip" {
+                w.press("enter", cx);
+                w.render_frame(cx);
+                assert!(!w.has_active_dialog(cx));
+            } else {
+                w.click("ok", cx);
+                park_mouse(w, cx);
+                w.render_frame(cx);
+                w.press("escape", cx);
+                capture(dir, "tool-transfer-copy-busy", w, cx);
+                assert_eq!(w.find("ok").disabled(), Some(true));
+                assert_eq!(w.find("cancel").disabled(), Some(true));
+                w.close_dialog(cx);
+            }
+        })
+        .unwrap();
+    }
 }

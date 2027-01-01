@@ -14,7 +14,7 @@ export function ToolPreview({ id }: { id: string }) {
   const transfer = tasks || id.startsWith('tool-transfer-')
   const group = taskGroups[id.slice(6)]
   const transfers = typeof group === 'string' ? taskGroups[group] : group
-  const session = id.endsWith('-session')
+  const session = id.endsWith('-session') || id.startsWith('tool-transfer-copy-')
   const offline = id.endsWith('-offline')
   const tab = sessionFixture.tabs[0]
   const remote = sessionFixture.sessions[tab.id]

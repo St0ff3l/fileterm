@@ -246,7 +246,10 @@ pub(crate) fn capture_states(
         "discard",
     ] {
         app.update_window(handle, |_, w, cx| {
-            if state == "read-options" {
+            if state == "discard" {
+                // The reference confirmation receives keyboard-visible focus.
+                w.press("right", cx);
+            } else if state == "read-options" {
                 w.click("file-read-encoding", cx);
             } else if state == "read-busy" {
                 w.press("escape", cx);

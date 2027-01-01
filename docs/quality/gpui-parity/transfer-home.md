@@ -1,6 +1,6 @@
 # 从首页和会话进入文件传输
 
-以 `origin/main` 的 `321d4f8f` 为基准。[并排预览](../region-previews/index.html?client=compare&q=tool-transfer-)包含从首页进入、悬停「回到首页」、同名策略改为覆盖、从 SSH 文件面板进入。标签的插入位置、复用、关闭、锁屏和重启规则见[工具标签](tool-tabs.md)。
+以 `origin/main` 的 `321d4f8f` 为基准。[并排预览](../region-previews/index.html?client=compare&q=tool-transfer-)包含从首页进入、悬停「回到首页」、同名策略改为覆盖、从 SSH 文件面板进入、两种复制确认和提交中。标签的插入位置、复用、关闭、锁屏和重启规则见[工具标签](tool-tabs.md)。
 
 ## 入口和目录的生命周期
 
@@ -28,3 +28,23 @@
 - GPUI 保留额外的表头手动排序和任务队列入口。手动排序才显示箭头，从队列返回继续复用原传输面板。提交复制前仍会核对请求序号和会话修订。原版在刷新中通过 `aria-disabled` 和点击守卫阻止复制，GPUI 使用原生禁用状态。
 - macOS 上 [Tauri DropdownSelect](../../../apps/tauri/src/renderer/components/common/dropdown-select/dropdown-select.tsx#L28) 使用系统选择器，GPUI 使用自身的菜单。预览对照的是改为「同名覆盖」后收起的状态，未覆盖系统菜单样式。
 - [GPUI 交互回归](../../../apps/gpui/src/session/files/transfer/regression.rs)使用隔离工作区，覆盖真实按钮点击、队列往返、宽窄窗口、从会话进入、首次路径与手动重选、失效来源、下拉选择、路径输入、刷新方向和空白处清除。另有[原版标签与刷新用例](../../../apps/tauri/tests/renderer/file-transfer.test.mjs)。预览和目录读取使用固定样本，未在真实主机上传输、覆盖或删除文件，也未实测跨主机重连和 Windows 共享目录。
+
+## 4.07 会话内文件拖放
+
+[原版指针处理](../../../apps/tauri/src/renderer/features/files/file-manager.tsx)在移动达到 6px 后激活，释放时重新[定位面板或目标文件夹](../../../apps/tauri/src/renderer/features/files/file-drop-target.ts)。[上传与下载](../../../apps/tauri/src/renderer/hooks/file-operations-transfers.ts)按目标路径分流。桌面普通下载未指定目录或点选目录时显式跳过，拖放指定路径时不传策略。桌面原生上传使用坐标缩放和 1.5 秒消费标识。归档、系统下载目录另走参数分支。
+
+GPUI [选中项快照](../../../apps/gpui/src/session/files/gesture.rs) → [文件夹或面板](../../../apps/gpui/src/session/files/table.rs)及[系统拖入](../../../apps/gpui/src/session/files/drop_zone.rs) → [批量参数](../../../apps/gpui/src/session/files/batch.rs)。选区仅包含可见普通项，校验来源和当前会话。拖入子目录时不使用当前目录列表判断重名。普通下载显式跳过同名。额外的[冲突选择](../../../apps/gpui/src/session/files/batch/conflict.rs)按倒序对当前目录同名普通文件询问，跳过全部则不提交，否则继续批量确认。
+
+原版[三选一组件](../../../apps/tauri/src/renderer/features/files/conflict-resolution-modal.tsx)仅由预览挂载，生产调用链未用它。保留 GPUI 的额外覆盖保护，不能把图库中同名组件当作生产流程一致的证据。批量参数、取消和继续确认有测试，原生文件管理器拖入和真实覆盖未验。
+
+## 4.11 双栏复制
+
+[原版工作区](../../../apps/tauri/src/renderer/features/file-transfer/file-transfer-workspace.tsx) → [文件行](../../../apps/tauri/src/renderer/features/file-transfer/transfer-pane.tsx)或[右键粘贴](../../../apps/tauri/src/renderer/features/file-transfer/transfer-pane-context-menu.tsx) → [确认框](../../../apps/tauri/src/renderer/components/common/confirm-action-dialog/confirm-action-dialog.tsx)。跨端只接受复制，剪切限同端。原版鼠标移动达到 6px，目标为另一栏当前目录，Escape、失焦、取消、切页清理拖放。目录加载、断线、root、同端阻止跨栏复制。
+
+GPUI [行和目标](../../../apps/gpui/src/session/files/transfer/view.rs)仅在两侧可用时开始拖动，仅对侧高亮。[菜单](../../../apps/gpui/src/session/files/transfer/actions.rs)和工具栏共用[确认与提交](../../../apps/gpui/src/session/files/transfer/copy.rs)。目标、请求版本、会话修订和策略提交前再次校验。默认聚焦取消，键盘显示焦点环。跳过为普通主按钮，覆盖为危险按钮，目录只合并。确认后保留弹窗，禁用两按钮和 Escape，等队列请求返回后按弹窗 ID 关闭。按顺序提交，首个失败停止，保留已提交数量，优先展示错误。
+
+[双端三组预览](../region-previews/index.html?client=compare&q=tool-transfer-copy-)从 SSH 文件行进入。Tauri 拦截下载 Promise，GPUI 在提交前拦截。测试覆盖 Enter 取消、请求变化、忙态重复按键和禁用。没有真实写入。拖放的修饰键、阈值、轮廓、失焦和切页取消、异步部分失败仍待实机核对。
+
+## 4.12 断点恢复
+
+[原版弹层](../../../apps/tauri/src/renderer/features/transfers/transfer-popover.tsx)和[中心](../../../apps/tauri/src/renderer/features/transfers/transfer-center.tsx)对照[GPUI 任务操作](../../../apps/gpui/src/library/transfers.rs)。两端按任务 ID 防重复，原版进度事件可先清忙态，GPUI 等命令返回。共享[续传](../../../crates/fileterm-runtime/src/services/transfers/cleanup.rs)仅接受可恢复的暂停、中断和失败任务，拒绝清理中、运行中、缺少原连接、线路或权限不符、目标占用。跨服务器重新解析两端。重新入队保留[原冲突策略与独立断点](../../../crates/fileterm-runtime/src/services/transfers/conflict_policy.rs)。见[状态与按钮测试](transfer-actions.md)。真实断网、重启恢复及跨协议续传未验。
