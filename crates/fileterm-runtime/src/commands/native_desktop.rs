@@ -119,8 +119,11 @@ impl Surface {
         if self.closed() || !crate::sessions::desktop::valid_rdp_scale(scale) {
             return false;
         }
-        self.apply_display(|completion| DesktopInput::ApplyRdpScale { scale, completion })
-            .await
+        Self::apply_display(&self.0.input, |completion| DesktopInput::ApplyRdpScale {
+            scale,
+            completion,
+        })
+        .await
     }
 
     pub async fn apply_rdp_monitor_layout(
@@ -130,10 +133,14 @@ impl Surface {
         width: u16,
         height: u16,
     ) -> bool {
-        if !matches!(mode, "single" | "dual" | "match-local") || width == 0 || height == 0 {
+        if self.closed()
+            || !matches!(mode, "single" | "dual" | "match-local")
+            || width == 0
+            || height == 0
+        {
             return false;
         }
-        self.apply_display(|completion| DesktopInput::SetMonitorLayout {
+        Self::apply_display(&self.0.input, |completion| DesktopInput::SetMonitorLayout {
             mode: mode.to_owned(),
             monitors,
             width,
@@ -144,11 +151,11 @@ impl Surface {
     }
 
     async fn apply_display(
-        &self,
+        input: &tokio::sync::mpsc::Sender<DesktopInput>,
         command: impl FnOnce(tokio::sync::oneshot::Sender<bool>) -> DesktopInput,
     ) -> bool {
         let (completion, applied) = tokio::sync::oneshot::channel();
-        if self.closed() || self.0.input.try_send(command(completion)).is_err() {
+        if input.send(command(completion)).await.is_err() {
             return false;
         }
         matches!(
@@ -368,6 +375,36 @@ impl Surface {
 #[cfg(test)]
 mod tests {
     use crate::runtime::{AppHandle, StandaloneRuntime};
+    #[tokio::test]
+    async fn display_change_waits_for_input_capacity_before_starting_ack_timeout() {
+        use super::{DesktopInput, Surface};
+        let (tx, mut rx) = tokio::sync::mpsc::channel(1);
+        tx.try_send(DesktopInput::Refresh).unwrap();
+        let change = Surface::apply_display(&tx, |completion| DesktopInput::ApplyRdpScale {
+            scale: 125,
+            completion,
+        });
+        tokio::pin!(change);
+        tokio::select! {
+            biased;
+            _ = &mut change => panic!("display request dropped on a full input queue"),
+            event = rx.recv() => assert!(matches!(event, Some(DesktopInput::Refresh))),
+        }
+        let (ok, ()) = tokio::join!(change, async {
+            let Some(DesktopInput::ApplyRdpScale {
+                scale: 125,
+                completion,
+            }) = rx.recv().await
+            else {
+                panic!("missing display change");
+            };
+            completion.send(true).unwrap();
+        });
+        assert!(ok);
+        drop(rx);
+        assert!(!Surface::apply_display(&tx, |_| DesktopInput::Refresh).await);
+    }
+
     #[test]
     fn movement_cannot_starve_release() {
         use super::{hold, DesktopInput};

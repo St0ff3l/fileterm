@@ -56,6 +56,25 @@ Tauri 的 ResizeObserver 在等待与失败状态继续测量，[尺寸换算](.
 
 离线回归使用临时目录和 GPUI 原生运行时，分别保存双屏布局和实际尺寸，重新读取后验证字段与原来的 follow。默认 Web 测试运行时不提供原生桌面命令。另验状态页视口非零和尺寸换算，未模拟旧版服务器端重连结果。
 
-### 6.21 匹配本机显示器（待续）
+### 6.21 匹配本机显示器
 
 [Tauri 原生枚举](../../../apps/tauri/src-tauri/src/commands/tauri_ipc/desktop_media.rs)逐屏读取物理位置、尺寸与缩放。[GPUI](../../../apps/gpui/src/session/desktop/toolbar/display.rs)在 Windows 询问各屏 DPI，其他平台沿用窗口缩放。继续核对屏幕插拔、主屏变更、应用失败和裁切的坐标映射。
+
+第 44 批沿 [Tauri 工具栏](../../../apps/tauri/src/renderer/features/workspace/remote-desktop-toolbar.tsx) → [工作区](../../../apps/tauri/src/renderer/features/workspace/remote-desktop-workspace.tsx) → [IPC](../../../apps/tauri/src-tauri/src/commands/tauri_ipc/desktop_media.rs) → [运行时布局](../../../crates/fileterm-runtime/src/sessions/desktop/rdp/monitors.rs) 核对。两端都在用户应用时读取屏幕，不自动响应插拔重排。无屏回退基础尺寸，单屏使用本屏尺寸，多屏以当前屏为原点，布局不合法时运行时再处理。
+
+- macOS 的 gpui_platform_macos 0.3.0 把 bounds.origin 置零。对照 Tao 0.38.0，GPUI 现在从 NSScreen 读各屏缩放、CoreGraphics 读全局坐标与像素数，用当前窗口的显示器 ID 标主屏。测试覆盖负偏移、100% 和 200% 混用。Windows 的 GPUI 以 HMONITOR 为 ID，已有逐屏 DPI 换算。Linux 单列 6.23。
+- [双屏选择](../../../apps/gpui/src/session/desktop/toolbar.rs)在断线与等待首帧时可用。同标签重连保留所选屏，切换非双屏时立即切回全部。验证离线点击第二屏、恢复及锁屏。输入边界按半宽向下取整，奇数宽的第二屏 GPUI 绘制多一列，Tauri 的输入范围包含该列但可视区取整，留在最终视觉验收。
+- [原生显示请求](../../../crates/fileterm-runtime/src/commands/native_desktop.rs)原用 try_send，队列暂满时布局与缩放直接失败。现等待原代次通道接收，再等最多五秒确认。测试先占满单槽、腾出位置后确认并验证通道关闭。按键释放仍保留容量。Tauri 对返回 false 的布局不另提示，GPUI 保留重连提示与按实际代次记录的双屏状态，这一差异须继续核对应用失败后的状态与重试。
+- [双屏等待首帧](../region-previews/index.html?client=compare&q=desktop-rdp-status-waiting)仅模拟选择，未使用真实外接屏或 RDP 服务端。
+
+### 6.22 会话统计与安全提示
+
+[Tauri 弹层与采样](../../../apps/tauri/src/renderer/features/workspace/remote-desktop-toolbar-popover.tsx)及[样式](../../../apps/tauri/src/renderer/features/workspace/remote-desktop-workspace.css)对应 [GPUI 统计](../../../apps/gpui/src/session/desktop/stats.rs)。修复两列间距、表头分隔线、帧率徽标、数值等宽字、TLS 锁标记、RC4 悬停说明。后者复用[连接配置提示](../../../apps/gpui/src/editor/options.rs)。未就绪时统计值为空，等待连接时外部信号和卡片内信号区分。每秒采样，GPUI 从第一帧开始计数，Tauri 从激活后建立基线，首秒样本可能不同。已有模拟时钟验空闲帧和吞吐量，焦点返回、真实采样与重连代次另查。预览见[断线](../region-previews/index.html?client=compare&q=desktop-rdp-status-stats)与[传统安全模式](../region-previews/index.html?client=compare&q=desktop-rdp-stats-standard)。
+
+### 6.23 Linux 显示器枚举（待续）
+
+Tao 通过 GDK 读取每屏位置与缩放。GPUI 的 [Wayland 输出](../../../vendor/gpui_platform_linux/src/linux/wayland/client.rs)按 output.scale 返回逻辑尺寸，[X11](../../../vendor/gpui_platform_linux/src/linux/x11/display.rs)按根屏枚举。目前还需处理窗口缩放不同及单根屏跨多个物理显示器。
+
+### 6.24 布局应用失败与统计重连（待续）
+
+待对照队列等待中关闭、切换标签、确认迟到、返回 false 后重新选择、采样首秒、弹层 Escape 与触发按钮焦点恢复。

@@ -237,6 +237,7 @@ mod tests {
         cx.update(|w, cx| {
             view.update(cx, |ws, cx| {
                 ws.desktop_fixture("rdp", w, cx);
+                ws.store.profiles[0]["rdpMonitorLayout"] = "dual".into();
                 ws.sessions.active = None;
                 ws.sync_desktop(w, cx);
                 ws.sessions.desktop_settings.clear();
@@ -261,6 +262,9 @@ mod tests {
                 .viewport
                 .get();
             assert!(viewport.width > gpui_kit::px(0.) && viewport.height > gpui_kit::px(0.));
+            w.click("desktop-monitor-2", cx);
+            w.render_frame(cx);
+            assert_eq!(w.find("desktop-monitor-2").selected(), Some(true));
             w.find("desktop-type-text");
             w.find("desktop-audio");
             w.click("desktop-display", cx);
@@ -284,7 +288,9 @@ mod tests {
             view.update(cx, |ws, cx| {
                 ws.sessions.snapshot["sessions"][id]["connected"] = true.into();
                 ws.sync_desktop(w, cx);
-                assert!(ws.sessions.desktop.as_ref().unwrap().frames.is_some());
+                let d = ws.sessions.desktop.as_ref().unwrap();
+                assert!(d.frames.is_some());
+                assert_eq!(d.monitor.region((1600, 600)), (800, (800, 600)));
                 ws.store.locked = true;
                 ws.sync_desktop(w, cx);
                 assert!(ws.sessions.desktop.is_none());

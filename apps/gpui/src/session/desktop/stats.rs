@@ -142,7 +142,7 @@ impl Workspace {
         {
             p.warning
         } else {
-            p.muted
+            p.faint
         };
         let tab = id.to_owned();
         let owner = cx.weak_entity();
@@ -156,7 +156,7 @@ impl Workspace {
         };
         gpui_kit::base::Popover::new("desktop-stats-popover")
             .anchor(Anchor::TopRight)
-            .offset(unit(4.))
+            .offset(unit(6.))
             .trigger_with(move |_, _, cx| {
                 p.action_button("desktop-stats")
                     .ghost()
@@ -182,7 +182,7 @@ impl Workspace {
                     }
                 });
             })
-            .content(move |_, _, _| {
+            .content(move |_, _, cx| {
                 let ms = |duration: Duration| format!("{:.1} ms", duration.as_secs_f64() * 1000.);
                 let item = |label: &'static str, value: Option<String>, accent| {
                     div()
@@ -190,11 +190,16 @@ impl Workspace {
                         .min_w_0()
                         .flex()
                         .flex_col()
-                        .gap(unit(3.))
-                        .text_color(p.muted)
+                        .gap(unit(2.))
+                        .text_size(text(11.))
+                        .line_height(unit(16.5))
+                        .text_color(p.faint)
                         .child(label)
                         .child(
                             div()
+                                .font(crate::ui::mono(cx))
+                                .text_size(text(12.))
+                                .line_height(unit(18.))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(if value.is_some() { accent } else { p.text })
                                 .child(value.unwrap_or_else(|| "—".into())),
@@ -204,11 +209,11 @@ impl Workspace {
                 div()
                     .id("desktop-stats-card")
                     .test_support()
-                    .w(unit(288.))
+                    .w(unit(266.))
                     .flex()
                     .flex_col()
                     .gap(unit(10.))
-                    .p(unit(12.))
+                    .p(unit(8.))
                     .text_size(text(12.))
                     .text_color(p.text)
                     .bg(p.context_menu)
@@ -220,18 +225,32 @@ impl Workspace {
                             .flex()
                             .items_center()
                             .gap(unit(6.))
-                            .child(bars(color))
+                            .pb(unit(8.))
+                            .border_b_1()
+                            .border_color(p.border)
+                            .child(bars(if ready { p.success } else { p.faint }))
                             .child(
                                 div()
                                     .flex_1()
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .child(title),
                             )
-                            .child(div().text_color(color).child(if ready {
-                                format!("{limit} FPS")
-                            } else {
-                                tr(zh, "未连接", "Offline").into()
-                            })),
+                            .child(
+                                div()
+                                    .font(crate::ui::mono(cx))
+                                    .text_size(text(11.))
+                                    .line_height(unit(16.5))
+                                    .px(unit(6.))
+                                    .py(unit(2.))
+                                    .rounded(unit(4.))
+                                    .bg(if ready { p.success_surface } else { p.chip })
+                                    .text_color(if ready { p.success } else { p.faint })
+                                    .child(if ready {
+                                        format!("{limit} FPS")
+                                    } else {
+                                        tr(zh, "未连接", "Offline").into()
+                                    }),
+                            ),
                     )
                     .child(
                         row()
@@ -251,7 +270,7 @@ impl Workspace {
                             .child(item(
                                 tr(zh, "本地画面数据量", "Local frame data"),
                                 sample.map(|s| rate(s.kib)),
-                                p.accent,
+                                p.info,
                             ))
                             .child(item(tr(zh, "本地缩放", "Local scaling"), scale, p.text)),
                     )
@@ -275,9 +294,32 @@ impl Workspace {
                             .border_t_1()
                             .border_color(p.border)
                             .pt(unit(8.))
-                            .text_color(p.muted)
+                            .text_size(text(11.))
+                            .line_height(unit(16.5))
+                            .text_color(p.faint)
                             .child(format!("{protocol} · {limit} FPS"))
-                            .child(security),
+                            .child(
+                                div()
+                                    .id("desktop-stats-security")
+                                    .when(rdp && !standard, |d| {
+                                        d.flex()
+                                            .items_center()
+                                            .gap(unit(4.))
+                                            .text_color(p.success)
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                            .child(icon("app-lock", 12., p.success))
+                                    })
+                                    .when(rdp && standard, |d| {
+                                        d.tooltip(move |w, cx| {
+                                            crate::ui::compact_tip(
+                                                crate::editor::rdp_standard_hint(zh),
+                                                w,
+                                                cx,
+                                            )
+                                        })
+                                    })
+                                    .child(security),
+                            ),
                     )
             })
     }

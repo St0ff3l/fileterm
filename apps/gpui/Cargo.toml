@@ -40,8 +40,8 @@ windows-sys = { version = "0.101.0", features = ["Win32_UI_WindowsAndMessaging",
 objc2 = { version = "0.6", default-features = false, features = ["std"] }
 block2 = { version = "0.6.2", default-features = false, features = ["alloc"] }
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSNotification", "NSOperation", "block2"] }
-objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSWorkspace", "NSAccessibility", "NSApplication", "NSResponder", "NSEvent", "NSAppearance", "NSColor", "NSColorSpace", "block2", "objc2-core-foundation"] }
-objc2-core-graphics = { version = "0.3.2", default-features = false, features = ["CGEventSource", "CGEventTypes", "CGRemoteOperation"] }
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSScreen", "NSGraphics", "NSWorkspace", "NSAccessibility", "NSApplication", "NSResponder", "NSEvent", "NSAppearance", "NSColor", "NSColorSpace", "block2", "objc2-core-foundation"] }
+objc2-core-graphics = { version = "0.3.2", default-features = false, features = ["CGDirectDisplay", "CGEventSource", "CGEventTypes", "CGRemoteOperation"] }
 
 [dev-dependencies]
 ssh-key = { version = "=0.7.0-rc.12", default-features = false, features = ["ed25519", "alloc"] }

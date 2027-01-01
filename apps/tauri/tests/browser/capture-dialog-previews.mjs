@@ -276,6 +276,8 @@ const captureTargets = {
   'desktop-rdp-reconnecting': '.remote-desktop',
   'desktop-rdp-status-connecting': '.remote-desktop',
   'desktop-rdp-status-waiting': '.remote-desktop',
+  'desktop-rdp-status-stats': '.remote-desktop',
+  'desktop-rdp-stats-standard': '.remote-desktop',
   'desktop-rdp-status-disconnected': '.remote-desktop',
   'desktop-rdp-status-display': '.remote-desktop',
   'desktop-rdp-status-refused': '.remote-desktop',

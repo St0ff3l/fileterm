@@ -8,7 +8,7 @@ use crate::{Palette, tr};
 use gpui_kit::{Div, div, prelude::*};
 use serde_json::Value;
 
-pub(super) fn rdp_standard_hint(zh: bool) -> &'static str {
+pub(crate) fn rdp_standard_hint(zh: bool) -> &'static str {
     tr(
         zh,
         "仅供可信网络中的旧服务器使用。传统 RDP 无法验证服务器身份。请在远端登录，已保存的账号和密码不会发送。剪贴板同步、共享文件夹和音频已停用。",

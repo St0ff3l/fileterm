@@ -323,7 +323,11 @@ impl Workspace {
             self.sync_desktop_clipboard(w, cx);
             return;
         }
+        let mut monitor = Monitor::All;
         if let Some(mut old) = self.sessions.desktop.take() {
+            if active.as_ref() == Some(&old.id) {
+                monitor = old.monitor;
+            }
             if let Some(settings) = self.sessions.desktop_settings.get_mut(&old.id) {
                 settings.capture = false;
             }
@@ -481,7 +485,11 @@ impl Workspace {
             )
         });
         self.sessions.desktop = Some(Desktop {
-            monitor: Monitor::All,
+            monitor: if configured_dual {
+                monitor
+            } else {
+                Monitor::All
+            },
             entry: text::Entry::new(w, cx),
             shortcut_hint: None,
             toast: None,

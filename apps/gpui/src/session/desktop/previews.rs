@@ -22,6 +22,21 @@ impl Render for Toolbar {
                     el.child(ws.desktop_view("terminal-demo", w, cx))
                 })
                 .when(!self.1, |el| {
+                    // The host window also paints this workspace. Give the toolbar fixture
+                    // its own 100% viewport before reading the scale on every render.
+                    if ws.sessions.snapshot["sessions"]["terminal-demo"]["rdpStandardSecurity"]
+                        == true
+                    {
+                        let d = ws.sessions.desktop.as_ref().unwrap();
+                        d.resize.viewport.set(size(px(1024.), px(576.)));
+                        if w.scale_factor() == 1.25 {
+                            assert_eq!(
+                                d.scale_label(&ws.sessions.desktop_settings["terminal-demo"], w)
+                                    .as_deref(),
+                                Some("100%")
+                            );
+                        }
+                    }
                     el.child(ws.desktop_toolbar("terminal-demo", &ws.sessions.tabs[0], w, cx))
                 })
         })
@@ -49,6 +64,8 @@ fn record(app: &mut HeadlessAppContext, view: &Entity<Workspace>, dir: &Path) {
         "desktop-rdp-reconnecting",
         "desktop-rdp-status-connecting",
         "desktop-rdp-status-waiting",
+        "desktop-rdp-status-stats",
+        "desktop-rdp-stats-standard",
         "desktop-rdp-status-disconnected",
         "desktop-rdp-status-display",
         "desktop-rdp-status-refused",
@@ -59,6 +76,7 @@ fn record(app: &mut HeadlessAppContext, view: &Entity<Workspace>, dir: &Path) {
         let busy = name.ends_with("reconnecting");
         let status = name.strip_prefix("desktop-rdp-status-");
         let id = "terminal-demo";
+        let stats = name.contains("stats");
         let display = status == Some("display");
         let region = app
             .open_window(
@@ -69,12 +87,19 @@ fn record(app: &mut HeadlessAppContext, view: &Entity<Workspace>, dir: &Path) {
                         ws.desktop_fixture(if name.contains("vnc") { "vnc" } else { "rdp" }, w, cx);
                         ws.sessions.desktop.as_mut().unwrap().screenshot_busy =
                             screenshot && name.ends_with("busy");
+                        if name.ends_with("-standard") {
+                            ws.sessions.snapshot["sessions"][id]["rdpStandardSecurity"] =
+                                true.into();
+                        }
+                        if status == Some("waiting") {
+                            ws.store.profiles[0]["rdpMonitorLayout"] = "dual".into();
+                        }
                         if let Some(state) = status {
                             ws.sessions.desktop.as_mut().unwrap().size = (0, 0);
                             ws.sessions.tabs[0]["status"] = match state {
                                 "connecting" => "connecting",
                                 "waiting" => "connected",
-                                "disconnected" | "display" => "disconnected",
+                                "disconnected" | "display" | "stats" => "disconnected",
                                 _ => "error",
                             }
                             .into();
@@ -123,10 +148,15 @@ fn record(app: &mut HeadlessAppContext, view: &Entity<Workspace>, dir: &Path) {
         app.run_until_parked();
         app.update_window(region.into(), |_, w, cx| {
             w.render_frame(cx);
+            if status == Some("waiting") {
+                w.click("desktop-monitor-2", cx);
+            }
             if display {
                 w.click("desktop-display", cx);
             }
-            if !busy && status.is_none() {
+            if stats {
+                w.click("desktop-stats", cx);
+            } else if !busy && status.is_none() {
                 w.click(
                     if screenshot {
                         "desktop-screenshot"
@@ -171,7 +201,9 @@ fn record(app: &mut HeadlessAppContext, view: &Entity<Workspace>, dir: &Path) {
         app.advance_clock(Duration::from_millis(300));
         app.update_window(region.into(), |_, w, cx| {
             w.render_frame(cx);
-            if !busy && status.is_none() {
+            if stats {
+                w.find("desktop-stats-card");
+            } else if !busy && status.is_none() {
                 w.find(if screenshot {
                     "desktop-screenshot-panel"
                 } else if folders {
@@ -186,6 +218,9 @@ fn record(app: &mut HeadlessAppContext, view: &Entity<Workspace>, dir: &Path) {
                 } else {
                     "desktop-disconnected"
                 });
+            }
+            if status == Some("waiting") {
+                assert_eq!(w.find("desktop-monitor-2").selected(), Some(true));
             }
             if display {
                 w.find("desktop-resolution-panel");

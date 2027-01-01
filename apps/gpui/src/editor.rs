@@ -11,6 +11,7 @@ mod jump;
 pub(crate) mod key_import;
 pub(crate) mod network;
 mod options;
+pub(crate) use options::rdp_standard_hint;
 mod picker;
 mod preferences;
 #[cfg(all(test, target_os = "macos"))]

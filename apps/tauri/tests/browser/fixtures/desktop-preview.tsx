@@ -12,7 +12,8 @@ export function DesktopPreview({ id }) {
   const textTrigger = React.useRef(null)
   const screenshot = id.includes('screenshot')
   const display = id.endsWith('-status-display')
-  const state = display ? 'disconnected' : id.split('-status-')[1]
+  const stats = id.includes('stats')
+  const state = display || id.endsWith('-status-stats') ? 'disconnected' : id.split('-status-')[1]
   const connected = !state || state === 'waiting'
   const failed = state === 'refused' || state === 'certificate'
   const status = connected ? 'connected' : failed ? 'error' : state
@@ -29,7 +30,7 @@ export function DesktopPreview({ id }) {
           : busy
             ? null
             : 'clipboard'
-  const [open, setOpen] = React.useState(panel)
+  const [open, setOpen] = React.useState(stats ? 'stats' : panel)
   return (
     <div
       className="remote-desktop"
@@ -49,7 +50,7 @@ export function DesktopPreview({ id }) {
             sessionType: vnc ? 'vnc' : 'rdp',
             status
           },
-          session: { connected },
+          session: { connected, rdpStandardSecurity: id.endsWith('-standard') },
           active: true,
           ready: !busy && !state,
           busyActions: new Set(
@@ -69,7 +70,8 @@ export function DesktopPreview({ id }) {
           graphicsMode: 'quality',
           retinaScale: true,
           mapCmdToCtrl: true,
-          monitorLayout: 'single',
+          monitorLayout: state === 'waiting' ? 'dual' : 'single',
+          selectedMonitor: state === 'waiting' ? '2' : 'all',
           resizeWaiting: false,
           remote: state ? { width: 0, height: 0 } : { width: 1280, height: 720 },
           remoteSize: '1280 × 720',

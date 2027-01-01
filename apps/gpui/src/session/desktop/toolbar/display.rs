@@ -19,6 +19,60 @@ fn reconnect(action: Action, legacy: bool) -> bool {
     }
 }
 
+#[cfg(target_os = "macos")]
+fn local_monitors(w: &Window, cx: &App) -> Vec<native_desktop::LocalMonitorSpec> {
+    use objc2::MainThreadMarker;
+    use objc2_app_kit::NSScreen;
+    use objc2_core_graphics::{CGDisplayBounds, CGDisplayPixelsHigh, CGDisplayPixelsWide};
+    use objc2_foundation::{NSNumber, ns_string};
+
+    let Some(main) = MainThreadMarker::new() else {
+        return Vec::new();
+    };
+    let current = w.display(cx).map(|display| u64::from(display.id()));
+    // GPUI's MacDisplay::bounds discards the global origin. Read the same coordinates as Tao.
+    NSScreen::screens(main)
+        .iter()
+        .filter_map(|screen| {
+            let id = screen
+                .deviceDescription()
+                .objectForKey(ns_string!("NSScreenNumber"))?
+                .downcast::<NSNumber>()
+                .ok()?
+                .unsignedIntValue();
+            let origin = CGDisplayBounds(id).origin;
+            let size = (CGDisplayPixelsWide(id), CGDisplayPixelsHigh(id));
+            if size.0 == 0 || size.1 == 0 {
+                return None;
+            }
+            Some(mac_monitor(
+                (origin.x, origin.y),
+                size,
+                screen.backingScaleFactor(),
+                current == Some(u64::from(id)),
+            ))
+        })
+        .collect()
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn mac_monitor(
+    origin: (f64, f64),
+    size: (usize, usize),
+    scale: f64,
+    primary: bool,
+) -> native_desktop::LocalMonitorSpec {
+    native_desktop::LocalMonitorSpec {
+        left: (origin.0 * scale).round() as i32,
+        top: (origin.1 * scale).round() as i32,
+        width: (size.0 as f64 * scale).round() as u32,
+        height: (size.1 as f64 * scale).round() as u32,
+        primary,
+        scale_percent: (scale * 100.).round().clamp(100., 500.) as u32,
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
 fn local_monitors(w: &Window, cx: &App) -> Vec<native_desktop::LocalMonitorSpec> {
     let current = w.display(cx).map(|display| display.id());
     cx.displays()
@@ -113,6 +167,9 @@ impl Workspace {
             Action::Scale(value) => change.rdp_scale = Some(value),
             Action::Layout(mode) => {
                 d.release();
+                if mode != "dual" {
+                    d.monitor = Monitor::All;
+                }
                 change.monitor_layout = Some(mode.into());
             }
             Action::Graphics(value) => change.graphics_mode = Some(value.into()),
@@ -425,6 +482,26 @@ impl Workspace {
 #[cfg(test)]
 mod tests {
     use super::{Action, Options, can_apply, reconnect};
+
+    #[test]
+    fn mac_layout_preserves_negative_offsets_and_per_display_scale() {
+        let external = super::mac_monitor((-1920., -120.), (1920, 1080), 1., false);
+        let built_in = super::mac_monitor((0., 0.), (1440, 900), 2., true);
+        assert_eq!(
+            (
+                external.left,
+                external.top,
+                external.width,
+                external.scale_percent
+            ),
+            (-1920, -120, 1920, 100)
+        );
+        assert_eq!(
+            (built_in.width, built_in.height, built_in.scale_percent),
+            (2880, 1800, 200)
+        );
+        assert!(!external.primary && built_in.primary);
+    }
 
     #[gpui_kit::test]
     fn offline_display_changes_persist_without_resetting_follow(cx: &mut gpui_kit::TestAppContext) {

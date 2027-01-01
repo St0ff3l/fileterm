@@ -405,7 +405,7 @@ impl Workspace {
                             titles: [tr(zh, "全部", "All"), "1", "2"],
                             font: 11.,
                             palette: p,
-                            disabled: [!ready; 3],
+                            disabled: [false; 3],
                         }
                         .layout_control(
                             tr(zh, "显示器视图", "Monitor view"),
@@ -415,7 +415,7 @@ impl Workspace {
                                 "desktop-monitor-2",
                             ],
                             (
-                                Some(120.),
+                                Some(90.),
                                 18.,
                                 2.,
                                 2.,
