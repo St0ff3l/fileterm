@@ -52,11 +52,6 @@ impl Confirmation {
         self
     }
 
-    pub fn keyboard(mut self, enabled: bool) -> Self {
-        self.dialog = self.dialog.keyboard(enabled);
-        self
-    }
-
     pub fn on_cancel(
         mut self,
         callback: impl Fn(&ClickEvent, &mut Window, &mut App) -> bool + 'static,

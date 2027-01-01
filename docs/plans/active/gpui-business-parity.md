@@ -2,6 +2,8 @@
 
 ## 2027-01-01 深层入口复核
 
+第 30 批对照[独立隧道和会话隧道](../../quality/gpui-parity/proxy-manager.md)。分开处理操作失败、后台状态错误和删除弹窗反馈，补充七组双端预览。
+
 第 29 批补查[容器详情、统计和 sudo](../../quality/gpui-parity/host-tools.md)。保留上一轮统计，区分已存凭据与会话授权，并增加日志拖选和授权失败预览。
 
 第 28 批追踪[服务、容器与进程](../../quality/gpui-parity/host-tools.md)，补齐 macOS 关闭入口和重连时的模块选择，修正筛选与授权缓存。

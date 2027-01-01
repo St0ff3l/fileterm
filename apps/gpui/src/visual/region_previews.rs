@@ -33,7 +33,7 @@ pub(crate) fn scroll(w: &mut Window, cx: &mut App, dy: gpui_kit::Pixels) {
     w.render_frame(cx);
 }
 
-fn capture(dir: &Path, name: &str, w: &mut Window, cx: &mut App) {
+pub(crate) fn capture(dir: &Path, name: &str, w: &mut Window, cx: &mut App) {
     w.render_frame(cx);
     let img = w.render_to_image().unwrap();
     let viewport = w.viewport_size();
@@ -43,7 +43,8 @@ fn capture(dir: &Path, name: &str, w: &mut Window, cx: &mut App) {
         (scaled(viewport.width), scaled(viewport.height)),
         "{name}"
     );
-    let isolated = matches!(name, "key-note" | "key-import");
+    let isolated =
+        name.starts_with("session-tunnel-delete") || matches!(name, "key-note" | "key-import");
     if isolated || name == "home-approval-checked" {
         let card = w
             .find(if isolated { "surface" } else { "approval-card" })
@@ -380,7 +381,7 @@ fn mac_region_previews_tmux() {
 }
 
 type Capture = fn(&mut HeadlessAppContext, &Entity<Workspace>, &Path);
-fn render_regions(focused: Option<Capture>) {
+pub(crate) fn render_regions(focused: Option<Capture>) {
     for variant in ["dark", "light", "dark-classic", "light-classic"] {
         let mut app = HeadlessAppContext::with_platform(
             Arc::new(gpui_platform_apple::AppleTextSystem::new()),

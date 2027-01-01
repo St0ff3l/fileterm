@@ -30,7 +30,18 @@ pub(super) fn capture_routes(app: &mut HeadlessAppContext, view: &Entity<Workspa
                     });
                 }
                 "list" => {}
-                "menu" => w.right_click("library-2-cell-0", cx),
+                "pending" => w.click("library-0-StopTunnel", cx),
+                "rejected" | "stopping" | "failed" => {
+                    view.update(cx, |ws, cx| ws.preview_tunnel_result(state, cx))
+                }
+                "menu" => {
+                    view.update(cx, |ws, cx| {
+                        ws.preview_routes(&data);
+                        cx.notify();
+                    });
+                    w.render_frame(cx);
+                    w.right_click("library-2-cell-0", cx);
+                }
                 "active" => {
                     w.press("escape", cx);
                     w.render_frame(cx);
@@ -102,7 +113,18 @@ pub(super) fn capture_routes(app: &mut HeadlessAppContext, view: &Entity<Workspa
             w.render_frame(cx);
             assert_eq!(
                 w.has_active_dialog(cx),
-                !matches!(state, "list" | "menu" | "active" | "saved" | "stale"),
+                !matches!(
+                    state,
+                    "list"
+                        | "menu"
+                        | "active"
+                        | "saved"
+                        | "stale"
+                        | "pending"
+                        | "rejected"
+                        | "stopping"
+                        | "failed"
+                ),
                 "{name}"
             );
             assert_eq!(
@@ -120,6 +142,18 @@ pub(super) fn capture_routes(app: &mut HeadlessAppContext, view: &Entity<Workspa
                 w.try_find("assignment-notice").is_some(),
                 matches!(state, "saved" | "stale")
             );
+            assert_eq!(
+                w.try_find(("tunnel-status-error", 0usize)).is_some(),
+                state == "failed"
+            );
+            assert_eq!(
+                w.try_find("standalone-error").is_some(),
+                state == "rejected"
+            );
+            assert_eq!(
+                w.try_find(("standalone-spinner", 0usize)).is_some(),
+                matches!(state, "pending" | "stopping")
+            );
             capture(dir, name, w, cx);
         })
         .unwrap();
@@ -133,4 +167,21 @@ pub(super) fn capture_routes(app: &mut HeadlessAppContext, view: &Entity<Workspa
         });
     })
     .unwrap();
+}
+
+#[test]
+#[ignore = "renders proxy manager and standalone tunnels with Metal"]
+fn mac_region_previews_standalone_tunnels() {
+    render_regions(Some(|app, view, dir| {
+        let main = app.update(|cx| view.read(cx).main_window);
+        app.simulate_window_scale_factor_change(main, 1.25);
+        app.update(|cx| {
+            view.update(cx, |ws, cx| {
+                ws.store.preferences["compactTabBar"] = false.into();
+                cx.notify();
+            })
+        });
+        app.advance_clock(Duration::from_millis(400));
+        capture_routes(app, view, dir);
+    }));
 }

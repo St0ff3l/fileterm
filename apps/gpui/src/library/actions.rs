@@ -413,11 +413,16 @@ impl Workspace {
         {
             return;
         }
+        self.library.tunnel_error = None;
         let token = Rc::new(());
         self.library
             .tunnel_pending
             .insert(id.clone(), token.clone());
         cx.notify();
+        if cfg!(test) {
+            return;
+        }
+        let revision = self.library.revision;
         let job = self
             .store
             .runtime
@@ -432,25 +437,47 @@ impl Workspace {
                 .map_err(|e| e.to_string())
                 .and_then(|r| r.map_err(|e| e.to_string()));
             let _ = view.update(cx, |ws, cx| {
-                if !ws
-                    .library
-                    .tunnel_pending
-                    .get(&id)
-                    .is_some_and(|current| Rc::ptr_eq(&token, current))
-                {
-                    return;
-                }
-                ws.library.tunnel_pending.remove(&id);
-                cx.notify();
-                if ws.page != Page::Proxies || ws.store.locked {
-                    return;
-                }
-                if let Err(message) = result {
-                    ws.show_error(message, cx);
-                }
-                ws.load_library(cx);
+                ws.finish_tunnel_toggle(&id, &token, revision, result, cx);
             });
         })
         .detach();
+    }
+
+    pub(super) fn finish_tunnel_toggle(
+        &mut self,
+        id: &str,
+        token: &std::rc::Rc<()>,
+        revision: u64,
+        result: Result<serde_json::Value, String>,
+        cx: &mut Context<Self>,
+    ) {
+        if !self
+            .library
+            .tunnel_pending
+            .get(id)
+            .is_some_and(|current| std::rc::Rc::ptr_eq(token, current))
+        {
+            return;
+        }
+        self.library.tunnel_pending.remove(id);
+        cx.notify();
+        if self.page != Page::Proxies || self.store.locked {
+            return;
+        }
+        match result {
+            Err(message) => self.library.tunnel_error = Some(message),
+            Ok(status) => {
+                if self.library.revision == revision
+                    && let Some(item) = self
+                        .library
+                        .items
+                        .iter_mut()
+                        .find(|it| it["id"] == id && it["standalone"].is_object())
+                {
+                    item["standaloneStatus"] = status;
+                }
+                self.load_library(cx);
+            }
+        }
     }
 }

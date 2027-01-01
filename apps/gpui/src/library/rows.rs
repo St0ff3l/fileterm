@@ -437,6 +437,9 @@ impl Workspace {
             }
             let id = row.id.clone();
             let (label, symbol) = action.info(self.zh);
+            let spinning = matches!(action, Action::StartTunnel | Action::StopTunnel)
+                && (self.library.tunnel_pending.contains_key(&id)
+                    || row.data["standaloneStatus"]["status"] == "stopping");
             let tint = if action.destructive() {
                 p.danger
             } else {
@@ -463,7 +466,12 @@ impl Workspace {
             )
             .map(crate::ui::button_tip(label))
             .when(symbol.is_empty(), |b| b.toolbar_label(label))
-            .when(!symbol.is_empty(), |b| b.child(icon(symbol, 15., tint)))
+            .when(spinning, |b| {
+                b.child(gpui_kit::component::spinner::Spinner::new().with_size(unit(12.)))
+            })
+            .when(!spinning && !symbol.is_empty(), |b| {
+                b.child(icon(symbol, 15., tint))
+            })
             .on_click(cx.listener(move |ws, _, window, cx| {
                 cx.stop_propagation();
                 ws.library_action(action, &id, window, cx)
@@ -553,7 +561,12 @@ impl Workspace {
             .context_menu(self.key_menu(&row.id, false, cx))
             .into_any_element()
         } else if self.page == Page::Proxies {
-            self.interactive_route(rendered.id(format!("library-row-{index}")), row.data, cx)
+            let failure = row.data["standaloneStatus"]["error"]
+                .as_str()
+                .filter(|e| !e.is_empty() && row.data["standalone"].is_object());
+            let rendered =
+                self.tunnel_feedback(rendered.id(format!("library-row-{index}")), index, failure);
+            self.interactive_route(rendered, row.data, cx)
                 .context_menu(self.route_menu(row.data, cx))
                 .into_any_element()
         } else {

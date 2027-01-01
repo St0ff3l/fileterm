@@ -49,6 +49,7 @@ pub(crate) struct Library {
     cursor: Option<String>,
     total: usize,
     assignment_notice: Option<bool>,
+    tunnel_error: Option<String>,
     records_error: Option<String>,
     records_loaded: bool,
     key_tree: key_folders::Tree,
@@ -90,6 +91,7 @@ impl Library {
         self.proxy_tests.clear();
         self.tunnel_pending.clear();
         self.assignment_notice = None;
+        self.tunnel_error = None;
         self.scroll.set_offset(Default::default());
         self.total = 0;
         self.records_error = None;
@@ -186,6 +188,7 @@ impl Library {
             total: 0,
             records_error: None,
             assignment_notice: None,
+            tunnel_error: None,
             records_loaded: false,
             key_tree: Default::default(),
             groups: vec![],
@@ -603,6 +606,19 @@ impl Workspace {
                 )
             })
             .child(self.entrance.section(1, card).test_support())
+            .when_some(
+                lib.tunnel_error.as_ref().filter(|_| page == Page::Proxies),
+                |d, error| {
+                    d.child(
+                        table::tunnel_error(p)
+                            .id("standalone-error")
+                            .role(Role::Alert)
+                            .test_support()
+                            .my(unit(11.))
+                            .child(crate::editor::localize_connection_error(error, self.zh)),
+                    )
+                },
+            )
     }
 }
 

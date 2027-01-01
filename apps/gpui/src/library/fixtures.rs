@@ -193,3 +193,27 @@ fn background_sort_and_masked_filter(cx: &mut gpui_kit::TestAppContext) {
     });
     std::fs::remove_dir_all(root).unwrap();
 }
+
+#[cfg(target_os = "macos")]
+impl Workspace {
+    pub(crate) fn preview_tunnel_result(&mut self, state: &str, cx: &mut gpui_kit::Context<Self>) {
+        if state == "rejected" {
+            let token = self.library.tunnel_pending["t"].clone();
+            self.finish_tunnel_toggle(
+                "t",
+                &token,
+                self.library.revision,
+                Err("停止隧道失败，请重试。".into()),
+                cx,
+            );
+        } else {
+            self.library.tunnel_error = None;
+            self.library.items[0]["standaloneStatus"] = if state == "failed" {
+                json!({"status":"error","error":"隧道启动失败，请检查监听端口。"})
+            } else {
+                json!({"status":"stopping"})
+            };
+            cx.notify();
+        }
+    }
+}

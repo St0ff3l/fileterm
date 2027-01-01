@@ -392,9 +392,27 @@ fn tunnel_row_actions_require_unique_current_runtime_identity_and_confirm_remova
             panel.read(cx).tunnels.pending,
             Some(Action::Delete(_))
         ));
+        w.render_frame(cx);
+        w.press("escape", cx);
+        assert!(w.has_active_dialog(cx));
         reply(&panel, Err("retry".to_owned()), w, cx);
         w.render_frame(cx);
         assert!(w.has_active_dialog(cx));
+        w.find("tunnel-delete-error");
+        w.find("tunnel-error");
+        w.click("cancel", cx);
+    });
+    cx.run_until_parked();
+    cx.update(|w, cx| {
+        w.render_frame(cx);
+        w.find("tunnel-error");
+        w.click(("delete-tunnel", 0usize), cx);
+    });
+    cx.run_until_parked();
+    cx.update(|w, cx| {
+        w.render_frame(cx);
+        assert!(w.try_find("tunnel-delete-error").is_none());
+        w.find("tunnel-error");
         w.click("ok", cx);
         reply(&panel, Ok(vec![fixture(false, "running")]), w, cx);
     });
@@ -470,4 +488,71 @@ fn tunnel_generation_expires_on_switch_reconnect_capability_loss_and_lock(cx: &m
         assert!(w.try_find("file-tab-tunnels").is_none());
     });
     cleanup(root);
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+#[ignore = "renders runtime tunnel deletion with Metal"]
+fn mac_region_previews_tunnels() {
+    use crate::visual::region_previews::{capture, park_mouse, render_regions};
+    render_regions(Some(|app, ws, dir| {
+        let main = app.update(|cx| ws.read(cx).main_window);
+        app.update_window(main, |_, w, _| w.resize(size(px(1280.), px(1000.))))
+            .unwrap();
+        app.simulate_window_scale_factor_change(main, 1.25);
+        let found = Rc::new(RefCell::new(None));
+        let observed = found.clone();
+        let _watch = app.update(|cx| {
+            cx.observe_new::<Panel>(move |p, _, cx| {
+                if p.id == "terminal-demo" {
+                    *observed.borrow_mut() = Some(cx.entity());
+                }
+            })
+        });
+        app.update_window(main, |_, w, cx| {
+            ws.update(cx, |ws, cx| {
+                let mut snapshot: Value =
+                    serde_json::from_str(include_str!("../../fixture.json")).unwrap();
+                snapshot["sessions"]["terminal-demo"]["aiSessionRevision"] = json!("1");
+                ws.sessions.apply(snapshot, cx);
+                ws.sessions.active = Some("terminal-demo".into());
+                cx.notify();
+            });
+            w.render_frame(cx);
+            w.click("file-tab-tunnels", cx);
+            w.render_frame(cx);
+        })
+        .unwrap();
+        app.advance_clock(std::time::Duration::from_millis(500));
+        app.run_until_parked();
+        let panel = found.borrow().clone().unwrap();
+        app.update_window(main, |_, w, cx| {
+            let data: Value =
+                serde_json::from_str(include_str!("../../../visual/session_regions.json")).unwrap();
+            reply(&panel, Ok(vec![data["tunnels"][0].clone()]), w, cx);
+            w.render_frame(cx);
+            w.click(("delete-tunnel", 0usize), cx);
+            park_mouse(w, cx);
+        })
+        .unwrap();
+        for state in ["confirm", "busy", "failure"] {
+            app.run_until_parked();
+            app.update_window(main, |_, w, cx| {
+                assert_eq!(panel.read(cx).tunnels.pending.is_some(), state == "busy");
+                capture(dir, &format!("session-tunnel-delete-{state}"), w, cx);
+                assert_eq!(
+                    w.try_find("tunnel-delete-error").is_some(),
+                    state == "failure"
+                );
+                if state == "confirm" {
+                    w.click("ok", cx);
+                    park_mouse(w, cx);
+                }
+                if state == "busy" {
+                    reply(&panel, Err("删除隧道失败，请重试。".into()), w, cx);
+                }
+            })
+            .unwrap();
+        }
+    }));
 }

@@ -44,7 +44,7 @@ enum Failure {
 
 enum Modal {
     Create,
-    Delete(Value),
+    Delete { row: Value, failed: bool },
 }
 
 fn running(row: &Value) -> bool {
@@ -119,7 +119,7 @@ impl Tunnels {
             (Action::List, None) | (Action::Create(_), Some(Modal::Create)) => true,
             (Action::Start(row), None) => self.has_row(row) && !running(row),
             (Action::Stop(row), None) => self.has_row(row) && running(row),
-            (Action::Delete(row), Some(Modal::Delete(expected))) => {
+            (Action::Delete(row), Some(Modal::Delete { row: expected, .. })) => {
                 row == expected && self.has_row(row) && row["runtimeOnly"] == true
             }
             _ => false,
@@ -193,7 +193,12 @@ impl Panel {
         self.tunnels.generation = self.tunnels.generation.wrapping_add(1);
         let ticket = self.tunnels.generation;
         self.tunnels.pending = Some(action.clone());
-        self.tunnels.error = None;
+        if matches!(action, Action::Create(_)) {
+            self.tunnels.error = None;
+        }
+        if let Some((_, Modal::Delete { failed, .. })) = &mut self.tunnels.modal {
+            *failed = false;
+        }
         let app = ws.store.app.clone();
         let runtime = ws.store.runtime.handle().clone();
         cx.notify();
@@ -257,7 +262,12 @@ impl Panel {
                     w.defer(cx, move |w, cx| w.close_dialog_by_id(id, cx));
                 }
             }
-            Err(error) => self.tunnels.error = Some(Failure::Service(error)),
+            Err(error) => {
+                if let Some((_, Modal::Delete { failed, .. })) = &mut self.tunnels.modal {
+                    *failed = true;
+                }
+                self.tunnels.error = Some(Failure::Service(error));
+            }
         }
         cx.notify();
     }

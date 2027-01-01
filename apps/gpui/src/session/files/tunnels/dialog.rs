@@ -109,7 +109,6 @@ impl Panel {
         {
             return None;
         }
-        self.tunnels.error = None;
         self.tunnels.generation = self.tunnels.generation.wrapping_add(1);
         self.tunnels.modal_ticket = self.tunnels.generation;
         Some(self.tunnels.modal_ticket)
@@ -136,7 +135,7 @@ impl Panel {
             return;
         }
         let action = match modal {
-            Modal::Delete(row) => Action::Delete(row.clone()),
+            Modal::Delete { row, .. } => Action::Delete(row.clone()),
             Modal::Create => {
                 let Some(draft) = &self.tunnels.draft else {
                     return;
@@ -163,12 +162,14 @@ impl Panel {
         };
         let owner = cx.weak_entity();
         let row = row.clone();
-        let id = w.open_alert_dialog(cx, move |dialog, _, cx| {
+        let cancel = cx.focus_handle();
+        let initial = cancel.clone();
+        let id = w.open_alert_dialog(cx, move |dialog, w, cx| {
             let Some(view) = owner.upgrade() else {
                 return dialog;
             };
             let panel = view.read(cx);
-            let Some((_, Modal::Delete(row))) = &panel.tunnels.modal else {
+            let Some((_, Modal::Delete { row, failed })) = &panel.tunnels.modal else {
                 return dialog;
             };
             if panel.tunnels.modal_ticket != key {
@@ -189,21 +190,30 @@ impl Panel {
             let body = div()
                 .id("confirm-delete-tunnel")
                 .test_support()
-                .child(description)
-                .when_some(panel.tunnels.failure(zh), |d, e| {
-                    d.child(div().text_color(panel.palette.danger).child(e))
-                });
+                .child(description);
             let submit = owner.clone();
             let close = owner.clone();
             crate::ui::confirm::action(dialog, cx, tr(zh, "删除隧道", "Delete Tunnel"), Some(body))
+                .in_window(w)
+                .cancel_focus(initial.clone())
                 .ok_variant(ButtonVariant::Danger)
-                .ok_text(if busy {
-                    tr(zh, "删除中", "Deleting")
-                } else {
-                    tr(zh, "删除", "Delete")
-                })
+                .ok_text(tr(zh, "删除", "Delete"))
                 .cancel_text(tr(zh, "取消", "Cancel"))
-                .keyboard(!busy)
+                .submitting(busy)
+                .when_some(
+                    if *failed {
+                        panel.tunnels.failure(zh)
+                    } else {
+                        None
+                    },
+                    |d, e| {
+                        d.child(
+                            crate::interaction::modal_error(panel.palette, e)
+                                .id("tunnel-delete-error")
+                                .test_support(),
+                        )
+                    },
+                )
                 .on_cancel(move |_, _, _| !busy)
                 .on_ok(move |_, w, cx| {
                     let _ = submit.update(cx, |panel, cx| panel.submit_tunnel(key, w, cx));
@@ -213,7 +223,8 @@ impl Panel {
                     let _ = close.update(cx, |panel, cx| panel.dismiss_tunnel(key, cx));
                 })
         });
-        self.tunnels.modal = Some((id, Modal::Delete(row)));
+        self.tunnels.modal = Some((id, Modal::Delete { row, failed: false }));
+        cancel.focus(w, cx);
         cx.notify();
     }
 
@@ -221,6 +232,7 @@ impl Panel {
         let Some(key) = self.prepare_modal(cx) else {
             return;
         };
+        self.tunnels.error = None;
         self.tunnels
             .draft
             .get_or_insert_with(|| Draft::new(self.zh, w, cx));
@@ -461,13 +473,17 @@ impl Panel {
                     )
                 }),
             )
-            .child(
-                div()
-                    .min_h(unit(18.))
-                    .text_color(p.danger)
-                    .when_some(self.tunnels.failure(zh), |d, error| {
-                        d.child(div().id("tunnel-draft-error").test_support().child(error))
-                    }),
-            )
+            .child(div().min_h(unit(18.)).text_color(p.danger).when_some(
+                self.tunnels.failure(zh),
+                |d, error| {
+                    d.child(
+                        div()
+                            .id("tunnel-draft-error")
+                            .role(gpui_kit::Role::Alert)
+                            .test_support()
+                            .child(error),
+                    )
+                },
+            ))
     }
 }

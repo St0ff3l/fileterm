@@ -1,6 +1,10 @@
 {
   "scenes": [
     "home-proxy-list",
+    "home-proxy-pending",
+    "home-proxy-rejected",
+    "home-proxy-stopping",
+    "home-proxy-failed",
     "home-proxy-menu",
     "home-proxy-active",
     "home-proxy-assign",

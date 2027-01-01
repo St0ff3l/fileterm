@@ -349,6 +349,49 @@ mod tests {
     }
 
     #[gpui_kit::test]
+    fn standalone_tunnels_retry_and_ignore_old_actions(cx: &mut gpui_kit::TestAppContext) {
+        let (view, cx, root) = crate::visual::open_workspace(cx);
+        cx.update(|w, cx| {
+            view.update(cx, |ws, cx| {
+                ws.set_library_fixture(Page::Proxies);
+                ws.library.items = vec![json!({
+                    "id":"t", "type":"ssh", "standalone":{"connectionId":"test"},
+                    "standaloneStatus":{"status":"starting"}
+                })];
+                let rev = ws.library.revision;
+                ws.library_action(Action::StopTunnel, "t", w, cx);
+                let first = ws.library.tunnel_pending["t"].clone();
+                ws.finish_tunnel_toggle("t", &first, rev, Err("retry".into()), cx);
+                assert_eq!(ws.library.tunnel_error.as_deref(), Some("retry"));
+                ws.library_action(Action::StopTunnel, "t", w, cx);
+                assert!(ws.library.tunnel_error.is_none());
+                let second = ws.library.tunnel_pending["t"].clone();
+                ws.finish_tunnel_toggle("t", &first, rev, Err("expired".into()), cx);
+                assert!(Rc::ptr_eq(&second, &ws.library.tunnel_pending["t"]));
+                ws.library.revision += 1;
+                ws.library.items[0]["standaloneStatus"]["status"] = "stopping".into();
+                ws.finish_tunnel_toggle("t", &second, rev, Ok(json!({"status":"running"})), cx);
+                assert_eq!(
+                    ws.library.items[0]["standaloneStatus"]["status"],
+                    "stopping"
+                );
+                assert!(ws.library.tunnel_error.is_none());
+                ws.library.items[0]["standaloneStatus"] =
+                    json!({"status":"error","error":"bind failed"});
+                cx.notify();
+            });
+        });
+        for width in [780., 1522.] {
+            cx.simulate_resize(size(px(width), px(797.)));
+            cx.update(|w, cx| {
+                w.render_frame(cx);
+                w.find(("tunnel-status-error", 0usize));
+            });
+        }
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[gpui_kit::test]
     fn context_menu_and_running_tunnel_guards(cx: &mut gpui_kit::TestAppContext) {
         let (view, cx, root) = crate::visual::open_workspace(cx);
         cx.simulate_resize(size(px(1522.), px(797.)));

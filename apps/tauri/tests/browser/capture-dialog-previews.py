@@ -642,6 +642,17 @@ with sync_playwright() as playwright:
                             if state == "failure":
                                 dialog.locator("button").last.click()
                                 dialog.get_by_text("代理仍有关联连接，请先解绑。", exact=False).wait_for()
+                    elif state == "failed":
+                        rows.first.locator(".proxy-manager-tunnel-error").wait_for()
+                    elif state in ("pending", "rejected", "stopping"):
+                        stop = rows.first.locator(".proxy-manager-tunnel-stop")
+                        if state != "stopping":
+                            stop.click()
+                        if state == "rejected":
+                            page.get_by_text("停止隧道失败，请重试。", exact=True).wait_for()
+                        else:
+                            stop.locator(".manager-action-spinner").wait_for()
+                            assert stop.is_disabled()
                     elif state != "list":
                         rows.nth(2).locator(".proxy-manager-bound-link").click()
                         choices = page.locator(".proxy-assignment-row")
@@ -1041,6 +1052,17 @@ with sync_playwright() as playwright:
                         page.wait_for_timeout(400)
                     if case_id == "session-command-list":
                         page.locator(".command-template-select").nth(1).wait_for(state="visible")
+                    if case_id.startswith("session-tunnel-delete-"):
+                        page.locator(".ssh-tunnel-row button.danger").first.click()
+                        dialog = page.locator(".confirm-action-dialog")
+                        dialog.wait_for()
+                        if not case_id.endswith("-confirm"):
+                            dialog.locator(".confirm-action-dialog__footer button").last.click()
+                            if case_id.endswith("-busy"):
+                                page.locator('.confirm-action-dialog[aria-busy="true"]').wait_for()
+                            else:
+                                dialog.locator(".modal-error").wait_for()
+                        page.mouse.move(0, 0)
                     if case_id == "session-tunnel-list":
                         page.locator(".ssh-tunnel-row").nth(1).wait_for(state="visible")
                     if case_id == "session-temporary":

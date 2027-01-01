@@ -891,7 +891,8 @@ window.renderPreview = (id, mode, shape) => {
   document.documentElement.dataset.buttonShape = shape === 'classic' ? 'classic' : 'pill'
   setLocale('zhCN')
   window.__previewBookmarks = id === 'bookmarks-saved' ? bookmarks : undefined
-  previewFileterm.listSshTunnels = async () => (id === 'session-tunnel-list' ? sessionRegions.tunnels : [])
+  previewFileterm.listSshTunnels = async () =>
+    id === 'session-tunnel-list' || id.startsWith('session-tunnel-delete-') ? sessionRegions.tunnels : []
   window.fileterm =
     id.startsWith('server-') ||
     id.startsWith('settings-agent') ||
@@ -1051,6 +1052,16 @@ window.renderPreview = (id, mode, shape) => {
         return result
       }
     }
+  if (id.startsWith('session-tunnel-delete-')) {
+    window.fileterm = {
+      ...previewFileterm,
+      platform: 'darwin',
+      deleteSshTunnel: async () => {
+        if (id.endsWith('-busy')) return new Promise(noop)
+        throw new Error('删除隧道失败，请重试。')
+      }
+    }
+  }
   if (id.startsWith('ssh-login')) window.fileterm = { ...previewFileterm, ...loginApi(id) }
   if (id.startsWith('version-')) window.fileterm = { ...previewFileterm, ...versionApi(id) }
 
@@ -1092,7 +1103,24 @@ window.renderPreview = (id, mode, shape) => {
         ? {
             listProxyProfiles: async () => proxyRegions.proxies,
             assignSshProxy: async () => id === 'home-proxy-saved',
-            listTunnelProfiles: async () => proxyRegions.tunnels,
+            listTunnelProfiles: async () =>
+              id === 'home-proxy-stopping' || id === 'home-proxy-failed'
+                ? proxyRegions.tunnels.map((t) =>
+                    t.id === 't'
+                      ? {
+                          ...t,
+                          standaloneStatus:
+                            id === 'home-proxy-failed'
+                              ? { status: 'error', error: '隧道启动失败，请检查监听端口。' }
+                              : { status: 'stopping' }
+                        }
+                      : t
+                  )
+                : proxyRegions.tunnels,
+            setStandaloneTunnelRunning: async () => {
+              if (id === 'home-proxy-pending') return new Promise(noop)
+              throw new Error('停止隧道失败，请重试。')
+            },
             deleteProxyProfile: async () => {
               throw new Error('代理仍有关联连接，请先解绑。')
             },
