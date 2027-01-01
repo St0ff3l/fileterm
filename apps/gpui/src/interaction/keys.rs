@@ -34,8 +34,10 @@ impl Interaction {
         let items = MenuItems::from(choices);
         let key = cx.new(|cx| SelectState::new(items, Some(MenuItems::index(index)), w, cx));
         cx.subscribe_in(&key, w, |ws, key, _: &SelectEvent<MenuItems>, w, cx| {
-            if let Some(item) = ws.interactions.front_mut()
-                && item.owner == w.window_handle()
+            if let Some(item) = ws
+                .interactions
+                .iter_mut()
+                .find(|i| i.owner == w.window_handle())
                 && !ws.store.locked
                 && !item.busy
                 && item.keys.as_ref() == Some(key)
@@ -72,14 +74,14 @@ impl Interaction {
 
 impl Workspace {
     pub(super) fn load_keys(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        let Some(item) = self.interactions.front_mut() else {
+        let Some(item) = self
+            .interactions
+            .iter_mut()
+            .find(|i| i.owner == w.window_handle())
+        else {
             return;
         };
-        if self.store.locked
-            || item.busy
-            || item.owner != w.window_handle()
-            || item.key_import.is_some()
-        {
+        if self.store.locked || item.busy || item.key_import.is_some() {
             return;
         }
         item.key_notice = None;
@@ -104,8 +106,10 @@ impl Workspace {
                 Err(error) => (vec![], Some(Err(error.to_string()))),
             };
             let _ = ws.update_in(cx, |ws, w, cx| {
-                if let Some(i) = ws.interactions.front_mut()
-                    && i.owner == w.window_handle()
+                if let Some(i) = ws
+                    .interactions
+                    .iter_mut()
+                    .find(|i| i.owner == w.window_handle())
                     && !ws.store.locked
                     && i.keys == original
                     && i.wants_key(cx)
@@ -121,42 +125,46 @@ impl Workspace {
     }
 
     pub(crate) fn login_library_changed(&mut self, keys: Vec<Value>, cx: &mut Context<Self>) {
-        let Some(item) = self.interactions.front_mut().filter(|i| i.keys.is_some()) else {
-            return;
-        };
-        item.key_metadata = keys;
-        if matches!(item.key_notice, Some(Err(_))) {
-            item.key_notice = None;
-        }
-        let owner = item.owner;
-        let request = item.request["requestId"].clone();
-        let view = cx.weak_entity();
-        // The event can arrive from a different window. Rebuild with the latest
-        // selection and list, never a snapshot taken before an import completed.
-        cx.defer(move |cx| {
-            let _ = owner.update(cx, |_, w, cx| {
-                let _ = view.update(cx, |ws, cx| {
-                    if let Some(i) = ws.interactions.front_mut()
-                        && !ws.store.locked
-                        && i.owner == owner
-                        && i.request["requestId"] == request
-                    {
-                        i.set_key_picker(None, ws.zh, w, cx);
-                        cx.notify();
-                    }
+        for item in self.interactions.iter_mut().filter(|i| i.keys.is_some()) {
+            item.key_metadata = keys.clone();
+            if matches!(item.key_notice, Some(Err(_))) {
+                item.key_notice = None;
+            }
+            let owner = item.owner;
+            let request = item.request["requestId"].clone();
+            let view = cx.weak_entity();
+            // The event can arrive from a different window. Rebuild with the latest
+            // selection and list, never a snapshot taken before an import completed.
+            cx.defer(move |cx| {
+                let _ = owner.update(cx, |_, w, cx| {
+                    let _ = view.update(cx, |ws, cx| {
+                        if let Some(i) = ws
+                            .interactions
+                            .iter_mut()
+                            .find(|i| i.owner == w.window_handle())
+                            && !ws.store.locked
+                            && i.request["requestId"] == request
+                        {
+                            i.set_key_picker(None, ws.zh, w, cx);
+                            cx.notify();
+                        }
+                    });
                 });
             });
-        });
+        }
     }
 
     pub(crate) fn begin_login_import(&mut self, id: &str, w: &mut Window, cx: &mut Context<Self>) {
-        let Some(i) = self.interactions.front_mut() else {
+        let Some(i) = self
+            .interactions
+            .iter_mut()
+            .find(|i| i.owner == w.window_handle())
+        else {
             return;
         };
         if self.store.locked
             || i.busy
             || !i.wants_key(cx)
-            || i.owner != w.window_handle()
             || i.request["requestId"] != id
             || i.key_import.is_some()
         {
@@ -167,8 +175,8 @@ impl Workspace {
         cx.notify();
     }
 
-    pub(super) fn key_field(&self, _w: &mut Window, cx: &mut Context<Self>) -> Div {
-        let Some(i) = self.interactions.front() else {
+    pub(super) fn key_field(&self, w: &mut Window, cx: &mut Context<Self>) -> Div {
+        let Some(i) = self.active_prompt(w.window_handle()) else {
             return div();
         };
         let selector = div().w_full().children(i.keys.as_ref().map(|key| {

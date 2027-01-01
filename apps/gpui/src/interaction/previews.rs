@@ -13,7 +13,7 @@ impl Render for Login {
                 .text_size(crate::ui::text(13.))
                 .line_height(crate::ui::text(20.))
                 .bg(ws.palette.bg)
-                .when(!ws.interactions.is_empty(), |d| {
+                .when(ws.active_prompt(w.window_handle()).is_some(), |d| {
                     d.child(ws.interaction(w, cx))
                 })
         })
@@ -69,7 +69,8 @@ pub(crate) fn capture(
             app.run_until_parked();
         };
         match state {
-            "" | "only" | "kubernetes" | "busy" | "missing-user" | "missing-password" => {}
+            "" | "jump" | "target" | "only" | "kubernetes" | "busy" | "missing-user"
+            | "missing-password" => {}
             "masked" | "reveal" | "narrow" => {
                 if state == "narrow" {
                     step(&|w, cx| scroll(w, cx, px(-750.)));
@@ -112,7 +113,7 @@ pub(crate) fn capture(
                     }
                     _ => {
                         step(&|w, cx| w.click("editor-key-new", cx));
-                        if state != "import" {
+                        if !matches!(state, "import" | "jump-import") {
                             step(&|w, cx| w.input("Preview", cx));
                             if state == "text" {
                                 step(&|w, cx| w.click("editor-key-text", cx));
@@ -164,7 +165,13 @@ pub(crate) fn capture(
                 item.key_import.is_some(),
                 matches!(
                     state,
-                    "file" | "import" | "text" | "duplicate" | "import-busy" | "import-error"
+                    "file"
+                        | "import"
+                        | "jump-import"
+                        | "text"
+                        | "duplicate"
+                        | "import-busy"
+                        | "import-error"
                 ),
                 "{name}"
             );
@@ -190,4 +197,14 @@ pub(crate) fn capture(
         })
         .unwrap();
     }
+}
+
+#[test]
+#[ignore = "renders login and jump-host prompts with Metal"]
+fn mac_region_previews_ssh_login() {
+    crate::visual::region_previews::render_regions(Some(|app, view, dir| {
+        capture(app, view, |name, w, cx| {
+            crate::visual::region_previews::capture(dir, name, w, cx)
+        });
+    }));
 }

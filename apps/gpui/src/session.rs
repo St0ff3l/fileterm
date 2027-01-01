@@ -454,25 +454,7 @@ impl Sessions {
     }
 }
 
-impl Workspace {
-    pub(crate) fn interaction_owner(
-        &self,
-        payload: &serde_json::Value,
-    ) -> gpui_kit::AnyWindowHandle {
-        // A queue shares focus restoration and window-bound input subscriptions.
-        if let Some(current) = self.interactions.front() {
-            return current.owner;
-        }
-        if payload["tabId"]
-            .as_str()
-            .is_some_and(|id| id.starts_with("connection-test-"))
-            && let Some(child) = self.editor_window
-        {
-            return child;
-        }
-        self.main_window
-    }
-}
+impl Workspace {}
 
 fn update_remote_files(snapshot: &mut Value, mut event: Value) -> bool {
     let Some(id) = event["tabId"].as_str() else {

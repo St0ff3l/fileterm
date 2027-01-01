@@ -129,7 +129,7 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         if self.store.locked
-            || !self.interactions.is_empty()
+            || self.active_prompt(self.main_window).is_some()
             || self.page
                 != if topology {
                     Page::Topology

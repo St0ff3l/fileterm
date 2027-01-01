@@ -18,6 +18,12 @@
 - [Tauri 回归](../../../apps/tauri/tests/renderer/connection-host-trust.test.mjs)27 项通过。直接运行原版 TypeScript 队列，18 项断言覆盖三组轮转、重复 ID、等待项移除和旧请求的标签回退。
 - GPUI [响应测试](../../../apps/gpui/src/interaction/response.rs)、[队列和运行时测试](../../../apps/gpui/src/interaction/queue.rs)共 12 项在 macOS 通过。合成通道和隔离连接库验证了旧请求已失效、取消成功、流程先结束、后继窗口保留焦点及临时标签关闭。[临时标签版本测试](../../../apps/gpui/src/tabs/order.rs#L688)还会检查会话替换、已连接、后台、分屏和非 SSH 标签，已通过全量测试。
 - [并排预览](../region-previews/index.html?client=compare&q=ssh-login)展示输入、凭据错误、私钥选择、导入及忙碌状态。截图无法验证后端回执、版本保护与焦点轮转。
-- Tauri 将主窗口和独立测试窗口的事件分开监听。GPUI 保留[首个请求确定队列所在窗口](../../../apps/gpui/src/session.rs#L457)的现有策略。非空队列期间另一窗口的新请求继续在原窗口排队。
+- [Tauri 事件过滤](../../../apps/tauri/src/renderer/hooks/use-ssh-interactions.ts)与 [GPUI 队列](../../../apps/gpui/src/interaction/queue.rs)按连接测试窗口与主窗口分别路由。
 - Tauri 收到相同请求 ID 时更新队列对象，GPUI 忽略重复投递，保留用户输入和原到期时间。当前共享运行时每个新请求使用独立 UUID。GPUI 还在排队期间处理过期，原版在成为可见项时启动计时器。若关闭回执到达时锁屏、标签已连接、版本已改变、已分屏或缺少快照，GPUI 跳过关闭。
 - 未验证原生多窗口同时认证、实机远程认证与跨系统前后台切换。本批未修改 Tauri 或共享后端。
+
+## 第 31 批双窗口认证
+
+主会话等待认证 → 独立编辑器测试跳板 → 私钥选择 → 二级导入 → 目标机认证。原先首个请求占用整个队列。现在每个窗口单独选择活动请求，导入按请求标识回填，密码显隐、锁屏恢复和关闭编辑器按窗口处理。按流程结束事件清理子挑战，保留另一窗口草稿与焦点。
+
+双窗口测试模拟请求、流程结束与重新入队。[跳板、导入与目标机预览](../region-previews/index.html?client=compare&q=ssh-login)使用独立样例。真实取消后重连、编辑器关闭后的迟到事件、重复标识更新与后台请求超时仍待核验。

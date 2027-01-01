@@ -20,6 +20,7 @@ impl Interaction {
         let label = tr(zh, "密码", "Password");
         let focus = input.read(cx).focus_handle(cx);
         let input_id = input.entity_id();
+        let owner = self.owner;
         let control = SecretInput {
             input_id: "ssh-login-password".into(),
             eye_id: "ssh-login-eye".into(),
@@ -30,7 +31,7 @@ impl Interaction {
         }
         .render(input, p, w, cx, move |ws, cx| {
             !ws.store.locked
-                && ws.interactions.front().is_some_and(|item| {
+                && ws.active_prompt(owner).is_some_and(|item| {
                     !item.busy
                         && !item.wants_key(cx)
                         && item

@@ -233,7 +233,11 @@ impl Workspace {
                         &select,
                         window,
                         |view, select, _: &SelectEvent<MenuItems>, window, cx| {
-                            let Some(item) = view.interactions.front_mut() else {
+                            let Some(item) = view
+                                .interactions
+                                .iter_mut()
+                                .find(|i| i.owner == window.window_handle())
+                            else {
                                 return;
                             };
                             if item.method.as_ref() != Some(select)
@@ -278,7 +282,7 @@ impl Workspace {
             }
             _ => return,
         }
-        let first = self.interactions.is_empty();
+        let first = self.active_prompt(window.window_handle()).is_none();
         let item = Interaction {
             owner: window.window_handle(),
             request,
@@ -308,13 +312,16 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(item) = self.interactions.front_mut() else {
+        let Some(item) = self
+            .interactions
+            .iter_mut()
+            .find(|i| i.owner == window.window_handle())
+        else {
             return;
         };
         if self.store.locked
             || item.busy
             || item.key_import.is_some()
-            || item.owner != window.window_handle()
             || item.request["requestId"] != id
             || (choice == Decision::Submit
                 && item.request["kind"] == "keyboard-interactive"
@@ -385,7 +392,11 @@ impl Workspace {
                 {
                     view.close_canceled_temporary_tab(tab, window, cx);
                 }
-                let Some(item) = view.interactions.front_mut() else {
+                let Some(item) = view
+                    .interactions
+                    .iter_mut()
+                    .find(|i| i.owner == window.window_handle())
+                else {
                     return;
                 };
                 if item.request["requestId"] != id {
@@ -417,7 +428,9 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
-        let item = self.interactions.front().expect("active SSH prompt");
+        let item = self
+            .active_prompt(window.window_handle())
+            .expect("active SSH prompt");
         let request = &item.request;
         let id = text(request, "requestId");
         let kind = text(request, "kind");
@@ -516,9 +529,12 @@ impl Workspace {
                     ))
                     .checked(item.remember)
                     .disabled(item.busy)
-                    .on_change(cx.listener(move |view, v: &bool, _, cx| {
+                    .on_change(cx.listener(move |view, v: &bool, window, cx| {
                         if !view.store.locked
-                            && let Some(item) = view.interactions.front_mut()
+                            && let Some(item) = view
+                                .interactions
+                                .iter_mut()
+                                .find(|i| i.owner == window.window_handle())
                             && !item.busy
                             && item.request["requestId"] == id
                         {
@@ -608,8 +624,7 @@ impl Workspace {
                         return;
                     }
                     if view
-                        .interactions
-                        .front()
+                        .active_prompt(window.window_handle())
                         .is_some_and(|i| i.request["requestId"] == esc_id && i.key_import.is_some())
                     {
                         view.cancel_key_import(window, cx);

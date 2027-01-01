@@ -317,7 +317,7 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.store.locked || !self.interactions.is_empty() {
+        if self.store.locked || self.active_prompt(window.window_handle()).is_some() {
             return;
         }
         if self.editor.is_some() {
@@ -411,7 +411,9 @@ impl Workspace {
     }
 
     pub(crate) fn close_editor(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.interactions.is_empty() || self.editor.as_ref().is_some_and(Editor::busy) {
+        if self.active_prompt(window.window_handle()).is_some()
+            || self.editor.as_ref().is_some_and(Editor::busy)
+        {
             return;
         }
         let previous = self.editor.take().and_then(|editor| editor.previous_focus);

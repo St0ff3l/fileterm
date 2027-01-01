@@ -82,7 +82,7 @@ def show_login_case(page, state):
         if state == "reveal":
             form.locator(".ssh-secret-field__toggle").click()
             assert password.get_attribute("type") == "text"
-    elif state not in ("ssh-login", "only", "kubernetes", "busy", "missing-user", "missing-password"):
+    elif state not in ("ssh-login","jump","target", "only", "kubernetes", "busy", "missing-user", "missing-password"):
         form.locator("#ssh-login-method").select_option("privateKey")
         if state == "selected":
             form.locator("#connection-private-key").select_option("demo")
@@ -90,7 +90,7 @@ def show_login_case(page, state):
             form.locator(".ssh-private-key-action-button").click()
             dialog = page.locator(".ssh-key-import-dialog")
             dialog.wait_for()
-            if state != "import":
+            if state not in ("import","jump-import"):
                 dialog.locator("input").first.fill("Preview")
                 if state == "text":
                     dialog.locator(".ft-segmented-control__option").nth(1).click()

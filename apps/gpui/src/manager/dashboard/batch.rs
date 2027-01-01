@@ -156,7 +156,7 @@ impl Workspace {
             && self.server_mode()
             && !self.store.locked
             && self.main_window == w.window_handle()
-            && self.interactions.is_empty()
+            && self.active_prompt(self.main_window).is_none()
     }
 
     fn open_batch(

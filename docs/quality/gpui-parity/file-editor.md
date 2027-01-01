@@ -48,3 +48,5 @@
 第 27 批直接加载[并排预览](../region-previews/index.html?client=compare&q=file-editor-)复核。深色错误背景与边框统一由 [modal_error](../../../apps/gpui/src/interaction.rs) 按 8% 和 28% 合成。Metal 录制时对照 Tauri 原图检查未保存标签、失败条、放弃确认框与取消按钮的纯色位置，每通道最大差值 1。此检查不覆盖字形、整个焦点圈或动画。
 
 第 29 批按用户截图重新打开对比页，核对实际载入的 file-editor-failure 和 file-editor-discard。四种组合的未保存文字区域均能找到上表中的实色文字。深色取消按钮沿逻辑 x=705 取竖线，Tauri 的 y=428–429 与 GPUI 的物理 y=534–535 同为 #374456，内圈同为 #151515。蓝色边线会受到 125% 缩放下的像素覆盖率影响，字形粗细和按钮垂直位置仍需复核。
+
+第 31 批从 HTML 实际加载的图片复核[局部并排图](../region-previews/editor-detail.png)。左侧 Tauri、右侧 GPUI，依次截取标题中央、错误条左端和确认框中央，按相同逻辑尺寸展示。保留字重、边线与焦点环的可见差异。该图为深色胶囊样式的静态快照。

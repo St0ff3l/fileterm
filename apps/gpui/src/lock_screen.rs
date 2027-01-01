@@ -88,12 +88,14 @@ impl Workspace {
                 ws.resume_library(cx);
                 ws.load_fonts(cx);
                 ws.last_input = Instant::now();
-                if let Some(i) = ws.interactions.front() {
-                    if i.owner != w.window_handle() {
-                        let _ = i.owner.update(cx, |_, w, cx| i.focus(w, cx));
-                    } else {
-                        i.focus(w, cx);
-                    }
+                if let Some(child) = ws.editor_window
+                    && child != w.window_handle()
+                    && let Some(i) = ws.active_prompt(child)
+                {
+                    let _ = child.update(cx, |_, w, cx| i.focus(w, cx));
+                }
+                if let Some(i) = ws.active_prompt(w.window_handle()) {
+                    i.focus(w, cx);
                 } else if ws.sessions.active.is_some() {
                     ws.sessions.focus.focus(w, cx);
                 } else {

@@ -9,27 +9,45 @@ fn flow_id(item: &Interaction) -> &str {
 }
 
 impl Workspace {
-    // Keep each flow contiguous. Only its first request may be shown and
-    // arrivals never displace the active prompt or its input state.
+    pub(crate) fn active_prompt(&self, owner: gpui_kit::AnyWindowHandle) -> Option<&Interaction> {
+        self.interactions.iter().find(|i| i.owner == owner)
+    }
+
+    pub(crate) fn interaction_owner(
+        &self,
+        payload: &serde_json::Value,
+    ) -> gpui_kit::AnyWindowHandle {
+        if let Some(flow) = payload.as_str()
+            && let Some(prompt) = self.interactions.iter().find(|i| flow_id(i) == flow)
+        {
+            return prompt.owner;
+        }
+        if text(payload, "tabId").starts_with("connection-test-")
+            && let Some(child) = self.editor_window
+        {
+            return child;
+        }
+        self.main_window
+    }
+
+    // Each window owns a contiguous range, each flow a contiguous group within it.
     pub(super) fn enqueue_interaction(
         &mut self,
         item: Interaction,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        debug_assert_eq!(item.owner, window.window_handle());
-        debug_assert!(
-            self.interactions
-                .front()
-                .is_none_or(|active| active.owner == item.owner)
-        );
-        if self.interactions.is_empty() && !self.store.locked {
+        let owner = window.window_handle();
+        debug_assert_eq!(item.owner, owner);
+        let last = self.interactions.iter().rposition(|i| i.owner == owner);
+        if last.is_none() && !self.store.locked {
             item.focus(window, cx);
         }
         let index = self
             .interactions
             .iter()
-            .rposition(|i| flow_id(i) == flow_id(&item))
+            .rposition(|i| i.owner == owner && flow_id(i) == flow_id(&item))
+            .or(last)
             .map_or(self.interactions.len(), |pos| pos + 1);
         self.interactions.insert(index, item);
         cx.notify();
@@ -50,24 +68,27 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let owner = window.window_handle();
         let active = self
-            .interactions
-            .front()
+            .active_prompt(owner)
             .filter(|i| remove(i))
             .map(|i| (flow_id(i).to_owned(), i.previous.clone()));
-        self.interactions.retain(|i| !remove(i));
+        self.interactions.retain(|i| i.owner != owner || !remove(i));
         let Some((flow, previous)) = active else {
             return;
         };
         // Acknowledging or expiring the active request gives the next flow
         // a turn. Removing a queued request leaves the active flow untouched.
-        let remaining = self
-            .interactions
-            .iter()
-            .take_while(|i| flow_id(i) == flow)
-            .count();
-        self.interactions.rotate_left(remaining);
-        if let Some(next) = self.interactions.front_mut() {
+        let items = self.interactions.make_contiguous();
+        if let Some(start) = items.iter().position(|i| i.owner == owner) {
+            let items = &mut items[start..];
+            let len = items.iter().take_while(|i| i.owner == owner).count();
+            let remaining = items[..len]
+                .iter()
+                .take_while(|i| flow_id(i) == flow)
+                .count();
+            items[..len].rotate_left(remaining);
+            let next = &mut items[0];
             next.previous = previous;
             if !self.store.locked {
                 next.focus(window, cx);
@@ -342,4 +363,86 @@ mod tests {
         });
         std::fs::remove_dir_all(root).unwrap();
     }
+}
+
+#[gpui_kit::test]
+fn detached_editor_and_main_keep_independent_jump_challenges(cx: &mut gpui_kit::TestAppContext) {
+    use gpui_kit::{Focusable, test::TestWindowExt};
+    use serde_json::json;
+    let (view, cx, root) = crate::visual::open_workspace(cx);
+    cx.update(|w, cx| {
+        view.update(cx, |ws, _| ws.embedded_editor = false);
+        w.render_frame(cx);
+        w.click("overview-new", cx);
+    });
+    cx.run_until_parked();
+    cx.update(|w, cx| {
+        let child = view.read(cx).editor_window.unwrap();
+        let main = w.window_handle();
+        let prompt = |id: &str, flow: &str, tab: &str| {
+            json!({
+                "requestId":id, "flowId":flow, "tabId":tab, "kind":"credentials",
+                "authenticationTarget":"jump-host","passwordOnly":true
+            })
+        };
+        child
+            .update(cx, |_, w, cx| {
+                view.update(cx, |ws, cx| {
+                    ws.request_interaction(prompt("a", "test", "connection-test-a"), w, cx);
+                    assert!(ws.can_navigate());
+                    ws.close_editor(w, cx);
+                    assert_eq!(ws.editor_window, Some(child));
+                });
+                w.render_frame(cx);
+                w.find("interaction-card");
+            })
+            .unwrap();
+        view.update(cx, |ws, cx| {
+            let direct = prompt("b", "login", "session");
+            assert_eq!(ws.interaction_owner(&direct), main);
+            ws.request_interaction(direct, w, cx);
+            ws.request_interaction(prompt("c", "login", "session"), w, cx);
+            ws.request_interaction(prompt("d", "other", "second"), w, cx);
+            assert_eq!(ws.interaction_owner(&json!("test")), child);
+            assert_eq!(ws.interaction_owner(&json!("login")), main);
+            assert!(!ws.can_navigate());
+        });
+        w.render_frame(cx);
+        w.find("interaction-card");
+        child
+            .update(cx, |_, w, cx| {
+                view.update(cx, |ws, cx| {
+                    ws.request_interaction(prompt("e", "test", "connection-test-a"), w, cx);
+                    ws.request_interaction(prompt("f", "retry", "connection-test-a"), w, cx);
+                    ws.end_interaction_flow("test", w, cx);
+                    let next = ws.active_prompt(child).unwrap();
+                    assert_eq!(next.request["requestId"], "f");
+                    assert!(next.fields[0].1.read(cx).focus_handle(cx).is_focused(w));
+                    assert_eq!(ws.active_prompt(main).unwrap().request["requestId"], "b");
+                });
+            })
+            .unwrap();
+        view.update(cx, |ws, cx| {
+            ws.remove_interactions(|i| i.request["requestId"] == "b", w, cx);
+            assert_eq!(ws.active_prompt(main).unwrap().request["requestId"], "d");
+            ws.end_interaction_flow("other", w, cx);
+            assert_eq!(ws.active_prompt(main).unwrap().request["requestId"], "c");
+        });
+        child
+            .update(cx, |_, w, cx| {
+                view.update(cx, |ws, cx| {
+                    ws.end_interaction_flow("retry", w, cx);
+                    ws.close_editor(w, cx);
+                    assert!(ws.editor_window.is_none());
+                });
+            })
+            .unwrap();
+        view.update(cx, |ws, cx| {
+            assert_eq!(ws.active_prompt(main).unwrap().request["requestId"], "c");
+            ws.end_interaction_flow("login", w, cx);
+            assert!(ws.interactions.is_empty());
+            assert!(ws.can_navigate());
+        });
+    });
+    std::fs::remove_dir_all(root).unwrap();
 }

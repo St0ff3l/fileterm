@@ -488,7 +488,7 @@ impl Workspace {
     fn can_navigate(&self) -> bool {
         !self.store.locked
             && (self.editor.is_none() || self.editor_window.is_some())
-            && self.interactions.is_empty()
+            && self.active_prompt(self.main_window).is_none()
             && self.approvals.is_empty()
     }
 
@@ -687,11 +687,7 @@ impl Render for Workspace {
             if self.editor.is_some() {
                 root = root.child(self.editor_panel(window, cx));
             }
-            if self
-                .interactions
-                .front()
-                .is_some_and(|i| i.owner == window.window_handle())
-            {
+            if self.active_prompt(window.window_handle()).is_some() {
                 root = root.child(self.interaction(window, cx));
             }
             return root;
@@ -784,11 +780,7 @@ impl Render for Workspace {
             if self.editor.is_some() && self.editor_window.is_none() && !self.editor_opening {
                 root = root.child(self.editor(window, cx));
             }
-            if self
-                .interactions
-                .front()
-                .is_some_and(|i| i.owner == window.window_handle())
-            {
+            if self.active_prompt(window.window_handle()).is_some() {
                 root = root.child(self.interaction(window, cx));
             } else if !self.approvals.is_empty() && !window.has_active_dialog(cx) {
                 root = root.child(self.approval(window, cx));

@@ -177,7 +177,7 @@ mod tests {
                 assert_eq!(ws.interaction_owner(&session), w.window_handle());
                 ws.request_interaction(session, w, cx);
                 assert!(!ws.can_navigate());
-                assert_eq!(ws.interaction_owner(&test), w.window_handle());
+                assert_eq!(ws.interaction_owner(&test), child);
             });
         });
         std::fs::remove_dir_all(root).unwrap();

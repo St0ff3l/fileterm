@@ -341,9 +341,9 @@ impl Workspace {
         }
         if let Some(d) = self
             .interactions
-            .front_mut()
-            .and_then(|item| item.login_import().as_mut())
-            .filter(|d| d.id == id)
+            .iter_mut()
+            .filter_map(|item| item.login_import().as_mut())
+            .find(|d| d.id == id)
         {
             return Some(d);
         }
@@ -360,8 +360,8 @@ impl Workspace {
         }
         if let Some(item) = self
             .interactions
-            .front_mut()
-            .filter(|i| i.owner == w.window_handle())
+            .iter_mut()
+            .find(|i| i.owner == w.window_handle())
         {
             item.cancel_login_import(w, cx);
         } else if let Some(e) = self.editor.as_mut() {
@@ -516,8 +516,8 @@ impl Workspace {
             e.finish_key_import(id, result, self.zh);
         } else if let Some(item) = self
             .interactions
-            .front_mut()
-            .filter(|i| i.owner == w.window_handle())
+            .iter_mut()
+            .find(|i| i.owner == w.window_handle())
         {
             item.finish_login_import(id, result, self.zh, w, cx);
         }
