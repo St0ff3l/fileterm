@@ -115,6 +115,7 @@ impl Chat {
         self.abandon();
         self.reload_conversation();
         self.report.retryable = Some(true);
+        self.scroll.scroll_to_bottom();
         self.error = Some(
             tr(
                 self.zh,

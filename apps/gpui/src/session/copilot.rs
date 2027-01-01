@@ -241,10 +241,37 @@ impl Workspace {
                     s.set_placeholder(tr(zh, "按标题筛选历史", "Filter history by title"), w, cx)
                 });
             }
+            let retry = chat.can_retry();
+            let mut notice = chat.error.clone().map(|e| {
+                crate::ui::inline_notice(div())
+                    .flex()
+                    .items_center()
+                    .gap(unit(8.))
+                    .when(!retry, |d| d.mx(unit(14.)))
+                    .px(unit(9.))
+                    .py(unit(8.))
+                    .border_color(p.border.blend(p.danger.opacity(0.48)))
+                    .bg(p.danger.opacity(0.08))
+                    .text_size(crate::ui::text(10.))
+                    .line_height(crate::ui::text(14.5))
+                    .text_color(p.danger)
+                    .child(div().flex_1().min_w_0().whitespace_normal().child(e))
+                    .when(retry, |d| {
+                        d.child(
+                            p.action_button("retry-chat")
+                                .ghost()
+                                .small()
+                                .child(icon("app-refresh", 14., p.muted))
+                                .compact_label(tr(zh, "重试", "Retry"))
+                                .on_click(cx.listener(|chat, _, w, cx| chat.submit(true, w, cx))),
+                        )
+                    })
+            });
             let body = if chat.history.is_some() {
                 chat.history_page(p, zh, w, cx)
             } else if can_chat || chat.conversation.is_some() {
                 chat.messages(p, zh, cx)
+                    .when(retry, |list| list.children(notice.take()))
             } else {
                 chat.setup(p, cx)
             };
@@ -310,32 +337,7 @@ impl Workspace {
                         ))
                         .into_any_element()
                 })
-                .children(chat.error.clone().map(|e| {
-                    crate::ui::inline_notice(div())
-                        .flex()
-                        .items_center()
-                        .gap(unit(8.))
-                        .mx(unit(14.))
-                        .px(unit(9.))
-                        .py(unit(8.))
-                        .border_color(p.border.blend(p.danger.opacity(0.48)))
-                        .bg(p.danger.opacity(0.08))
-                        .text_size(crate::ui::text(10.))
-                        .line_height(crate::ui::text(14.5))
-                        .text_color(p.danger)
-                        .child(div().flex_1().min_w_0().whitespace_normal().child(e))
-                        .when(chat.can_retry(), |d| {
-                            d.child(
-                                p.action_button("retry-chat")
-                                    .ghost()
-                                    .small()
-                                    .compact_label(tr(zh, "重试", "Retry"))
-                                    .on_click(
-                                        cx.listener(|chat, _, w, cx| chat.submit(true, w, cx)),
-                                    ),
-                            )
-                        })
-                }))
+                .children(notice)
                 .when_some(chat.usage_bar(p), |d, usage| d.child(usage))
                 .when_some(chat.preview_controls(p, cx), |d, preview| d.child(preview))
                 .when(

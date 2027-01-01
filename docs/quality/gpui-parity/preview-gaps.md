@@ -40,3 +40,11 @@
 对照 Tauri src-tauri/src/lib/menu.rs、features/layout/window-menubar.tsx，GPUI chrome/menubar.rs、chrome/menubar/native.rs、session/terminal/zoom.rs。界面缩放锁禁用菜单，终端锁由目标窗格处理，窗口关闭和退出使用不同快捷键。菜单重新加载与跨窗设置事件统一在 main.rs 的 replace_preferences 重排探测周期。八项菜单测试与四项缩放测试覆盖子窗口、关闭工具栏、语言、锁定、重载、分屏滚轮与手势。原生系统窗口命中、混合缩放与三端物理输入待验。
 
 第 60 批新增 WebDAV 冲突预览，另行解码，不计入第 59 批的候选表。
+
+## 第 72 批 · 索引复核
+
+Chrome 左右对比模式四套外观各 490 个唯一入口，逐卡核对两张图片并等待解码，3920 次解码均成功，含合集代理图。按两图宽高比之比偏离 1 超过 2% 筛选，深色两套各 37 个，浅色两套各 35 个。相对第 59 批表格，新增候选如下，统一留到视觉验收。
+
+- [流式三态](../region-previews/index.html?client=compare&q=copilot-stream-)、[参考终端](../region-previews/index.html?client=compare&q=copilot-context-on)、[移除供应商](../region-previews/index.html?client=compare&q=copilot-orphan)沿用历史预览的两种视口，368 × 780 与 460 × 1025。验收时先统一可用高度。
+- [工具审批三态](../region-previews/index.html?client=compare&q=copilot-review-)为 340 × 183 与 425 × 289，需核对内容换行和容器高度。
+- 控件合集的代理图仅用于导航，不能代表实际控件。

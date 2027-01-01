@@ -1278,7 +1278,65 @@ with sync_playwright() as playwright:
                         elif case_id != "copilot-history":
                             page.locator(".ai-copilot-conversation-list-item-open").click()
                             page.locator(".ai-copilot-panel pre").first.wait_for()
-                            if case_id == "copilot-delete-current":
+                            if case_id == "copilot-context-on":
+                                page.evaluate("""() => {
+                                    const api = window.fileterm
+                                    api.setAiContextAttach = async input => ({...await api.getAiCopilotModeState(), ...input})
+                                }""")
+                                page.locator(".ai-copilot-context-switch").click()
+                                page.locator('.ai-copilot-context-switch[aria-pressed="true"]').wait_for()
+                            elif case_id == "copilot-orphan":
+                                page.evaluate("""() => {
+                                    window.fileterm.listAiProviders = async () => []
+                                    window.dispatchEvent(new Event("fileterm:ai-providers-changed"))
+                                }""")
+                                page.locator(".ai-copilot-setup").wait_for()
+                                assert page.locator(".ai-copilot-panel textarea").is_disabled()
+                            elif case_id.startswith("copilot-stream-"):
+                                page.evaluate("""async () => {
+                                    const api = window.fileterm
+                                    const saved = await api.getAiConversation("demo")
+                                    let emit
+                                    const start = (id, onEvent) => {
+                                        emit = onEvent
+                                        emit({type:"started", requestId:id, messageId:"assistant-1"})
+                                        emit({type:"text-delta", text:"正在分析目录用量…"})
+                                        return {requestId:id, conversationId:saved.id, userMessageId:"user-1", assistantMessageId:"assistant-1"}
+                                    }
+                                    api.startAiChat = async (input, onEvent) => {
+                                        const messages = [...saved.messages, {id:"user-1", role:"user", content:input.userMessage, createdAt:saved.updatedAt}]
+                                        api.getAiConversation = async () => ({...saved, messages, messageCount:messages.length})
+                                        return start("initial", onEvent)
+                                    }
+                                    window.interruptChat = () => emit({type:"error", code:"AI_PROVIDER_TIMEOUT", message:"生成中断，请检查连接后重试。", retryable:true})
+                                    api.retryAiChat = async (input, onEvent) => {
+                                        if (input.conversationId !== saved.id || input.userMessage) throw Error("Unexpected retry")
+                                        return start("retry", onEvent)
+                                    }
+                                    api.cancelAiChat = async id => {
+                                        if (id !== "retry") throw Error("Unexpected request")
+                                        emit({type:"error", code:"AI_REQUEST_CANCELLED", message:"cancelled", retryable:false})
+                                    }
+                                }""")
+                                composer = page.locator(".ai-copilot-panel textarea")
+                                composer.fill("哪些目录占用最多？")
+                                page.locator(".ai-copilot-composer-send").click()
+                                partial = page.get_by_text("正在分析目录用量…", exact=True)
+                                partial.first.wait_for()
+                                page.evaluate("window.interruptChat()")
+                                retry = page.locator(".ai-copilot-stream-error button")
+                                retry.wait_for()
+                                partial.first.wait_for(state="hidden")
+                                if case_id != "copilot-stream-error":
+                                    retry.click()
+                                    partial.first.wait_for()
+                                    assert retry.count() == 0
+                                    if case_id == "copilot-stream-stop":
+                                        page.locator(".ai-copilot-composer-send.is-stop").click()
+                                        partial.first.wait_for(state="hidden")
+                                        assert page.locator(".ai-copilot-stream-error").count() == 0
+                                assert page.get_by_text("哪些目录占用最多？", exact=True).count() == 1
+                            elif case_id == "copilot-delete-current":
                                 page.get_by_role("button", name="删除本地对话", exact=True).first.click()
                                 page.locator(".ai-copilot-conversation-delete-confirm").wait_for()
                             elif case_id == "copilot-delete-message":

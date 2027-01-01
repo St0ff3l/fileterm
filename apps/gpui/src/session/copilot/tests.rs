@@ -481,21 +481,7 @@ fn mac_chat_deletion_previews() {
             app.run_until_parked();
             app.advance_clock(std::time::Duration::from_millis(500));
             app.update_window(main, |_, w, cx| {
-                w.render_frame(cx);
-                let bounds = w.find(target).bounds();
-                let px = |p: gpui_kit::Pixels| (f32::from(p) * 1.25).round() as u32;
-                let (x, y) = (px(bounds.left()), px(bounds.top()));
-                let img = w.render_to_image().unwrap();
-                image::imageops::crop_imm(
-                    &img,
-                    x,
-                    y,
-                    px(bounds.right()) - x,
-                    px(bounds.bottom()) - y,
-                )
-                .to_image()
-                .save(dir.join(format!("{name}.png")))
-                .unwrap();
+                capture_chat(dir, name, target, w, cx);
                 if name == "copilot-delete-message" {
                     use gpui_kit::component::WindowExt;
                     w.close_all_dialogs(cx);
@@ -514,5 +500,179 @@ fn mac_chat_deletion_previews() {
             })
             .unwrap();
         }
+    }));
+}
+
+#[cfg(target_os = "macos")]
+fn capture_chat(
+    dir: &std::path::Path,
+    name: &str,
+    target: &'static str,
+    w: &mut gpui_kit::Window,
+    cx: &mut gpui_kit::App,
+) {
+    use gpui_kit::test::TestWindowExt;
+    w.render_frame(cx);
+    let bounds = w.find(target).bounds();
+    let px = |p: gpui_kit::Pixels| (f32::from(p) * 1.25).round() as u32;
+    let (x, y) = (px(bounds.left()), px(bounds.top()));
+    let img = w.render_to_image().unwrap();
+    image::imageops::crop_imm(&img, x, y, px(bounds.right()) - x, px(bounds.bottom()) - y)
+        .to_image()
+        .save(dir.join(format!("{name}.png")))
+        .unwrap();
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+#[ignore = "renders interrupted, retried and cancelled chat turns with Metal"]
+fn mac_chat_stream_previews() {
+    use fileterm_lib::services::ai::AiStreamEvent as Event;
+    use gpui_kit::test::TestWindowExt;
+    crate::visual::region_previews::render_regions(Some(|app, view, dir| {
+        let main = app.update(|cx| view.read(cx).main_window);
+        app.simulate_window_scale_factor_change(main, 1.25);
+        let chat = app.update_window(main, |_, w, cx| {
+            cx.set_reduce_motion(true);
+            let chat = ready(view, w, cx);
+            let data: serde_json::Value =
+                serde_json::from_str(include_str!("../../visual/workspace_regions.json")).unwrap();
+            chat.update(cx, |chat, cx| {
+                chat.use_test_provider(cx);
+                chat.conversation =
+                    Some(serde_json::from_value(data["conversation"].clone()).unwrap());
+                let prompt = "哪些目录占用最多？";
+                chat.draft.update(cx, |s, cx| s.set_value(prompt, w, cx));
+                chat.send(w, cx);
+                // The test transport does not persist the submitted user turn.
+                let c = chat.conversation.as_mut().unwrap();
+                let user = serde_json::json!({
+                    "id":"user-1", "role":"user", "content":prompt, "createdAt":"2026-12-01T10:31:00Z"
+                });
+                c.messages.push(serde_json::from_value(user).unwrap());
+                c.message_count = 3;
+            });
+            chat
+        }).unwrap();
+        for (name, id) in [
+            ("copilot-stream-error", "initial"),
+            ("copilot-stream-retry", "retry"),
+            ("copilot-stream-stop", ""),
+        ] {
+            app.update_window(main, |_, w, cx| {
+                w.render_frame(cx);
+                if id.is_empty() {
+                    w.click("stop-message", cx);
+                    let c = chat.read(cx);
+                    assert!(c.pending.is_none() && c.error.is_none() && !c.can_retry());
+                    assert_eq!(c.cancelled, ["retry"]);
+                    return;
+                }
+                if id == "retry" {
+                    w.click("retry-chat", cx);
+                }
+                chat.update(cx, |chat, cx| {
+                    let ticket = chat.generation;
+                    assert!(chat.acknowledge(ticket, request(chat, id), w, cx));
+                    assert!(chat.consume(
+                        ticket,
+                        id,
+                        Event::Started {
+                            request_id: id.into(),
+                            message_id: "assistant-1".into()
+                        },
+                        cx
+                    ));
+                    assert!(chat.consume(
+                        ticket,
+                        id,
+                        Event::TextDelta {
+                            text: "正在分析目录用量…".into()
+                        },
+                        cx
+                    ));
+                    if id == "initial" {
+                        assert!(!chat.consume(
+                            ticket,
+                            id,
+                            Event::Error {
+                                code: "AI_PROVIDER_TIMEOUT".into(),
+                                message: "生成中断，请检查连接后重试。".into(),
+                                retryable: true
+                            },
+                            cx
+                        ));
+                        assert!(chat.can_retry());
+                    } else {
+                        assert!(chat.submitted[1].user_message.is_empty());
+                    }
+                });
+            })
+            .unwrap();
+            app.run_until_parked();
+            app.advance_clock(std::time::Duration::from_millis(350));
+            app.update_window(main, |_, w, cx| {
+                assert_eq!(
+                    chat.read(cx).conversation.as_ref().unwrap().messages.len(),
+                    3
+                );
+                crate::visual::region_previews::park_mouse(w, cx);
+                capture_chat(dir, name, "copilot-panel", w, cx);
+            })
+            .unwrap();
+        }
+    }));
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+#[ignore = "renders terminal context and local history after provider removal with Metal"]
+fn mac_chat_provider_previews() {
+    use fileterm_lib::commands as api;
+    use gpui_kit::test::TestWindowExt;
+    crate::visual::region_previews::render_regions(Some(|app, view, dir| {
+        let main = app.update(|cx| view.read(cx).main_window);
+        app.simulate_window_scale_factor_change(main, 1.25);
+        let chat = app
+            .update_window(main, |_, w, cx| {
+                cx.set_reduce_motion(true);
+                let chat = ready(view, w, cx);
+                let data: serde_json::Value =
+                    serde_json::from_str(include_str!("../../visual/workspace_regions.json"))
+                        .unwrap();
+                chat.update(cx, |chat, cx| {
+                    let mut saved: super::AiConversation =
+                        serde_json::from_value(data["conversation"].clone()).unwrap();
+                    saved.provider_id = chat.provider.as_ref().unwrap().id.clone();
+                    chat.conversation = Some(saved);
+                    cx.notify();
+                });
+                w.render_frame(cx);
+                w.click("chat-reference", cx);
+                chat
+            })
+            .unwrap();
+        app.run_until_parked();
+        app.update_window(main, |_, w, cx| {
+            assert!(chat.read(cx).attach && chat.read(cx).submitted.is_empty());
+            crate::visual::region_previews::park_mouse(w, cx);
+            capture_chat(dir, "copilot-context-on", "copilot-panel", w, cx);
+            w.click("chat-reference", cx);
+            let provider = chat.read(cx).provider.as_ref().unwrap().id.clone();
+            api::app_delete_ai_provider(view.read(cx).store.app.clone(), provider).unwrap();
+            view.update(cx, |_, cx| {
+                cx.emit(crate::settings::providers::ProvidersChanged)
+            });
+        })
+        .unwrap();
+        app.run_until_parked();
+        app.update_window(main, |_, w, cx| {
+            assert!(chat.read(cx).provider.is_none() && !chat.read(cx).attach);
+            crate::visual::region_previews::park_mouse(w, cx);
+            capture_chat(dir, "copilot-orphan", "copilot-panel", w, cx);
+            w.find("delete-current-chat");
+            assert!(w.try_find("send-message").is_none());
+        })
+        .unwrap();
     }));
 }

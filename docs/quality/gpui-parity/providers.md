@@ -50,3 +50,10 @@ GPUI 现在按命令、说明、审批区排列。提交时保留风险复选框
 ## 7.14 工具执行后的模式
 
 对照 ai/ai-copilot-stream.ts 与 GPUI session/copilot/{stream,mode}.rs。收到工具结果后核对请求、会话、面板和票据，读取当前窗口的运行时模式。上下文失效时停止旧流并退出审批等待，重读已存对话。tool_result_refreshes_only_the_live_windows_mode 通过，未连接真实模型，未单独截图。
+
+## 第 72 批 · 7.10 和 7.11 断流重试、参考终端和供应商移除
+
+- [Tauri 流事件](../../../apps/tauri/src/renderer/features/ai/ai-copilot-stream.ts)结束当前请求并恢复本地对话。[消息列表](../../../apps/tauri/src/renderer/features/ai/ai-copilot-message-list.tsx)在末尾展示错误，重试沿面板的 retryLastRequest 到 [retryAiChat](../../../apps/tauri/src/renderer/features/ai/use-ai-copilot.ts)。[GPUI](../../../apps/gpui/src/session/copilot.rs)原先把重试固定在滚动区外，停止后额外显示一行提示。现在可重试错误跟随消息滚动，通道断开滚到末尾，主动停止清掉部分输出且不追加提示。保留后端明确禁止重试时的限制。
+- [双端录制](../region-previews/index.html?client=compare&q=copilot-stream-)从同一段本地历史追加问题，收到部分文本后模拟超时，点击重试、接收增量、点击停止。检查重试不重复提交用户文本，取消不显示失败。Tauri 模拟桥接，GPUI 模拟持久化的用户消息并通过 acknowledge 和 consume 注入流，未访问真实模型。
+- [上下文开关](../region-previews/index.html?client=compare&q=copilot-context-on)经 Tauri setAiContextAttach 与 GPUI change_attach 核对。开启不发送，GPUI 保留发送前核对单次快照的保护。预览不包含真实输出。
+- [移除供应商](../region-previews/index.html?client=compare&q=copilot-orphan)由 Tauri fileterm:ai-providers-changed 和 GPUI ProvidersChanged 触发。可用列表为空时，Tauri 显示配置引导与禁用输入框，GPUI 保留当前记录的阅读与删除，不提供发送入口。保留此差异以免失去现有本地清理能力。若仍有其他可用供应商，两端打开来源已失效的对话均保留可用的当前选择。

@@ -357,13 +357,6 @@ impl Chat {
                     .child(hint),
             );
         }
-        if self.report.stopped {
-            list = list.child(div().text_color(p.muted).child(tr(
-                zh,
-                "已停止生成",
-                "Generation stopped",
-            )));
-        }
         if self.report.finish.as_deref() == Some("length") {
             list = list.child(div().text_color(p.warning).child(tr(
                 zh,
