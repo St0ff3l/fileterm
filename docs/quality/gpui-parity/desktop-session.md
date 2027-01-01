@@ -109,3 +109,11 @@ Tao 通过 GDK 读取每屏位置与缩放。GPUI 的 [Wayland 输出](../../../
 - 6.12。[GPUI 共享目录](../../../apps/gpui/src/session/desktop/shares.rs)在排队结束和原生选择器返回时检查操作队列。模拟选择器实验在修复前写入了临时目录映射，修复后映射为空，仍可重新选择。
 - [Tauri 工具栏](../../../apps/tauri/src/renderer/features/workspace/remote-desktop-toolbar.tsx) → 工作区 → [bridge](../../../apps/tauri/src/bridge/tauri-api.ts) → [原生命令](../../../apps/tauri/src-tauri/src/commands/tauri_ipc/desktop_media.rs)。添加目录传入标签与配置 ID，打开前及返回后匹配活动 RDP 标签、配置和安全模式，画面代次变化时丢弃选择。未连接时仍可为下次连接设置目录。桥接测试断言实际 invoke 参数，原生测试覆盖前台、切换、配置替换、VNC 和关闭。原生选择器与远端挂载待实机。
 - 复用[选择目录中](../region-previews/index.html?client=compare&q=desktop-rdp-folders-busy)和[重连失败](../region-previews/index.html?client=compare&q=desktop-rdp-status-retry)的双端截图，卡片下方补充交互验证步骤。截图不证明异步回调结果。
+
+## 剪贴板异步返回
+
+第 97 批追踪 Tauri 的[剪贴板同步](../../../apps/tauri/src/renderer/features/workspace/use-desktop-clipboard.ts)、[输入队列](../../../apps/tauri/src/renderer/features/workspace/use-desktop-input.ts)与 GPUI 的[活动会话与画面代次检查](../../../apps/gpui/src/session/desktop/clipboard_sync.rs)。Tauri 的后台单次读取原先没有清理回调，旧响应可能在切页或断开后写入本机剪贴板；自动推送的本机读取也可能在焦点或画面代次变化后发送。现对异步读取复核生命周期和代次，并阻止较早请求覆盖已返回的新结果；慢请求不会因轮询重叠而一直被丢弃。手动推送和接收在结果返回时也复核目标与组件状态。
+
+[Renderer 回归](../../../apps/tauri/tests/renderer/desktop-clipboard-lifecycle.test.mjs)以受控 Promise 模拟取消、画面重建、回包乱序、慢读取、手动操作和卸载。GPUI 复核其既有活动窗口、会话 ID、画面代次与只读测试。无界面变化，沿用现有剪贴板预览；真实 RDP 和系统剪贴板的跨窗口时序仍待实机验证。
+
+本机工作区 renderer 542 项通过，新增生命周期定向 10 项通过，GPUI 剪贴板定向 2 项通过；类型、lint 和格式检查通过。上述测试使用模拟剪贴板与受控回包。

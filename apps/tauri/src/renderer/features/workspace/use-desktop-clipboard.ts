@@ -43,6 +43,9 @@ export function useDesktopClipboard({
   const [clipboardState, setClipboardState] = useState<DesktopClipboardState | null>(null)
   const lastRemoteVersion = useRef(0)
   const lastLocalText = useRef('')
+  const mounted = useRef(true)
+  const current = useRef({ active, ready, connected, readOnly })
+  current.current = { active, ready, connected, readOnly }
 
   useEffect(() => {
     if (!connected || !ready) {
@@ -51,12 +54,16 @@ export function useDesktopClipboard({
       return
     }
     let cancelled = false
+    let nextRequest = 0
+    let appliedRequest = 0
     const syncOnce = async () => {
+      const request = ++nextRequest
       const gen = generation.current
       if (!gen) return
       try {
         const next = await getDesktopClipboardState(tabId, gen)
-        if (cancelled) return
+        if (cancelled || generation.current !== gen || request < appliedRequest) return
+        appliedRequest = request
         setClipboardState(next)
         if (syncClipboard && next.version !== lastRemoteVersion.current) {
           lastRemoteVersion.current = next.version
@@ -70,7 +77,10 @@ export function useDesktopClipboard({
       }
     }
     void syncOnce()
-    if (!active) return
+    if (!active)
+      return () => {
+        cancelled = true
+      }
     const timer = window.setInterval(() => void syncOnce(), 1500)
     return () => {
       cancelled = true
@@ -80,17 +90,23 @@ export function useDesktopClipboard({
 
   useEffect(() => {
     if (!active || !connected || !ready || !syncClipboard || readOnly) return
+    let cancelled = false
     const pushIfChanged = async () => {
+      const gen = generation.current
+      if (!gen) return
       const text = await window.fileterm?.readClipboardText().catch(() => '')
-      if (!text || text === lastLocalText.current) return
+      if (cancelled || generation.current !== gen || !text || text === lastLocalText.current) return
       if (new TextEncoder().encode(text).length > 16 * 1024) return
       lastLocalText.current = text
       send({ kind: 'clipboard', text })
     }
     void pushIfChanged()
     window.addEventListener('focus', pushIfChanged)
-    return () => window.removeEventListener('focus', pushIfChanged)
-  }, [active, connected, ready, syncClipboard, readOnly, send])
+    return () => {
+      cancelled = true
+      window.removeEventListener('focus', pushIfChanged)
+    }
+  }, [active, connected, ready, syncClipboard, readOnly, send, generation])
 
   useEffect(() => {
     if (!isRdp || !active || !connected || !ready || readOnly) return
@@ -111,20 +127,43 @@ export function useDesktopClipboard({
     })
   }, [isRdp, active, connected, ready, readOnly, tabId, generation, canvas, action, onToast])
 
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
+
   return {
     clipboardState,
     pushClipboard() {
+      const gen = generation.current
       void action(async () => {
+        if (!gen || !mounted.current) return
         const text = await window.fileterm?.readClipboardText()
-        if (!text) return
+        const state = current.current
+        if (
+          !mounted.current ||
+          generation.current !== gen ||
+          !state.active ||
+          !state.ready ||
+          !state.connected ||
+          state.readOnly ||
+          !text
+        )
+          return
         if (new TextEncoder().encode(text).length > 16 * 1024) throw new Error(t.desktopClipboardTooLarge)
         lastLocalText.current = text
         send({ kind: 'clipboard', text })
       }, 'clipboard-push')
     },
     receiveClipboard() {
+      const gen = generation.current
       void action(async () => {
-        const text = await readDesktopClipboard(tabId, generation.current)
+        if (!gen || !mounted.current) return
+        const text = await readDesktopClipboard(tabId, gen)
+        const state = current.current
+        if (!mounted.current || generation.current !== gen || !state.active || !state.ready || !state.connected) return
         if (text === null) throw new Error(t.desktopClipboardUnavailable)
         lastLocalText.current = text
         await window.fileterm?.writeClipboardText(text)
