@@ -8,7 +8,8 @@ export function DesktopPreview({ id }) {
   const folders = id.includes('folders')
   const counters = React.useRef({ generation: 1, frames: 0, bytes: 0, readMs: null, drawMs: null })
   const textTrigger = React.useRef(null)
-  const panel = folders ? 'folders' : busy ? null : 'clipboard'
+  const screenshot = id.includes('screenshot')
+  const panel = screenshot ? 'screenshot' : folders ? 'folders' : busy ? null : 'clipboard'
   const [open, setOpen] = React.useState(panel)
   return (
     <div
@@ -27,7 +28,9 @@ export function DesktopPreview({ id }) {
           session: { connected: true },
           active: true,
           ready: !busy,
-          busyActions: new Set(busy ? ['connection'] : id.endsWith('busy') ? ['shared-folders'] : []),
+          busyActions: new Set(
+            busy ? ['connection'] : id.endsWith('busy') ? [screenshot ? 'screenshot' : 'shared-folders'] : []
+          ),
           readOnly: id.endsWith('readonly'),
           displaySettings: { desktopViewMode: 'fit', desktopResolution: 'keep' },
           displayMode: 'fit',

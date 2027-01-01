@@ -99,10 +99,7 @@ impl Workspace {
         d.clipboard.file_busy = true;
         cx.notify();
         let save = if let Files::Download(_, file) = &files {
-            let dir = dirs::download_dir()
-                .or_else(dirs::home_dir)
-                .unwrap_or_default();
-            Some(cx.prompt_for_new_path(&dir, Some(&file.name)))
+            Some(crate::services::save::Save::Clipboard.pick(cx, &file.name, None))
         } else {
             None
         };
@@ -117,11 +114,17 @@ impl Workspace {
         cx.spawn(async move |view, cx| {
             let (picked, download) = match (files, save, picker) {
                 (Files::Download(version, file), Some(save), _) => (
-                    save.await.map(|r| r.map(|path| path.map(|v| vec![v]))),
+                    save.await.map(|path| path.map(|target| vec![target.path])),
                     Some((version, file)),
                 ),
-                (Files::Pick, _, Some(picker)) => (picker.await, None),
-                (Files::Drop(paths), _, _) => (Ok(Ok(Some(paths))), None),
+                (Files::Pick, _, Some(picker)) => (
+                    picker
+                        .await
+                        .map_err(std::io::Error::other)
+                        .and_then(|r| r.map_err(std::io::Error::other)),
+                    None,
+                ),
+                (Files::Drop(paths), _, _) => (Ok(Some(paths)), None),
                 _ => unreachable!(),
             };
             let job = view
@@ -130,7 +133,7 @@ impl Workspace {
                         .clipboard_surface(&id, generation, download.is_none())?
                         .clone();
                     match picked {
-                        Ok(Ok(Some(paths))) if !paths.is_empty() => {
+                        Ok(Some(paths)) if !paths.is_empty() => {
                             Some(ws.store.runtime.spawn(async move {
                                 if let Some((version, file)) = download {
                                     surface
@@ -146,7 +149,7 @@ impl Workspace {
                                 }
                             }))
                         }
-                        Ok(Err(e)) => {
+                        Err(e) => {
                             ws.show_error(e.to_string(), cx);
                             None
                         }

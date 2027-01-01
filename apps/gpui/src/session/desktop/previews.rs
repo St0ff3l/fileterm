@@ -35,9 +35,12 @@ fn record(app: &mut HeadlessAppContext, view: &Entity<Workspace>, dir: &Path) {
         "desktop-rdp-folders",
         "desktop-rdp-folders-busy",
         "desktop-rdp-clipboard",
+        "desktop-rdp-screenshot",
+        "desktop-rdp-screenshot-busy",
         "desktop-vnc-readonly",
         "desktop-rdp-reconnecting",
     ] {
+        let screenshot = name.contains("screenshot");
         let folders = name.contains("folders");
         let busy = name.ends_with("reconnecting");
         let id = "terminal-demo";
@@ -46,6 +49,8 @@ fn record(app: &mut HeadlessAppContext, view: &Entity<Workspace>, dir: &Path) {
                 cx.set_reduce_motion(true);
                 view.update(cx, |ws, cx| {
                     ws.desktop_fixture(if name.contains("vnc") { "vnc" } else { "rdp" }, w, cx);
+                    ws.sessions.desktop.as_mut().unwrap().screenshot_busy =
+                        screenshot && name.ends_with("busy");
                     let o = ws.sessions.desktop_settings.get_mut(id).unwrap();
                     o.connection_busy = busy;
                     o.sync_clipboard = true;
@@ -61,7 +66,9 @@ fn record(app: &mut HeadlessAppContext, view: &Entity<Workspace>, dir: &Path) {
             w.render_frame(cx);
             if !busy {
                 w.click(
-                    if folders {
+                    if screenshot {
+                        "desktop-screenshot"
+                    } else if folders {
                         "desktop-shares"
                     } else {
                         "desktop-clipboard"
@@ -103,13 +110,29 @@ fn record(app: &mut HeadlessAppContext, view: &Entity<Workspace>, dir: &Path) {
         app.update_window(region.into(), |_, w, cx| {
             w.render_frame(cx);
             if !busy {
-                w.find(if folders {
+                w.find(if screenshot {
+                    "desktop-screenshot-panel"
+                } else if folders {
                     "desktop-share-add"
                 } else {
                     "desktop-clipboard-panel"
                 });
             }
             capture(dir, name, w, cx);
+            if screenshot {
+                w.click("desktop-save-png", cx);
+            }
+        })
+        .unwrap();
+        app.advance_clock(Duration::from_millis(350));
+        app.update_window(region.into(), |_, w, cx| {
+            if screenshot {
+                w.render_frame(cx);
+                assert_eq!(
+                    w.try_find("desktop-screenshot-panel").is_some(),
+                    name.ends_with("busy")
+                );
+            }
             w.remove_window();
         })
         .unwrap();

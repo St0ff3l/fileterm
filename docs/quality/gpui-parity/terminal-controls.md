@@ -12,9 +12,9 @@
 
 [标签弹层](../../../apps/tauri/src/renderer/features/layout/app-modal-portals.tsx) → [标签操作](../../../apps/tauri/src/renderer/hooks/workspace-tabs-context-actions.ts)或[终端菜单](../../../apps/tauri/src/renderer/components/terminal-view-actions.ts) → [共享日志准备](../../../crates/fileterm-runtime/src/services/session_logs.rs)。[GPUI 标签](../../../apps/gpui/src/tabs/menu.rs)现在对 FTP、SVN 同时禁用并在执行时复核。终端右键取当前分屏，标签菜单取点击的标签。
 
-[GPUI 导出](../../../apps/gpui/src/session/terminal/actions.rs)复用原版准备结果，保留串口轮转日志顺序和连接配置的有效日志目录，无效目录退回文档或主目录。路径框前、返回后和状态反馈前检查锁定。已有文件仍由独占创建保护。测试覆盖合成目录传递、取消、写入、同名文件内容保留、锁定时返回和断线提示。无效目录仅做源码核对。
+[GPUI 导出](../../../apps/gpui/src/session/terminal/actions.rs)复用原版准备结果，保留串口轮转日志顺序和连接配置的有效日志目录，无效目录交由系统选择。路径框前、返回后和状态反馈前检查锁定。未获原生确认时仅能创建新文件。测试覆盖合成目录传递、取消、写入、同名文件内容保留、锁定时返回和断线提示。无效目录仅做源码核对。
 
-[并排预览](../region-previews/index.html?client=compare&q=workspace-log-)显示标签页成功和断线两种结果。Tauri 夹具复用错误格式化和状态条结构，GPUI 使用工作区状态条。没有向用户目录导出日志。终端内 Tauri 的 onStatus 为可选回调，当前三个 TerminalView 入口未显式传入，GPUI 两个入口都提供反馈。原版标签错误格式化会给已有“失败”的标题再追加失败字样，GPUI 保留一次。3.16 仍需核对原生对话框标题、log/txt 筛选和三端重名授权，不能将连接配置导出的独占创建策略直接放宽。
+[并排预览](../region-previews/index.html?client=compare&q=workspace-log-)显示标签页成功和断线两种结果。Tauri 夹具复用错误格式化和状态条结构，GPUI 使用工作区状态条。没有向用户目录导出日志。终端内 Tauri 的 onStatus 为可选回调，当前三个 TerminalView 入口未显式传入，GPUI 两个入口都提供反馈。原版标签错误格式化会给已有“失败”的标题再追加失败字样，GPUI 保留一次。3.16 的更新见[原生保存](native-save.md)。
 
 ## 串口线路
 

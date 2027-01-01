@@ -11,6 +11,8 @@ gpui-kit = "1.2.0"
 fileterm_lib = { package = "fileterm-runtime", path = "../../crates/fileterm-runtime", default-features = false, features = ["gpui", "windows-shortcuts", "macos-dock", "linux-launcher", "browser-launcher", "portable-updater", "transfer-power"] }
 image = {version = "0.25.10", default-features = false}
 dirs = "7.0.0"
+rfd = "0.17"
+tempfile = "3"
 regex = "1.13.2"
 rodio = { version = "0.21.1", default-features = false, features = ["playback"] }
 serde_json = "1.0.157"

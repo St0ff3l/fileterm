@@ -134,17 +134,16 @@ impl Workspace {
         if self.store.locked {
             return;
         }
-        let dir = log
-            .default_directory
-            .or_else(dirs::document_dir)
-            .or_else(dirs::home_dir)
-            .unwrap_or_default();
-        let dialog = cx.prompt_for_new_path(&dir, Some(&log.file_name));
+        let dialog = crate::services::save::Save::Log.pick(
+            cx,
+            &log.file_name,
+            log.default_directory.as_deref(),
+        );
         let bytes = log.bytes;
         cx.spawn_in(w, async move |view, cx| {
             let path = match dialog.await {
-                Ok(Ok(Some(path))) => path,
-                Ok(Err(e)) => {
+                Ok(Some(path)) => path,
+                Err(e) => {
                     let _ = view.update(cx, |ws, cx| ws.log_export_failed(e.to_string(), cx));
                     return;
                 }
@@ -158,7 +157,7 @@ impl Workspace {
             }
             let result = cx
                 .background_executor()
-                .spawn(async move { crate::manager::write_export(&path, &bytes).map(|_| path) })
+                .spawn(async move { path.write(&bytes) })
                 .await;
             let _ = view.update(cx, |ws, cx| {
                 if ws.store.locked {

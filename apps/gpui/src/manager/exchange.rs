@@ -7,7 +7,7 @@ mod list_tests;
 mod paths_tests;
 
 use crate::ui::unit;
-use std::{collections::HashSet, fs::OpenOptions, io::Write, path::Path};
+use std::collections::HashSet;
 
 use fileterm_lib::{
     commands,
@@ -507,10 +507,11 @@ impl Workspace {
         {
             return;
         }
-        let dir = dirs::document_dir()
-            .or_else(dirs::home_dir)
-            .unwrap_or_default();
-        let path = cx.prompt_for_new_path(&dir, Some("fileterm-connections.fileterm.json"));
+        let path = crate::services::save::Save::Connections.pick(
+            cx,
+            "fileterm-connections.fileterm.json",
+            None,
+        );
         let zh = self.zh;
         let app = self.store.app.clone();
         self.manager.exchanging = true;
@@ -520,8 +521,8 @@ impl Workspace {
             };
             let result = async {
                 let path = match path.await {
-                    Ok(Ok(Some(path))) if view.read_with(cx, live).unwrap_or(false) => path,
-                    Ok(Err(error)) => return Err(std::io::Error::other(error)),
+                    Ok(Some(path)) if view.read_with(cx, live).unwrap_or(false) => path,
+                    Err(error) => return Err(error),
                     _ => return Ok(()),
                 };
                 let bytes = cx
@@ -538,7 +539,7 @@ impl Workspace {
                     return Ok(());
                 }
                 cx.background_executor()
-                    .spawn(async move { write_export(&path, &bytes) })
+                    .spawn(async move { path.write(&bytes).map(|_| ()) })
                     .await
                     .map_err(|error| {
                         let reason = tr(zh, "无法写入导出文件", "Cannot write export file");
@@ -573,22 +574,9 @@ impl Workspace {
     }
 }
 
-pub(crate) fn write_export(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    let mut options = OpenOptions::new();
-    options.write(true).create_new(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600);
-    }
-    let mut file = options.open(path)?;
-    file.write_all(bytes)?;
-    file.sync_all()
-}
-
 #[cfg(test)]
 mod tests {
-    use super::write_export;
+    use crate::services::save::Target;
     use fileterm_lib::services::{WorkspaceState, connections};
     use gpui_kit::{component::WindowExt, test::TestWindowExt};
     use std::{fs, io::ErrorKind};
@@ -600,7 +588,9 @@ mod tests {
         cx.update(|window, cx| {
             workspace.update(cx, |ws, cx| {
                 let app = &ws.store.app;
-                write_export(&path, &connections::export_bundle(app, "fileterm").unwrap()).unwrap();
+                Target::new_file(path.clone())
+                    .write(&connections::export_bundle(app, "fileterm").unwrap())
+                    .unwrap();
                 let plan = ws
                     .store
                     .runtime
@@ -633,9 +623,12 @@ mod tests {
     #[test]
     fn export_does_not_overwrite_existing_files() {
         let path = std::env::temp_dir().join(fileterm_lib::storage::new_id("export"));
-        write_export(&path, b"first").unwrap();
+        Target::new_file(path.clone()).write(b"first").unwrap();
         assert_eq!(
-            write_export(&path, b"second").unwrap_err().kind(),
+            Target::new_file(path.clone())
+                .write(b"second")
+                .unwrap_err()
+                .kind(),
             ErrorKind::AlreadyExists
         );
         assert_eq!(fs::read(&path).unwrap(), b"first");

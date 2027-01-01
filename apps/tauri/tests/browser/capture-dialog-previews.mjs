@@ -266,6 +266,8 @@ const captureTargets = {
   'desktop-rdp-folders-empty': '.remote-desktop',
   'desktop-rdp-folders': '.remote-desktop',
   'desktop-rdp-folders-busy': '.remote-desktop',
+  'desktop-rdp-screenshot': '.remote-desktop',
+  'desktop-rdp-screenshot-busy': '.remote-desktop',
   'desktop-rdp-clipboard': '.remote-desktop',
   'desktop-vnc-readonly': '.remote-desktop',
   'desktop-rdp-reconnecting': '.remote-desktop',

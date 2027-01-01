@@ -15,3 +15,5 @@
 - 6.01 从 Tauri 的 [桌面工作区](../../../apps/tauri/src/renderer/features/workspace/remote-desktop-workspace.tsx) 追到帧循环和剪贴板。GPUI 的 [显示菜单](../../../apps/gpui/src/session/desktop/toolbar/display.rs) 将旧版分辨率、画质及缩放布局的重连纳入手动重连的忙状态。连接切换时拦截旧画布输入、文本发送、延迟尺寸回调和剪贴板同步。旧帧结束前核对标签和会话代次，新帧到达前保持等待状态。
 - 6.12 从 [工具栏菜单](../../../apps/tauri/src/renderer/features/workspace/remote-desktop-toolbar-menus.tsx) 添加目录、取消选择、切换只读到移除，追到 [运行时映射](../../../crates/fileterm-runtime/src/services/rdp_shared_folders.rs)。移除仅取消映射，不删本地文件。GPUI [共享面板](../../../apps/gpui/src/session/desktop/shares.rs) 去掉额外确认，区分远程输入只读和目录写权限，选择期间防重复，锁屏或切换标签后丢弃过期响应。
 - [六组并排对照](../region-previews/index.html?client=compare&q=desktop-) 只录制工具栏及其弹层，涵盖空目录、有目录、忙、剪贴板、VNC 只读与重连。测试用临时目录检查取消、锁屏后迟到响应与移除后文件留存，另测文本菜单 Esc 返回焦点。实际远端重新挂载、原生文件拖放中断、跨屏 DPI 和键盘遍历待实机。
+
+第 41 批补充[截图和剪贴板文件另存](native-save.md)，跨操作队列单独跟踪。

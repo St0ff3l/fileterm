@@ -49,7 +49,6 @@ enum Action {
     Resolution(&'static str),
     Custom(u16, u16),
     Retina,
-    Screenshot(bool),
     Type,
     Send,
     Receive,
@@ -81,10 +80,6 @@ impl Workspace {
                 .is_some_and(|o| o.connection_busy)
                 && !matches!(action, Action::Fullscreen)
         {
-            return;
-        }
-        if let Action::Screenshot(save) = action {
-            self.desktop_screenshot(save, cx);
             return;
         }
         if matches!(
@@ -137,7 +132,6 @@ impl Workspace {
                     o.read_only = !o.read_only;
                     o.capture = false;
                 }
-                Action::Screenshot(_) => unreachable!(),
                 Action::Mode(_)
                 | Action::Map
                 | Action::Rate(_)
@@ -560,26 +554,15 @@ impl Workspace {
                             .child(selects)
                     }),
             )
-            .child(menu(
-                tool(
-                    "desktop-screenshot",
-                    "app-camera",
-                    tr(zh, "截图", "Screenshot"),
-                )
-                .disabled(!ready),
-                vec![
-                    (
-                        tr(zh, "复制截图", "Copy screenshot"),
-                        Action::Screenshot(false),
-                        false,
-                    ),
-                    (
-                        tr(zh, "保存截图", "Save screenshot"),
-                        Action::Screenshot(true),
-                        false,
-                    ),
-                ],
-            ))
+            .child(self.screenshot_menu(id, ready, cx))
+            .child(
+                div()
+                    .flex_none()
+                    .w(unit(1.))
+                    .h(unit(15.))
+                    .mx(unit(4.))
+                    .bg(p.border_strong),
+            )
             .child(
                 tool(
                     "desktop-fullscreen",

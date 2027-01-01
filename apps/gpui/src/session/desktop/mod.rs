@@ -99,6 +99,7 @@ pub(super) struct Desktop {
     entry: text::Entry,
     shortcut_hint: Option<Task<()>>,
     toast: Option<(String, Task<()>)>,
+    screenshot_busy: bool,
     clipboard: clipboard_sync::ClipboardSync,
     #[cfg(any(windows, target_os = "macos"))]
     right_alt: input::RightAlt,
@@ -451,6 +452,7 @@ impl Workspace {
             entry: text::Entry::new(w, cx),
             shortcut_hint: None,
             toast: None,
+            screenshot_busy: false,
             clipboard: Default::default(),
             #[cfg(any(windows, target_os = "macos"))]
             right_alt: Default::default(),
