@@ -32,6 +32,8 @@
 
 第 73 批补查 [1.08 后台行操作](background.md)、[1.10 标签关闭与 9.03 键盘操作](tab-close.md)。修复父标签截走关闭按键、松键才切换和重排误关问题。新增[键盘关闭预览](../region-previews/index.html?client=compare&q=tool-transfer-keyboard-session)，共 491 组入口。
 
+第 74 批补查 [2.02 协议草稿](editor-drafts.md)。修改 FTPS 主机、端口或切回草稿后，测试和保存继续使用手填指纹。更新[双端预览](../region-previews/index.html?client=compare&q=profile-ftps)，沿用原卡片。
+
 ## 路径计数
 
 [返回原清单](README.md) · 第 60 批。每行是一条可复走的路径，链接指向源码与证据。✓ 表示该列有对应证据，— 表示尚未确认或未单独记录。测试与截图仅覆盖链接内列出的状态。待实机涵盖三端，任何单列都不表示整条路径完成。

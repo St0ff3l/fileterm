@@ -155,13 +155,6 @@ impl Form<'_, '_> {
             )
             .into();
         }
-        if key == "certificateFingerprint" {
-            return format!(
-                "{}-{key}-{}",
-                self.editor.revision, self.editor.certificate_version
-            )
-            .into();
-        }
         if key == "endpoint" {
             return format!(
                 "{}-endpoint-{}-{}",

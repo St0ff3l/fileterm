@@ -65,7 +65,6 @@ pub(crate) struct Editor {
     routing: routing::State,
     endpoints: Vec<Value>,
     endpoint_version: String,
-    certificate_version: u64,
     watch: Option<String>,
     _picker_lifetime: gpui_kit::Subscription,
     endpoint_error: Option<String>,
@@ -277,14 +276,6 @@ impl Editor {
         }
         if draft::endpoint_changed(&self.form, key, &value) {
             forget_test_fingerprints(&mut self.form);
-            if self.form["type"] == "ftp"
-                && self.form["certificateFingerprint"]
-                    .as_str()
-                    .is_some_and(|s| !s.is_empty())
-            {
-                self.form["certificateFingerprint"] = Value::Null;
-                self.certificate_version = self.certificate_version.wrapping_add(1);
-            }
         }
         if key == "useEmptyPassword" && value == true {
             self.change("password", "".into());
@@ -390,7 +381,6 @@ impl Workspace {
             routing: Default::default(),
             endpoints: Vec::new(),
             endpoint_version: String::new(),
-            certificate_version: 0,
             watch: None,
             _picker_lifetime: Self::observe_picker_lock(cx),
             endpoint_error: None,

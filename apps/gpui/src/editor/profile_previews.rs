@@ -146,6 +146,18 @@ pub(crate) fn capture(
         ) {
             step(|w, cx| w.blur(cx));
         }
+        if name == "profile-ftps" {
+            app.update(|cx| {
+                view.update(cx, |ws, cx| {
+                    let e = ws.editor.as_mut().unwrap();
+                    e.change("certificateFingerprint", "01".repeat(32).into());
+                    e.change("host", "mirror.example".into());
+                    e.revision = storage::new_id("draft");
+                    cx.notify();
+                });
+            });
+            app.run_until_parked();
+        }
         app.update(|cx| {
             let e = view.read(cx).editor.as_ref().unwrap();
             match name {
@@ -160,6 +172,7 @@ pub(crate) fn capture(
                     assert_eq!(e.form["securityMode"], "implicit");
                     assert_eq!(e.form["port"], 990);
                     assert_eq!(e.form["transferMode"], "active");
+                    assert_eq!(e.form["certificateFingerprint"], "01".repeat(32));
                 }
                 "profile-ftp-auth" => assert_eq!(e.form["securityMode"], "none"),
                 "profile-ftp" | "profile-sftp" => assert_eq!(e.form["type"], &name[8..]),

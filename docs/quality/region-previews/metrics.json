@@ -15665,7 +15665,7 @@
   },
   {
     "id": "profile-ftps",
-    "title": "连接配置 · 隐式 FTPS 与主动模式",
+    "title": "连接配置 · 隐式 FTPS 主动模式 · 改主机后保留指纹",
     "variant": "dark",
     "shape": "pill",
     "target": ".ssh-modal",
@@ -15965,7 +15965,7 @@
   },
   {
     "id": "profile-ftps",
-    "title": "连接配置 · 隐式 FTPS 与主动模式",
+    "title": "连接配置 · 隐式 FTPS 主动模式 · 改主机后保留指纹",
     "variant": "dark",
     "shape": "classic",
     "target": ".ssh-modal",
@@ -16265,7 +16265,7 @@
   },
   {
     "id": "profile-ftps",
-    "title": "连接配置 · 隐式 FTPS 与主动模式",
+    "title": "连接配置 · 隐式 FTPS 主动模式 · 改主机后保留指纹",
     "variant": "light",
     "shape": "pill",
     "target": ".ssh-modal",
@@ -16565,7 +16565,7 @@
   },
   {
     "id": "profile-ftps",
-    "title": "连接配置 · 隐式 FTPS 与主动模式",
+    "title": "连接配置 · 隐式 FTPS 主动模式 · 改主机后保留指纹",
     "variant": "light",
     "shape": "classic",
     "target": ".ssh-modal",

@@ -59,6 +59,11 @@ mod tests {
             normalize_ftp_certificate_fingerprint(&base64),
             Ok(format!("sha256:{hex}"))
         );
+        assert_eq!(
+            normalize_ftp_certificate_fingerprint(base64.trim_end_matches('=')),
+            Ok(format!("sha256:{hex}"))
+        );
+        assert!(normalize_ftp_certificate_fingerprint(&base64[..42]).is_err());
         assert!(normalize_ftp_certificate_fingerprint("not-a-fingerprint").is_err());
     }
 

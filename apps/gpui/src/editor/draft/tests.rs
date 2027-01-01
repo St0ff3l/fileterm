@@ -205,6 +205,25 @@ fn save_validation_targets_the_offending_section_and_svn_excludes_transport_data
                     .contains("证书指纹")
             );
             assert_eq!(e.section, "general");
+            // A manual FTPS pin remains a requirement even when the endpoint changes.
+            let pin = "01".repeat(32);
+            e.change("certificateFingerprint", pin.clone().into());
+            e.change("host", "mirror.example".into());
+            e.change("port", 9990.into());
+            assert_eq!(
+                e.submission(&[], true, true).unwrap()["certificateFingerprint"],
+                pin
+            );
+            e.change("protocol", "telnet".into());
+            e.change("host", "other.example".into());
+            e.change("protocol", "ftp".into());
+            assert_eq!(e.form["host"], "other.example");
+            e.change("port", 990.into());
+            e.change("name", "FTPS".into());
+            assert_eq!(
+                e.submission(&[], false, true).unwrap()["certificateFingerprint"],
+                pin
+            );
             e.change("securityMode", "none".into());
             assert_eq!(e.form["certificateFingerprint"], "");
             assert_eq!(e.form["port"], 21);

@@ -35,3 +35,11 @@
 ## 第 60 批补录测试
 
 GPUI `editor/draft/tests.rs` 的 `every_protocol_pair_round_trips_the_original_draft` 验证九种协议选项间 72 个有向切换的端口、编辑身份与草稿恢复。`editor/tests.rs` 的 `protocol_drafts_keep_endpoint_choices_but_isolate_login_and_test_identity` 验证 SSH Config 转 SFTP 不携带密码、指纹、密钥和 OTP。未连接真实服务。
+
+## 第 74 批 · FTPS 手填证书指纹
+
+在隐式 FTPS 主动模式输入 SHA-256 指纹，改主机和端口，再切到 Telnet 改主机并返回。Tauri [端点更新](../../../apps/tauri/src/renderer/hooks/connection-host-trust.ts)和[恢复协议草稿](../../../apps/tauri/src/renderer/features/connections/connection-modal-utils.ts)会清理自动接受的 SSH 或 RDP 信任，保留手填的 FTPS 校验条件。GPUI [输入处理](../../../apps/gpui/src/editor.rs)和[草稿恢复](../../../apps/gpui/src/editor/draft.rs)已同步。关闭 TLS 仍清空指纹，复制连接仍按独立规则处理。
+
+[回归测试](../../../apps/gpui/src/editor/draft/tests.rs)断言测试和保存的提交值。[双端预览](../region-previews/index.html?client=compare&q=profile-ftps)使用合成指纹，展示改主机后的表单。未连接外部服务器，未实测证书不匹配的握手。
+
+Tauri [表单校验](../../../apps/tauri/src/renderer/features/connections/connection-modal-utils.ts)接受带或不带末尾填充的 Base64。两端共用的 [FTPS 解析器](../../../crates/fileterm-runtime/src/sessions/ftp/transport.rs)现在对 43 字符使用无填充解码，仍要求解码后恰好 32 字节。[格式测试](../../../crates/fileterm-runtime/src/sessions/ftp/tests/mod.rs)覆盖两种编码、十六进制与截断输入。

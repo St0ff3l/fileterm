@@ -318,9 +318,6 @@ impl Editor {
             .unwrap_or_else(|| self.first_protocol_draft(current, kind));
         if kind != "svn" && current != "svn" && next["host"] != self.form["host"] {
             forget_test_fingerprints(&mut next);
-            if next["type"] == "ftp" {
-                next["certificateFingerprint"] = Value::Null;
-            }
             next["host"] = self.form["host"].clone();
         }
         self.drafts

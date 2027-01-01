@@ -314,7 +314,12 @@ def show_profile_case(page, case_id):
         if state == "ftps":
             page.locator(".ssh-grid-auth select").first.select_option("implicit")
             page.locator(".ssh-grid-auth select").last.select_option("active")
-            page.locator("#connection-ftp-certificate-fingerprint").wait_for()
+            pin = page.locator("#connection-ftp-certificate-fingerprint")
+            pin.fill("01" * 32)
+            host = page.locator('input[placeholder^="example.com /"]')
+            host.fill("mirror.example")
+            host.blur()
+            assert pin.input_value() == "01" * 32
         if state in ("alias-auth", "ftp-auth", "ftps"):
             page.locator(".ssh-auth-hint").evaluate("""el => {
                 while (el.scrollHeight <= el.clientHeight) el = el.parentElement
