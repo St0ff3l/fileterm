@@ -678,6 +678,134 @@ mod reconnect_tests {
         assert!(commands.try_recv().is_err());
     }
 
+    #[tokio::test]
+    async fn serial_transfer_targets_the_validated_session_worker() {
+        use super::{app_serial_cancel_transfer, app_serial_transfer, WorkerCmd};
+        use crate::runtime::{AppHandle, StandaloneRuntime};
+        use crate::services::workspace::WorkspaceState;
+        use tokio::sync::mpsc;
+        use tokio_util::sync::CancellationToken;
+
+        let root =
+            std::env::temp_dir().join(format!("fileterm-serial-revision-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&root).unwrap();
+        let path = root.join("synthetic.txt");
+        std::fs::write(&path, b"fixture").unwrap();
+        let app = AppHandle::from_web(StandaloneRuntime::new(
+            root.clone(),
+            root.clone(),
+            root.clone(),
+        ));
+        let state = app.state::<WorkspaceState>();
+        let mut serial = tab(WorkspaceTabStatus::Connected);
+        serial.session_type = "serial".into();
+        state.tabs.write().await.push(serial);
+        let (old_tx, mut old_rx) = mpsc::channel(1);
+        old_tx.send(WorkerCmd::Disconnect).await.unwrap();
+        state.workers.write().await.insert("tab-1".into(), old_tx);
+        state
+            .worker_controls
+            .write()
+            .await
+            .insert("tab-1".into(), CancellationToken::new());
+        state.touch_ai_session_revision("tab-1").await;
+        let invoke = |app: AppHandle, expected: Option<&str>| {
+            app_serial_transfer(
+                app,
+                "tab-1".into(),
+                "send".into(),
+                "raw".into(),
+                path.to_string_lossy().into_owned(),
+                None,
+                None,
+                None,
+                expected.map(str::to_owned),
+            )
+        };
+        let err = invoke(app.clone(), Some("0"))
+            .await
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("串口会话已更改"));
+        assert!(state.serial_transfer_cancellations.read().await.is_empty());
+        let task = tokio::spawn(invoke(app.clone(), Some("1")));
+        tokio::time::timeout(std::time::Duration::from_secs(3), async {
+            while !state
+                .serial_transfer_cancellations
+                .read()
+                .await
+                .contains_key("tab-1")
+            {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .unwrap();
+        state.touch_ai_session_revision("tab-1").await;
+        let (new_tx, mut new_rx) = mpsc::channel(1);
+        state.workers.write().await.insert("tab-1".into(), new_tx);
+        state
+            .worker_controls
+            .write()
+            .await
+            .insert("tab-1".into(), CancellationToken::new());
+        assert!(matches!(old_rx.recv().await, Some(WorkerCmd::Disconnect)));
+        let Some(WorkerCmd::SerialTransfer {
+            request,
+            respond_to,
+            ..
+        }) = old_rx.recv().await
+        else {
+            panic!("missing original worker request")
+        };
+        assert_eq!(request.session_revision.as_deref(), Some("1"));
+        assert!(new_rx.try_recv().is_err());
+        respond_to
+            .send(Ok(crate::sessions::SerialTransferResult {
+                bytes_transferred: 7,
+                local_path: path.to_string_lossy().into_owned(),
+            }))
+            .unwrap();
+        assert_eq!(task.await.unwrap().unwrap().bytes_transferred, 7);
+        assert!(state.serial_transfer_cancellations.read().await.is_empty());
+        let token = CancellationToken::new();
+        state
+            .serial_transfer_cancellations
+            .write()
+            .await
+            .insert("tab-1".into(), ("new".into(), token.clone()));
+        assert!(
+            app_serial_cancel_transfer(app.clone(), "tab-1".into(), Some("1".into()))
+                .await
+                .is_err()
+        );
+        assert!(!token.is_cancelled());
+        app_serial_cancel_transfer(app.clone(), "tab-1".into(), Some("2".into()))
+            .await
+            .unwrap();
+        assert!(token.is_cancelled());
+        state.serial_transfer_cancellations.write().await.clear();
+        let (result, ()) = tokio::join!(invoke(app.clone(), None), async {
+            let Some(WorkerCmd::SerialTransfer {
+                request,
+                respond_to,
+                ..
+            }) = new_rx.recv().await
+            else {
+                panic!("missing legacy request")
+            };
+            assert_eq!(request.session_revision.as_deref(), Some("2"));
+            respond_to
+                .send(Ok(crate::sessions::SerialTransferResult {
+                    bytes_transferred: 7,
+                    local_path: path.to_string_lossy().into_owned(),
+                }))
+                .unwrap();
+        });
+        assert_eq!(result.unwrap().bytes_transferred, 7);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
     #[test]
     fn reconnect_can_only_be_claimed_once_while_connecting() {
         let mut tabs = vec![tab(WorkspaceTabStatus::Closed)];

@@ -786,6 +786,7 @@ export interface SerialTransferResult {
 
 export interface SerialTransferProgress {
   tabId: string
+  sessionRevision?: string
   direction: SerialTransferDirection
   mode: SerialTransferMode
   localPath: string
@@ -3300,9 +3301,10 @@ export interface FileTermDesktopApi {
     localPath: string,
     fileName?: string,
     localPaths?: string[],
-    xmodemPreservePadding?: boolean
+    xmodemPreservePadding?: boolean,
+    expectedSessionRevision?: string
   ): Promise<SerialTransferResult>
-  serialTransferCancel(tabId: string): Promise<void>
+  serialTransferCancel(tabId: string, expectedSessionRevision?: string): Promise<void>
   saveSessionLog(tabId: string): Promise<string | null>
   minimizeCurrentWindow(): Promise<void>
   showCurrentWindow(): Promise<void>

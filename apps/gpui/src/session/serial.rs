@@ -91,6 +91,11 @@ impl Workspace {
         let Some(id) = data["tabId"].as_str() else {
             return;
         };
+        if data["sessionRevision"].as_str().is_some_and(|revision| {
+            self.sessions.snapshot["sessions"][id]["aiSessionRevision"].as_str() != Some(revision)
+        }) {
+            return;
+        }
         if !self
             .sessions
             .session_tabs()
@@ -137,6 +142,7 @@ impl Workspace {
                     .spawn(commands::app_serial_cancel_transfer(
                         self.store.app.clone(),
                         id.clone(),
+                        p.revision.as_str().map(str::to_owned),
                     ));
                 cx.spawn(async move |view, cx| {
                     let result = task
@@ -246,6 +252,7 @@ impl Workspace {
             name,
             files.filter(|_| p.batch()),
             (receive && p.mode == "xmodem").then_some(p.preserve),
+            p.revision.as_str().map(str::to_owned),
         ));
         let request = Rc::new(());
         p.generation = request.clone();
@@ -592,6 +599,57 @@ mod tests {
         }));
     }
 
+    #[cfg(target_os = "macos")]
+    #[test]
+    #[ignore = "renders serial file transfer with Metal"]
+    fn mac_region_preview_serial_transfer() {
+        use crate::visual::region_previews::render_regions;
+        render_regions(Some(|app, view, dir| {
+            let main = app.update(|cx| view.read(cx).main_window);
+            app.simulate_window_scale_factor_change(main, 1.25);
+            app.update_window(main, |_, w, cx| {
+                let id = "terminal-demo";
+                view.update(cx, |ws, cx| {
+                    let mut snapshot: Value =
+                        serde_json::from_str(include_str!("fixture.json")).unwrap();
+                    snapshot["tabs"][0]["sessionType"] = "serial".into();
+                    snapshot["tabs"][0]["layout"] = "terminal".into();
+                    snapshot["sessions"][id]["aiSessionRevision"] = "preview".into();
+                    snapshot["sessions"][id]["connected"] = true.into();
+                    ws.sessions.apply(snapshot, cx);
+                    ws.sessions.active = Some(id.into());
+                    ws.sessions.panel(id).lines.poll = Some(gpui_kit::Task::ready(()));
+                    cx.notify();
+                });
+                w.render_frame(cx);
+                w.click("serial-transfer", cx);
+                w.render_frame(cx);
+            })
+            .unwrap();
+            app.run_until_parked();
+            app.update_window(main, |_, w, cx| {
+                w.render_frame(cx);
+                assert!(w.try_find("serial-receive").is_some());
+                let area = w.find("terminal-area").bounds();
+                let header = w.find("serial-transfer").bounds();
+                let last = w.find("serial-receive").bounds();
+                let scale = |value| (f32::from(value) * 1.25).round() as u32;
+                let image = w.render_to_image().unwrap();
+                image::imageops::crop_imm(
+                    &image,
+                    scale(area.left()),
+                    scale(header.top()),
+                    scale(area.right()) - scale(area.left()),
+                    scale(last.bottom() + gpui_kit::px(48.)) - scale(header.top()),
+                )
+                .to_image()
+                .save(dir.join("serial-transfer-picker.png"))
+                .unwrap();
+            })
+            .unwrap();
+        }));
+    }
+
     #[gpui_kit::test]
     fn serial_transfer_isolated_per_connection(cx: &mut gpui_kit::TestAppContext) {
         let (view, cx, root) = crate::visual::open_workspace(cx);
@@ -679,6 +737,10 @@ mod tests {
                 snapshot["workspaceRevision"] = (snapshot["workspaceRevision"].as_u64().unwrap()+1).into();
                 ws.sessions.apply(snapshot,cx);
                 assert!(!ws.sessions.serial.contains_key(id));
+                ws.serial_progress(json!({"tabId":id,"sessionRevision":"one","status":"running"}),cx);
+                assert!(!ws.sessions.serial.contains_key(id));
+                ws.serial_progress(json!({"tabId":id,"sessionRevision":"two","status":"running"}),cx);
+                assert!(ws.sessions.serial[id].busy());
                 ws.sessions.panel(id).lines.poll=Some(gpui_kit::Task::ready(()));
             });
         });

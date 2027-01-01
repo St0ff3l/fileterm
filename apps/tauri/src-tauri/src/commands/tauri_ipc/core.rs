@@ -134,6 +134,7 @@ pub async fn app_serial_transfer(
     file_name: Option<String>,
     local_paths: Option<Vec<String>>,
     xmodem_preserve_padding: Option<bool>,
+    expected_session_revision: Option<String>,
 ) -> Result<crate::sessions::SerialTransferResult, AppError> {
     shared::app_serial_transfer(
         crate::runtime_app(&app),
@@ -144,13 +145,19 @@ pub async fn app_serial_transfer(
         file_name,
         local_paths,
         xmodem_preserve_padding,
+        expected_session_revision,
     )
     .await
 }
 
 #[tauri::command]
-pub async fn app_serial_cancel_transfer(app: AppHandle, tab_id: String) -> Result<(), AppError> {
-    shared::app_serial_cancel_transfer(crate::runtime_app(&app), tab_id).await
+pub async fn app_serial_cancel_transfer(
+    app: AppHandle,
+    tab_id: String,
+    expected_session_revision: Option<String>,
+) -> Result<(), AppError> {
+    shared::app_serial_cancel_transfer(crate::runtime_app(&app), tab_id, expected_session_revision)
+        .await
 }
 
 #[tauri::command]

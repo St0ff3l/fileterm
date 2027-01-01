@@ -199,7 +199,12 @@ export function SerialToolbar({
         </span>
       </div>
       {error ? <div className="serial-toolbar__error">{error}</div> : null}
-      <SerialTransferPanel connected={connected} onBusyChange={setTransferBusy} tabId={tabId} />
+      <SerialTransferPanel
+        connected={connected && revision !== undefined}
+        revision={revision}
+        onBusyChange={setTransferBusy}
+        tabId={tabId}
+      />
       <SerialQuickSendPanel
         revision={revision}
         connected={connected && !transferBusy && revision !== undefined}

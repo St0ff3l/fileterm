@@ -597,6 +597,8 @@ with sync_playwright() as playwright:
                 page.evaluate("async () => { await document.fonts.ready; return true; }")
                 page.wait_for_timeout(100)
 
+                if case_id == "serial-transfer-picker":
+                    page.locator(".serial-transfer-panel summary").click()
                 if case_id == "serial-quick-loop":
                     page.locator(".serial-quick-panel summary").click()
                     page.locator(".serial-quick-panel__compose input").first.fill("hello")

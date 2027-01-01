@@ -900,3 +900,73 @@ async fn proxy_test_rpc_connects_to_the_requested_target() {
         .unwrap()
         .starts_with("CONNECT example.test:443 HTTP/1.1\r\n"));
 }
+
+#[tokio::test]
+async fn serial_transfer_rpc_rejects_a_stale_session_revision() {
+    use crate::services::workspace::{WorkspaceState, WorkspaceTab, WorkspaceTabStatus};
+
+    let temp = TempDirGuard::new("fileterm-web-serial-revision");
+    let path = temp.path().join("synthetic.txt");
+    std::fs::write(&path, b"fixture").unwrap();
+    let state = test_state(&temp);
+    let app = state.app.clone();
+    let workspace = app.state::<WorkspaceState>();
+    workspace.tabs.write().await.push(WorkspaceTab {
+        id: "serial".into(),
+        profile_id: "profile".into(),
+        session_type: "serial".into(),
+        title: "Serial".into(),
+        layout: "terminal".into(),
+        status: WorkspaceTabStatus::Connected,
+        is_background: false,
+        source: None,
+        pane_root: None,
+        pane_root_tab_id: None,
+    });
+    workspace.touch_ai_session_revision("serial").await;
+    let router = build_router(state);
+    let request = |revision: &str| {
+        Request::builder()
+            .method("POST")
+            .uri("/api/rpc")
+            .header(HOST, "127.0.0.1:18420")
+            .header(ORIGIN, "http://127.0.0.1:18420")
+            .header("content-type", "application/json")
+            .body(Body::from(
+                serde_json::to_vec(&json!({"command":"app_serial_transfer", "args":{
+                    "tabId":"serial", "direction":"send", "mode":"raw", "localPath":path,
+                    "expectedSessionRevision":revision
+                }}))
+                .unwrap(),
+            ))
+            .unwrap()
+    };
+    let stale = router.clone().oneshot(request("0")).await.unwrap();
+    assert_eq!(stale.status(), StatusCode::BAD_REQUEST);
+    let body = axum::body::to_bytes(stale.into_body(), 4096).await.unwrap();
+    assert!(String::from_utf8_lossy(&body).contains("串口会话已更改"));
+    assert!(workspace
+        .serial_transfer_cancellations
+        .read()
+        .await
+        .is_empty());
+    let cancel = Request::builder()
+        .method("POST")
+        .uri("/api/rpc")
+        .header(HOST, "127.0.0.1:18420")
+        .header(ORIGIN, "http://127.0.0.1:18420")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            serde_json::to_vec(&json!({"command":"app_serial_cancel_transfer", "args":{
+                "tabId":"serial", "expectedSessionRevision":"0"
+            }}))
+            .unwrap(),
+        ))
+        .unwrap();
+    let stale_cancel = router.oneshot(cancel).await.unwrap();
+    assert_eq!(stale_cancel.status(), StatusCode::BAD_REQUEST);
+    let body = axum::body::to_bytes(stale_cancel.into_body(), 4096)
+        .await
+        .unwrap();
+    assert!(String::from_utf8_lossy(&body).contains("串口会话已更改"));
+}

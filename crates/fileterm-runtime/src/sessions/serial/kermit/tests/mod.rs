@@ -40,6 +40,7 @@ async fn round_trip_works_without_a_physical_device() {
             local_path: sender_source.to_string_lossy().into_owned(),
             local_paths: Vec::new(),
             xmodem_preserve_padding: true,
+            session_revision: None,
         };
         let mut reporter = SerialTransferReporter::disabled(
             SerialTransferDirection::Send,

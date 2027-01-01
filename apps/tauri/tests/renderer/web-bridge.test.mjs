@@ -214,6 +214,19 @@ test('web bridge bootstraps metadata, handles RPC, dispatches WS events & acks t
     entries: [{ command: 'pwd', createdAt: 1 }]
   })
 
+  await api.serialTransfer('serial', 'send', 'raw', '/tmp/synthetic', undefined, undefined, undefined, '7')
+  const serialCall = fetchCalls.find((call) => call.body?.command === 'app_serial_transfer')
+  assert.equal(serialCall.body.args.expectedSessionRevision, '7')
+  await api.serialTransfer('serial', 'send', 'raw', '/tmp/synthetic')
+  const serialCalls = fetchCalls.filter((call) => call.body?.command === 'app_serial_transfer')
+  assert.equal(serialCalls[1].body.args.expectedSessionRevision, null)
+  await api.serialTransferCancel('serial', '7')
+  const cancelCall = fetchCalls.find((call) => call.body?.command === 'app_serial_cancel_transfer')
+  assert.equal(cancelCall.body.args.expectedSessionRevision, '7')
+  await api.serialTransferCancel('serial')
+  const cancelCalls = fetchCalls.filter((call) => call.body?.command === 'app_serial_cancel_transfer')
+  assert.equal(cancelCalls[1].body.args.expectedSessionRevision, null)
+
   // WS broadcast event dispatch
   const receivedEvents = []
   const unsub = api.onTerminalState((payload) => receivedEvents.push(payload))

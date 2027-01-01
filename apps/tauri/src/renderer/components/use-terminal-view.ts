@@ -1,3 +1,4 @@
+import { matchesSerialTransferScope } from '../features/serial/serial-transfer-scope'
 import {
   refreshTerminalRender,
   TERMINAL_ACTIVATION_RECOVERY_ATTEMPTS
@@ -123,6 +124,7 @@ export function useTerminalView({
   const connectedRef = useRef(Boolean(connected))
   const connectingRef = useRef(Boolean(connecting))
   const isActiveRef = useRef(Boolean(isActive))
+  const sessionRevisionRef = useRef(sessionRevision)
   const serialTransferBusyRef = useRef(false)
   const lastSyncedSizeRef = useRef<{ cols: number; rows: number; width: number; height: number } | null>(null)
   const lastObservedHostRectRef = useRef<{
@@ -152,6 +154,7 @@ export function useTerminalView({
   connectedRef.current = Boolean(connected)
   connectingRef.current = Boolean(connecting)
   isActiveRef.current = Boolean(isActive)
+  sessionRevisionRef.current = sessionRevision
   onStatusRef.current = onStatus
   onReconnectRef.current = onReconnect
   closedMessageRef.current = closedMessage
@@ -181,12 +184,12 @@ export function useTerminalView({
       return
     }
     return window.fileterm.onSerialTransferProgress((progress) => {
-      if (progress.tabId === tabId) {
+      if (matchesSerialTransferScope(progress, tabIdRef.current, sessionRevisionRef.current)) {
         serialTransferBusyRef.current = progress.status === 'running'
         if (serialTransferBusyRef.current) stopPaste()
       }
     })
-  }, [sessionType, tabId, stopPaste])
+  }, [sessionType, tabId, sessionRevision, stopPaste])
   const [hasSelection, setHasSelection] = useState(false)
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; selectedText?: string } | null>(null)
   const pasteGenerationRef = useRef(0)

@@ -9,6 +9,7 @@ const PROGRESS_EVENT_INTERVAL: Duration = Duration::from_millis(200);
 pub(super) struct SerialTransferReporter {
     app: Option<AppHandle>,
     tab_id: String,
+    session_revision: Option<String>,
     direction: SerialTransferDirection,
     mode: SerialTransferMode,
     local_path: String,
@@ -26,10 +27,12 @@ impl SerialTransferReporter {
         mode: SerialTransferMode,
         local_path: &str,
         total_bytes: Option<u64>,
+        session_revision: Option<String>,
     ) -> Self {
         Self {
             app: Some(app.clone()),
             tab_id: tab_id.to_string(),
+            session_revision,
             direction,
             mode,
             local_path: local_path.to_string(),
@@ -49,6 +52,7 @@ impl SerialTransferReporter {
         Self {
             app: None,
             tab_id: String::new(),
+            session_revision: None,
             direction,
             mode,
             local_path: local_path.to_string(),
@@ -110,6 +114,7 @@ impl SerialTransferReporter {
             "serial:transfer-progress",
             SerialTransferProgress {
                 tab_id: self.tab_id.clone(),
+                session_revision: self.session_revision.clone(),
                 direction: direction_name(self.direction).to_string(),
                 mode: mode_name(self.mode).to_string(),
                 local_path: self.local_path.clone(),
@@ -138,5 +143,34 @@ fn mode_name(mode: SerialTransferMode) -> &'static str {
         SerialTransferMode::Ymodem => "ymodem",
         SerialTransferMode::Zmodem => "zmodem",
         SerialTransferMode::Kermit => "kermit",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::runtime::StandaloneRuntime;
+
+    #[test]
+    fn progress_event_contains_the_original_session_revision() {
+        let root =
+            std::env::temp_dir().join(format!("fileterm-serial-progress-{}", uuid::Uuid::new_v4()));
+        let runtime = StandaloneRuntime::new(root.clone(), root.clone(), root);
+        let mut events = runtime.subscribe_events();
+        let app = AppHandle::from_web(runtime);
+        let mut reporter = SerialTransferReporter::new(
+            &app,
+            "serial",
+            SerialTransferDirection::Send,
+            SerialTransferMode::Raw,
+            "/synthetic",
+            None,
+            Some("7".into()),
+        );
+        reporter.report(3, None);
+        let event = events.try_recv().unwrap();
+        assert_eq!(event.event, "serial:transfer-progress");
+        assert_eq!(event.payload["sessionRevision"], "7");
+        assert_eq!(event.payload["bytesTransferred"], 3);
     }
 }

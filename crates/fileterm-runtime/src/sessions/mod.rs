@@ -297,6 +297,7 @@ pub struct SerialTransferRequest {
     /// XMODEM has no file-size field. Preserve final-block padding by default so a binary
     /// receive never silently drops trailing 0x1A bytes; legacy trimming remains opt-in.
     pub xmodem_preserve_padding: bool,
+    pub session_revision: Option<String>,
 }
 
 #[derive(Clone, Debug, serde::Serialize)]
@@ -310,6 +311,8 @@ pub struct SerialTransferResult {
 #[serde(rename_all = "camelCase")]
 pub struct SerialTransferProgress {
     pub tab_id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub session_revision: Option<String>,
     pub direction: String,
     pub mode: String,
     pub local_path: String,

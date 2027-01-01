@@ -2,6 +2,8 @@
 
 ## 2027-01-02 深层入口复核
 
+第 101 批核对[串口文件传输](../../quality/gpui-parity/serial-transfer-lifecycle.md)选择器、会话修订、取消与进度。
+
 第 100 批核对[串口快捷发送循环](../../quality/gpui-parity/serial-quick-lifecycle.md)的收起、后台、锁屏及延迟回执。
 
 第 99 批检查[网络采样范围](../../quality/gpui-parity/network-scope.md)，覆盖权限、会话代次和旧请求交错。

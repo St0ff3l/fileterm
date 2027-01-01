@@ -499,6 +499,7 @@ async fn run_serial_worker(
                             request.mode,
                             &request.local_path,
                             None,
+                            request.session_revision.clone(),
                         );
                         let transfer_log =
                             crate::services::session_logs::serial_log_sink(app, tab_id).await;

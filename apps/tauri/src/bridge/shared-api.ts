@@ -261,7 +261,8 @@ export function createSharedDesktopApi(
       localPath: string,
       fileName?: string,
       localPaths?: string[],
-      xmodemPreservePadding?: boolean
+      xmodemPreservePadding?: boolean,
+      expectedSessionRevision?: string
     ) =>
       invoke<SerialTransferResult>('app_serial_transfer', {
         tabId,
@@ -270,9 +271,11 @@ export function createSharedDesktopApi(
         localPath,
         fileName: fileName ?? null,
         localPaths: localPaths ?? null,
-        xmodemPreservePadding: xmodemPreservePadding ?? null
+        xmodemPreservePadding: xmodemPreservePadding ?? null,
+        expectedSessionRevision: expectedSessionRevision ?? null
       }),
-    serialTransferCancel: (tabId: string) => invoke<void>('app_serial_cancel_transfer', { tabId }),
+    serialTransferCancel: (tabId: string, expectedSessionRevision?: string) =>
+      invoke<void>('app_serial_cancel_transfer', { tabId, expectedSessionRevision: expectedSessionRevision ?? null }),
     browseTransferDirectory: (tabId: string, path: string) =>
       invoke<RemoteFileItem[]>('app_browse_transfer_directory', { tabId, path }),
     copyBetweenServers: (

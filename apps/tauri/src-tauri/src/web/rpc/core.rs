@@ -86,6 +86,7 @@ pub(super) async fn dispatch(
                 let file_name = optional_arg(args, "fileName")?;
                 let local_paths = optional_arg(args, "localPaths")?;
                 let xmodem_preserve_padding = optional_arg(args, "xmodemPreservePadding")?;
+                let expected_session_revision = optional_arg(args, "expectedSessionRevision")?;
                 serialize(
                     shared::app_serial_transfer(
                         app.clone(),
@@ -96,16 +97,21 @@ pub(super) async fn dispatch(
                         file_name,
                         local_paths,
                         xmodem_preserve_padding,
+                        expected_session_revision,
                     )
                     .await,
                 )
             }
             .await
         }
-        "app_serial_cancel_transfer" => match required_arg::<String>(args, "tabId") {
-            Ok(tab_id) => serialize(shared::app_serial_cancel_transfer(app.clone(), tab_id).await),
-            Err(e) => Err(e),
-        },
+        "app_serial_cancel_transfer" => {
+            async {
+                let tab_id = required_arg(args, "tabId")?;
+                let expected = optional_arg(args, "expectedSessionRevision")?;
+                serialize(shared::app_serial_cancel_transfer(app.clone(), tab_id, expected).await)
+            }
+            .await
+        }
         "app_get_ui_preferences" => serialize(shared::app_get_ui_preferences(app.clone())),
         "app_set_ui_preferences" => match required_arg(args, "input") {
             Ok(input) => serialize(shared::app_set_ui_preferences(app.clone(), input)),

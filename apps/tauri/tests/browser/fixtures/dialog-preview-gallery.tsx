@@ -1,3 +1,4 @@
+import { SerialTransferPanel } from '../../../src/renderer/features/serial/serial-transfer-panel'
 import { SerialQuickSendPanel } from '../../../src/renderer/features/serial/serial-quick-send-panel'
 import React from 'react'
 import { DropdownSelect } from '../../../src/renderer/components/common/dropdown-select/dropdown-select'
@@ -829,6 +830,12 @@ function renderContent(id, theme) {
     return settings(theme, 'agent', false, { mcpAgent })
   }
   if (id.startsWith('settings-ai')) return settings(theme, 'ai')
+  if (id === 'serial-transfer-picker')
+    return (
+      <div className="serial-toolbar" style={{ width: 900, padding: 8 }}>
+        <SerialTransferPanel tabId="preview" revision="preview" connected />
+      </div>
+    )
   if (id === 'serial-quick-loop')
     return (
       <div className="serial-toolbar" style={{ width: 900, padding: 8 }}>

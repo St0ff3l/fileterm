@@ -33504,6 +33504,26 @@
     }
   },
   {
+    "id": "serial-transfer-picker",
+    "title": "串口文件传输 · 选择文件",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".serial-transfer-panel",
+    "x": 23,
+    "y": 17,
+    "width": 882,
+    "height": 98,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
     "id": "serial-quick-loop",
     "title": "串口快捷发送 · 循环中",
     "variant": "dark",
@@ -33564,6 +33584,26 @@
     }
   },
   {
+    "id": "serial-transfer-picker",
+    "title": "串口文件传输 · 选择文件",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".serial-transfer-panel",
+    "x": 23,
+    "y": 17,
+    "width": 882,
+    "height": 98,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
     "id": "serial-quick-loop",
     "title": "串口快捷发送 · 循环中",
     "variant": "dark",
@@ -33621,6 +33661,26 @@
     "viewport": {
       "width": 1280,
       "height": 720
+    }
+  },
+  {
+    "id": "serial-transfer-picker",
+    "title": "串口文件传输 · 选择文件",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".serial-transfer-panel",
+    "x": 23,
+    "y": 17,
+    "width": 882,
+    "height": 98,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
     }
   },
   {
@@ -33681,6 +33741,26 @@
     "viewport": {
       "width": 1280,
       "height": 720
+    }
+  },
+  {
+    "id": "serial-transfer-picker",
+    "title": "串口文件传输 · 选择文件",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".serial-transfer-panel",
+    "x": 23,
+    "y": 17,
+    "width": 882,
+    "height": 98,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
     }
   },
   {
