@@ -50,3 +50,16 @@ Tauri 从 [openVersionControl 与 returnTabToHome](../../../apps/tauri/src/rende
 - Tauri 经[桌面桥](../../../apps/tauri/src/bridge/tauri-api.ts)和[窗口检查](../../../apps/tauri/src-tauri/src/commands/tauri_ipc/profiles_and_local.rs)调用，浏览器不提供安装。GPUI 直接调用同一[桌面服务](../../../crates/fileterm-runtime/src/sessions/svn/cli.rs)。该服务按平台检测 WinGet、Homebrew 或带授权工具的 Linux 包管理器，互斥安装，安装超时 1200 秒，完成后检查 1.10 或以上版本。
 - [五组安装对照](../region-previews/index.html?client=compare&q=version-svn-cli)使用[共同场景](../../../apps/gpui/src/visual/version_regions.json)。Tauri 在[模拟接口](../../../apps/tauri/tests/browser/fixtures/version-preview.tsx)返回结果，GPUI 在测试构建拦截探测和安装，点击实际控件进入等待、失败、成功状态。另用 [Tauri 浏览器测试](../../../apps/tauri/tests/browser/svn-workspace.mjs)核对 WinGet、重试、遮罩、修改地址后清空密码及仓库操作。
 - 仍能看到两端仓库标题的字重和抗锯齿差异。标题在两端声明为 14px、600 字重，不能从两种缩放的截图推断所有平台的实际字体度量。未执行系统软件安装或提权，未验证系统安装窗口、读屏发音、真实重连和跨平台字体。共享服务的路径检测成功也不等于目标机器安装了支持的版本。
+
+## 变更与历史
+
+第 34 批以 [Tauri 变更树](../../../apps/tauri/src/renderer/features/version-control/change-tree.tsx)、[工作副本](../../../apps/tauri/src/renderer/features/version-control/working-copy.tsx) 和 [提交图](../../../apps/tauri/src/renderer/features/version-control/commit-graph.tsx) 对照 [GPUI 变更树](../../../apps/gpui/src/session/version/view/changes.rs)、[历史](../../../apps/gpui/src/session/version/view/history.rs) 及 [操作与确认](../../../apps/gpui/src/session/version/actions.rs)。
+
+- 5.03 变更行没有专用右键菜单。悬停或内部控件聚焦时显示快捷操作，Git 暂存区提供取消暂存，SVN 未纳管文件提供添加。部分勾选恢复横线与 12px 控件。展开提交可复制哈希，收起后返回工作副本。四种外观的短提交详情在 Chromium 实测均为 100px，GPUI 按原版 SVG 轨道保留最低高度，长正文仍可撑开。
+- [SVN 仓库](../../../apps/tauri/src/renderer/features/svn/svn-workspace.tsx) → 文件 → 历史 → 选择修订、刷新或返回 HEAD。[GPUI 请求](../../../apps/gpui/src/session/version/mod.rs) 和 [响应](../../../apps/gpui/src/session/version/response.rs) 先列目录并清空旧预览，再取目录历史，成功才重读文件及其历史。目录历史失败时停在目录。文件失败时保留新选择，不复用旧正文。仅从历史切回预览时只读正文。切换面包屑不重开文件。续读标记不传后端。
+- 5.04 Git 有冲突时禁止提交，不显示冲突文件还原操作。SVN 按选中项判断，允许对受控冲突文件发起还原。确认框取消不发请求，确认时核对请求标识。操作失败保留错误，写入成功但状态刷新失败另报刷新错误。原版引导在工作目录处理后刷新，无内置三方合并选择器。
+- 5.05 [Tauri 安装器](../../../apps/tauri/src/renderer/features/svn/svn-cli-installer.tsx) 与 [GPUI 安装器](../../../apps/gpui/src/editor/svn_cli.rs) 经[共享安装逻辑](../../../crates/fileterm-runtime/src/sessions/svn/cli.rs) 探测。已安装且无缺失提示时隐藏，无管理器时手动安装，忙时禁用，失败可重试。系统拒绝、退出失败、超时走错误路径，没有应用内中止按钮。安装后重检版本。预览测试使用模拟结果，不调用系统安装程序。
+
+[四组新增对照](../region-previews/index.html?client=compare&q=version-)覆盖 Git 和 SVN 冲突行悬停、Git 半选及展开提交。另有五组安装状态。截图不能证明键盘焦点返回、系统授权、真实远端冲突恢复或断网时序。差异正文的字形、着色和提交详情的元数据间距仍待逐项复核。
+
+从指定版本检出或转到工作副本后再返回，Tauri 保留仓库的文件预览和分页历史，只有 HEAD 重新列目录。GPUI 现在分开保存这两份状态，切回时使工作副本轮询失效。[回归测试](../../../apps/gpui/src/session/version/actions.rs)覆盖指定版本、两页历史、检出、轮询期间返回及旧请求令牌失效。

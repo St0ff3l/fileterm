@@ -771,10 +771,25 @@ with sync_playwright() as playwright:
                             page.locator(".monaco-diff-editor .inline-deleted-margin-view-zone").first.wait_for()
                         elif case_id == "version-ssh-diff":
                             page.locator(".vc-source strong", has_text="SSH · 开发服务器").wait_for()
-                    elif case_id == "version-git-history":
+                    elif case_id in {"version-git-conflict", "version-svn-conflict", "version-git-partial"}:
+                        page.locator(".vc-review-path .vc-added").wait_for()
+                        page.locator(".monaco-diff-editor .view-line").first.wait_for()
+                        if case_id.endswith("-partial"):
+                            page.locator('.vc-file input[aria-label$="src/settings.ts"]').check()
+                            page.locator(".vc-group-header input:indeterminate").wait_for(state="attached")
+                        else:
+                            page.locator(".svn-conflict[role=alert]").wait_for()
+                            page.locator('.vc-file button[aria-label="src/conflict.ts"]').hover()
+                            row = page.locator(".vc-file", has_text="conflict.ts")
+                            row.locator(".vc-row-actions button").first.wait_for()
+                            assert row.locator(".vc-row-actions button").count() == 1
+                    elif case_id in {"version-git-history", "version-git-expanded"}:
                         page.locator(".vc-review-path").wait_for()
                         page.locator(".vc-tab").nth(1).click()
                         page.locator(".vc-graph-virtual-item").nth(1).wait_for()
+                        if case_id.endswith("-expanded"):
+                            page.locator(".vc-graph-entry .vc-graph-row[aria-expanded]").first.click()
+                            page.locator(".vc-graph-detail-msg").first.wait_for()
                     elif case_id in {"version-svn-preview", "version-svn-export"}:
                         page.locator(".svn-row", has_text="README.md").click()
                         page.locator(".svn-pane pre").wait_for()
@@ -791,7 +806,8 @@ with sync_playwright() as playwright:
                     page.locator("img.ft-file-icon").evaluate_all(
                         "icons => Promise.all(icons.map(icon => icon.decode()))"
                     )
-                    page.mouse.move(0, 0)
+                    if not case_id.endswith("-conflict"):
+                        page.mouse.move(0, 0)
                 elif case_id == "connection-svn-edit":
                     page.locator('.ssh-field-hint[role="status"]').evaluate(
                         'el => el.scrollIntoView({block:"end"})'

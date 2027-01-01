@@ -257,7 +257,10 @@ impl Panel<'_> {
                     p.action_button("svn-head")
                         .compact_label(tr(zh, "返回最新版本", "Return to HEAD"))
                         .disabled(busy)
-                        .on_click(self.request(json!({"action":"list","path":b.directory}), cx)),
+                        .on_click(self.request(
+                            json!({"action":"list","path":b.directory,"reopen":b.file}),
+                            cx,
+                        )),
                 )
             })
             .child(
@@ -393,9 +396,10 @@ impl Panel<'_> {
                 } else {
                     p.action_button("svn-show-file")
                         .compact_label(show)
-                        .on_click(
-                            self.request(json!({"action":"cat","path":b.file,"revision":rev}), cx),
-                        )
+                        .on_click(self.request(
+                            json!({"action":"cat","path":b.file,"revision":rev,"previewOnly":true}),
+                            cx,
+                        ))
                 })
             });
         let mut content = column()
@@ -421,7 +425,7 @@ impl Panel<'_> {
         } else {
             for (i, r) in b.logs.iter().enumerate() {
                 let message = string(&r["message"]);
-                let req = json!({"action":"list","path":b.directory,"revision":r["revision"]});
+                let req = json!({"action":"list","path":b.directory,"revision":r["revision"],"reopen":b.file});
                 content = content.child(
                     column()
                         .id(("svn-log", i))

@@ -44,6 +44,7 @@
 | [名称、分组与标签](editor-identity.md)                                                  | 分组刷新、标签候选、键鼠选择、移除和窄窗换行                                    | [标签预览](../region-previews/index.html?client=compare&q=profile-tag)                                                                                       |
 | [SSH Config 别名](editor-alias.md)                                                      | 读取、失焦、选择、转回常规和过期数据                                            | [别名预览](../region-previews/index.html?client=compare&q=profile-alias)。非 macOS 分支使用测试窗口                                                          |
 | [SVN 连接与安装](version-tabs.md#svn-连接配置与命令行工具)                              | 地址、凭据失效、缺少工具、安装与重试、手动提示                                  | [五组安装对照](../region-previews/index.html?client=compare&q=version-svn-cli)。模拟安装结果，未改动系统软件。                                               |
+| [变更、冲突和修订链](version-tabs.md#变更与历史)                                        | 悬停、半选、展开提交、返回 HEAD、安装失败重试                                   | [双端预览](../region-previews/index.html?client=compare&q=version-)。系统授权与远程冲突仍待实机。                                                            |
 | [版本控制](version-tabs.md)                                                             | 独立本机和 SSH 标签、目录、最近仓库、重连、锁定与失效                           | [六种状态](../region-previews/index.html?client=compare&q=tool-version-)。真实 SSH 断线重连仍需实机验证。                                                    |
 
 ## 未完成范围

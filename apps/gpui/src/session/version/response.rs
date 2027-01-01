@@ -1,6 +1,13 @@
 use super::*;
 
 impl Board {
+    pub(super) fn begin_file(&mut self, path: &str) {
+        self.file = path.into();
+        self.preview = Value::Null;
+        self.logs.clear();
+        self.more = false;
+    }
+
     // A double click may arrive during either half of the cat → log sequence.
     pub(super) fn finish_document(&mut self, req: &Value, follow: bool) -> Option<Value> {
         if follow || !matches!(req["action"].as_str(), Some("cat" | "log")) {
@@ -115,7 +122,7 @@ impl Board {
                 return Some(json!({"action":"status"}));
             }
             "status" => return self.accept_status(data),
-            "cat" if req["path"] == self.file && !self.logs.is_empty() => {
+            "cat" if req["previewOnly"] == true => {
                 self.preview = data;
             }
             "list" | "cat" => {
@@ -134,21 +141,27 @@ impl Board {
                     self.revision
                         .update(cx, |s, cx| s.set_value(revision, w, cx));
                     let path = string(&req["path"]);
-                    self.preview = Value::Null;
-                    if self.directory == path && !self.file.is_empty() {
+                    self.directory = path.into();
+                    self.begin_file("");
+                    if !string(&req["reopen"]).is_empty() {
                         return Some(
-                            json!({"action":"cat","path":self.file,"revision":req["revision"]}),
+                            json!({"action":"log","path":path,"revision":req["revision"],"reopen":req["reopen"]}),
                         );
                     }
-                    self.directory = path.into();
-                    self.file.clear();
                 } else {
                     self.file = string(&req["path"]).into();
                     self.preview = data;
                 }
                 return Some(json!({"action":"log","path":req["path"],"revision":req["revision"]}));
             }
-            "log" => self.apply_logs(req, &data, zh),
+            "log" => {
+                self.apply_logs(req, &data, zh);
+                if self.repo && !string(&req["reopen"]).is_empty() {
+                    return Some(
+                        json!({"action":"cat","path":req["reopen"],"revision":req["revision"]}),
+                    );
+                }
+            }
             "open" => {
                 self.notice = tr(
                     zh,
@@ -172,7 +185,7 @@ impl Board {
                     w.defer(cx, move |w, cx| w.close_dialog_by_id(id, cx));
                 }
                 if action == "checkout" {
-                    self.repo = false;
+                    self.switch_svn_view(false);
                     self.reset_working_copy(destination, "svn", w, cx);
                     self.leave_history();
                     self.preview = Value::Null;

@@ -31022,5 +31022,325 @@
       "width": 1280,
       "height": 720
     }
+  },
+  {
+    "id": "version-git-conflict",
+    "title": "版本控制 · Git 冲突与暂存",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".svn-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "version-git-partial",
+    "title": "版本控制 · Git 部分选中",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".svn-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "version-svn-conflict",
+    "title": "版本控制 · SVN 冲突与还原",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".svn-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "version-git-conflict",
+    "title": "版本控制 · Git 冲突与暂存",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".svn-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "version-git-partial",
+    "title": "版本控制 · Git 部分选中",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".svn-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "version-svn-conflict",
+    "title": "版本控制 · SVN 冲突与还原",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".svn-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "version-git-conflict",
+    "title": "版本控制 · Git 冲突与暂存",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".svn-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "version-git-partial",
+    "title": "版本控制 · Git 部分选中",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".svn-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "version-svn-conflict",
+    "title": "版本控制 · SVN 冲突与还原",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".svn-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "version-git-conflict",
+    "title": "版本控制 · Git 冲突与暂存",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".svn-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "version-git-partial",
+    "title": "版本控制 · Git 部分选中",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".svn-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "version-svn-conflict",
+    "title": "版本控制 · SVN 冲突与还原",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".svn-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "version-git-expanded",
+    "title": "版本控制 · Git 提交详情",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".svn-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "version-git-expanded",
+    "title": "版本控制 · Git 提交详情",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".svn-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "version-git-expanded",
+    "title": "版本控制 · Git 提交详情",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".svn-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "version-git-expanded",
+    "title": "版本控制 · Git 提交详情",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".svn-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
   }
 ]

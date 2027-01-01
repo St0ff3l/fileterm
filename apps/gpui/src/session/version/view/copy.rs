@@ -61,7 +61,7 @@ impl Panel<'_> {
             self.b.width.min(self.width * 0.48)
         }
     }
-    pub(super) fn working_copy(&self, w: &Window, cx: &Context<Workspace>) -> Div {
+    pub(super) fn working_copy(&self, w: &mut Window, cx: &mut Context<Workspace>) -> Div {
         let Self {
             b,
             p,
@@ -313,6 +313,10 @@ impl Panel<'_> {
             .when(conflict, |d| {
                 d.child(
                     div()
+                        .id("vc-conflict")
+                        .test_support()
+                        .role(Role::Alert)
+                        .flex_none()
                         .px(unit(14.))
                         .py(unit(10.))
                         .text_color(p.danger)
@@ -324,7 +328,7 @@ impl Panel<'_> {
                         )),
                 )
             })
-            .child(self.changes(cx))
+            .child(self.changes(w, cx))
             .child(actions);
         let locked_patch = !b.staged && selected().any(|r| r["status"] == "unversioned");
         let mut split = div()

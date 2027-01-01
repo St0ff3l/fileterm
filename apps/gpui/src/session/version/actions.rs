@@ -1,6 +1,30 @@
 use super::*;
 
 impl Board {
+    // The repository stays mounted in Tauri while the working copy uses its own history.
+    pub(super) fn switch_svn_view(&mut self, repo: bool) {
+        if self.repo == repo {
+            return;
+        }
+        self.cancel_poll();
+        self.pending_document = None;
+        if self.repo {
+            self.repository_view = Some((
+                self.preview.take(),
+                std::mem::take(&mut self.logs),
+                self.more,
+            ));
+        }
+        self.leave_history();
+        self.preview = Value::Null;
+        self.repo = repo;
+        if repo && let Some((preview, logs, more)) = self.repository_view.take() {
+            self.preview = preview;
+            self.logs = logs;
+            self.more = more;
+        }
+    }
+
     fn cancel_poll(&mut self) {
         if self.refreshing {
             self.token = new_id("vc");
@@ -73,16 +97,15 @@ impl Workspace {
         let mut request = json!({"action":action});
         match action {
             "repo" | "copy" => {
-                b.repo = action == "repo";
-                b.preview = Value::Null;
-                b.leave_history();
+                b.switch_svn_view(action == "repo");
                 b.error = None;
                 b.notice.clear();
                 request = if b.repo {
-                    let Ok(revision) = b.revision_number(self.zh, cx) else {
+                    cx.notify();
+                    if !matches!(b.revision_number(self.zh, cx), Ok(None)) {
                         return;
-                    };
-                    json!({"action":"list","path":b.directory,"revision":revision})
+                    }
+                    json!({"action":"list","path":b.directory})
                 } else {
                     // Re-entering SVN's working-copy tab runs the initial preview again.
                     b.status = Value::Null;
@@ -107,6 +130,9 @@ impl Workspace {
                 };
                 if let Some(rev) = revision {
                     request["revision"] = rev.into();
+                }
+                if action == "list" {
+                    request["reopen"] = json!(b.file);
                 }
                 request["path"] = json!(match action {
                     "up" => {
@@ -367,7 +393,7 @@ impl Workspace {
 
 #[cfg(test)]
 mod tests {
-    use super::{Board, Response, Source, not_a_repository};
+    use super::{Board, Response, Source, Value, not_a_repository, string};
     use gpui_kit::TestAppContext;
     use serde_json::json;
 
@@ -522,15 +548,56 @@ mod tests {
                 b.file = "README.md".into();
                 let follow = b.apply(
                     Response::Data(json!({"entries":[]})),
-                    &json!({"action":"list","path":"","revision":204}),
+                    &json!({"action":"list","path":"","revision":204,"reopen":"README.md"}),
                     &ws.store,
                     true,
                     w,
                     cx,
                 );
+                let directory_log = follow.unwrap();
+                assert_eq!(directory_log["action"], "log");
+                assert!(b.file.is_empty() && b.preview.is_null() && b.logs.is_empty());
+                let cat = b
+                    .apply(
+                        Response::Data(json!({"logs":[{"revision":203}]})),
+                        &directory_log,
+                        &ws.store,
+                        true,
+                        w,
+                        cx,
+                    )
+                    .unwrap();
                 assert_eq!(
-                    follow,
-                    Some(json!({"action":"cat","path":"README.md","revision":204}))
+                    cat,
+                    json!({"action":"cat","path":"README.md","revision":204})
+                );
+                b.begin_file(string(&cat["path"]));
+                assert!(b.logs.is_empty() && b.preview.is_null());
+                let file_log = b
+                    .apply(
+                        Response::Data(json!({"content":"new"})),
+                        &cat,
+                        &ws.store,
+                        true,
+                        w,
+                        cx,
+                    )
+                    .unwrap();
+                assert_eq!(
+                    file_log,
+                    json!({"action":"log","path":"README.md","revision":204})
+                );
+                b.preview = Value::Null;
+                assert!(
+                    b.apply(
+                        Response::Data(json!({"content":"new"})),
+                        &json!({"action":"cat","path":"README.md","previewOnly":true}),
+                        &ws.store,
+                        true,
+                        w,
+                        cx
+                    )
+                    .is_none()
                 );
                 assert_eq!(b.revision_number(true, cx), Ok(Some(204)));
                 let logs: Vec<_> = (105..=204).rev().map(|r| json!({"revision":r})).collect();
@@ -570,6 +637,18 @@ mod tests {
                 assert!(!b.repo && b.transfer.is_none() && !b.editing(cx));
                 assert_eq!(b.root, "/work/docs");
                 assert_eq!(b.notice, "/work/docs");
+                assert!(b.logs.is_empty());
+                b.refreshing = true;
+                b.busy = true;
+                let poll = b.token.clone();
+                b.logs.push(json!({"revision":999}));
+                b.switch_svn_view(true);
+                assert_ne!(b.token, poll);
+                assert!(!b.busy && !b.refreshing);
+                assert_eq!(b.logs.len(), 101);
+                assert_eq!(b.preview["content"], "new");
+                assert_eq!(b.file, "README.md");
+                assert_eq!(b.revision_number(true, cx), Ok(Some(204)));
             });
         });
         cx.run_until_parked();

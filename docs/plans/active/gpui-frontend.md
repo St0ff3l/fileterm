@@ -2,6 +2,8 @@
 
 ## 2027-01-01 深层入口复核
 
+第 34 批对照[版本控制深层入口](../../quality/gpui-parity/version-tabs.md#变更与历史)，补齐变更操作、半选与 SVN 修订读取顺序，增加四组并排预览。
+
 第 33 批对照[标签关闭](../../quality/gpui-parity/tab-close.md)和[分屏任务](../../quality/gpui-parity/terminal-search.md)，验证双窗口取消，补三组关闭快捷键截图。
 
 第 32 批核对[设备粘贴失败](../../quality/gpui-parity/terminal-paste.md)、深色确认框和关闭测试表单后的迟到请求，新增写入失败对照。

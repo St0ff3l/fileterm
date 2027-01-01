@@ -260,5 +260,105 @@
   "version-svn-checkout": {
     "base": "version-svn-repository",
     "transfer": "checkout"
+  },
+  "version-git-conflict": {
+    "base": "version-git-diff",
+    "status": {
+      "branch": "main",
+      "upstream": "origin/main",
+      "changes": [
+        {
+          "path": "src/settings.ts",
+          "status": "modified",
+          "conflicted": false,
+          "unstaged": true
+        },
+        {
+          "path": "README.md",
+          "status": "modified",
+          "conflicted": false,
+          "staged": true,
+          "stagedStatus": "modified"
+        },
+        {
+          "path": "docs/guide.md",
+          "status": "unversioned",
+          "conflicted": false,
+          "unstaged": true
+        },
+        {
+          "path": "src/conflict.ts",
+          "status": "conflicted",
+          "conflicted": true,
+          "unstaged": true
+        }
+      ]
+    }
+  },
+  "version-svn-conflict": {
+    "base": "version-svn-diff",
+    "status": {
+      "changes": [
+        {
+          "path": "README.md",
+          "status": "modified",
+          "conflicted": false
+        },
+        {
+          "path": "docs/guide.md",
+          "status": "added",
+          "conflicted": false
+        },
+        {
+          "path": "src/conflict.ts",
+          "status": "conflicted",
+          "conflicted": true
+        }
+      ]
+    }
+  },
+  "version-git-partial": {
+    "base": "version-git-diff"
+  },
+  "version-git-expanded": {
+    "base": "version-git-diff",
+    "history": true,
+    "logs": [
+      {
+        "revision": "7261afb",
+        "hash": "7261afb",
+        "parents": ["3cba34e", "d29e651"],
+        "refs": [
+          {
+            "kind": "head",
+            "name": "main"
+          },
+          {
+            "kind": "remote",
+            "name": "main",
+            "remote": "origin"
+          }
+        ],
+        "date": "2026-12-18T08:30:00Z",
+        "author": "Lin",
+        "message": "合并连接设置更新"
+      },
+      {
+        "revision": "d29e651",
+        "hash": "d29e651",
+        "parents": ["3cba34e"],
+        "date": "2026-12-17T03:15:00Z",
+        "author": "Alex",
+        "message": "调整默认超时时间"
+      },
+      {
+        "revision": "3cba34e",
+        "hash": "3cba34e",
+        "parents": [],
+        "date": "2026-12-15T07:40:00Z",
+        "author": "Lin",
+        "message": "初始化项目"
+      }
+    ]
   }
 }

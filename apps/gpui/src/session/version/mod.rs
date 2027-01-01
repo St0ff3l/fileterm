@@ -82,6 +82,7 @@ pub(crate) struct Board {
     file: String,
     pending_document: Option<(String, bool)>,
     repo: bool,
+    repository_view: Option<(Value, Vec<Value>, bool)>,
     preview: Value,
     comparison: std::rc::Rc<review::Comparison>,
     review_scroll: ListState,
@@ -205,6 +206,7 @@ impl Board {
             file: String::new(),
             pending_document: None,
             repo,
+            repository_view: None,
             preview: Value::Null,
             comparison: Default::default(),
             review_scroll: ListState::new(0, ListAlignment::Top, unit(80.)),
@@ -408,7 +410,8 @@ impl Workspace {
         // must never replace the user's newer selection, preview or repository.
         b.token = token.clone();
         b.pending_read = None;
-        if req["action"] == "cat" {
+        if req["action"] == "cat" && req["previewOnly"] != true {
+            b.begin_file(string(&req["path"]));
             b.pending_document = Some((string(&req["path"]).to_owned(), false));
         } else if req["action"] != "log" {
             b.pending_document = None;
@@ -428,7 +431,12 @@ impl Workspace {
             }
             b.error = None;
         }
-        let request = req.clone();
+        // Revision and preview continuations belong to this tab, never the SVN API.
+        let mut request = req.clone();
+        if let Some(fields) = request.as_object_mut() {
+            fields.remove("reopen");
+            fields.remove("previewOnly");
+        }
         let key = key.to_owned();
         let start = Instant::now();
         let task = self.store.runtime.spawn(async move {
