@@ -1772,6 +1772,7 @@ const zhCN = {
   workspaceModeStandard: '默认模式',
   workspaceModeStandardHint: '使用当前的首页、连接工作区和标签栏。',
   workspaceModeSaveFailed: '无法保存工作模式。',
+  workspaceModeLoadFailed: '无法读取最新工作模式。',
   topologyServiceProbeInterval: '拓扑服务探测间隔',
   topologyServiceProbeIntervalHint: '打开拓扑画板或修改探测项时立即检查，之后按此间隔检查所有服务。',
   topologyServiceProbeIntervalOption: '{seconds} 秒',
@@ -4885,6 +4886,7 @@ const enUS: typeof zhCN = {
   workspaceModeStandard: 'Default mode',
   workspaceModeStandardHint: 'Use the existing home, connection workspace, and tab bar.',
   workspaceModeSaveFailed: 'Unable to save the workspace mode.',
+  workspaceModeLoadFailed: 'Unable to load the latest workspace mode.',
   topologyServiceProbeInterval: 'Topology service probe interval',
   topologyServiceProbeIntervalHint:
     'Checks immediately when you open the topology board or change its targets, then checks all services at this interval.',

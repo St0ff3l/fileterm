@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { DEFAULT_WORKSPACE_MODE, type FileTermDesktopApi, type WorkspaceMode } from '@fileterm/core'
 
 function normalizeWorkspaceMode(value: unknown): WorkspaceMode {
@@ -6,34 +6,51 @@ function normalizeWorkspaceMode(value: unknown): WorkspaceMode {
 }
 
 export function useWorkspaceMode(desktopApi: FileTermDesktopApi | undefined, initialMode?: WorkspaceMode) {
-  const [workspaceMode, setWorkspaceMode] = useState(() => normalizeWorkspaceMode(initialMode))
-  const hasInitialMode = initialMode !== undefined
+  const [workspaceMode, setValue] = useState(() => normalizeWorkspaceMode(initialMode))
+  const [loadError, setLoadError] = useState(false)
+  const revision = useRef(0)
+  const request = useRef(0)
+  const setWorkspaceMode = useCallback((value: WorkspaceMode) => {
+    request.current += 1
+    setValue(normalizeWorkspaceMode(value))
+  }, [])
 
   useLayoutEffect(() => {
-    if (initialMode !== undefined) setWorkspaceMode(normalizeWorkspaceMode(initialMode))
-  }, [initialMode])
+    if (initialMode !== undefined) {
+      revision.current += 1
+      setWorkspaceMode(initialMode)
+    }
+  }, [initialMode, setWorkspaceMode])
 
   useEffect(() => {
     if (!desktopApi) return
 
     let canceled = false
-    if (!hasInitialMode) {
+    const refresh = () => {
+      const current = ++request.current
       void desktopApi
         .getUiPreferences()
         .then((preferences) => {
-          if (!canceled) setWorkspaceMode(normalizeWorkspaceMode(preferences.workspaceMode))
+          if (!canceled && current === request.current) {
+            setValue(normalizeWorkspaceMode(preferences.workspaceMode))
+            setLoadError(false)
+          }
         })
-        .catch(() => undefined)
+        .catch(() => {
+          if (!canceled && current === request.current) setLoadError(true)
+        })
     }
-    const unsubscribe = desktopApi.onUiPreferencesChanged((preferences) => {
-      if (!canceled) setWorkspaceMode(normalizeWorkspaceMode(preferences.workspaceMode))
+    const unsubscribe = desktopApi.onUiPreferencesChanged(() => {
+      revision.current += 1
+      refresh()
     })
+    refresh()
 
     return () => {
       canceled = true
       unsubscribe()
     }
-  }, [desktopApi, hasInitialMode])
+  }, [desktopApi])
 
-  return [workspaceMode, setWorkspaceMode] as const
+  return [workspaceMode, setWorkspaceMode, revision, loadError] as const
 }
