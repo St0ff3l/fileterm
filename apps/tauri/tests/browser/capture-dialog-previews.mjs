@@ -118,6 +118,7 @@ const captureTargets = {
   'tool-transfer-copy-failed': '.tool-preview',
   'tool-transfer-copy-queued': '.tool-preview',
   'tool-transfer-session': '.tool-preview',
+  'tool-transfer-keyboard-session': '.tool-preview',
   'tool-version-home': '.tool-preview',
   'tool-version-hover': '.tool-preview',
   'tool-version-multiple': '.tool-preview',

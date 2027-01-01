@@ -166,7 +166,7 @@ export function BackgroundSessionsPage({
                     className="manager-row background-session-row"
                     onClick={() => void onAttach(tab.id)}
                     onKeyDown={(event) => {
-                      if (event.key === 'Enter' || event.key === ' ') {
+                      if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) {
                         event.preventDefault()
                         void onAttach(tab.id)
                       }

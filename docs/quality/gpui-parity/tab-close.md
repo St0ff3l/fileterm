@@ -44,3 +44,11 @@
 [Tauri 菜单可用性](../../../apps/tauri/src/renderer/features/layout/app-modal-portals.tsx) → [关闭其他或全部](../../../apps/tauri/src/renderer/hooks/workspace-tabs-context-actions.ts) → 本地页筛除 → 按顺序关闭可见会话 → 应用快照。Tauri 此处没有取消弹窗。[GPUI 菜单](../../../apps/gpui/src/tabs/menu.rs)保留断开前确认。两端没有对应的批量取消双图。回归打开独立连接配置窗、聚焦主窗口终端，再依次测试 Escape 和点击取消。验证标签顺序、主窗口终端焦点、子窗句柄及原焦点。批量重连期间如果用户切换页面，迟到的完成回调不再切回原标签。
 
 [快捷键关闭对照](../region-previews/index.html?client=compare&q=workspace-close-)经过 [Tauri 弹窗绑定](../../../apps/tauri/src/renderer/features/layout/app-modal-portals.tsx) 和 [GPUI 快捷键入口](../../../apps/gpui/src/tabs.rs)。分别核对连接中、活跃连接、最后一个活跃连接。Tauri 预览使用原组件和字典，检查没有按钮预先聚焦。[GPUI 预览](../../../apps/gpui/src/visual/region_previews/terminal.rs)用 Cmd+W 进入，检查 Enter 不会断开、Escape 返回终端。两端宽 540，前两种高度 154 与 152.8，最后一种 178 与 176。原生窗口跨桌面切换未测。
+
+## 第 73 批 · 1.10 与 9.03 标签键盘激活和关闭
+
+[Tauri TabBar](../../../apps/tauri/src/renderer/features/layout/tab-bar.tsx) 将本地标签和会话标签都放入 Tab 顺序，内部 [CloseButton](../../../apps/tauri/src/renderer/features/common/close-button.tsx) 是独立按钮。原先父层对所有冒泡的 Enter 和空格执行 preventDefault，Chrome 复现焦点在关闭按钮时按 Enter 没有 click。现在只处理标签自身的按键。关闭按钮按原生规则触发 [closeHomeTab 和 closeSessionTab](../../../apps/tauri/src/renderer/hooks/workspace-tabs-context-actions.ts)，保留在线确认和中键行为。共用 renderer，Docker Web 同步生效。
+
+[GPUI 标签栏](../../../apps/gpui/src/chrome.rs)原先依赖松键触发。现由焦点区分标签和关闭按钮，标签本身按下 Enter 或空格时切换，关闭按钮按下 Enter 或松开空格时关闭。复用 switch_tab 和 close_tab 的权限与确认分支。[顺序测试](../../../apps/gpui/src/tabs/order.rs)分开派发按下和松开。另复现按住空格时重排会误关换到原位置的标签，改用首页持久 ID、会话 ID、监控页及工具页身份保存焦点，验证替换项不被关闭。
+
+[双端预览](../region-previews/index.html?client=compare&q=tool-transfer-keyboard-session)展示从 SSH 会话进入独立传输页后，Tab 移到关闭按钮。Chrome 在两种标签上验证键盘触发 click，夹具不真正关闭会话。GPUI 另用测试窗口核对实际标签数量及选中项。尚未在 Windows、Linux 或 Docker Web 部署环境实测。

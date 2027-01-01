@@ -448,6 +448,14 @@ def collect_dialog_metrics(locator):
     )
 
 
+def check_button_keys(button):
+    button.evaluate("el => el.addEventListener('click', () => el.dataset.clicks = String(+el.dataset.clicks + 1))")
+    for key in ("Enter", "Space"):
+        button.evaluate("el => el.dataset.clicks = '0'")
+        button.press(key)
+        assert button.get_attribute("data-clicks") == "1", (button.get_attribute("aria-label"), key)
+
+
 with sync_playwright() as playwright:
     browser_executable = os.environ.get("PLAYWRIGHT_CHROMIUM_EXECUTABLE")
     if not browser_executable:
@@ -625,6 +633,14 @@ with sync_playwright() as playwright:
                     transfer = case_id.startswith("tool-transfer-")
                     page.locator(".file-transfer-workspace" if transfer else ".vc-workspace").wait_for()
                     back = page.locator(".file-transfer-workspace__back-home" if transfer else ".vc-back-home-btn")
+                    if case_id == "tool-transfer-keyboard-session":
+                        tabs = page.locator(".fs-tabs .fs-tab")
+                        assert tabs.count() == 2
+                        for tab in tabs.all():
+                            check_button_keys(tab.locator(".app-close-button"))
+                        tabs.last.focus()
+                        page.keyboard.press("Tab")
+                        assert tabs.last.locator(".app-close-button").evaluate("el => el === document.activeElement")
                     copy = case_id.startswith("tool-transfer-copy-")
                     assert back.count() == (0 if copy or case_id.endswith(("-session", "-offline")) else 1)
                     page.mouse.move(0, 0)
@@ -691,7 +707,13 @@ with sync_playwright() as playwright:
                         page.get_by_role("menuitem").last.click()
                         assert "Console" in rows.first.inner_text()
                     elif case_id == "home-background-close":
-                        rows.first.locator(".background-session-actions button").last.click()
+                        for row in rows.all():
+                            check_button_keys(row.locator(".background-session-actions button").first)
+                        close = rows.first.locator(".background-session-actions button").last
+                        if shape == "classic":
+                            close.press("Enter" if mode == "dark" else "Space")
+                        else:
+                            close.click()
                         page.locator(".confirm-action-dialog").wait_for()
                     page.mouse.move(0, 0)
                     page.wait_for_timeout(400)

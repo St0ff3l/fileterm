@@ -209,7 +209,7 @@ export function TabBar({
                 onPointerDown={(event) => startPointerSort(event, entry.key)}
                 onMouseDown={preventMiddleClickAutoscroll}
                 onKeyDown={(event) => {
-                  if (event.key === 'Enter' || event.key === ' ') {
+                  if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) {
                     event.preventDefault()
                     onActivateHome(entry.id)
                   }
@@ -254,7 +254,7 @@ export function TabBar({
                 onPointerDown={(event) => startPointerSort(event, entry.key)}
                 onMouseDown={preventMiddleClickAutoscroll}
                 onKeyDown={(event) => {
-                  if (event.key === 'Enter' || event.key === ' ') {
+                  if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) {
                     event.preventDefault()
                     onActivateSession(entry.tab.id)
                   }

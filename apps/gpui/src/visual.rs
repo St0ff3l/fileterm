@@ -109,6 +109,27 @@ fn workspace_with_store(
     (workspace.unwrap(), cx)
 }
 
+pub(crate) fn key_phase(
+    w: &mut gpui_kit::Window,
+    cx: &mut gpui_kit::App,
+    key: &'static str,
+    pressed: bool,
+) {
+    use gpui_kit::{KeyDownEvent, KeyUpEvent, Keystroke, PlatformInput};
+    let keystroke = Keystroke::parse(key).unwrap();
+    let event = if pressed {
+        PlatformInput::KeyDown(KeyDownEvent {
+            keystroke,
+            is_held: false,
+            prefer_character_input: false,
+        })
+    } else {
+        PlatformInput::KeyUp(KeyUpEvent { keystroke })
+    };
+    w.dispatch_event(event, cx);
+    w.render_frame(cx);
+}
+
 // Drive both queues until the command has also delivered its result to the view.
 pub(crate) fn run_until(
     view: &gpui_kit::Entity<Workspace>,

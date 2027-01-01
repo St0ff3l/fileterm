@@ -761,7 +761,7 @@ impl Render for Workspace {
                 self.entrance = Default::default();
                 shell = shell.child(self.connected_view(window, cx));
             } else {
-                shell = shell.child(self.tabs(cx));
+                shell = shell.child(self.tabs(window, cx));
                 self.entrance.tick(window, cx);
                 let body = match self.page {
                     Page::VersionControl(index) => {

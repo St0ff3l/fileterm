@@ -460,7 +460,7 @@ impl Workspace {
                 .flex_1()
                 .min_w_0()
                 .h_full()
-                .child(self.tabs(cx))
+                .child(self.tabs(w, cx))
                 .child(self.session_view(w, cx)),
         );
         self.with_wings(row, w, cx)

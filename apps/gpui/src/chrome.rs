@@ -356,13 +356,28 @@ impl Workspace {
         }
     }
 
-    pub fn tabs(&mut self, cx: &Context<Self>) -> impl IntoElement + use<> {
+    pub fn tabs(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let p = self.palette;
         let zh = self.zh;
         let height = self.tab_bar_height();
         let tool_page = matches!(self.page, Page::Transfers | Page::VersionControl(_));
         let in_session = self.sessions.active.is_some();
         let ai_open = in_session && self.sessions.copilot_open;
+        let order = self.sessions.tab_snapshot();
+        let visible = self
+            .sessions
+            .visible_tabs(self.server_mode())
+            .into_iter()
+            .map(|index| {
+                let handles = w.use_keyed_state(order.focus_key(index), cx, |_, cx| {
+                    (
+                        cx.focus_handle().tab_stop(true),
+                        cx.focus_handle().tab_stop(true),
+                    )
+                });
+                (index, handles.read(cx).clone())
+            })
+            .collect::<Vec<_>>();
         let tool = |name: &'static str, label: &'static str| {
             p.flat_button(name, cx)
                 .small()
@@ -394,8 +409,10 @@ impl Workspace {
                     .iter()
                     .any(|tab| tab["id"] == *id && tab["sessionType"] == "svn")
             });
-        let order = self.sessions.tab_snapshot();
-        let tab = |position: usize, index: usize, entry: &Tab| {
+        let tab = |position: usize, item: (usize, (FocusHandle, FocusHandle))| {
+            let (index, (focus, close_focus)) = item;
+            let entry = &self.sessions.order[index];
+            let keyboard = order.clone();
             let select = order.clone();
             let close = order.clone();
             let selected = selected_index == index;
@@ -426,8 +443,7 @@ impl Workspace {
                 .role(Role::Tab)
                 .aria_selected(selected)
                 .aria_label(label.clone())
-                .focusable()
-                .tab_stop(true)
+                .track_focus(&focus)
                 .flex()
                 .items_center()
                 .justify_center()
@@ -492,8 +508,7 @@ impl Workspace {
                         .id(("close", index))
                         .role(Role::Button)
                         .aria_label(format!("{} {}", tr(zh, "关闭", "Close"), label_copy))
-                        .focusable()
-                        .tab_stop(true)
+                        .track_focus(&close_focus)
                         .focus_visible(move |s| {
                             s.shadow(vec![
                                 BoxShadow::new(unit(0.), unit(0.), p.danger)
@@ -522,6 +537,26 @@ impl Workspace {
                         ))
                     },
                 ));
+            // Tabs activate on key-down. The nested close button keeps native Space release.
+            let button =
+                button.capture_key_down(cx.listener(move |ws, event: &KeyDownEvent, w, cx| {
+                    let key = event.keystroke.key.as_str();
+                    let close = close_focus.is_focused(w) && key == "enter";
+                    if event.keystroke.modifiers.modified()
+                        || !(close || focus.is_focused(w) && matches!(key, "enter" | "space"))
+                    {
+                        return;
+                    }
+                    w.prevent_default();
+                    cx.stop_propagation();
+                    if !event.is_held && keyboard.matches(&mut ws.sessions) {
+                        if close {
+                            ws.close_tab(index, w, cx);
+                        } else {
+                            ws.switch_tab(index, w, cx);
+                        }
+                    }
+                }));
             self.tab_events(button, index, order.clone(), label_copy, cx)
         };
         let row = div()
@@ -616,11 +651,10 @@ impl Workspace {
                     .map(|tabs| crate::scroll::horizontal(tabs, &self.sessions.tab_scroll, cx))
                     .test_support()
                     .children(
-                        self.sessions
-                            .visible_tabs(self.server_mode())
+                        visible
                             .into_iter()
                             .enumerate()
-                            .map(|(pos, i)| tab(pos, i, &self.sessions.order[i])),
+                            .map(|(pos, item)| tab(pos, item)),
                     )
                     .when(!self.server_mode() || in_session, |d| {
                         let label = tr(zh, "新标签页", "New Tab");

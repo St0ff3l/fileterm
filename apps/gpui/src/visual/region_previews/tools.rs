@@ -129,6 +129,15 @@ pub(super) fn capture_copy(app: &mut HeadlessAppContext, view: &Entity<Workspace
         capture(dir, "tool-transfer-session", w, cx);
         assert!(w.try_find("tool-back-home").is_none());
 
+        w.click(("tab", 1usize), cx);
+        w.render_frame(cx);
+        let tab = w.focused(cx).unwrap();
+        park_mouse(w, cx);
+        w.press("tab", cx);
+        w.render_frame(cx);
+        assert!(!tab.is_focused(w) && w.focused(cx).is_some());
+        capture(dir, "tool-transfer-keyboard-session", w, cx);
+
         view.update(cx, |ws, cx| ws.preview_transfer_copy(cx));
         w.render_frame(cx);
         w.click(("transfer-left", 1usize), cx);

@@ -18,6 +18,23 @@ pub(crate) struct TabSnapshot {
 }
 
 impl TabSnapshot {
+    // A pending Space release must not follow a slot when tabs move or disappear.
+    pub(crate) fn focus_key(&self, index: usize) -> String {
+        match &self.tabs[index] {
+            Tab::Session(id) => format!("tab-session:{id}"),
+            Tab::Monitor(id, page) => format!("tab-monitor:{}:{id}", *page as u8),
+            Tab::Home(Page::VersionControl(id)) => format!("tab-version:{id}"),
+            Tab::Home(Page::Transfers) => "tab-transfers".into(),
+            Tab::Home(_) => {
+                let home = self.tabs[..index]
+                    .iter()
+                    .filter(|t| super::state::ordinary(t))
+                    .count();
+                format!("tab-local:{}", self.homes[home])
+            }
+        }
+    }
+
     pub(crate) fn matches(&self, sessions: &mut Sessions) -> bool {
         self.tabs == sessions.order && sessions.home_ids.order(&self.tabs) == self.homes
     }
@@ -613,6 +630,71 @@ mod tests {
                 ws.finish_external_detach("external", Ok(snapshot(2, true)), cx);
                 assert_eq!(ws.sessions.active.as_deref(), Some("external"));
                 assert!(ws.sessions.order.last() == Some(&Tab::Session("external".into())));
+            });
+        });
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[gpui_kit::test]
+    fn tab_strip_keyboard_selects_and_closes_only_the_focused_tab(
+        cx: &mut gpui_kit::TestAppContext,
+    ) {
+        let (view, cx, root) = crate::visual::open_workspace(cx);
+        for key in ["enter", "space"] {
+            cx.update(|w, cx| {
+                view.update(cx, |ws, cx| ws.new_home(cx));
+                w.render_frame(cx);
+                assert_eq!(view.read(cx).sessions.selected(), 1);
+                w.click(("tab", 0usize), cx);
+                w.render_frame(cx);
+                assert_eq!(view.read(cx).sessions.selected(), 0);
+                let focus = w.focused(cx).unwrap();
+                view.update(cx, |ws, cx| ws.switch_tab(1, w, cx));
+                w.render_frame(cx);
+                assert!(focus.is_focused(w));
+                assert_eq!(view.read(cx).sessions.selected(), 1);
+                crate::visual::key_phase(w, cx, key, true);
+                assert_eq!(view.read(cx).sessions.selected(), 0, "activate {key} down");
+                crate::visual::key_phase(w, cx, key, false);
+                assert_eq!(view.read(cx).sessions.order.len(), 2);
+                w.focus_next(cx);
+                w.render_frame(cx);
+                assert!(!focus.is_focused(w));
+                crate::visual::key_phase(w, cx, key, true);
+                let expected = if key == "enter" { 1 } else { 2 };
+                assert_eq!(
+                    view.read(cx).sessions.order.len(),
+                    expected,
+                    "close {key} down"
+                );
+                crate::visual::key_phase(w, cx, key, false);
+                assert_eq!(view.read(cx).sessions.order.len(), 1, "close {key} up");
+            });
+            cx.run_until_parked();
+        }
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[gpui_kit::test]
+    fn tab_strip_keyboard_release_never_closes_a_replacement(cx: &mut gpui_kit::TestAppContext) {
+        let (view, cx, root) = crate::visual::open_workspace(cx);
+        cx.update(|w, cx| {
+            view.update(cx, |ws, cx| ws.new_home(cx));
+            w.render_frame(cx);
+            w.click(("tab", 0usize), cx);
+            w.render_frame(cx);
+            w.focus_next(cx);
+            w.render_frame(cx);
+            crate::visual::key_phase(w, cx, "space", true);
+            let replacement = view.update(cx, |ws, cx| {
+                ws.sessions.reorder(0, 1);
+                cx.notify();
+                ws.sessions.tab_snapshot().homes[0].clone()
+            });
+            w.render_frame(cx);
+            crate::visual::key_phase(w, cx, "space", false);
+            view.update(cx, |ws, _| {
+                assert!(ws.sessions.tab_snapshot().homes.contains(&replacement));
             });
         });
         std::fs::remove_dir_all(root).unwrap();

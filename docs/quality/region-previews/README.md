@@ -24,7 +24,7 @@ try {
 
 ## 对照范围
 
-- Tauri 的 490 组场景各有深浅色与胶囊、经典圆角四种组合，共 1960 张。
+- Tauri 的 491 组场景各有深浅色与胶囊、经典圆角四种组合，共 1964 张。
 - [连接身份与凭据](index.html?client=compare&q=auth-)共 43 组。两端用[合成连接](../../../apps/gpui/src/visual/auth_regions.json)展示 SSH 重新验证、窄窗、清除中、清除后、SFTP 草稿、密码与 OTP、RDP 证书与安全模式、VNC 剪贴板、Telnet 和串口密码。SSH 写入等待与完成使用固定状态，显示密码只填入公开示例文本。持久化另见[临时库测试](../gpui-parity/editor-trust.md)。
 - [SSH 运行时隧道](index.html?client=compare&q=session-tunnel-delete-)对比删除确认、提交中和失败。
 - [代理与隧道](index.html?client=compare&q=home-proxy-)共 18 组。含独立隧道停止请求、停止中、操作失败、启动错误、右键菜单、搜索、空结果、关联复核、返回选择与删除失败。
@@ -38,7 +38,7 @@ try {
 - [连接配置](index.html?client=compare&q=profile-)有 16 组。包括标签候选与选中、连接对象与厂商、低占用说明、关闭跟随后改路径、SSH Config 手填与选择、滚动到认证区、切换 SFTP 与 FTP、隐式 FTPS 与主动模式。两端共用[虚构的连接和别名](../../../apps/gpui/src/visual/editor_regions.json)。Tauri 用 macOS 原生下拉，图中展示选中后的结果，未截取系统菜单。
 - [连接导入](index.html?client=compare&q=connection-import)从独立管理器打开，展示跳过、覆盖、另存、清空勾选、仅无效项、提交中、滚动到底和 600px 窄窗。两端共用[合成连接](../../../apps/gpui/src/visual/import_regions.json)，提交图仅展示等待状态。
 - [管理器的 28 个操作状态](index.html?client=compare&q=manage-)分为[连接](index.html?client=compare&q=manage-connection-)和[命令](index.html?client=compare&q=manage-command-)。从右下角展开操作到新建文件夹，从侧栏右键到重命名，从展开分组到悬停编辑、右键删除、失败和重试提交，再到排序、跨列检索和空结果。两端都用隔离数据，删除提交图冻结在等待阶段。原版删除提示中的递归删除说法与实际服务行为不符，详见[操作记录](../gpui-parity/manager-actions.md)。
-- [工具标签](index.html?client=compare&q=tool-)共十组。文件传输对照从首页和 SSH 文件面板打开、悬停返回与选中同名覆盖。版本控制对照本地空页、悬停返回、重复打开、SSH 断开和展开传输任务后筛选来源与状态。两端复用[合成会话](../../../apps/gpui/src/session/fixture.json)，不读取本机文件或真实工作副本。
+- [工具标签](index.html?client=compare&q=tool-)共 16 组。新增[键盘聚焦关闭按钮](index.html?client=compare&q=tool-transfer-keyboard-session)，覆盖会话标签和本地工具标签。文件传输对照从首页和 SSH 文件面板打开、悬停返回与选中同名覆盖。版本控制对照本地空页、悬停返回、重复打开、SSH 断开和展开传输任务后筛选来源与状态。两端复用[合成会话](../../../apps/gpui/src/session/fixture.json)，不读取本机文件或真实工作副本。
 - [Git 与 SVN 工作区](index.html?client=compare&q=version-)筛选出 25 组，含工具标签中的 6 组。其余 19 组两端读取[相同的工作副本、提交记录和仓库目录](../../../apps/gpui/src/visual/version_regions.json)，覆盖本地与 SSH、并排与单栏差异、半选、冲突操作、历史与展开详情、文件预览、检出和导出。
 - [SVN 命令行工具](index.html?client=compare&q=version-svn-cli)演示连接失败时缺少本机工具、安装中、失败可重试、已安装可重连和手动安装。两端均模拟包管理器响应。
 - [SVN 连接](index.html?client=compare&q=connection-svn)可看新建表单和编辑仓库地址时的凭据提示。[图标主题](index.html?client=compare&q=settings-file-icons)可核对两项独立设置和互换后的结果。文件区域和[版本控制下拉菜单](index.html?client=compare&q=settings-file-icons-vcs-open)展开时，Tauri 对照图使用 Linux 的自绘菜单分支。macOS 原生菜单由系统绘制，不在网页截取范围内。
@@ -55,7 +55,7 @@ try {
 - [MCP / CLI 八组对比](index.html?client=compare&q=settings-agent)覆盖审批策略、完全访问警告、空列表和指定连接授权、MCP 客户端、注册配置、CLI 调用与复制反馈。两端读取[同一份模拟检测结果](../../../apps/gpui/src/visual/agent_regions.json)，不启动客户端。
 - [连接反馈对比](index.html?client=compare&q=连接%20·)覆盖底栏保存成功和测试失败气泡。使用合成主机与错误，不连接服务器。
 - 在[左右对比](index.html?client=compare)中筛选“SSH 底部区域”，可查看文件、命令预览、临时编辑和隧道。两端共用[合成会话](../../../apps/gpui/src/session/fixture.json)，截取工具栏和面板内容。[列表样本](../../../apps/gpui/src/visual/session_regions.json)覆盖命令分类、选中预览、运行中和已停止的隧道，另有命令库、临时历史及隧道为空时的截图。截图等待切页遮罩消失。两端录制范围为 1048 × 427 逻辑像素，Windows 125% 缩放时原图为 1310 × 534 像素。
-- GPUI 有 489 组直接对应截图，共 1956 张截图。另一个入口为控件圆角合集。GPUI 与对比模式用代理表单作入口，点击可查看 6 类共 41 组控件与交互状态，含编辑器未保存、保存失败和放弃确认。Tauri 模式保留可交互的 HTML 示例。
+- GPUI 有 490 组直接对应截图，共 1960 张截图。另一个入口为控件圆角合集。GPUI 与对比模式用代理表单作入口，点击可查看 6 类共 41 组控件与交互状态，含编辑器未保存、保存失败和放弃确认。Tauri 模式保留可交互的 HTML 示例。
 - 本轮补录备份密码、单项和多项敏感输入、sudo 密码、同名文件处理与错误详情。备份密码采用当前的本机保存流程，保存后手动重试同步。敏感输入多行 JSON 为兼容预览，当前 MCP 请求逐字段提交。错误详情由工作区错误通知打开，重新加载只请求工作区快照。文件冲突使用文件面板已加载的同名文件，保留默认跳过策略和整批确认。
 - 场景计数仅表示有预览。两端的示例数据、语言、焦点、设置条目和滚动位置可能不同。GPUI 的 AI 对话区截取原生侧栏。Tauri 的模板为独立画布。真实协议交互和系统窗口外框需另测。
 - 独立设置窗口和内嵌设置页共用合成的 Windows Shell 检测结果与安全配置标记。MCP 审批预览用模拟请求勾选风险提示，未提交审批。
@@ -197,7 +197,7 @@ node apps/tauri/tests/browser/capture-dialog-previews.mjs --only home-overview h
   home-approval-pending home-approval-checked home-approval-busy home-approval-cli mcp-approval \
   sockets-listeners sockets-masked sockets-netstat sockets-denied sockets-unsupported sockets-failure sockets-loading sockets-disconnected sockets-narrow \
   tools-containers-output-busy tools-containers-output-failure tools-containers-output-empty tools-containers-output-truncated tools-containers-output-ready tools-containers-output-selected tools-containers-logs tools-containers-list-missing tools-containers-list-denied tools-containers-list-stats tools-tmux-list-missing tools-containers-auth-saved tools-containers-auth-replace tools-containers-auth-busy tools-containers-auth-failure tools-services-filter tools-containers-filter tools-processes-filter tools-tmux-attach tools-tmux-attach-busy tools-tmux-attach-error process-list process-selected process-filter process-empty process-delayed process-starting process-stopped process-disconnected process-unsupported process-narrow \
-  tool-transfer-home tool-transfer-hover tool-transfer-policy tool-transfer-session tool-transfer-copy-skip tool-transfer-copy-replace tool-transfer-copy-busy tool-transfer-copy-failed tool-transfer-copy-queued \
+  tool-transfer-home tool-transfer-hover tool-transfer-policy tool-transfer-session tool-transfer-keyboard-session tool-transfer-copy-skip tool-transfer-copy-replace tool-transfer-copy-busy tool-transfer-copy-failed tool-transfer-copy-queued \
   tool-version-home tool-version-hover tool-version-multiple tool-version-offline tool-version-tasks tool-version-filter \
   tasks-active tasks-busy tasks-recovery tasks-resuming tasks-history tasks-clearing \
   tasks-warning tasks-force tasks-discarding tasks-finalizing tasks-mcp tasks-cli \

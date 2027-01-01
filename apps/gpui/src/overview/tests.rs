@@ -1,5 +1,6 @@
 use super::{grid_columns, recent_profiles};
 use crate::Page;
+use crate::visual::key_phase;
 use gpui_kit::{px, size, test::TestWindowExt};
 use serde_json::json;
 use std::time::Duration;
@@ -256,22 +257,6 @@ fn partial_order_and_fractional_usage_follow_the_renderer() {
         recent_profiles(&profiles),
         [&profiles[1], &profiles[2], &profiles[0]]
     );
-}
-
-fn key_phase(w: &mut gpui_kit::Window, cx: &mut gpui_kit::App, key: &'static str, pressed: bool) {
-    use gpui_kit::{KeyDownEvent, KeyUpEvent, Keystroke, PlatformInput};
-    let keystroke = Keystroke::parse(key).unwrap();
-    let event = if pressed {
-        PlatformInput::KeyDown(KeyDownEvent {
-            keystroke,
-            is_held: false,
-            prefer_character_input: false,
-        })
-    } else {
-        PlatformInput::KeyUp(KeyUpEvent { keystroke })
-    };
-    w.dispatch_event(event, cx);
-    w.render_frame(cx);
 }
 
 #[gpui_kit::test]

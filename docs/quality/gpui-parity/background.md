@@ -28,7 +28,7 @@
 - **打开**。原版 [attachBackgroundSession](../../../apps/tauri/src/renderer/hooks/workspace-tabs-session-actions.ts#L323) 与 GPUI [attach_background](../../../apps/gpui/src/session/opening.rs#L339) 调用[同一命令](../../../crates/fileterm-runtime/src/commands/tab_layout.rs#L694)，复用既有会话，普通模式替换发起操作的首页并聚焦。失败交给当前工作区错误提示。
 - **重连**。原版 [reconnectSessionTab](../../../apps/tauri/src/renderer/hooks/workspace-tabs-session-actions.ts#L441) 对后台标签保留当前首页。GPUI 调用 [app_reconnect_tab](../../../crates/fileterm-runtime/src/commands/tab_lifecycle.rs#L2)，不抢前台。临时 SSH、锁定、已切页或状态已恢复时阻止过期重连。共享命令在配置已删除时仅返回快照，不启动新的连接。
 - **关闭**。原版[二次确认](../../../apps/tauri/src/renderer/components/common/confirm-action-dialog/confirm-action-dialog.tsx)默认聚焦取消。GPUI 对齐垃圾桶图标、标题、中英文确认文案、危险按钮和取消入口。Esc 或取消不发命令，明确确认后调用 [app_close_tab](../../../crates/fileterm-runtime/src/commands/tab_lifecycle.rs#L397)。确认回调复核当前页、锁定、会话 ID 和后台属性，避免在等待时误关已转到前台的会话。
-- **鼠标和键盘**。悬停显示操作按钮与左侧指示线，焦点进入按钮时保持可见。整行 Enter 和空格在按下时打开。按钮 Enter 按下激活，空格释放激活。GPUI 只对实际获得焦点的目标执行操作，阻止点击和键盘事件再激活外层。原版在按钮点击中停止冒泡，外层的 `onKeyDown` 没有检查子元素焦点，GPUI 对这一点作了保护。
+- **鼠标和键盘**。悬停显示操作按钮与左侧指示线，焦点进入按钮时保持可见。整行 Enter 和空格在按下时打开。按钮 Enter 按下激活，空格释放激活。GPUI 只对实际获得焦点的目标执行操作，阻止点击和键盘事件再激活外层。第 73 批在 Chrome 复现外层按键处理阻止内部按钮 click，修复 [Tauri 行事件](../../../apps/tauri/src/renderer/features/workspace/background-sessions-page.tsx) 后仅在行自身获得焦点时接回会话。复用 [录制脚本](../../../apps/tauri/tests/browser/capture-dialog-previews.py) 对四行的打开或重连操作分别按 Enter、空格，断言每次只产生一次按钮点击。关闭按钮分别以鼠标、Enter 和空格进入[关闭确认](../region-previews/index.html?client=compare&q=home-background-close)。使用合成会话，未建立实际连接。
 
 ## 视觉与预览
 
