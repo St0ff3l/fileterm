@@ -45,6 +45,7 @@ impl Tools {
         }
         self.reset(w, cx);
         self.lists[Module::Containers as usize] = None;
+        self.elevated_sample = None;
         self.access = access;
         if let Some(list) = result {
             self.loading = true;

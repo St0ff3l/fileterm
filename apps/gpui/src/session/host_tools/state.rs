@@ -10,17 +10,20 @@ use std::{
 #[derive(Clone, PartialEq, Eq)]
 struct Key(String, String, Module);
 #[derive(Default)]
-pub(super) struct Cache(VecDeque<(Key, List, Instant)>);
+pub(super) struct Cache {
+    lists: VecDeque<(Key, List, Instant)>,
+    pub(super) module: Option<Module>,
+}
 impl Cache {
     fn put(&mut self, key: Key, list: List) {
-        self.0.retain(|(k, _, _)| *k != key);
-        self.0.push_back((key, list, Instant::now()));
-        if self.0.len() > 24 {
-            self.0.pop_front();
+        self.lists.retain(|(k, _, _)| *k != key);
+        self.lists.push_back((key, list, Instant::now()));
+        if self.lists.len() > 24 {
+            self.lists.pop_front();
         }
     }
     fn read_list(&self, key: &Key) -> Option<(List, Instant)> {
-        self.0
+        self.lists
             .iter()
             .find(|(k, _, _)| k == key)
             .map(|(_, list, time)| (list.clone(), *time))
@@ -103,7 +106,14 @@ impl Tools {
             return;
         }
         if self.module == Module::Containers && self.access.elevated() {
-            self.refresh(cx);
+            // The privileged list lives only on this session, never in the regular cache.
+            match (self.lists[index].as_ref(), self.elevated_sample) {
+                (Some(list), Some(time)) if list.error.is_none() => {
+                    self.poll(INTERVAL.saturating_sub(time.elapsed()), cx)
+                }
+                (Some(_), Some(_)) => {}
+                _ => self.refresh(cx),
+            }
         } else if let Some((list, time)) = self.cache.read(cx).read_list(&self.key()) {
             let ok = list.error.is_none();
             self.lists[index] = Some(list);
@@ -119,6 +129,8 @@ impl Tools {
         if self.module == module || !self.current(cx) {
             return;
         }
+        self.cache
+            .update(cx, |cache, _| cache.module = Some(module));
         self.module = module;
         self.reset(w, cx);
         self.restore(cx);
@@ -184,20 +196,15 @@ impl Tools {
                 old
             }
         };
-        if self
-            .selected
-            .as_ref()
-            .is_some_and(|id| !list.rows.iter().any(|row| row.id == *id))
-        {
-            self.selected = None;
-            self.detail = Detail::default();
-        }
         if self.module != Module::Containers || !self.access.elevated() {
             let key = self.key();
             self.cache
                 .update(cx, |cache, _| cache.put(key, list.clone()));
+        } else {
+            self.elevated_sample = Some(Instant::now());
         }
         self.lists[index] = Some(list);
+        self.discard_hidden_detail(cx);
         if success {
             self.poll(INTERVAL, cx);
         }
@@ -217,6 +224,27 @@ impl Tools {
             });
         })
         .detach();
+    }
+
+    // React unmounts HostToolDetail when filtering, pagination or refresh hides its row.
+    // Keep the selected ID for when it returns, but drop the output and pending ticket.
+    pub(super) fn discard_hidden_detail(&mut self, cx: &App) {
+        if self.module != Module::Containers {
+            return;
+        }
+        let Some(id) = self.selected.as_deref() else {
+            return;
+        };
+        let filter = self.filter.read(cx).value().trim().to_lowercase();
+        if !self.lists[self.module as usize]
+            .iter()
+            .flat_map(|l| &l.rows)
+            .filter(|r| r.matches(&filter))
+            .take(self.limit)
+            .any(|r| r.id == id)
+        {
+            self.detail = Detail::default();
+        }
     }
 
     pub(super) fn toggle_row(&mut self, id: &str, cx: &mut Context<Self>) {
@@ -326,7 +354,7 @@ mod tests {
         }
         c.put(key(0), List::default());
         c.put(key(24), List::default());
-        assert_eq!(c.0.len(), 24);
+        assert_eq!(c.lists.len(), 24);
         assert!(c.read_list(&key(0)).is_some());
         assert!(c.read_list(&key(1)).is_none());
         assert!(

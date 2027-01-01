@@ -142,7 +142,12 @@ fn container_authorization_is_explicit_cancellable_and_separate_from_regular_cac
                 t.lists[Module::Containers as usize].as_ref().unwrap().rows[0].id,
                 "privileged"
             );
+            let sample = t.elevated_sample.unwrap();
+            t.change(Module::Services, w, cx);
+            t.change(Module::Containers, w, cx);
+            assert_eq!(t.elevated_sample, Some(sample));
             t.change_access(Access::User, None, w, cx);
+            assert!(t.elevated_sample.is_none());
             assert_eq!(
                 t.lists[Module::Containers as usize].as_ref().unwrap().rows[0].id,
                 "regular"
@@ -244,12 +249,24 @@ fn tmux_keeps_confirmation_until_success_and_rejects_stale_sessions(
 
 #[cfg(target_os = "macos")]
 impl Workspace {
-    pub(crate) fn fail_preview_attach(w: &mut Window, cx: &mut gpui_kit::Context<Self>) {
+    pub(crate) fn preview_tool_action(
+        filter: Option<&'static str>,
+        w: &mut Window,
+        cx: &mut gpui_kit::Context<Self>,
+    ) {
         let tools: Entity<Tools> = w.use_keyed_state(
             "host-tools-terminal-demo-region-preview".to_owned(),
             cx,
-            |_, _| panic!("missing tmux panel"),
+            |_, _| panic!("missing host tools"),
         );
+        if let Some(query) = filter {
+            tools
+                .read(cx)
+                .filter
+                .clone()
+                .update(cx, |s, cx| s.replace_all(query, w, cx));
+            return;
+        }
         cx.defer(move |cx| {
             tools.update(cx, |t, cx| {
                 let ticket = t.detail.pending.expect("tmux attach pending");
@@ -257,4 +274,73 @@ impl Workspace {
             })
         });
     }
+}
+
+#[gpui_kit::test]
+fn container_search_ignores_samples_and_unmounts_hidden_details(cx: &mut gpui_kit::TestAppContext) {
+    let (owner, cx, root) = open_workspace(cx);
+    let (tools, id, ticket) = cx.update(|w, cx| {
+        let tools = synthetic(&owner, w, cx);
+        let (id, ticket) = tools.update(cx, |t, cx| {
+            t.change(Module::Containers, w, cx);
+            let list = super::query::preview_list(Module::Containers);
+            let row = &list.rows[0];
+            assert!(row.matches("alpine") && row.matches("up 3"));
+            assert!(!row.matches("18 mib") && !row.matches("22kb"));
+            let id = row.id.clone();
+            t.lists[Module::Containers as usize] = Some(list);
+            t.toggle_row(&id, cx);
+            t.read_detail(&id, DetailAction::Details, cx);
+            let ticket = t.detail.pending.unwrap();
+            t.filter.update(cx, |f, cx| f.replace_all("18 MiB", w, cx));
+            (id, ticket)
+        });
+        (tools, id, ticket)
+    });
+    cx.run_until_parked();
+    cx.update(|w, cx| {
+        tools.update(cx, |t, cx| {
+            assert_eq!(t.selected.as_ref(), Some(&id));
+            assert!(t.detail.pending.is_none());
+            t.filter.update(cx, |f, cx| f.set_value("", w, cx));
+            t.finish_detail(ticket, Err(Failure::Query), cx);
+            assert!(t.detail.error.is_none());
+        })
+    });
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[gpui_kit::test]
+fn service_refresh_keeps_rows_and_filter_resets_page(cx: &mut gpui_kit::TestAppContext) {
+    let (owner, cx, root) = open_workspace(cx);
+    let tools = cx.update(|w, cx| {
+        let tools = synthetic(&owner, w, cx);
+        tools.update(cx, |t, cx| {
+            let snapshot = super::query::preview_list(Module::Services);
+            t.loading = true;
+            t.finish(t.request, Ok(snapshot.clone()), cx);
+            t.toggle_row("sshd.service", cx);
+            t.loading = true;
+            t.finish(t.request, Err(Failure::Timeout), cx);
+            let old = t.lists[Module::Services as usize].as_ref().unwrap();
+            assert_eq!(old.error, Some(Failure::Timeout));
+            assert!(old.rows[1].matches("openssh"));
+            t.loading = true;
+            t.finish(t.request, Ok(snapshot), cx);
+            assert_eq!(t.selected.as_deref(), Some("sshd.service"));
+            assert!(
+                t.lists[Module::Services as usize]
+                    .as_ref()
+                    .unwrap()
+                    .error
+                    .is_none()
+            );
+            t.limit = 200;
+            t.filter.update(cx, |f, cx| f.replace_all("OpenSSH", w, cx));
+        });
+        tools
+    });
+    cx.run_until_parked();
+    cx.update(|_, cx| assert_eq!(tools.read(cx).limit, 100));
+    std::fs::remove_dir_all(root).unwrap();
 }

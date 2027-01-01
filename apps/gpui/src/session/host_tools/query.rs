@@ -37,10 +37,17 @@ pub(super) struct Row {
 impl Row {
     pub(super) fn matches(&self, filter: &str) -> bool {
         filter.is_empty()
-            || [&self.id, &self.name, &self.summary]
-                .into_iter()
-                .chain(self.fields.iter().map(|(_, s)| s))
-                .any(|s| s.to_lowercase().contains(filter))
+            || [
+                &self.id,
+                &self.name,
+                self.status.as_ref().unwrap_or(&self.summary),
+            ]
+            .into_iter()
+            .chain(self.fields.iter().filter_map(|(key, value)| {
+                // HostToolList searches the original row, before Docker samples are appended.
+                (!matches!(*key, "CPU" | "RAM" | "net" | "disk" | "pids")).then_some(value)
+            }))
+            .any(|s| s.to_lowercase().contains(filter))
     }
 }
 
@@ -114,10 +121,9 @@ fn parse_row(module: Module, line: &str) -> Option<Row> {
             let elapsed = parts.next()?;
             let state = parts.next()?;
             // The backend returns ps arguments too. Only keep the executable
-            // name so command-line secrets cannot reach the filter or UI.
+            // path so command-line secrets cannot reach the filter or UI.
             let name = parts
                 .next()
-                .and_then(|path| path.rsplit('/').next())
                 .filter(|s| !s.is_empty() && !s.contains(['=', ':', '@']))
                 .unwrap_or(id);
             let cpu_value = cpu.parse::<f32>().ok().filter(|n| n.is_finite())?;
@@ -384,7 +390,8 @@ mod tests {
             "  24  1 demo 6.5 2.1 03:15 S /usr/bin/example --option=not-for-display",
         )
         .unwrap();
-        assert_eq!(process.name, "example");
+        assert_eq!(process.name, "/usr/bin/example");
+        assert!(process.matches("/usr/bin/"));
         assert!(!process.matches("not-for-display"));
         assert!(!format!("{process:?}").contains("--option"));
         assert!(

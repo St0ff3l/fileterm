@@ -1006,10 +1006,11 @@ window.renderPreview = (id, mode, shape) => {
       }
     }
   }
-  if (id.startsWith('tools-tmux-attach'))
+  if (id.startsWith('tools-tmux-attach') || /^tools-\w+-filter$/.test(id))
     window.fileterm = {
       ...previewFileterm,
       ...workspaceApi,
+      platform: 'darwin',
       writeTerminal: async () => {
         if (id.endsWith('-error')) throw '主机工具查询失败'
         return new Promise(noop)

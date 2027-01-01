@@ -2,6 +2,8 @@
 
 ## 2027-01-01 深层入口复核
 
+第 28 批追踪[服务、容器与进程](../../quality/gpui-parity/host-tools.md)，补齐 macOS 关闭入口和重连时的模块选择，修正筛选与授权缓存。
+
 第 27 批追踪[主机工具](../../quality/gpui-parity/host-tools.md)的 tmux 二次确认和异常重试，复核编辑器预览并新增底色回归。
 
 第 26 批追踪[网络连接](../../quality/gpui-parity/network-connections.md)的双层表格、提权取消和采集重试，并复核进程详情共享组件。

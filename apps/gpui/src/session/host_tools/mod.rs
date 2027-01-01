@@ -90,6 +90,7 @@ struct Tools {
     owner: WeakEntity<Workspace>,
     cache: Entity<state::Cache>,
     access: Access,
+    elevated_sample: Option<std::time::Instant>,
     detail: state::Detail,
     scroll: ScrollHandle,
     sequence: u64,
@@ -116,6 +117,7 @@ impl Tools {
         cx.subscribe(&filter, |tools, _, e: &InputEvent, cx| {
             if matches!(e, InputEvent::Change) {
                 tools.limit = 100;
+                tools.discard_hidden_detail(cx);
                 tools.scroll.set_offset(Default::default());
                 cx.notify();
             }
@@ -126,13 +128,14 @@ impl Tools {
             runtime: ws.store.runtime.handle().clone(),
             id: id.into(),
             revision: revision.into(),
-            module: Module::Services,
+            module: cache.read(cx).module.unwrap_or(Module::Services),
             filter,
             lists: Default::default(),
             loading: false,
             owner,
             cache,
             access: Default::default(),
+            elevated_sample: None,
             detail: Default::default(),
             scroll: ScrollHandle::new(),
             sequence: 0,
@@ -164,6 +167,8 @@ impl Tools {
             .p(unit(3.))
             .gap(unit(2.))
             .h(unit(36.))
+            .border_1()
+            .border_color(p.border)
             .rounded(unit(4.))
             .bg(p.input)
             .children(state::MODULES.map(|module| {
@@ -242,10 +247,11 @@ impl Tools {
         div()
             .flex()
             .flex_col()
-            .line_height(crate::ui::text(16.))
+            .line_height(crate::ui::text(18.))
             .gap(unit(4.))
             .px(unit(10.))
-            .py(unit(6.))
+            .pt(unit(10.))
+            .pb(unit(10.))
             .text_size(crate::ui::text(12.))
             .border_b_1()
             .border_color(p.border)
@@ -311,16 +317,13 @@ impl Tools {
             .flex_col()
             .w_full()
             .when(rows.is_empty() && error.is_none(), |d| {
-                d.child(
-                    div()
-                        .p(unit(12.))
-                        .text_color(p.muted)
-                        .child(if self.loading {
-                            tr(zh, "正在读取…", "Loading…")
-                        } else {
-                            tr(zh, "没有匹配的记录", "No matching records")
-                        }),
-                )
+                d.child(div().p(unit(12.)).text_center().text_color(p.muted).child(
+                    if self.loading {
+                        tr(zh, "正在读取…", "Loading…")
+                    } else {
+                        tr(zh, "没有匹配的记录", "No matching records")
+                    },
+                ))
             })
             .children(
                 rows.iter()
@@ -344,6 +347,7 @@ impl Tools {
                                     .id(("host-tool-row", index))
                                     .role(Role::Button)
                                     .aria_expanded(selected)
+                                    .focus_visible(move |s| s.border_2().border_color(p.outline))
                                     .aria_label(row.name.clone())
                                     .focusable()
                                     .tab_stop(true)
@@ -496,13 +500,12 @@ impl Workspace {
             .bg(p.sidebar)
             .flex()
             .flex_col()
-            .child(
-                div()
-                    .absolute()
-                    .inset_0()
-                    .border_l_1()
-                    .border_color(p.border_default),
-            )
+            .when(cfg!(target_os = "macos"), |d| {
+                d.border_1()
+                    .border_color(p.border_default)
+                    .rounded(unit(14.))
+                    .overflow_hidden()
+            })
             .child(
                 div()
                     .flex()
@@ -510,7 +513,11 @@ impl Workspace {
                     .gap(unit(8.))
                     .px(unit(16.))
                     .items_center()
-                    .h(unit(height))
+                    .h(unit(if cfg!(target_os = "macos") {
+                        height - 1.
+                    } else {
+                        height
+                    }))
                     .text_size(crate::ui::text(13.))
                     .line_height(crate::ui::text(18.2))
                     .text_color(p.muted)
@@ -518,7 +525,21 @@ impl Workspace {
                     .border_b_1()
                     .border_color(p.border_default)
                     .child(icon("app-server", 16., p.faint))
-                    .child(tr(zh, "主机工具", "Host tools")),
+                    .child(
+                        div()
+                            .min_w_0()
+                            .flex_1()
+                            .truncate()
+                            .window_control_area(WindowControlArea::Drag)
+                            .child(tr(zh, "主机工具", "Host tools")),
+                    )
+                    .when(cfg!(target_os = "macos"), |d| {
+                        d.child(
+                            p.close_button("host-tools-close", true)
+                                .accessibility_label(tr(zh, "收起主机工具", "Close host tools"))
+                                .on_click(cx.listener(|ws, _, w, cx| ws.toggle_host_tools(w, cx))),
+                        )
+                    }),
             )
             .child(self.host_tools_body(id, w, cx))
     }
@@ -532,6 +553,8 @@ impl Workspace {
             .flex_col()
             .min_h_0()
             .text_color(p.text);
+        // The outer panel keeps its module even while the SSH target is unavailable.
+        let cache = w.use_keyed_state("host-tool-cache", cx, |_, _| state::Cache::default());
         let session = &self.sessions.snapshot["sessions"][id];
         let tab = self
             .sessions
@@ -562,7 +585,6 @@ impl Workspace {
         };
         // The result lifetime is tied to this exact session revision. A closed
         // panel or a reconnected tab never reuses a previous session's data.
-        let cache = w.use_keyed_state("host-tool-cache", cx, |_, _| state::Cache::default());
         let owner = cx.weak_entity();
         let entity = w.use_keyed_state(format!("host-tools-{id}-{revision}"), cx, |w, cx| {
             Tools::new(self, owner, cache, id, revision, w, cx)
@@ -578,6 +600,7 @@ impl Workspace {
                 div()
                     .text_color(p.muted)
                     .text_size(crate::ui::text(12.))
+                    .line_height(crate::ui::text(17.))
                     .truncate()
                     .child(tab["title"].as_str().unwrap_or("SSH").to_owned()),
             )
@@ -603,6 +626,9 @@ impl Workspace {
                         p.icon_button("host-refresh")
                             .ghost()
                             .small()
+                            .w(unit(40.))
+                            .h(unit(28.))
+                            .map(crate::ui::button_tip(tr(zh, "刷新", "Refresh")))
                             .accessibility_label(tr(zh, "刷新", "Refresh"))
                             .disabled(tools.loading)
                             .child(icon("app-refresh", 14., p.muted))
@@ -650,7 +676,9 @@ mod tests {
     use gpui_kit::test::TestWindowExt;
 
     #[gpui_kit::test]
-    fn tools_require_shell_support_and_reset_after_reconnect(cx: &mut gpui_kit::TestAppContext) {
+    fn tools_require_shell_support_and_keep_module_after_reconnect(
+        cx: &mut gpui_kit::TestAppContext,
+    ) {
         let (view, cx, root) = crate::visual::open_workspace(cx);
         cx.update(|w, cx| {
             view.update(cx, |ws, cx| {
@@ -690,8 +718,15 @@ mod tests {
                 cx.notify();
             });
             w.render_frame(cx);
-            assert_eq!(w.find(services).selected(), Some(true));
+            assert_eq!(w.find(("host-module",3usize)).selected(),Some(true));
             w.click("host-tools-handle", cx);
+            assert!(!view.read(cx).sessions.host_tools_open);
+            #[cfg(target_os="macos")]
+            {
+                view.update(cx,|ws,cx|ws.toggle_host_tools(w,cx));
+                w.render_frame(cx);
+                w.click("host-tools-close",cx);
+            }
             assert!(!view.read(cx).sessions.host_tools_open);
         });
         std::fs::remove_dir_all(root).unwrap();

@@ -178,12 +178,16 @@ pub(super) fn capture_copy(app: &mut HeadlessAppContext, view: &Entity<Workspace
     }
 }
 
-struct HostRegion(Entity<Workspace>, bool);
+struct HostRegion {
+    workspace: Entity<Workspace>,
+    filter: Option<&'static str>,
+    fail_attach: bool,
+}
 impl Render for HostRegion {
     fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        self.0.update(cx, |ws, cx| {
-            if std::mem::take(&mut self.1) {
-                Workspace::fail_preview_attach(w, cx);
+        self.workspace.update(cx, |ws, cx| {
+            if self.filter.is_some() || std::mem::take(&mut self.fail_attach) {
+                Workspace::preview_tool_action(self.filter.take(), w, cx);
             }
             div()
                 .size_full()
@@ -221,10 +225,50 @@ pub(super) fn capture_tmux(app: &mut HeadlessAppContext, view: &Entity<Workspace
                 ws.sessions.host_tools_open = true;
                 ws.store.preferences["compactTabBar"] = true.into();
             });
-            let scene = cx.new(|_| HostRegion(view.clone(), false));
+            let scene = cx.new(|_| HostRegion {
+                workspace: view.clone(),
+                filter: None,
+                fail_attach: false,
+            });
             host = Some(scene.clone());
             cx.new(|cx| gpui_kit::base::Root::new(scene, w, cx))
         })
+        .unwrap();
+    app.simulate_window_scale_factor_change(region.into(), 1.25);
+    app.run_until_parked();
+    let host = host.unwrap();
+    app.update_window(region.into(), |_, w, _| w.resize(size(px(320.), px(808.))))
+        .unwrap();
+    app.simulate_window_scale_factor_change(region.into(), 1.25);
+    for (module, query, row, name) in [
+        (0usize, "OpenSSH", Some(1usize), "tools-services-filter"),
+        (1, "18 MiB", None, "tools-containers-filter"),
+        (2, "root", Some(2), "tools-processes-filter"),
+    ] {
+        app.update_window(region.into(), |_, w, cx| {
+            w.render_frame(cx);
+            w.click(("host-module", module), cx);
+            w.render_frame(cx);
+            host.update(cx, |h, cx| {
+                h.filter = Some(query);
+                cx.notify();
+            });
+            w.render_frame(cx);
+        })
+        .unwrap();
+        app.run_until_parked();
+        app.update_window(region.into(), |_, w, cx| {
+            w.render_frame(cx);
+            assert!(w.try_find(("host-tool-row", 0usize)).is_none(), "{name}");
+            if let Some(index) = row {
+                w.click(("host-tool-row", index), cx);
+            }
+            park_mouse(w, cx);
+            capture(dir, name, w, cx);
+        })
+        .unwrap();
+    }
+    app.update_window(region.into(), |_, w, _| w.resize(size(px(1120.), px(720.))))
         .unwrap();
     app.simulate_window_scale_factor_change(region.into(), 1.25);
     app.run_until_parked();
@@ -248,8 +292,8 @@ pub(super) fn capture_tmux(app: &mut HeadlessAppContext, view: &Entity<Workspace
     .unwrap();
     app.update_window(region.into(), |_, w, cx| {
         capture(dir, "tools-tmux-attach-busy", w, cx);
-        host.unwrap().update(cx, |h, cx| {
-            h.1 = true;
+        host.update(cx, |h, cx| {
+            h.fail_attach = true;
             cx.notify()
         });
         w.render_frame(cx);

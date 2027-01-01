@@ -62,7 +62,7 @@ function Tools() {
     <HostToolsWing
       width={320}
       isResizing={false}
-      usesCustomWindowChrome
+      usesCustomWindowChrome={window.fileterm?.platform !== 'darwin'}
       onResizeStart={noop}
       onClose={noop}
       target={target}

@@ -853,6 +853,16 @@ with sync_playwright() as playwright:
                     page.mouse.move(800, 0)
                     rows = page.locator(".host-tools-row-trigger")
                     rows.nth(1).wait_for()
+                    if case_id.endswith("-filter"):
+                        query = {"services": "OpenSSH", "containers": "18 MiB", "processes": "root"}[module]
+                        search = page.locator(".host-tools-controls input")
+                        search.fill(query)
+                        search.blur()
+                        if module == "containers":
+                            page.locator(".host-tools-empty").wait_for()
+                        else:
+                            rows.first.click()
+                            page.locator(".host-tools-detail").wait_for()
                     if case_id.startswith("tools-tmux-attach"):
                         rows.first.click()
                         page.locator(".host-tools-detail button").click()
