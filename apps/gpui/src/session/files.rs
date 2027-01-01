@@ -27,8 +27,9 @@ use crate::ui::unit;
 use actions::Operation;
 pub(super) use actions::set_access;
 use gpui_kit::{
-    Context, Div, Entity, FocusHandle, MouseButton, MouseDownEvent, MouseMoveEvent, Pixels,
-    SharedString, Size, TestSupportExt, UniformListScrollHandle, WeakEntity, Window,
+    AnyWindowHandle, Context, Div, Entity, FocusHandle, MouseButton, MouseDownEvent,
+    MouseMoveEvent, Pixels, SharedString, Size, TestSupportExt, UniformListScrollHandle,
+    WeakEntity, Window,
     component::input::{InputEvent, InputState},
     div,
     prelude::*,
@@ -131,6 +132,9 @@ struct Panel {
     can_quick_delete: bool,
     bookmark_request: u64,
     bookmark_busy: bool,
+    bookmark_confirmation: Option<(AnyWindowHandle, gpui_kit::component::dialog::DialogId)>,
+    #[cfg(test)]
+    bookmark_hold: bool,
     palette: Palette,
     zh: bool,
     ssh: bool,
@@ -293,6 +297,9 @@ impl Panel {
             can_quick_delete: false,
             bookmark_request: 0,
             bookmark_busy: false,
+            bookmark_confirmation: None,
+            #[cfg(test)]
+            bookmark_hold: false,
             panel_height: Pixels::default(),
             palette: ws.palette,
             zh,
