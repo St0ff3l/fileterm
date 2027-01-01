@@ -22,6 +22,26 @@ pub fn app_set_ui_state_item(app: AppHandle, key: String, value: String) -> Resu
     write_ui_state(&app, states)
 }
 
+pub fn app_compare_and_set_ui_state_item(
+    app: AppHandle,
+    key: String,
+    expected: Option<String>,
+    value: String,
+) -> Result<bool, AppError> {
+    let _guard = ui_state_storage_lock();
+    let mut states = read_ui_state(&app)?;
+    if match states.get(&key) {
+        None => expected.is_some(),
+        Some(Value::String(current)) => expected.as_ref() != Some(current),
+        Some(_) => true,
+    } {
+        return Ok(false);
+    }
+    states.insert(key, Value::String(value));
+    write_ui_state(&app, states)?;
+    Ok(true)
+}
+
 pub fn app_remove_ui_state_item(app: AppHandle, key: String) -> Result<(), AppError> {
     let _guard = ui_state_storage_lock();
     let mut states = read_ui_state(&app)?;

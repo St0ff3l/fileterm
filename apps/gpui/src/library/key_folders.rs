@@ -176,8 +176,8 @@ impl Workspace {
             return false;
         }
         let app = self.store.app.clone();
-        let result = match keys::read_state(app.clone()) {
-            Ok(current) if current != self.library.key_tree.state => {
+        let result = match keys::read_state_snapshot(app.clone()) {
+            Ok((_, current)) if current != self.library.key_tree.state => {
                 self.library.apply_key_tree(current);
                 Err(tr(
                     self.zh,
@@ -186,12 +186,26 @@ impl Workspace {
                 )
                 .to_owned())
             }
-            Ok(_) => fileterm_lib::commands::app_set_ui_state_item(
-                app,
+            Ok((expected, _)) => match fileterm_lib::commands::app_compare_and_set_ui_state_item(
+                app.clone(),
                 keys::UI_KEY.into(),
+                expected,
                 next.to_string(),
-            )
-            .map_err(|e| e.to_string()),
+            ) {
+                Ok(true) => Ok(()),
+                Ok(false) => {
+                    if let Ok(current) = keys::read_state(app) {
+                        self.library.apply_key_tree(current);
+                    }
+                    Err(tr(
+                        self.zh,
+                        "文件夹已变化，请刷新后重试",
+                        "Folders changed. Refresh and retry.",
+                    )
+                    .to_owned())
+                }
+                Err(e) => Err(e.to_string()),
+            },
             Err(e) => Err(e.to_string()),
         };
         self.library.key_tree.error = result.err();

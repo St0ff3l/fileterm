@@ -656,6 +656,7 @@ pub fn run() {
             crate::commands::tauri_ipc::app_cancel_ai_chat,
             crate::commands::tauri_ipc::app_get_ui_state_item,
             crate::commands::tauri_ipc::app_set_ui_state_item,
+            crate::commands::tauri_ipc::app_compare_and_set_ui_state_item,
             crate::commands::tauri_ipc::app_remove_ui_state_item,
             crate::commands::tauri_ipc::app_get_terminal_command_history,
             crate::commands::tauri_ipc::app_set_terminal_command_history,

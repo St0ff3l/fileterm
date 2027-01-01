@@ -4,6 +4,9 @@ mod ui_preferences_race;
 #[cfg(test)]
 mod command_template_sparse;
 
+#[cfg(test)]
+mod ui_state_compare_and_set;
+
 // Command contract and behavior tests.
 #[cfg(test)]
 mod ui_state_storage_tests {
@@ -1963,6 +1966,7 @@ mod ui_preferences_tests {
         std::fs::remove_dir_all(root).unwrap();
     }
 
+    #[cfg(feature = "gpui")]
     #[test]
     fn gpui_route_preferences_survive_restart_and_web_cannot_overwrite_them() {
         use crate::runtime::{AppHandle, StandaloneRuntime};

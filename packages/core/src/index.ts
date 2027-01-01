@@ -3269,6 +3269,7 @@ export interface FileTermDesktopApi {
   cancelAiChat(requestId: string): Promise<void>
   getUiStateItem(key: string): Promise<string | null>
   setUiStateItem(key: string, value: string): Promise<void>
+  compareAndSetUiStateItem(key: string, expected: string | null, value: string): Promise<boolean>
   removeUiStateItem(key: string): Promise<void>
   openConnectionManagerWindow(): Promise<void>
   openCommandManagerWindow(): Promise<void>

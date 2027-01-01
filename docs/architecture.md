@@ -46,6 +46,7 @@ GPUI 单独启用 `remote-desktop`，Tauri 通过 `desktop` 启用同一功能�
 - 桌面端的 SVN 仓库连接独立于 SSH 和 FTP。连接保存完整仓库 URL，凭据按规范化后的仓库地址和用户名匹配。向本机 SVN 命令行传递密码时写完即关闭标准输入，不追加换行符。主窗口通过 `app_svn` 使用对应标签的会话，关闭标签时取消操作。
 - 「版本控制」是本机或 SSH 目录对应的工作区标签。主窗口通过 `app_version_control` 传递结构化操作、仓库根目录和可选的 SSH 标签及连接标识。Rust 在本机调用 Git 或 SVN 命令行，远端使用已连接 SSH worker 的独立非交互通道。重连会替换 `sshConnectionId`，旧标签无法再执行操作。两种来源复用工作副本视图和只读 Monaco 差异编辑器。详见 [版本控制与 SVN 连接](./plans/completed/svn-connections.md)。
 - 基于文件的 profile 存储（`profiles.json`）
+- 密钥文件夹和归属保存在 `ssh-key-manager-ui` 状态条目中；Tauri、Web 与 GPUI 对该条目使用运行时条件写入，防止同进程窗口间旧快照覆盖新状态。独立进程不共用此锁。
 - 本地目录浏览
 - 本地文件读写
 - SSH 会话连接

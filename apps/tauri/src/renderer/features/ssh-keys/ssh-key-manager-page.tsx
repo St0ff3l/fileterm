@@ -53,7 +53,9 @@ export function SshKeyManagerPage({
   const [busy, setBusy] = useState(false)
   const [uiStateError, setUiStateError] = useState<string | null>(null)
   const [noteDialog, setNoteDialog] = useState<
-    { mode: 'import' } | { mode: 'edit'; keyId: string; initialNote: string } | null
+    | { mode: 'import'; initialFolderId: string }
+    | { mode: 'edit'; keyId: string; initialNote: string; initialFolderId: string }
+    | null
   >(null)
   const [folders, setFolders] = useState<SshKeyFolder[]>([])
   const [assignments, setAssignments] = useState<Record<string, string>>({})
@@ -76,7 +78,24 @@ export function SshKeyManagerPage({
   const [isCreatingFolder, setIsCreatingFolder] = useState(false)
   const [newFolderName, setNewFolderName] = useState('')
   const uiStateRevisionRef = useRef(0)
+  const uiStateRawRef = useRef<string | null | undefined>(undefined)
   const busyRef = useRef(false)
+
+  const applyUiState = useCallback((raw: string | null) => {
+    const parsed = raw ? (JSON.parse(raw) as Partial<SshKeyManagerUiState>) : {}
+    const nextFolders = Array.isArray(parsed.folders) ? parsed.folders.filter(isSshKeyFolder) : []
+    const nextItemOrder = parsed.itemOrder ?? parsed.keyOrder ?? {}
+    setFolders(nextFolders)
+    setAssignments(parsed.assignments && typeof parsed.assignments === 'object' ? parsed.assignments : {})
+    setItemOrder(nextItemOrder && typeof nextItemOrder === 'object' ? nextItemOrder : {})
+    setActiveFolderId((current) =>
+      current === 'all' || nextFolders.some((folder) => folder.id === current) ? current : 'all'
+    )
+    setExpandedFolderIds(
+      (current) => new Set([...current].filter((id) => nextFolders.some((folder) => folder.id === id)))
+    )
+    uiStateRawRef.current = raw
+  }, [])
 
   useEffect(() => {
     let disposed = false
@@ -84,13 +103,8 @@ export function SshKeyManagerPage({
     void desktopApi
       ?.getUiStateItem(SSH_KEY_MANAGER_UI_STATE)
       .then((raw) => {
-        if (disposed || !raw || revisionAtStart !== uiStateRevisionRef.current) return
-        const parsed = JSON.parse(raw) as Partial<SshKeyManagerUiState>
-        const nextFolders = Array.isArray(parsed.folders) ? parsed.folders.filter(isSshKeyFolder) : []
-        const nextItemOrder = parsed.itemOrder ?? parsed.keyOrder ?? {}
-        setFolders(nextFolders)
-        setAssignments(parsed.assignments && typeof parsed.assignments === 'object' ? parsed.assignments : {})
-        setItemOrder(nextItemOrder && typeof nextItemOrder === 'object' ? nextItemOrder : {})
+        if (disposed || revisionAtStart !== uiStateRevisionRef.current) return
+        applyUiState(raw)
         setUiStateError(null)
       })
       .catch((cause: unknown) => {
@@ -99,20 +113,26 @@ export function SshKeyManagerPage({
     return () => {
       disposed = true
     }
-  }, [desktopApi])
+  }, [applyUiState, desktopApi])
 
   const persistUiState = useCallback(
     async (nextFolders: SshKeyFolder[], nextAssignments: Record<string, string>, nextItemOrder = itemOrder) => {
-      uiStateRevisionRef.current += 1
       try {
-        await desktopApi?.setUiStateItem(
-          SSH_KEY_MANAGER_UI_STATE,
-          JSON.stringify({
-            folders: nextFolders,
-            assignments: nextAssignments,
-            itemOrder: nextItemOrder
-          } satisfies SshKeyManagerUiState)
-        )
+        const expected = uiStateRawRef.current
+        if (!desktopApi || expected === undefined) throw new Error(t.keyFoldersLoading)
+        uiStateRevisionRef.current += 1
+        const next = JSON.stringify({
+          ...(expected ? JSON.parse(expected) : {}),
+          folders: nextFolders,
+          assignments: nextAssignments,
+          itemOrder: nextItemOrder
+        } satisfies SshKeyManagerUiState)
+        if (!(await desktopApi.compareAndSetUiStateItem(SSH_KEY_MANAGER_UI_STATE, expected, next))) {
+          applyUiState(await desktopApi.getUiStateItem(SSH_KEY_MANAGER_UI_STATE))
+          setUiStateError(t.keyFoldersChanged)
+          return false
+        }
+        uiStateRawRef.current = next
         setFolders(nextFolders)
         setAssignments(nextAssignments)
         setItemOrder(nextItemOrder)
@@ -123,7 +143,7 @@ export function SshKeyManagerPage({
         return false
       }
     },
-    [desktopApi, itemOrder]
+    [applyUiState, desktopApi, itemOrder]
   )
 
   const orderOf = useCallback((id: string, fallbackOrder: number) => itemOrder[id] ?? fallbackOrder, [itemOrder])
@@ -277,6 +297,10 @@ export function SshKeyManagerPage({
   const confirmDelete = async () => {
     if (!pendingDelete || busyRef.current) return
     const target = pendingDelete
+    if (target.kind === 'folder' && !folders.some((folder) => folder.id === target.id && folder.name === target.name)) {
+      setDeleteError(t.keyFoldersChanged)
+      return
+    }
     busyRef.current = true
     setBusy(true)
     setDeleteError(null)
@@ -286,7 +310,9 @@ export function SshKeyManagerPage({
         if (assignments[target.id]) {
           const nextAssignments = { ...assignments }
           delete nextAssignments[target.id]
-          await persistUiState(folders, nextAssignments)
+          if (!(await persistUiState(folders, nextAssignments))) {
+            setUiStateError((current) => formatMessage(t.keyDeletedFolderCleanupFailed, { error: current ?? '' }))
+          }
         }
       } else {
         const nextAssignments = { ...assignments }
@@ -546,6 +572,10 @@ export function SshKeyManagerPage({
 
   const handleImport = async (note: string, source: SshKeyImportSource, folderId?: string) => {
     if ((!source.sourcePath && !source.content) || busyRef.current) return
+    if (folderId && !folders.some((folder) => folder.id === folderId)) {
+      setUiStateError(t.keyFoldersChanged)
+      return
+    }
     busyRef.current = true
     setBusy(true)
     try {
@@ -554,7 +584,10 @@ export function SshKeyManagerPage({
         const nextAssignments = { ...assignments }
         if (folderId) nextAssignments[result.key.id] = folderId
         else delete nextAssignments[result.key.id]
-        await persistUiState(folders, nextAssignments)
+        if (!(await persistUiState(folders, nextAssignments))) {
+          setUiStateError((current) => formatMessage(t.keyImportedFolderSaveFailed, { error: current ?? '' }))
+          return
+        }
       }
       setNoteDialog(null)
     } catch {
@@ -567,6 +600,10 @@ export function SshKeyManagerPage({
 
   const handleEditNote = async (keyId: string, note: string, folderId?: string) => {
     if (busyRef.current) return
+    if (folderId && !folders.some((folder) => folder.id === folderId)) {
+      setUiStateError(t.keyFoldersChanged)
+      return
+    }
     busyRef.current = true
     setBusy(true)
     try {
@@ -574,7 +611,10 @@ export function SshKeyManagerPage({
       const nextAssignments = { ...assignments }
       if (folderId) nextAssignments[keyId] = folderId
       else delete nextAssignments[keyId]
-      await persistUiState(folders, nextAssignments)
+      if (!(await persistUiState(folders, nextAssignments))) {
+        setUiStateError((current) => formatMessage(t.keyNoteFolderSaveFailed, { error: current ?? '' }))
+        return
+      }
       setNoteDialog(null)
     } catch {
       // useSshKeyLibrary 已将可展示错误写入 error 状态。
@@ -600,7 +640,7 @@ export function SshKeyManagerPage({
 
   const openNewKeyDialog = () => {
     clearError()
-    setNoteDialog({ mode: 'import' })
+    setNoteDialog({ mode: 'import', initialFolderId: activeFolderId === 'all' ? '' : activeFolderId })
     setIsActionsExpanded(false)
   }
 
@@ -625,7 +665,12 @@ export function SshKeyManagerPage({
       onDelete={() => handleDelete(key.id, key.name)}
       onEdit={() => {
         clearError()
-        setNoteDialog({ mode: 'edit', keyId: key.id, initialNote: key.note ?? '' })
+        setNoteDialog({
+          mode: 'edit',
+          keyId: key.id,
+          initialNote: key.note ?? '',
+          initialFolderId: folderForKey(key.id)
+        })
       }}
     />
   )
@@ -710,9 +755,7 @@ export function SshKeyManagerPage({
         <SshKeyNoteDialog
           errorMessage={error || uiStateError}
           folders={folders}
-          initialFolderId={
-            noteDialog.mode === 'edit' ? folderForKey(noteDialog.keyId) : activeFolderId === 'all' ? '' : activeFolderId
-          }
+          initialFolderId={noteDialog.initialFolderId}
           initialNote={noteDialog.mode === 'edit' ? noteDialog.initialNote : ''}
           isSubmitting={busy}
           mode={noteDialog.mode}
@@ -734,7 +777,7 @@ export function SshKeyManagerPage({
           confirmLabel={t.delete}
           description={
             pendingDelete.kind === 'folder'
-              ? `${t.deleteConfirmPrefix}${pendingDelete.name}${t.deleteConfirmSuffix}`
+              ? formatMessage(t.deleteKeyFolderConfirm, { name: pendingDelete.name })
               : formatMessage(t.deleteKeyDescription, { name: pendingDelete.name })
           }
           isSubmitting={busy}
@@ -775,7 +818,12 @@ export function SshKeyManagerPage({
                       label: t.editKeyNote,
                       action: () => {
                         clearError()
-                        setNoteDialog({ mode: 'edit', keyId: contextKey.id, initialNote: contextKey.note ?? '' })
+                        setNoteDialog({
+                          mode: 'edit',
+                          keyId: contextKey.id,
+                          initialNote: contextKey.note ?? '',
+                          initialFolderId: folderForKey(contextKey.id)
+                        })
                       }
                     },
                     { separator: true },

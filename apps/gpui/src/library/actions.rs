@@ -319,7 +319,7 @@ impl Workspace {
                         let job = if key {
                             ws.store
                                 .runtime
-                                .spawn_blocking(move || super::keys::delete(app, id))
+                                .spawn_blocking(move || super::keys::delete(app, id, zh))
                         } else {
                             ws.store.runtime.spawn(async move {
                                 if proxy {

@@ -259,6 +259,17 @@ pub(super) async fn dispatch(
             let value = required_arg(args, "value")?;
             serialize(shared::app_set_ui_state_item(app.clone(), key, value))
         })(),
+        "app_compare_and_set_ui_state_item" => (|| {
+            let key = required_arg(args, "key")?;
+            let expected = optional_arg(args, "expected")?;
+            let value = required_arg(args, "value")?;
+            serialize(shared::app_compare_and_set_ui_state_item(
+                app.clone(),
+                key,
+                expected,
+                value,
+            ))
+        })(),
         "app_remove_ui_state_item" => match required_arg(args, "key") {
             Ok(key) => serialize(shared::app_remove_ui_state_item(app.clone(), key)),
             Err(e) => Err(e),

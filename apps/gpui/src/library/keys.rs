@@ -24,9 +24,14 @@ pub(super) const UI_KEY: &str = "ssh-key-manager-ui";
 const MAX_KEY_BYTES: usize = 1024 * 1024;
 
 pub(super) fn read_state(app: AppHandle) -> Result<Value, AppError> {
-    match commands::app_get_ui_state_item(app, UI_KEY.into())? {
+    read_state_snapshot(app).map(|(_, state)| state)
+}
+
+pub(super) fn read_state_snapshot(app: AppHandle) -> Result<(Option<String>, Value), AppError> {
+    let raw = commands::app_get_ui_state_item(app, UI_KEY.into())?;
+    let state = match &raw {
         None => Ok(json!({"folders":[],"assignments":{}})),
-        Some(raw) => serde_json::from_str::<Value>(&raw)
+        Some(raw) => serde_json::from_str::<Value>(raw)
             .map_err(|e| AppError::Serialization(e.to_string()))
             .and_then(|value| {
                 if value.is_object()
@@ -39,7 +44,8 @@ pub(super) fn read_state(app: AppHandle) -> Result<Value, AppError> {
                     ))
                 }
             }),
-    }
+    }?;
+    Ok((raw, state))
 }
 
 pub(super) fn folders(state: &Value) -> impl Iterator<Item = (&str, &str)> {
@@ -51,7 +57,7 @@ pub(super) fn folders(state: &Value) -> impl Iterator<Item = (&str, &str)> {
 }
 
 fn assign(app: AppHandle, key: &str, folder: &str) -> Result<(), AppError> {
-    let mut state = read_state(app.clone())?;
+    let (expected, mut state) = read_state_snapshot(app.clone())?;
     if field(&state["assignments"], key) == folder {
         return Ok(());
     }
@@ -66,7 +72,14 @@ fn assign(app: AppHandle, key: &str, folder: &str) -> Result<(), AppError> {
             "The selected key folder no longer exists.".into(),
         ));
     }
-    commands::app_set_ui_state_item(app, UI_KEY.into(), state.to_string())
+    if commands::app_compare_and_set_ui_state_item(app, UI_KEY.into(), expected, state.to_string())?
+    {
+        Ok(())
+    } else {
+        Err(AppError::Command(
+            "Key folders changed. Refresh and retry.".into(),
+        ))
+    }
 }
 
 pub(super) fn list(app: AppHandle) -> Result<super::Loaded, AppError> {
@@ -75,9 +88,18 @@ pub(super) fn list(app: AppHandle) -> Result<super::Loaded, AppError> {
     Ok(super::Loaded::Keys(keys, state))
 }
 
-pub(super) fn delete(app: AppHandle, id: String) -> Result<(), AppError> {
+pub(super) fn delete(app: AppHandle, id: String, zh: bool) -> Result<(), AppError> {
     commands::app_delete_ssh_key(app.clone(), id.clone())?;
-    assign(app, &id, "")
+    assign(app, &id, "").map_err(|error| {
+        AppError::Command(format!(
+            "{}: {error}",
+            tr(
+                zh,
+                "密钥已删除，但清理文件夹归属失败",
+                "The key was deleted, but its folder assignment could not be cleared"
+            )
+        ))
+    })
 }
 
 enum Source {
@@ -91,7 +113,13 @@ enum Change {
     Note(String, String),
 }
 
-fn save_change(app: AppHandle, change: Change, folder: Option<&str>) -> Result<(), AppError> {
+fn save_change(
+    app: AppHandle,
+    change: Change,
+    folder: Option<&str>,
+    zh: bool,
+) -> Result<(), AppError> {
+    let imported = matches!(&change, Change::Import(_));
     let id = match change {
         Change::Note(id, note) => {
             commands::app_update_ssh_key_note(app.clone(), id.clone(), note)?;
@@ -105,7 +133,22 @@ fn save_change(app: AppHandle, change: Change, folder: Option<&str>) -> Result<(
         }
     };
     if let Some(folder) = folder {
-        assign(app, &id, folder)?;
+        assign(app, &id, folder).map_err(|error| {
+            let message = if imported {
+                tr(
+                    zh,
+                    "密钥已导入，但保存文件夹归属失败",
+                    "The key was imported, but its folder assignment could not be saved",
+                )
+            } else {
+                tr(
+                    zh,
+                    "备注已保存，但保存文件夹归属失败",
+                    "The note was saved, but its folder assignment could not be saved",
+                )
+            };
+            AppError::Command(format!("{message}: {error}"))
+        })?;
     }
     Ok(())
 }
@@ -351,10 +394,11 @@ impl KeyDialog {
         self.saving = true;
         cx.notify();
         let app = ws.store.app.clone();
+        let zh = self.zh;
         let job = ws
             .store
             .runtime
-            .spawn_blocking(move || save_change(app, change, folder.as_deref()));
+            .spawn_blocking(move || save_change(app, change, folder.as_deref(), zh));
         let dialog = w.active_dialog(cx);
         cx.spawn_in(w, async move |form, cx| {
             let result = job
@@ -726,7 +770,7 @@ mod tests {
                 content: None,
             })
         };
-        assert!(save_change(app.clone(), import("original"), Some("removed")).is_err());
+        assert!(save_change(app.clone(), import("original"), Some("removed"), false).is_err());
         let inspected =
             fileterm_lib::services::ssh_keys::inspect_file_for_selection(&app, file.clone())
                 .unwrap();
@@ -739,13 +783,13 @@ mod tests {
             json!({"folders":[{"id":"demo","name":"example"}],"assignments":{}}).to_string(),
         )
         .unwrap();
-        save_change(app.clone(), import("second"), Some("demo")).unwrap();
+        save_change(app.clone(), import("second"), Some("demo"), false).unwrap();
         let keys = commands::app_list_ssh_keys(app.clone()).unwrap();
         assert_eq!(keys.len(), 1);
         assert_eq!(keys[0]["note"], "original");
         let id = field(&keys[0], "id");
         assert_eq!(read_state(app.clone()).unwrap()["assignments"][id], "demo");
-        save_change(app.clone(), import("third"), Some("")).unwrap();
+        save_change(app.clone(), import("third"), Some(""), false).unwrap();
         assert!(read_state(app).unwrap()["assignments"][id].is_null());
         drop(store);
         std::fs::remove_dir_all(root).unwrap();

@@ -128,7 +128,10 @@ test('web bridge bootstraps metadata, handles RPC, dispatches WS events & acks t
       if (command === 'app_get_ui_preferences') {
         return { ok: true, status: 200, json: async () => ({ data: { theme: 'fileterm-dark' } }) }
       }
-      if (command === 'app_compare_and_set_terminal_command_history') {
+      if (
+        command === 'app_compare_and_set_terminal_command_history' ||
+        command === 'app_compare_and_set_ui_state_item'
+      ) {
         return { ok: true, status: 200, json: async () => ({ data: true }) }
       }
       if (command === 'app_fail_test') {
@@ -213,6 +216,9 @@ test('web bridge bootstraps metadata, handles RPC, dispatches WS events & acks t
     expected: [],
     entries: [{ command: 'pwd', createdAt: 1 }]
   })
+  assert.equal(await api.compareAndSetUiStateItem('ssh-key-manager-ui', null, '{}'), true)
+  const uiStateCall = fetchCalls.find((call) => call.body?.command === 'app_compare_and_set_ui_state_item')
+  assert.deepEqual(uiStateCall.body.args, { key: 'ssh-key-manager-ui', expected: null, value: '{}' })
 
   const commandOptions = {
     appendCarriageReturn: false,

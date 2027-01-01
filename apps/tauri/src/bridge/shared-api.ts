@@ -241,6 +241,8 @@ export function createSharedDesktopApi(
     cancelAiChat: (requestId: string) => invoke<void>('app_cancel_ai_chat', { requestId }),
     getUiStateItem: (key: string) => invoke<string | null>('app_get_ui_state_item', { key }),
     setUiStateItem: (key: string, value: string) => invoke<void>('app_set_ui_state_item', { key, value }),
+    compareAndSetUiStateItem: (key: string, expected: string | null, value: string) =>
+      invoke<boolean>('app_compare_and_set_ui_state_item', { key, expected, value }),
     removeUiStateItem: (key: string) => invoke<void>('app_remove_ui_state_item', { key }),
     writeDiagnosticLog: (level: 'DEBUG' | 'INFO' | 'WARN' | 'ERROR', scope: string, message: string) =>
       invoke<void>('app_write_diagnostic_log', { level, scope, message }),

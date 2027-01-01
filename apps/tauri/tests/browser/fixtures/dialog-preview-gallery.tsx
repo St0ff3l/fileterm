@@ -1320,6 +1320,11 @@ window.renderPreview = (id, mode, shape) => {
             setUiStateItem: async (key) => {
               if (key === 'ssh-key-manager-ui' && id === 'home-keys-conflict')
                 throw new Error('文件夹已变化，请刷新后重试')
+            },
+            compareAndSetUiStateItem: async (key) => {
+              if (key === 'ssh-key-manager-ui' && id === 'home-keys-conflict')
+                throw new Error('文件夹已变化，请刷新后重试')
+              return true
             }
           }
         : {}),

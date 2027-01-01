@@ -234,6 +234,16 @@ pub fn app_set_ui_state_item(app: AppHandle, key: String, value: String) -> Resu
 }
 
 #[tauri::command]
+pub fn app_compare_and_set_ui_state_item(
+    app: AppHandle,
+    key: String,
+    expected: Option<String>,
+    value: String,
+) -> Result<bool, AppError> {
+    shared::app_compare_and_set_ui_state_item(crate::runtime_app(&app), key, expected, value)
+}
+
+#[tauri::command]
 pub fn app_remove_ui_state_item(app: AppHandle, key: String) -> Result<(), AppError> {
     shared::app_remove_ui_state_item(crate::runtime_app(&app), key)
 }

@@ -841,6 +841,43 @@ async fn history_compare_and_set_rpc_preserves_newer_entries() {
 }
 
 #[tokio::test]
+async fn ui_state_compare_and_set_rpc_rejects_stale_value() {
+    let temp = TempDirGuard::new("fileterm-web-ui-state-cas");
+    let router = build_router(test_state(&temp));
+    let call = |expected: Value, value: &str| {
+        Request::builder()
+            .method("POST")
+            .uri("/api/rpc")
+            .header(HOST, "127.0.0.1:18420")
+            .header(ORIGIN, "http://127.0.0.1:18420")
+            .header("content-type", "application/json")
+            .body(Body::from(
+                serde_json::to_vec(&json!({
+                    "command": "app_compare_and_set_ui_state_item",
+                    "args": {"key": "ssh-key-manager-ui", "expected": expected, "value": value}
+                }))
+                .unwrap(),
+            ))
+            .unwrap()
+    };
+    for (expected, value, result) in [
+        (Value::Null, "first", true),
+        (Value::Null, "stale", false),
+        (json!("first"), "next", true),
+    ] {
+        let response = router.clone().oneshot(call(expected, value)).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let body: Value = serde_json::from_slice(
+            &axum::body::to_bytes(response.into_body(), 4096)
+                .await
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(body["data"], result);
+    }
+}
+
+#[tokio::test]
 async fn proxy_test_rpc_connects_to_the_requested_target() {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     let temp = TempDirGuard::new("fileterm-web-proxy-target");
