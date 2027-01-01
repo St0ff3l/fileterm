@@ -273,7 +273,9 @@ impl Document {
         if w.has_active_dialog(cx) {
             return;
         }
-        if self.open_menu.is_none() && self.search_option(key, cx) {
+        if self.open_menu.is_none()
+            && (self.find_shortcut(&key.key, key.modifiers, w, cx) || self.search_option(key, cx))
+        {
             cx.stop_propagation();
             w.prevent_default();
             return;
@@ -284,21 +286,10 @@ impl Document {
             || (cfg!(target_os = "macos") && key.key == "g" && modifiers == main)
         {
             self.open_menu = None;
-            self.input.update(cx, |input, cx| {
-                if input.search_session().query.is_empty() {
-                    search::open(input, false, false, cx);
-                }
-                let found = if key.modifiers.shift {
-                    input.previous_search_match(cx)
-                } else {
-                    input.next_search_match(cx)
-                };
-                if let Some(range) = found {
-                    input.set_selected_range(range, cx);
-                } else if !input.search_session().open {
-                    search::open(input, false, true, cx);
-                }
-            });
+            if !self.input.read(cx).search_session().is_active() {
+                self.open_find(false, w, cx);
+            }
+            self.find_next(key.modifiers.shift, cx);
             cx.notify();
             cx.stop_propagation();
             w.prevent_default();
@@ -371,6 +362,7 @@ impl Document {
                 return;
             }
             Traditional | Simplified => return self.convert(action == Traditional, w, cx),
+            Find | Replace => return self.open_find(action == Replace, w, cx),
             GoTo => return self.go_to(owner.read(cx).zh, w, cx),
             Undo | Redo if self.undo_ending(action == Redo, cx) => return,
             Whitespace => {
@@ -386,9 +378,6 @@ impl Document {
             _ => {}
         }
         self.input.update(cx, |input, cx| {
-            let keep_query = action == Replace
-                && input.search_session().open
-                && !input.focus_handle(cx).is_focused(w);
             if self.open_menu != Some("preferences") {
                 input.focus(w, cx);
             }
@@ -396,7 +385,7 @@ impl Document {
                 Undo => w.dispatch_action(Box::new(gpui_kit::component::input::Undo), cx),
                 Redo => w.dispatch_action(Box::new(gpui_kit::component::input::Redo), cx),
                 Select => input.select_all(w, cx),
-                Find | Replace => search::open(input, action == Replace, keep_query, cx),
+
                 Wrap => {
                     self.wrap = !self.wrap;
                     input.set_soft_wrap(self.wrap, w, cx);

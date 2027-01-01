@@ -30,6 +30,7 @@ pub(crate) struct Document {
     owner: WeakEntity<Workspace>,
     tab: Option<String>,
     path: String,
+    search: search::Search,
     input: Entity<EditorState>,
     syntax_colors: Rc<Cell<crate::Palette>>,
     original: String,
@@ -99,7 +100,7 @@ impl Workspace {
                         EditorState::new(w, cx)
                             .line_number(true)
                             .tab_size(location::indentation(&contents))
-                            .searchable(true)
+                            .searchable(false)
                             .replaceable(true)
                             .language(language)
                             .show_whitespaces(whitespace)
@@ -137,6 +138,7 @@ impl Workspace {
                         tab,
                         path,
                         input,
+                        search: search::Search::new(w, cx),
                         syntax_colors,
                         original: text,
                         baseline_crlf: crlf,

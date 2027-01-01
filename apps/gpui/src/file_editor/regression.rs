@@ -1,6 +1,8 @@
 use super::{Document, WHITESPACE, controls::Action};
 use crate::{Workspace, visual::open_workspace};
-use gpui_kit::{App, Entity, VisualTestContext, Window, component::WindowExt, test::TestWindowExt};
+use gpui_kit::{
+    App, Entity, Focusable, VisualTestContext, Window, component::WindowExt, test::TestWindowExt,
+};
 use serde_json::json;
 use std::fs;
 
@@ -348,6 +350,7 @@ pub(crate) fn capture_states(
         "find-missing",
         "find-invalid",
         "find-replace",
+        "find-scope",
         "goto",
         "goto-line",
         "goto-offset",
@@ -369,8 +372,16 @@ pub(crate) fn capture_states(
             }
             if state.starts_with("find") {
                 doc.update(cx, |d, cx| {
-                    let action = if state == "find-replace" { Action::Replace } else { Action::Find };
+                    if state == "find-scope" {
+                        d.input.update(cx,|s,cx|s.select_all(w,cx));
+                    }
+                    let action = if matches!(state,"find-replace"|"find-scope") { Action::Replace } else { Action::Find };
                     d.act(action, w, cx);
+                    if state == "find-scope" {
+                        d.toggle_find("l",cx);
+                        d.toggle_find("p",cx);
+                        d.search.fields[1].update(cx,|f,cx|{f.set_value("address",w,cx);f.focus(w,cx);});
+                    }
                     d.input.update(cx, |input, cx| {
                         let query = match state {
                             "find-invalid" => "[",
@@ -379,6 +390,7 @@ pub(crate) fn capture_states(
                         };
                         input.set_search_regex(state == "find-invalid", cx);
                         input.set_search_query(query, true, cx);
+                        d.search.fields[0].update(cx, |f,cx|f.set_value(query,w,cx));
                     });
                 });
             }
@@ -449,12 +461,16 @@ pub(crate) fn capture_states(
             assert_eq!(w.viewport_size(), size(px(1200.), px(800.)));
             if state.starts_with("find") {
                 let search = doc.read(cx).input.read(cx).search_session();
-                assert!(search.open);
-                assert_eq!(search.replace_mode, state == "find-replace");
+                assert!(search.is_active());
+                w.find("find-close");
+                assert_eq!(
+                    search.replace_mode,
+                    matches!(state, "find-replace" | "find-scope")
+                );
                 assert_eq!(search.matcher.is_invalid(), state == "find-invalid");
                 assert_eq!(
                     search.matcher.len(),
-                    usize::from(matches!(state, "find" | "find-replace"))
+                    usize::from(matches!(state, "find" | "find-replace" | "find-scope"))
                 );
             }
             let img = w.render_to_image().unwrap();
@@ -510,9 +526,9 @@ pub(crate) fn capture_states(
             img.save(dir.join(format!("file-editor-{state}.png")))
                 .unwrap();
             if state.starts_with("find") {
-                doc.read(cx).input.clone().update(cx, |s, cx| {
-                    s.close_search(cx);
-                    s.focus(w, cx);
+                doc.update(cx, |d, cx| {
+                    d.close_find(w, cx);
+                    d.input.update(cx, |s, cx| s.set_selected_range(0..0, cx));
                 });
             }
             if state.starts_with("goto") {
@@ -574,8 +590,100 @@ fn search_seeds_and_option_keys(cx: &mut gpui_kit::TestAppContext) {
         assert_eq!(input.read(cx).search_session().query, "absent");
         input.update(cx, |s, cx| s.set_selected_range(5..9, cx));
         doc.update(cx, |d, cx| d.act(Action::Replace, w, cx));
+        assert_eq!(input.read(cx).search_session().query, "absent");
+        input.update(cx, |s, cx| s.focus(w, cx));
+        doc.update(cx, |d, cx| d.act(Action::Replace, w, cx));
         assert_eq!(input.read(cx).search_session().query, "HOST");
         assert!(!doc.read(cx).dirty(cx));
+    });
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[gpui_kit::test]
+fn scoped_replace_tracks_edits_and_undo(cx: &mut gpui_kit::TestAppContext) {
+    let (ws, cx, root) = open_workspace(cx);
+    let original = "foo\nFoo FOO\nfoo";
+    cx.update(|w, cx| {
+        ws.update(cx, |ws, cx| {
+            ws.open_file_editor(None, "test.txt".into(), Ok(original.into()), w, cx)
+        })
+    });
+    cx.run_until_parked();
+    child(&ws, cx, |doc, w, cx| {
+        let input = doc.read(cx).input.clone();
+        input.update(cx, |s, cx| s.set_selected_range(4..12, cx));
+        doc.update(cx, |d, cx| d.open_find(true, w, cx));
+        w.render_frame(cx);
+        w.input("foo", cx);
+        w.render_frame(cx);
+        w.click("l", cx);
+        w.click("p", cx);
+    });
+    cx.run_until_parked();
+    child(&ws, cx, |doc, w, cx| {
+        let input = doc.read(cx).input.clone();
+        assert_eq!(input.read(cx).search_session().query, "foo");
+        doc.read(cx).search.fields[1]
+            .clone()
+            .update(cx, |f, cx| f.set_value("longer", w, cx));
+        w.click("find-all", cx);
+        assert_eq!(input.read(cx).value().as_ref(), "foo\nLonger LONGER\nfoo");
+        doc.update(cx, |d, cx| d.close_find(w, cx));
+        w.render_frame(cx);
+        w.press(
+            if cfg!(target_os = "macos") {
+                "cmd-z"
+            } else {
+                "ctrl-z"
+            },
+            cx,
+        );
+    });
+    cx.run_until_parked();
+    child(&ws, cx, |doc, w, cx| {
+        let input = doc.read(cx).input.clone();
+        assert_eq!(input.read(cx).value().as_ref(), original);
+        input.update(cx, |s, cx| s.set_selected_range(0..3, cx));
+        doc.update(cx, |d, cx| d.open_find(true, w, cx));
+        w.render_frame(cx);
+        w.click("l", cx);
+        input.update(cx, |s, cx| s.replace_ranges([(0..3, "")], w, cx));
+        doc.update(cx, |d, cx| d.replace_hits(true, w, cx));
+        assert_eq!(input.read(cx).value().as_ref(), "\nFoo FOO\nfoo");
+    });
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[gpui_kit::test]
+fn replace_one_selects_first_and_rechecks_busy_state(cx: &mut gpui_kit::TestAppContext) {
+    let (ws, cx, root) = open_workspace(cx);
+    cx.update(|w, cx| {
+        ws.update(cx, |ws, cx| {
+            ws.open_file_editor(None, "test.txt".into(), Ok("foo foo".into()), w, cx)
+        })
+    });
+    cx.run_until_parked();
+    child(&ws, cx, |doc, w, cx| {
+        doc.update(cx, |d, cx| {
+            d.open_find(true, w, cx);
+            d.input
+                .update(cx, |s, cx| s.set_search_query("foo", true, cx));
+            d.search.fields[1].update(cx, |s, cx| s.set_value("bar", w, cx));
+            d.replace_hits(false, w, cx);
+            assert_eq!(d.input.read(cx).selected_range(), 0..3);
+            assert_eq!(d.input.read(cx).value().as_ref(), "foo foo");
+            d.saving = true;
+            d.replace_hits(true, w, cx);
+            assert_eq!(d.input.read(cx).value().as_ref(), "foo foo");
+            d.saving = false;
+            d.replace_hits(false, w, cx);
+            assert_eq!(d.input.read(cx).value().as_ref(), "bar foo");
+            assert_eq!(d.input.read(cx).selected_range(), 4..7);
+        });
+        w.render_frame(cx);
+        w.press("escape", cx);
+        assert!(!doc.read(cx).input.read(cx).search_session().is_active());
+        assert!(doc.read(cx).input.read(cx).focus_handle(cx).is_focused(w));
     });
     fs::remove_dir_all(root).unwrap();
 }

@@ -656,3 +656,5 @@ cargo test --locked --manifest-path apps/tauri/src-tauri/Cargo.toml --no-fail-fa
 第 48 批沿编辑器搜索菜单核对行列和字符偏移跳转，见[入口及验证范围](../../quality/gpui-parity/file-editor.md)。高级搜索和跨平台回归仍待查。
 
 第 49 批修复查找预填和选项快捷键。[查找替换审计](../../quality/gpui-parity/file-editor.md)确认选区范围、保留大小写和历史面板仍有缺口。
+
+第 50 批接入[选区替换和历史面板](../../quality/gpui-parity/file-editor.md)，补充删除选区、撤销和忙碌保护测试。正则方言与多选区复核见 4.20。

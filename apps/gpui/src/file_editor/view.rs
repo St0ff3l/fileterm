@@ -320,7 +320,11 @@ impl Render for Document {
                                 d.child(marker(self.input.clone(), self.crlf, p))
                             }),
                     )
-                    .when(self.minimap, |d| d.child(self.overview(p, cx))),
+                    .when(self.minimap, |d| d.child(self.overview(p, cx)))
+                    .relative()
+                    .when(self.input.read(cx).search_session().is_active(), |d| {
+                        d.child(self.find_panel(p, w, cx))
+                    }),
             )
             .child(
                 div()

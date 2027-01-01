@@ -91,3 +91,13 @@ Monaco 的 `contrib/find/browser/findController.js` 分别处理 `toggleSearchSc
 - 4.19 另列历史与面板反馈。Monaco findWidget.js 延迟 500 毫秒分别记录非空查找词与替换词，contextScopedHistoryWidget.js 按焦点处理上下箭头及 Alt 组合。GPUI 内建面板仅保留上次查询。仍需实现历史导航并实测浮层、焦点和错误状态。
 
 选区安全约束来自 gpui-base 的 `input/editor/decorations.rs` 和 `input/base/state.rs`。RangeDecorationCollection 跟踪 UTF-8 区间，范围被删空后撤销不会恢复标记。范围消失时不能回退到全文。replace_ranges 可一次提交多处编辑，但会主动允许编辑，调用方必须先核对锁定、来源、加载、保存和只读状态。
+
+## 第 50 批 · 选区替换、历史与确认边界
+
+以 main 321d4f8f 的 [file-editor-modal](../../../apps/tauri/src/renderer/features/files/file-editor-modal.tsx) 为入口。复核 Monaco 的 findController、findWidget、findModel、replacePattern、base/common/search 和 history/contextScopedHistoryWidget，分别追到按钮、键盘、编辑命令和历史导航。
+
+- [搜索 → 替换 → 选区开关 → 保留大小写](../../../apps/gpui/src/file_editor/search.rs)。编辑器保留 GPUI 匹配器，取消内建全文替换面板。用跟踪文本编辑的区间过滤匹配，跨行选到下一行第一列时剔除换行。未启用范围和范围已被删空分别处理。关闭或重读会释放区间。
+- [单次及全部替换](../../../apps/gpui/src/file_editor/search/replace.rs)共用写入前检查。重新同步匹配，校验锁定、文件来源、加载保存和可编辑状态。单次先定位，选区等于命中时才写入。一次提交所有编辑。静态替换按连字符或下划线分段保留大小写，正则处理整段、数字捕获、转义及大小写指令。
+- [浮层与历史](../../../apps/gpui/src/file_editor/search/panel.rs)按焦点区分两个输入框，500 毫秒后记录非空内容，去重并跳过当前值。查找错误、无结果、上一个、下一个、关闭返回焦点和只读按钮分别处理。历史限当前文档，不写入磁盘。尚未验证跨窗口历史、输入法组合键及不同平台键盘布局。
+- [回归](../../../apps/gpui/src/file_editor/regression.rs)用三行同名文本检查中间一行大小写转换、全部替换后一次撤销、选区删除后不写入其他行。另测单次定位、保存中拒绝、Esc 焦点恢复。历史和捕获转换另有单元测试。[并排预览](../region-previews/index.html?client=compare&q=file-editor-find)更新四组并新增选区及保留大小写状态。预览选中全文以展示开关，局部边界由测试验证。
+- 4.20 待走查。GPUI 底层仍为 Rust regex，不能等同 JavaScript 的回溯引用和前后查找。范围过滤作用于计数、导航和写入，编辑器底层仍可能高亮范围外命中。零宽、多选区、折叠区和撤销后再次操作须分别验证。面板字符图标与原版 Codicon、字体、焦点色和窄窗折叠仍待视觉验收。

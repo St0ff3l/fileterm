@@ -220,6 +220,7 @@ const captureTargets = {
   'file-editor-find-missing': '.file-editor-window',
   'file-editor-find-invalid': '.file-editor-window',
   'file-editor-find-replace': '.file-editor-window',
+  'file-editor-find-scope': '.file-editor-window',
   'file-editor-dirty': '.file-editor-window',
   'file-editor-saving': '.file-editor-window',
   'file-editor-failure': '.file-editor-window',

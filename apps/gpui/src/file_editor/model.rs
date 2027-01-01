@@ -168,6 +168,9 @@ impl Document {
         if !self.dirty(cx) && self.source_available(cx) {
             match result {
                 Ok(text) => {
+                    if self.input.read(cx).search_session().is_active() {
+                        self.close_find(w, cx);
+                    }
                     self.input.update(cx, |input, cx| {
                         let contents = normalized(&text);
                         input.set_tab_size(location::indentation(&contents), cx);
