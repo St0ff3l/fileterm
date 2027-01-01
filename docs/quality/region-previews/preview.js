@@ -19,6 +19,8 @@ const samples = [
   ['settings-sync', '配置同步'],
   ['settings-agent', 'MCP / CLI 和设置副标签'],
   ['connection-editor', '连接对象分段控件'],
+  ['profile-jump-route', '跳板机 · 重排路径'],
+  ['profile-jump-full', '跳板机 · 无剩余候选'],
   ['close-confirm-danger-hover', '危险操作悬停']
 ]
 

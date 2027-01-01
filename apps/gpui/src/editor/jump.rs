@@ -85,7 +85,11 @@ fn validate(
     }
     for (i, item) in path.ids.iter().enumerate() {
         let Some(id) = item.as_str().filter(|v| !v.trim().is_empty()) else {
-            return Some(tr(zh, "请选择跳板机", "Select a jump host"));
+            return Some(tr(
+                zh,
+                "请为每一跳选择 SSH 连接。",
+                "Choose an SSH connection for each hop.",
+            ));
         };
         if !seen.insert(id) {
             return Some(tr(zh, "跳板机路径存在循环。", "Jump host cycle detected."));
@@ -118,6 +122,15 @@ fn validate(
             .push(profile["name"].as_str().unwrap_or_default().to_owned())
     }
     None
+}
+
+fn route_target(form: &Value, masked: bool, zh: bool) -> &str {
+    form["name"]
+        .as_str()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .or_else(|| form["host"].as_str().filter(|s| !masked && !s.is_empty()))
+        .unwrap_or(tr(zh, "目标服务器", "Target server"))
 }
 
 fn allowed(host: &Value, ids: &[Value], i: usize, own: Option<&str>) -> bool {
@@ -219,15 +232,14 @@ impl Form<'_, '_> {
                 options.push(Choice(id.to_string(), name));
             }
             none |= current.is_empty() && options.is_empty();
-            if current.is_empty() {
-                options.insert(
-                    0,
-                    Choice(
-                        String::new(),
-                        tr(zh, "选择跳板机", "Select jump host").into(),
-                    ),
-                );
-            } else if !options.iter().any(|item| item.0 == current) {
+            options.insert(
+                0,
+                Choice(
+                    String::new(),
+                    tr(zh, "选择一个连接…", "Select a connection…").into(),
+                ),
+            );
+            if !options.iter().any(|item| item.0 == current) {
                 options.push(Choice(
                     current.into(),
                     tr(zh, "连接已不存在", "Missing host").into(),
@@ -333,7 +345,7 @@ impl Form<'_, '_> {
             "Choose saved SSH connections in route order, up to 8 hops.",
         )));
         if none {
-            return body.child(
+            body = body.child(
                 self.hint(tr(
                     zh,
                     "没有可用的跳板机，请先创建另一个 SSH 连接。",
@@ -345,11 +357,10 @@ impl Form<'_, '_> {
         if let Some(error) = route.error {
             return body.child(self.hint(error).text_color(p.danger));
         }
-        let target = form["name"]
-            .as_str()
-            .filter(|s| !s.trim().is_empty())
-            .unwrap_or(tr(zh, "目标", "Target"));
-        route.names.push(target.into());
+        route.names.insert(0, "FileTerm".into());
+        route
+            .names
+            .push(route_target(form, self.mask_addresses, zh).into());
         body.child(
             div()
                 .text_size(text(12.))
@@ -364,6 +375,15 @@ mod tests {
     use super::*;
     use gpui_kit::test::TestWindowExt;
     use serde_json::json;
+
+    #[test]
+    fn unnamed_target_respects_address_mask() {
+        let mut target = json!({"name":"   ","host":"target.example"});
+        assert_eq!(route_target(&target, false, false), "target.example");
+        assert_eq!(route_target(&target, true, false), "Target server");
+        target["name"] = "  Production ".into();
+        assert_eq!(route_target(&target, true, false), "Production");
+    }
 
     fn profiles() -> Vec<Value> {
         (0..9).map(|i|json!({"type":"ssh","name":format!("H{i}"),"id":format!("hop{i}"),"port":22,"host":"example.invalid"})).collect()
@@ -424,6 +444,44 @@ mod tests {
                 .unwrap()
                 .contains("cycle")
         );
+    }
+
+    #[gpui_kit::test]
+    fn refreshed_hosts_replace_open_draft_choices(cx: &mut gpui_kit::TestAppContext) {
+        let (view, cx, root) = crate::visual::open_workspace(cx);
+        cx.update(|w, cx| {
+            view.update(cx, |ws, cx| {
+                ws.store.profiles = profiles()[..1].to_vec();
+                ws.edit_profile(None, false, w, cx);
+            });
+            w.render_frame(cx);
+            w.click("editor-section-network", cx);
+            w.render_frame(cx);
+            w.click("editor-route-jump", cx);
+            w.render_frame(cx);
+        });
+        cx.run_until_parked();
+        cx.update(|w, cx| {
+            view.update(cx, |ws, cx| {
+                ws.store.profiles = profiles()[1..3].to_vec();
+                cx.notify();
+            });
+            w.render_frame(cx);
+            w.click("editor-select-jump0", cx);
+        });
+        cx.run_until_parked();
+        cx.update(|w, cx| {
+            w.render_frame(cx);
+            w.click(("dropdown-option", 2usize), cx);
+        });
+        cx.run_until_parked();
+        cx.update(|_, cx| {
+            assert_eq!(
+                view.read(cx).editor.as_ref().unwrap().form["jumpProfileIds"],
+                json!(["hop2"])
+            );
+        });
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[gpui_kit::test]

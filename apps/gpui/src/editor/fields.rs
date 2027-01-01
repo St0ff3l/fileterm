@@ -479,9 +479,10 @@ impl Form<'_, '_> {
             .position(|item| item.0 == value)
             .or_else(|| (!serial && value.is_empty() && !items.is_empty()).then_some(0));
         let view = self.cx.weak_entity();
-        // SelectState captures its options on creation. Refresh group labels and
+        // SelectState captures its options on creation. Refresh group and host labels and
         // selection when a snapshot or a locale change replaces the option set.
-        let picker_key = if key == "group" {
+        let hop = super::jump::slot(key);
+        let picker_key = if key == "group" || hop.is_some() || key == "desktopSshProfileId" {
             use std::hash::{DefaultHasher, Hash, Hasher};
             let mut signature = DefaultHasher::new();
             for Choice(id, label) in &items {
@@ -526,12 +527,11 @@ impl Form<'_, '_> {
                     }
                 })
                 .detach();
-                SelectState::new(
-                    MenuItems::from(items),
-                    index.map(MenuItems::index),
-                    window,
-                    cx,
-                )
+                let mut menu = MenuItems::from(items);
+                if hop.is_some() {
+                    menu.disable_empty();
+                }
+                SelectState::new(menu, index.map(MenuItems::index), window, cx)
             },
         );
         let aria_label = if serial {
@@ -591,7 +591,10 @@ impl Form<'_, '_> {
         let select = crate::ui::select::form_field(
             &state,
             self.palette,
-            aria_label,
+            hop.map_or_else(
+                || SharedString::from(aria_label),
+                |i| format!("{} {}", tr(self.zh, "跳板机", "Jump host"), i + 1).into(),
+            ),
             placeholder,
             self.editor.busy()
                 || (serial && self.editor.serial_picker_disabled())

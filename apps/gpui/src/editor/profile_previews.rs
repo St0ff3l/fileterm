@@ -29,6 +29,10 @@ pub(crate) fn capture(
             view.update(cx, |ws, cx| {
                 let e = ws.editor.as_mut().unwrap();
                 e.form = original.clone();
+                if name.starts_with("profile-jump-") {
+                    e.section = "general";
+                    ws.store.profiles = data["jumpHosts"].as_array().unwrap().clone();
+                }
                 e.form
                     .as_object_mut()
                     .unwrap()
@@ -64,6 +68,23 @@ pub(crate) fn capture(
         };
         match name {
             "profile-ssh" | "profile-alias" => {}
+            "profile-jump-route" | "profile-jump-full" => {
+                step(|w, cx| w.click("editor-section-network", cx));
+                step(|w, cx| w.click("editor-route-jump", cx));
+                step(|w, cx| w.click("editor-select-jump0", cx));
+                step(|w, cx| w.click(("dropdown-option", 2usize), cx));
+                step(|w, cx| w.click("editor-add-jump", cx));
+                step(|w, cx| w.click("editor-select-jump1", cx));
+                step(|w, cx| {
+                    assert!(w.try_find(("dropdown-option", 2usize)).is_none());
+                    w.click(("dropdown-option", 1usize), cx);
+                });
+                step(|w, cx| w.click("jump-up-1", cx));
+                if name == "profile-jump-full" {
+                    step(|w, cx| w.click("editor-add-jump", cx));
+                }
+                step(|w, cx| w.blur(cx));
+            }
             "profile-tags" | "profile-tagged" => {
                 step(|w, cx| w.click("editor-tags-shell", cx));
                 step(|w, cx| w.input("pro", cx));
@@ -161,6 +182,17 @@ pub(crate) fn capture(
         app.update(|cx| {
             let e = view.read(cx).editor.as_ref().unwrap();
             match name {
+                "profile-jump-route" => assert_eq!(
+                    e.payload(false).unwrap()["jumpProfileIds"],
+                    serde_json::json!(["edge", "relay"])
+                ),
+                "profile-jump-full" => {
+                    assert_eq!(
+                        e.form["jumpProfileIds"],
+                        serde_json::json!(["edge", "relay", ""])
+                    );
+                    assert!(e.payload(false).is_err());
+                }
                 "profile-low" => assert!(e.show_low_resource_help && e.low_resource()),
                 "profile-vendor" | "profile-auto" => {
                     assert_eq!(e.form["networkDeviceVendor"], "cisco")
@@ -189,6 +221,7 @@ pub(crate) fn capture(
             ws.store.folders = folders;
             let e = ws.editor.as_mut().unwrap();
             e.form = original;
+            e.section = "general";
             e.drafts.clear();
             e.endpoints.clear();
             e.endpoint_version.clear();

@@ -43,3 +43,9 @@ GPUI `editor/draft/tests.rs` 的 `every_protocol_pair_round_trips_the_original_d
 [回归测试](../../../apps/gpui/src/editor/draft/tests.rs)断言测试和保存的提交值。[双端预览](../region-previews/index.html?client=compare&q=profile-ftps)使用合成指纹，展示改主机后的表单。未连接外部服务器，未实测证书不匹配的握手。
 
 Tauri [表单校验](../../../apps/tauri/src/renderer/features/connections/connection-modal-utils.ts)接受带或不带末尾填充的 Base64。两端共用的 [FTPS 解析器](../../../crates/fileterm-runtime/src/sessions/ftp/transport.rs)现在对 43 字符使用无填充解码，仍要求解码后恰好 32 字节。[格式测试](../../../crates/fileterm-runtime/src/sessions/ftp/tests/mod.rs)覆盖两种编码、十六进制与截断输入。
+
+## 第 83 批 SSH 多跳草稿
+
+- 从 [Tauri 网络页](../../../apps/tauri/src/renderer/features/connections/connection-network-section.tsx) 选择 Relay、追加 Edge、上移第二跳。对照 [GPUI 路径解析](../../../apps/gpui/src/editor/jump.rs)和[选择器缓存](../../../apps/gpui/src/editor/fields.rs)，打开草稿后替换连接快照也可选新主机。占位项禁选，目标名称去空白，隐藏地址时不回显原始主机。
+- [实机渲染用例](../../../apps/gpui/src/editor/profile_previews.rs)检查提交参数依次为 Edge、Relay。再加空跳时同时显示候选耗尽和必选提示，阻止生成请求。使用合成连接，未发起 SSH。
+- 待单独核对网络页条件。跳板开启时 Tauri 保留代理入口，GPUI 隐藏。非 Windows 下 GPUI 的网卡服务仍注册，需区分已有绑定和空草稿。

@@ -15,7 +15,9 @@
     "profile-sftp",
     "profile-ftp",
     "profile-ftp-auth",
-    "profile-ftps"
+    "profile-ftps",
+    "profile-jump-route",
+    "profile-jump-full"
   ],
   "tags": ["Production", "Linux", "Proxmox", "Staging"],
   "aliases": [
@@ -32,6 +34,10 @@
       "user": "tester",
       "port": 22
     }
+  ],
+  "jumpHosts": [
+    { "id": "edge", "type": "ssh", "name": "Edge", "host": "edge.example", "port": 22 },
+    { "id": "relay", "type": "ssh", "name": "Relay", "host": "relay.example", "port": 2222 }
   ],
   "fields": {
     "name": "Production",

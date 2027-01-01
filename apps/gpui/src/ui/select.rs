@@ -72,6 +72,14 @@ impl From<Vec<Choice>> for MenuItems {
 }
 
 impl MenuItems {
+    pub(crate) fn disable_empty(&mut self) {
+        for item in &mut self.options {
+            if item.value().is_empty() {
+                item.1 = true;
+            }
+        }
+    }
+
     pub(crate) fn index(index: usize) -> IndexPath {
         IndexPath::new(0).section(index)
     }
@@ -493,7 +501,7 @@ pub(crate) struct Trigger {
 pub(crate) fn form_field<T: Into<SharedString>>(
     picker: &Entity<Picker>,
     palette: Palette,
-    label: &'static str,
+    label: impl Into<SharedString>,
     placeholder: T,
     disabled: bool,
 ) -> Trigger {

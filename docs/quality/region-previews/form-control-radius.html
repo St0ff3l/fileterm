@@ -479,6 +479,18 @@
           </div>
         </div>
         <div class="field">
+          <label for="jump-select">跳板机 1 <span class="token">禁用占位项</span></label>
+          <div class="ft-select-shell">
+            <span class="ft-select-shell__value" aria-hidden="true">选择一个连接…</span>
+            <select id="jump-select">
+              <option value="" disabled selected>选择一个连接…</option>
+              <option value="edge">Edge (edge.example:22)</option>
+              <option value="relay">Relay (relay.example:2222)</option>
+            </select>
+            <span class="ft-select-shell__icon" aria-hidden="true"></span>
+          </div>
+        </div>
+        <div class="field">
           <label for="remote-path">文本区域 <span class="token">--radius-sm · 4px</span></label>
           <textarea id="remote-path" class="ft-textarea" readonly>/srv/projects/demo</textarea>
         </div>
@@ -793,8 +805,10 @@
       </div>
     </main>
     <script>
-      document.querySelector('#native-select').addEventListener('change', (event) => {
-        event.target.previousElementSibling.textContent = event.target.selectedOptions[0].text
+      document.querySelectorAll('#native-select, #jump-select').forEach((select) => {
+        select.addEventListener('change', () => {
+          select.previousElementSibling.textContent = select.selectedOptions[0].text
+        })
       })
       document.querySelectorAll('.ft-subtab-bar').forEach((bar) => {
         bar.addEventListener('click', (event) => {

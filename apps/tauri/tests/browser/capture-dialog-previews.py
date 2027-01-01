@@ -266,7 +266,23 @@ def show_profile_case(page, case_id):
     def segment(title):
         page.locator(".ft-segmented-control__option").filter(has_text=title).click()
 
-    if state in ("tags", "tagged"):
+    if state.startswith("jump-"):
+        page.locator(".ssh-modal-nav button").filter(has_text="网络与代理").click()
+        page.get_by_text("经跳板机", exact=True).click()
+        hops = page.locator(".ssh-jump-hop select")
+        add = page.locator(".ssh-jump-hop__add")
+        hops.first.select_option("relay")
+        add.click()
+        assert hops.nth(1).locator("option").all_text_contents() == ["选择一个连接…", "Edge (edge.example:22)"]
+        hops.nth(1).select_option("edge")
+        page.locator(".ssh-jump-hop__action").nth(3).click()
+        assert page.locator(".ssh-jump-route li").all_text_contents() == ["FileTerm", "Edge", "Relay", "Production"]
+        if state == "jump-full":
+            add.click()
+            assert hops.nth(2).locator("option:disabled").count() == 1
+            assert page.locator(".ssh-jump-hops__feedback .network-field-hint--warning").count() == 2
+            assert not page.locator(".ssh-jump-route").count()
+    elif state in ("tags", "tagged"):
         field = page.locator(".ft-tag-input__field")
         field.fill("pro")
         field.press("ArrowDown")

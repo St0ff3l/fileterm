@@ -222,14 +222,16 @@ function AuthPreview({ id }) {
   )
 }
 
-function ProfilePreview() {
+function ProfilePreview({ id }) {
   const [form, setForm] = React.useState({ ...defaultForm, ...editorRegions.fields, group: t.defaultGroup })
   return (
     <ConnectionModal
       standalone
       mode="create"
       groupOptions={[t.defaultGroup]}
-      profiles={[{ ...svnProfile, tags: editorRegions.tags }]}
+      profiles={
+        id.startsWith('profile-jump-') ? editorRegions.jumpHosts : [{ ...svnProfile, tags: editorRegions.tags }]
+      }
       form={form}
       setForm={setForm}
       connectionDefaults={DEFAULT_SSH_CONNECTION_DEFAULTS}
@@ -264,7 +266,7 @@ function renderContent(id, theme) {
   }
   if (id.startsWith('desktop-')) return <DesktopPreview key={id} id={id} />
   if (authRegions.scenes.includes(id)) return <AuthPreview id={id} />
-  if (editorRegions.scenes.includes(id)) return <ProfilePreview />
+  if (editorRegions.scenes.includes(id)) return <ProfilePreview id={id} />
   if (id.startsWith('tool-') || id.startsWith('tasks-')) return <ToolPreview id={id} />
   if (id.startsWith('home-')) {
     const background = id.startsWith('home-background')
