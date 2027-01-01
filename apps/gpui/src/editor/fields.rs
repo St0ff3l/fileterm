@@ -432,6 +432,16 @@ impl Form<'_, '_> {
     }
 
     pub fn choices(&mut self, key: &'static str, label: &'static str, items: Vec<Choice>) -> Div {
+        self.choices_with_disabled(key, label, items, super::jump::slot(key).map(|_| ""))
+    }
+
+    pub(super) fn choices_with_disabled(
+        &mut self,
+        key: &'static str,
+        label: &'static str,
+        items: Vec<Choice>,
+        disabled: Option<&str>,
+    ) -> Div {
         let serial = key == "endpoint" && self.editor.form["type"] == "serial";
         // The disabled empty device option has value "". It only matches an
         // empty path. A manually typed, unmatched path uses the prompt.
@@ -482,16 +492,18 @@ impl Form<'_, '_> {
         // SelectState captures its options on creation. Refresh group and host labels and
         // selection when a snapshot or a locale change replaces the option set.
         let hop = super::jump::slot(key);
-        let picker_key = if key == "group" || hop.is_some() || key == "desktopSshProfileId" {
-            use std::hash::{DefaultHasher, Hash, Hasher};
-            let mut signature = DefaultHasher::new();
-            for Choice(id, label) in &items {
-                (id, label).hash(&mut signature);
-            }
-            format!("{}-{}", self.key(key), signature.finish()).into()
-        } else {
-            self.key(key)
-        };
+        let picker_key =
+            if matches!(key, "group" | "desktopSshProfileId" | "adapterId") || hop.is_some() {
+                use std::hash::{DefaultHasher, Hash, Hasher};
+                let mut signature = DefaultHasher::new();
+                disabled.hash(&mut signature);
+                for Choice(id, label) in &items {
+                    (id, label).hash(&mut signature);
+                }
+                format!("{}-{}", self.key(key), signature.finish()).into()
+            } else {
+                self.key(key)
+            };
         let state = self.window.use_keyed_state(
             picker_key,
             self.cx,
@@ -528,8 +540,8 @@ impl Form<'_, '_> {
                 })
                 .detach();
                 let mut menu = MenuItems::from(items);
-                if hop.is_some() {
-                    menu.disable_empty();
+                if let Some(value) = disabled {
+                    menu.disable_value(value);
                 }
                 SelectState::new(menu, index.map(MenuItems::index), window, cx)
             },

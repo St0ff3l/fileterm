@@ -223,7 +223,12 @@ function AuthPreview({ id }) {
 }
 
 function ProfilePreview({ id }) {
-  const [form, setForm] = React.useState({ ...defaultForm, ...editorRegions.fields, group: t.defaultGroup })
+  const [form, setForm] = React.useState({
+    ...defaultForm,
+    ...editorRegions.fields,
+    group: t.defaultGroup,
+    ...(id === 'profile-interface-import' ? { sshNetworkInterface: editorRegions.binding } : {})
+  })
   return (
     <ConnectionModal
       standalone

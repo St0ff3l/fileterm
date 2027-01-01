@@ -266,7 +266,13 @@ def show_profile_case(page, case_id):
     def segment(title):
         page.locator(".ft-segmented-control__option").filter(has_text=title).click()
 
-    if state.startswith("jump-"):
+    if state == "interface-import":
+        page.locator(".ssh-modal-nav button").filter(has_text="网络与代理").click()
+        adapter = page.locator("#ssh-outbound-interface")
+        assert adapter.input_value() == "v4"
+        assert adapter.locator("option:checked").is_disabled()
+        assert not page.locator(".network-interface-refresh").count()
+    elif state.startswith("jump-"):
         page.locator(".ssh-modal-nav button").filter(has_text="网络与代理").click()
         page.get_by_text("经跳板机", exact=True).click()
         hops = page.locator(".ssh-jump-hop select")

@@ -61,6 +61,16 @@ fn resolve(form: &Value, id: Option<&str>, profiles: &[Value], zh: bool) -> Path
     path
 }
 
+pub(super) fn proxy_conflict(form: &Value, hops: &[Value], zh: bool) -> Option<&'static str> {
+    (!hops.is_empty() && proxy_mode(form) != "none").then(|| {
+        tr(
+            zh,
+            "目标连接不能同时配置代理和跳板机。",
+            "Remove the target's proxy before using a jump host.",
+        )
+    })
+}
+
 fn validate(
     path: &mut Path,
     form: &Value,
@@ -76,12 +86,8 @@ fn validate(
             "Use at most eight jump hosts.",
         ));
     }
-    if !path.ids.is_empty() && proxy_mode(form) != "none" {
-        return Some(tr(
-            zh,
-            "目标连接不能同时配置代理和跳板机。",
-            "Remove the target's proxy before using a jump host.",
-        ));
+    if let Some(error) = proxy_conflict(form, &path.ids, zh) {
+        return Some(error);
     }
     for (i, item) in path.ids.iter().enumerate() {
         let Some(id) = item.as_str().filter(|v| !v.trim().is_empty()) else {
@@ -192,8 +198,7 @@ impl Form<'_, '_> {
         let selected = &route.ids;
         let form = &self.editor.form;
         let blocked = selected.is_empty()
-            && (proxy_mode(form) != "none"
-                || !form["sshNetworkInterface"].is_null()
+            && (!form["sshNetworkInterface"].is_null()
                 || self.editor.route_mode() != "inherit"
                 || !self.editor.base_rule().is_null());
         let mut body = self
@@ -202,8 +207,8 @@ impl Form<'_, '_> {
         if blocked {
             return body.child(self.hint(tr(
                 zh,
-                "选择跳板机前请先取消当前代理、网络接口绑定或线路策略。",
-                "Remove the proxy, interface binding or route policy before selecting a jump host.",
+                "选择跳板机前请先取消网络接口绑定或线路策略。",
+                "Remove the interface binding or route policy before selecting a jump host.",
             )));
         }
         if selected.is_empty() {

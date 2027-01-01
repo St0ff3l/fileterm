@@ -52,6 +52,8 @@
 
 第 83 批补查 [2.02 SSH 多跳草稿](editor-drafts.md)。核对候选刷新、占位项、重排后提交顺序及空跳拦截。新增[重排](../region-previews/index.html?client=compare&q=profile-jump-route)和[候选耗尽](../region-previews/index.html?client=compare&q=profile-jump-full)，共 497 组。
 
+第 84 批补查 [2.02 导入 Windows 网卡绑定](editor-drafts.md)。非 Windows 端可清除旧绑定，无绑定时隐藏网卡入口。新增[对比](../region-previews/index.html?client=compare&q=profile-interface-import)，共 498 组。
+
 ## 路径计数
 
 [返回原清单](README.md) · 第 60 批。每行是一条可复走的路径，链接指向源码与证据。✓ 表示该列有对应证据，— 表示尚未确认或未单独记录。测试与截图仅覆盖链接内列出的状态。待实机涵盖三端，任何单列都不表示整条路径完成。

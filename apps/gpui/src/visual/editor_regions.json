@@ -17,8 +17,10 @@
     "profile-ftp-auth",
     "profile-ftps",
     "profile-jump-route",
-    "profile-jump-full"
+    "profile-jump-full",
+    "profile-interface-import"
   ],
+  "binding": { "adapterId": "v4", "displayName": "Ethernet" },
   "tags": ["Production", "Linux", "Proxmox", "Staging"],
   "aliases": [
     {

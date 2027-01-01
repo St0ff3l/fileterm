@@ -491,6 +491,17 @@
           </div>
         </div>
         <div class="field">
+          <label for="adapter-select">SSH 出站网卡 <span class="token">导入的绑定不可用</span></label>
+          <div class="ft-select-shell">
+            <span class="ft-select-shell__value" aria-hidden="true">Ethernet</span>
+            <select id="adapter-select">
+              <option value="">系统默认</option>
+              <option value="v4" disabled selected>Ethernet</option>
+            </select>
+            <span class="ft-select-shell__icon" aria-hidden="true"></span>
+          </div>
+        </div>
+        <div class="field">
           <label for="remote-path">文本区域 <span class="token">--radius-sm · 4px</span></label>
           <textarea id="remote-path" class="ft-textarea" readonly>/srv/projects/demo</textarea>
         </div>
@@ -805,7 +816,7 @@
       </div>
     </main>
     <script>
-      document.querySelectorAll('#native-select, #jump-select').forEach((select) => {
+      document.querySelectorAll('#native-select, #jump-select, #adapter-select').forEach((select) => {
         select.addEventListener('change', () => {
           select.previousElementSibling.textContent = select.selectedOptions[0].text
         })

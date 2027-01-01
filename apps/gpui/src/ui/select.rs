@@ -72,9 +72,9 @@ impl From<Vec<Choice>> for MenuItems {
 }
 
 impl MenuItems {
-    pub(crate) fn disable_empty(&mut self) {
+    pub(crate) fn disable_value(&mut self, value: &str) {
         for item in &mut self.options {
-            if item.value().is_empty() {
+            if item.value() == value {
                 item.1 = true;
             }
         }

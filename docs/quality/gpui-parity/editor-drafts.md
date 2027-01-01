@@ -48,4 +48,9 @@ Tauri [表单校验](../../../apps/tauri/src/renderer/features/connections/conne
 
 - 从 [Tauri 网络页](../../../apps/tauri/src/renderer/features/connections/connection-network-section.tsx) 选择 Relay、追加 Edge、上移第二跳。对照 [GPUI 路径解析](../../../apps/gpui/src/editor/jump.rs)和[选择器缓存](../../../apps/gpui/src/editor/fields.rs)，打开草稿后替换连接快照也可选新主机。占位项禁选，目标名称去空白，隐藏地址时不回显原始主机。
 - [实机渲染用例](../../../apps/gpui/src/editor/profile_previews.rs)检查提交参数依次为 Edge、Relay。再加空跳时同时显示候选耗尽和必选提示，阻止生成请求。使用合成连接，未发起 SSH。
-- 待单独核对网络页条件。跳板开启时 Tauri 保留代理入口，GPUI 隐藏。非 Windows 下 GPUI 的网卡服务仍注册，需区分已有绑定和空草稿。
+
+## 第 84 批 SSH 网络入口与冲突恢复
+
+- [Tauri 新建选路](../../../apps/tauri/src/renderer/features/proxies/ssh-route-form-entry.tsx) → [手动网卡](../../../apps/tauri/src/renderer/features/connections/connection-network-interface.tsx) 对照 [GPUI 注册](../../../apps/gpui/src/services/mod.rs)、[选路](../../../apps/gpui/src/editor/routing/view.rs)和[网卡](../../../apps/gpui/src/editor/interfaces.rs)。Windows 注册枚举服务，新建直连的线路策略先于已有绑定。其余平台不为新建连接提供无效刷新，已有 Windows 绑定显示名称和不可用提示，选择系统默认后清除。已有连接保留线路刷新。
+- [Tauri 路径解析](../../../apps/tauri/src/renderer/app/ssh-jump-route.ts) → [GPUI 网络页](../../../apps/gpui/src/editor/network.rs) → [请求组装](../../../apps/gpui/src/editor/draft.rs)。跳板模式保留目标代理入口，目标代理与跳板同时存在时页面和请求共用冲突判断。取消目标代理后仍提交原跳板列表。首跳主机自身代理另行校验。
+- [导入绑定](../region-previews/index.html?client=compare&q=profile-interface-import)使用合成 Ethernet。浏览器检查已选项禁用与刷新入口隐藏，GPUI 测试真实点击清除并检查字段消失。另用注入数据验证有网卡服务时的刷新和线路提交。Windows 实际网卡及 Linux 桌面待实机。

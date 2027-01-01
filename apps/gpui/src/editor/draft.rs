@@ -644,7 +644,11 @@ impl Editor {
             }
         }
         if form["type"] == "ssh" {
-            if network::jumps(&form)
+            let hops = network::jumps(&form);
+            if let Some(error) = super::jump::proxy_conflict(&form, &hops, zh) {
+                return Err(error.into());
+            }
+            if hops
                 .iter()
                 .any(|hop| hop.as_str().is_none_or(|s| s.trim().is_empty()))
             {

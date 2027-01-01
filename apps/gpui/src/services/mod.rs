@@ -4,7 +4,6 @@ pub(crate) mod terminal;
 use crate::{
     Workspace,
     editor::{
-        interfaces::NetworkInterfaces,
         routing::{Request, RouteService},
         shared_routes::EditSavedRoute,
     },
@@ -14,7 +13,8 @@ use fileterm_lib::commands;
 use gpui_kit::App;
 
 pub(crate) fn register(cx: &mut App) {
-    cx.set_global(NetworkInterfaces(|| {
+    #[cfg(windows)]
+    cx.set_global(crate::editor::interfaces::NetworkInterfaces(|| {
         commands::app_list_ssh_network_interfaces()
             .map_err(|e| e.to_string())?
             .into_iter()

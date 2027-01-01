@@ -1,6 +1,7 @@
 use super::super::{
     Choice,
     fields::{Form, row},
+    interfaces::NetworkInterfaces,
     network::{ROUTE_SLOTS, candidates, jumps},
 };
 use super::{
@@ -138,7 +139,7 @@ impl Form<'_, '_> {
                 .text_color(p.faint).line_height(text(17.4))
                 .flex_grow(1.).flex_basis(unit(200.)).min_w_0(),
             )
-            .child(
+            .when(existing || self.cx.try_global::<NetworkInterfaces>().is_some(), |heading| heading.child(
                 self.network_action(
                     "editor-route-refresh",
                     tr(zh, "刷新列表", "Refresh list"),
@@ -150,7 +151,7 @@ impl Form<'_, '_> {
                     view.refresh_interfaces(cx);
                     view.run_route(Action::Read, cx);
                 })),
-            );
+            ));
         let mut body = self
             .network_group(tr(zh, "SSH 连接出口", "SSH connection route"))
             .child(heading);

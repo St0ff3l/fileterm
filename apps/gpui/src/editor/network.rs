@@ -366,14 +366,14 @@ impl Form<'_, '_> {
             route && (self.editor.route_mode() != "inherit" || !self.editor.base_rule().is_null());
         if ssh {
             body = body.child(self.jump_hosts());
-            if !custom_route {
+            if route {
+                body = body.child(self.route_policy());
+            }
+            if !custom_route && (!route || !form["sshNetworkInterface"].is_null()) {
                 body = body.children(self.outbound_interface());
             }
         }
-        if route {
-            body = body.child(self.route_policy());
-        }
-        if selected.is_empty() && !through_ssh && !custom_route {
+        if !through_ssh && !custom_route {
             body = body.child(self.proxy(route));
         }
         if ssh {
@@ -424,6 +424,7 @@ mod tests {
     fn network_dialog_and_routing_switch(cx: &mut gpui_kit::TestAppContext) {
         let (view, cx, root) = crate::visual::open_workspace(cx);
         cx.update(|w, cx| {
+            cx.set_global(crate::editor::interfaces::NetworkInterfaces(|| Ok(vec![])));
             view.update(cx, |ws, cx| ws.edit_profile(None, false, w, cx));
             w.render_frame(cx);
             w.click("editor-section-network", cx);
@@ -434,7 +435,20 @@ mod tests {
             assert!((route.right() - refresh.right()).abs() <= unit(1.));
             assert!(route.size.width > unit(550.));
             w.click("editor-route-jump", cx);
-            assert!(w.try_find("editor-new-proxy").is_none());
+            w.render_frame(cx);
+            w.find("editor-new-proxy");
+            view.update(cx, |ws, _| {
+                let e = ws.editor.as_mut().unwrap();
+                e.change("jumpProfileIds", json!(["relay"]));
+                e.change("proxyMode", "custom".into());
+                e.change("proxyHost", "proxy.example".into());
+                assert!(e.payload(false).unwrap_err().contains("proxy"));
+                e.change("proxyMode", "none".into());
+                assert_eq!(
+                    e.payload(false).unwrap()["jumpProfileIds"],
+                    json!(["relay"])
+                );
+            });
             w.click("editor-route-direct", cx);
             w.click("editor-new-proxy", cx);
             w.render_frame(cx);

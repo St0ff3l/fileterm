@@ -29,6 +29,10 @@ pub(crate) fn capture(
             view.update(cx, |ws, cx| {
                 let e = ws.editor.as_mut().unwrap();
                 e.form = original.clone();
+                if name == "profile-interface-import" {
+                    e.section = "general";
+                    e.form["sshNetworkInterface"] = data["binding"].clone();
+                }
                 if name.starts_with("profile-jump-") {
                     e.section = "general";
                     ws.store.profiles = data["jumpHosts"].as_array().unwrap().clone();
@@ -68,6 +72,13 @@ pub(crate) fn capture(
         };
         match name {
             "profile-ssh" | "profile-alias" => {}
+            "profile-interface-import" => {
+                step(|w, cx| w.click("editor-section-network", cx));
+                step(|w, _| {
+                    w.find("editor-select-adapterId");
+                    assert!(w.try_find("editor-adapter-refresh").is_none());
+                });
+            }
             "profile-jump-route" | "profile-jump-full" => {
                 step(|w, cx| w.click("editor-section-network", cx));
                 step(|w, cx| w.click("editor-route-jump", cx));
