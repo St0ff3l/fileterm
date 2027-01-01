@@ -188,6 +188,8 @@ const captureTargets = {
   'file-conflict': '.conflict-resolution-modal',
   bookmarks: '.path-bookmarks-dialog',
   'bookmarks-saved': '.path-bookmarks-dialog',
+  'bookmarks-remove-busy': '.confirm-action-dialog',
+  'bookmarks-remove-failed': '.confirm-action-dialog',
   'runtime-tunnel': '.ssh-tunnel-dialog',
   'proxy-profile': '.proxy-edit-modal',
   'proxy-test-target': '.proxy-edit-modal',

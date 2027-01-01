@@ -1,3 +1,6 @@
+#[cfg(all(test, target_os = "macos"))]
+mod previews;
+
 use super::{Entry, Operation, Panel, Side, Side::*, Workspace, icon, tr};
 use crate::ui::PanelButton as _;
 use crate::ui::{text, unit};
@@ -286,13 +289,13 @@ impl Bookmarks {
             crate::ui::confirm::action(
                 dialog,
                 cx,
-                tr(zh, "移除路径收藏？", "Remove bookmark?"),
+                tr(zh, "取消收藏", "Remove bookmark"),
                 Some(item["path"].as_str().unwrap_or_default().to_owned()),
             )
             .in_window(w)
             .cancel_focus(initial.clone())
             .ok_variant(ButtonVariant::Danger)
-            .ok_text(tr(zh, "移除", "Remove"))
+            .ok_text(tr(zh, "取消收藏", "Remove bookmark"))
             .cancel_text(tr(zh, "取消", "Cancel"))
             .ok_disabled(!valid)
             .submitting(busy)

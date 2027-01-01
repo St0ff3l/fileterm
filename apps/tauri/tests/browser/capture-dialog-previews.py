@@ -1547,10 +1547,18 @@ with sync_playwright() as playwright:
                     if case_id == "session-temporary":
                         page.locator(".command-folder-tab-temporary").click()
                         page.locator(".command-temporary-history").wait_for(state="visible")
-                elif case_id in {"bookmarks", "bookmarks-saved"}:
+                elif case_id in {"bookmarks", "bookmarks-saved", "bookmarks-remove-busy", "bookmarks-remove-failed"}:
                     page.locator(".path-bookmarks-trigger").click()
                     page.locator(".path-bookmarks-dialog").wait_for(state="visible")
                     page.wait_for_timeout(100)
+                    if case_id.startswith("bookmarks-remove-"):
+                        page.locator(".path-bookmarks-delete-btn").first.click()
+                        dialog = page.locator(".confirm-action-dialog")
+                        dialog.locator(".confirm-action-dialog__button--danger").click()
+                        if case_id.endswith("-busy"):
+                            dialog.locator(".confirm-action-dialog__button--danger:disabled").wait_for()
+                        else:
+                            dialog.locator("[role=alert]").wait_for()
                 elif case_id == "runtime-tunnel":
                     page.locator(".ssh-tunnel-empty button").click()
                     page.locator(".ssh-tunnel-dialog").wait_for(state="visible")

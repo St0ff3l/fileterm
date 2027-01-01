@@ -529,7 +529,7 @@ function renderContent(id, theme) {
       />
     )
   if (id === 'file-conflict') return <ConflictResolutionModal name="production.yaml" onClose={noop} onResolve={noop} />
-  if (id === 'bookmarks' || id === 'bookmarks-saved')
+  if (id === 'bookmarks' || id === 'bookmarks-saved' || id.startsWith('bookmarks-remove-'))
     return (
       <div className="preview-bookmark-host">
         <PathBookmarksButton
@@ -1347,6 +1347,15 @@ window.renderPreview = (id, mode, shape) => {
     }
   }
   if (id === 'serial-quick-loop') window.fileterm = { ...window.fileterm, writeTerminal: () => new Promise(() => {}) }
+  if (id.startsWith('bookmarks-remove-')) {
+    window.fileterm = {
+      ...window.fileterm,
+      updatePathBookmark: async () => {
+        if (id.endsWith('-busy')) return new Promise<never>(() => {})
+        throw new Error('模拟写入失败')
+      }
+    }
+  }
   if (window.fileterm?.platform === 'darwin') document.documentElement.dataset.platform = 'darwin'
   else delete document.documentElement.dataset.platform
   applyThemeVariables(theme, createDefaultThemeConfig(mode === 'light' ? 'light' : 'dark'))
