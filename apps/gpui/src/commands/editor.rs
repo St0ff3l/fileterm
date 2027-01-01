@@ -72,7 +72,7 @@ fn payload(
     }))
 }
 
-pub(super) fn code_area(
+pub(crate) fn code_area(
     input: &Entity<TextareaState>,
     command: &'static str,
     inline: bool,

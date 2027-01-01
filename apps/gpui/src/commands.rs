@@ -1,6 +1,7 @@
 mod center;
-mod editor;
+pub(crate) mod editor;
 pub(crate) mod layout;
+pub(crate) mod library_view;
 pub(crate) mod parameters;
 pub(crate) use center::belongs;
 

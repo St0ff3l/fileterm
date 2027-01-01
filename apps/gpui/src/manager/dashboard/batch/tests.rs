@@ -201,6 +201,7 @@ fn batch_preview_and_submit_use_the_resolved_command(cx: &mut gpui_kit::TestAppC
     cx.update(|w, cx| {
         panel.update(cx, |dialog, cx| {
             assert_eq!(dialog.preview(cx), "$1 [p#1]");
+            assert_eq!(dialog.preview_code.read(cx).value(), "$1 [p#1]");
             dialog.start(w, cx);
             assert!(dialog.pending.is_some());
         });
@@ -228,4 +229,49 @@ impl crate::Workspace {
             dialog.params[&3].update(cx, |input, cx| input.replace_all("three", w, cx));
         });
     }
+}
+
+#[gpui_kit::test]
+fn template_library_switches_folders_and_templates_without_losing_safety(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    let (owner, cx, root) = open_workspace(cx);
+    cx.update(|w, cx| {
+        dashboard(&owner, w, cx);
+        owner.update(cx, |ws, _| {
+            ws.commands.folders = vec![
+                json!({"id":"ops","name":"Operations","order":1}),
+                json!({"id":"empty","name":"Empty","order":2}),
+            ];
+            ws.commands.templates = vec![
+                json!({"id":"one","name":"Alpha","command":"alpha [p#1]","parentId":"ops"}),
+                json!({"id":"two","name":"Beta","command":"beta [p#2]"}),
+            ];
+        });
+        let panel = review(&owner, w, cx);
+        w.render_frame(cx);
+        let list = w.find("batch-library").bounds();
+        let preview = w.find("batch-preview-pane").bounds();
+        assert!(preview.left() >= list.right());
+        assert!(w.try_find("batch-folder-all").is_some());
+        assert!(w.try_find("batch-folder-ops").is_some());
+        assert!(w.try_find("batch-folder-ungrouped").is_some());
+        assert!(w.try_find("batch-template-one").is_some());
+        assert!(w.try_find("batch-template-two").is_some());
+        w.click("batch-template-two", cx);
+        w.render_frame(cx);
+        assert_eq!(panel.read(cx).selected, "two");
+        assert!(w.try_find("batch-arg-2").is_some());
+        w.click("batch-folder-ops", cx);
+        w.render_frame(cx);
+        assert_eq!(panel.read(cx).selected, "one");
+        assert!(w.try_find("batch-template-two").is_none());
+        assert!(w.try_find("batch-arg-1").is_some());
+        w.click("batch-folder-empty", cx);
+        w.render_frame(cx);
+        assert!(panel.read(cx).selected.is_empty());
+        assert!(w.try_find("batch-library-empty").is_some());
+        assert_eq!(w.find("batch-submit").disabled(), Some(true));
+    });
+    std::fs::remove_dir_all(root).unwrap();
 }

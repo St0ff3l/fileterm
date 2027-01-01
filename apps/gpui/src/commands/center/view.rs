@@ -1,12 +1,12 @@
 use super::*;
-use crate::ui::{PanelButton as _, button::Size, icon};
+use crate::ui::{PanelButton as _, icon};
 use crate::{
     scroll,
     ui::{design, text, unit},
 };
 use gpui_kit::{Focusable, FontWeight};
 use gpui_kit::{
-    KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, Role, TestSupportExt,
+    KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, TestSupportExt,
     component::{Disableable, Sizable, button::ButtonVariants},
 };
 
@@ -54,6 +54,8 @@ impl Center {
         for (i, (id, label)) in items.into_iter().enumerate() {
             let active = self.folder == id;
             let temporary = id == TEMPORARY;
+            let count =
+                (!temporary).then(|| self.templates.iter().filter(|v| belongs(v, id)).count());
             let color = if active {
                 p.info
             } else if temporary {
@@ -61,61 +63,14 @@ impl Center {
             } else {
                 p.muted
             };
-            let mut tab = div()
-                .id(("cmd-folder", i))
-                .role(Role::Tab)
-                .aria_selected(active)
-                .aria_label(label.to_owned())
-                .tab_index(0)
-                .flex()
-                .flex_none()
-                .items_center()
-                .justify_center()
-                .gap(unit(6.))
-                .min_w(unit(if temporary { 106. } else { 80. }))
-                .max_w(unit(160.))
-                .h(unit(22.))
-                .px(unit(10.))
-                .rounded_t(unit(6.))
-                .border_1()
-                .border_b_0()
-                .border_color(p.border)
-                .text_color(color)
-                .when(active, |d| {
-                    if temporary {
-                        d.bg(p.info.opacity(0.14))
-                            .border_color(p.info.opacity(0.55))
-                    } else {
-                        d.bg(p.hover)
-                    }
-                })
-                .focus_visible(|d| d.border_color(p.outline));
-            if temporary {
-                tab = tab.child(icon("material-edit_note", 15., color));
-            }
-            tab = tab.child(
-                div()
-                    .min_w_0()
-                    .truncate()
-                    .child(Size::Small.label(label.to_owned())),
+            let tab = super::super::library_view::folder_tab(
+                ("cmd-folder", i),
+                label,
+                count,
+                active,
+                temporary,
+                p,
             );
-            if !temporary {
-                let count = self.templates.iter().filter(|v| belongs(v, id)).count();
-                tab = tab.child(
-                    div()
-                        .flex_none()
-                        .bg(p.chip)
-                        .text_color(p.muted)
-                        .rounded_full()
-                        .text_size(text(9.))
-                        .line_height(text(10.))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .px(unit(5.))
-                        .py(unit(1.))
-                        .opacity(0.8)
-                        .child(count.to_string()),
-                );
-            }
             let id = id.to_owned();
             bar = bar.child(
                 tab.when(self.busy.is_none(), |b| {
@@ -298,24 +253,9 @@ impl Center {
                 let name = item["name"].as_str().unwrap_or_default().to_owned();
                 let selected = self.selected.as_ref() == Some(&id);
                 rows = rows.child(
-                    div()
-                        .id(("cmd-item", i))
-                        .role(Role::Button)
-                        .aria_label(name.clone())
-                        .aria_selected(selected)
-                        .tab_index(0)
-                        .flex()
-                        .items_center()
-                        .h(unit(26.))
-                        .text_size(text(11.))
-                        .font_weight(FontWeight::MEDIUM)
-                        .when(i % 2 == 1, |d| d.bg(p.sidebar))
-                        .px(unit(12.))
+                    super::super::library_view::template_row(("cmd-item", i), &name, selected, p)
+                        .when(i % 2 == 1 && !selected, |d| d.bg(p.sidebar))
                         .cursor_pointer()
-                        .when(selected, |d| d.bg(p.active))
-                        .when(!selected, |d| d.hover(|d| d.bg(p.hover)))
-                        .focus_visible(|d| d.bg(p.active))
-                        .child(div().truncate().child(name))
                         .on_click(cx.listener(move |s, _, w, cx| {
                             if !selected {
                                 s.choose(Some(id.clone()), w, cx);

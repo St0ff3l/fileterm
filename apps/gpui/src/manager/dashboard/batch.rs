@@ -17,7 +17,7 @@ use gpui_kit::{
     component::{
         Disableable, WindowExt,
         button::ButtonVariants,
-        input::{InputEvent, InputState},
+        input::{InputEvent, InputState, TextareaState},
     },
     prelude::*,
     *,
@@ -37,6 +37,8 @@ struct Dialog {
     owner: WeakEntity<Workspace>,
     mode: Mode,
     folder: String,
+    folder_scroll: ScrollHandle,
+    preview_code: Entity<TextareaState>,
     templates: Vec<Value>,
     folders: Vec<Value>,
     selected: String,
@@ -200,7 +202,7 @@ impl Workspace {
             let size = match state.mode {
                 Mode::Prepare(..) => 420.,
                 Mode::History if state.history.is_empty() => 420.,
-                Mode::Run(_) if state.run.is_none() => 880.,
+                Mode::Run(_) if state.run.is_none() => 720.,
                 _ => 640.,
             };
             crate::ui::confirm::panel_dialog(d, *cx.global::<crate::Palette>(), w, size)
@@ -235,9 +237,12 @@ impl Dialog {
             folders = ws.commands.folders.clone();
             folders.sort_by(parameters::compare);
         }
+        let preview_code = cx.new(|cx| TextareaState::new(w, cx).rows(14).soft_wrap(true));
         let mut d = Self {
             owner,
             mode,
+            folder_scroll: ScrollHandle::new(),
+            preview_code,
             templates,
             folders,
             selected: String::new(),
@@ -264,7 +269,8 @@ impl Dialog {
         self.visible().find(|t| t["id"] == self.selected)
     }
     fn choose(&mut self, id: Option<&str>, w: &mut Window, cx: &mut Context<Self>) {
-        if self.pending.is_some() || self.run.is_some() {
+        if self.pending.is_some() || self.run.is_some() || id.is_some_and(|id| id == self.selected)
+        {
             return;
         }
         let row = self.visible().find(|t| id.is_none_or(|id| t["id"] == id));
@@ -283,19 +289,35 @@ impl Dialog {
             .filter(|n| *n > 0 && (*n as u64) <= 9_007_199_254_740_991)
         {
             let field = cx.new(|cx| InputState::new(w, cx).placeholder(format!("[p#{number}]")));
-            cx.subscribe(&field, move |d, input, event: &InputEvent, cx| {
+            cx.subscribe_in(&field, w, move |d, input, event: &InputEvent, w, cx| {
                 if matches!(event, InputEvent::Change)
                     && d.pending.is_none()
-                    && d.params.get(&number) == Some(&input)
+                    && d.params.get(&number) == Some(input)
                 {
                     d.edited.insert(number);
+                    d.update_preview(w, cx);
                     cx.notify();
                 }
             })
             .detach();
             self.params.insert(number, field);
         }
+        self.update_preview(w, cx);
         cx.notify();
+    }
+
+    fn choose_folder(&mut self, id: &str, w: &mut Window, cx: &mut Context<Self>) {
+        if self.pending.is_some() || self.run.is_some() || self.folder == id {
+            return;
+        }
+        self.folder = id.to_owned();
+        self.choose(None, w, cx);
+    }
+
+    fn update_preview(&self, w: &mut Window, cx: &mut Context<Self>) {
+        let preview = self.preview(cx);
+        self.preview_code
+            .update(cx, |input, cx| input.set_value(preview, w, cx));
     }
 
     fn args(&self, cx: &App) -> BTreeMap<usize, String> {

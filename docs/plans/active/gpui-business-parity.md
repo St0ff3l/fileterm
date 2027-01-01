@@ -703,6 +703,6 @@ cargo test --locked --manifest-path apps/tauri/src-tauri/Cargo.toml --no-fail-fa
 
 第 105 批核对[命令模板参数与目标会话](../../quality/gpui-parity/command-template-delivery.md)，补齐稀疏参数映射、模板及修订校验；真实 SSH、旧服务端和极大编号仍待验。
 
-### 批量命令模板选择器待还原
+### 批量命令模板选择器
 
-第 109 批确认 Tauri 在批量命令弹窗中使用横向分组标签、模板列表及并列代码预览；GPUI 当前使用两个下拉框和单列预览。功能路径均存在，但布局、列表滚动、键盘导航和分组计数并非同一交互。[对照与执行语义](../../quality/gpui-parity/batch-command.md)已记录；后续按公共组件规则还原该选择器并验证四种外观和实际操作。
+第 110 批还原分组标签、计数、模板列表和代码预览，复用命令中心控件；[对照与执行语义](../../quality/gpui-parity/batch-command.md)记录自动化验证和剩余实机缺口。
