@@ -353,3 +353,36 @@ fn split_command_targets_only_broadcast_to_visible_tabs(cx: &mut gpui_kit::TestA
     });
     fs::remove_dir_all(root).unwrap();
 }
+
+#[gpui_kit::test]
+fn stale_command_center_preserves_newer_history_and_reports_conflict(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    let (ws, cx, root) = open_workspace(cx);
+    cx.update(|w, cx| {
+        ws.update(cx, |ws, _| seed(ws));
+        let source = Target::current(ws.read(cx)).unwrap();
+        let first = ws.update(cx, |workspace, cx| {
+            cx.new(|cx| Center::new(ws.downgrade(), source.clone(), workspace, w, cx))
+        });
+        let second = ws.update(cx, |workspace, cx| {
+            cx.new(|cx| Center::new(ws.downgrade(), source, workspace, w, cx))
+        });
+        first.update(cx, |center, cx| {
+            center.sent_history("first".into(), true, cx)
+        });
+        second.update(cx, |center, cx| {
+            center.sent_history("stale".into(), true, cx);
+            assert!(center.history.items.is_empty());
+            assert!(center.message.as_ref().is_some_and(Result::is_err));
+        });
+        let stored = commands::app_get_terminal_command_history(
+            ws.read(cx).store.app.clone(),
+            "demo".into(),
+        )
+        .unwrap();
+        assert_eq!(stored.len(), 1);
+        assert_eq!(stored[0].command, "first");
+    });
+    fs::remove_dir_all(root).unwrap();
+}

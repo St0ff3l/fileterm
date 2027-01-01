@@ -84,32 +84,39 @@ impl History {
         if profile.is_empty() {
             return Ok(());
         }
-        let current =
-            commands::app_get_terminal_command_history(ws.store.app.clone(), profile.into())
-                .map_err(|e| e.to_string())?;
-        if self.read_failed
-            || !current
-                .iter()
-                .map(|v| (&v.command, v.created_at))
-                .eq(previous.items.iter().map(|v| (&v.command, v.at)))
-        {
-            return Err(tr(
+        let conflict = || {
+            tr(
                 ws.zh,
                 "历史已更改，请重新打开命令面板。",
                 "History changed. Reopen the command panel.",
             )
-            .into());
+            .to_string()
+        };
+        if self.read_failed {
+            return Err(conflict());
         }
-        let items = self
-            .items
-            .iter()
-            .map(|v| Entry {
-                command: v.command.clone(),
-                created_at: v.at,
-            })
-            .collect();
-        commands::app_set_terminal_command_history(ws.store.app.clone(), profile.into(), items)
-            .map_err(|e| e.to_string())
+        let entries = |history: &History| {
+            history
+                .items
+                .iter()
+                .map(|item| Entry {
+                    command: item.command.clone(),
+                    created_at: item.at,
+                })
+                .collect()
+        };
+        if commands::app_compare_and_set_terminal_command_history(
+            ws.store.app.clone(),
+            profile.into(),
+            entries(previous),
+            entries(self),
+        )
+        .map_err(|e| e.to_string())?
+        {
+            Ok(())
+        } else {
+            Err(conflict())
+        }
     }
 }
 
