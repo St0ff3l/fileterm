@@ -2,6 +2,8 @@
 
 ## 2027-01-01 深层入口复核
 
+第 26 批追踪[网络连接](../../quality/gpui-parity/network-connections.md)的双层表格、提权取消和采集重试，并复核进程详情共享组件。
+
 第 25 批核对[进程详情](../../quality/gpui-parity/processes.md)和[放弃修改确认](../../quality/gpui-parity/file-editor.md)，更新监控中断、长命令、窄窗口和键盘焦点预览。
 
 第 24 批核对[跨栏复制、冲突与断点](../../quality/gpui-parity/transfer-home.md)和[终端修饰键](../../quality/gpui-parity/command-panel.md)，补齐复制确认忙态与窗口失焦重置。

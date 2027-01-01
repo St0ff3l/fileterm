@@ -16,6 +16,16 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> Div {
         let (p, zh) = (self.palette, self.zh);
+        let enabled = state.read(cx).can_open_details;
+        let open = |pid| {
+            cx.listener(move |ws, e: &gpui_kit::KeyDownEvent, w, cx| {
+                if !e.is_held && matches!(e.keystroke.key.as_str(), "enter" | "space") {
+                    w.prevent_default();
+                    cx.stop_propagation();
+                    ws.show_monitor(MonitorPage::Processes, pid, w, cx);
+                }
+            })
+        };
         let selected = state.read(cx).sort;
         let codex = text(&self.store.preferences["theme"]).starts_with("codex");
         let (active_bg, active_text) = if p.dark && !codex {
@@ -91,16 +101,19 @@ impl Workspace {
                     .id("process-details")
                     .w(unit(24.))
                     .justify_center()
-                    .cursor_pointer()
-                    .when(!state.read(cx).obscured, |d| d.tab_index(0))
+                    .when(enabled, |d| {
+                        d.cursor_pointer().tab_index(0).on_key_down(open(None))
+                    })
                     .role(Role::Button)
                     .aria_label(title)
                     .tooltip(move |w, cx| crate::ui::compact_tip(title, w, cx))
                     .hover(move |s| s.bg(p.hover))
                     .child(icon("material-open_in_new", 14., p.muted))
-                    .on_click(cx.listener(move |ws, _, w, cx| {
-                        ws.show_monitor(MonitorPage::Processes, None, w, cx)
-                    }))
+                    .when(enabled, |d| {
+                        d.on_click(cx.listener(move |ws, _, w, cx| {
+                            ws.show_monitor(MonitorPage::Processes, None, w, cx)
+                        }))
+                    })
                     .test_support(),
             );
         let rows = processes(metrics, selected);
@@ -117,8 +130,9 @@ impl Workspace {
             let clipped = crate::session::caption_width(&cmd, true, w) > room;
             let value = |field: &str| text(&process[field]).to_owned();
             entry
-                .cursor_pointer()
-                .when(!state.read(cx).obscured, |d| d.tab_index(0))
+                .when(enabled, |d| {
+                    d.cursor_pointer().tab_index(0).on_key_down(open(pid))
+                })
                 .role(Role::Button)
                 .hover(move |s| s.bg(p.hover))
                 .child(
@@ -151,9 +165,11 @@ impl Workspace {
                         })
                         .test_support(),
                 )
-                .on_click(cx.listener(move |ws, _, w, cx| {
-                    ws.show_monitor(MonitorPage::Processes, pid, w, cx)
-                }))
+                .when(enabled, |d| {
+                    d.on_click(cx.listener(move |ws, _, w, cx| {
+                        ws.show_monitor(MonitorPage::Processes, pid, w, cx)
+                    }))
+                })
                 .test_support()
         });
         div()

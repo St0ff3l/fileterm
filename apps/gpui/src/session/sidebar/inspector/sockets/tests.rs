@@ -58,6 +58,15 @@ fn one_collector_per_scope_manual_retry_and_stale_results(cx: &mut gpui_kit::Tes
         });
         w.render_frame(cx);
         assert!(w.try_find(("network-peers-row", 0usize)).is_some());
+        w.click(("network-peers-row", 0usize), cx);
+        w.render_frame(cx);
+        assert!(w.try_find(("network-peers-row", 0usize)).is_some());
+        w.click("network-peers-body", cx);
+        w.render_frame(cx);
+        assert!(w.try_find(("network-peers-row", 0usize)).is_none());
+        w.click(("network-sockets-select", 0usize), cx);
+        w.render_frame(cx);
+        assert!(w.try_find(("network-peers-row", 0usize)).is_some());
         w.click("socket-access", cx);
         w.render_frame(cx);
         assert!(w.has_active_dialog(cx));
@@ -119,4 +128,41 @@ fn process_column_keyboard_size_is_restored_on_reopen(cx: &mut gpui_kit::TestApp
         assert_eq!(w.find(first).bounds().size.width, before + px(10.));
     });
     std::fs::remove_dir_all(root).unwrap();
+}
+
+#[cfg(target_os = "macos")]
+impl Workspace {
+    pub(crate) fn preview_sockets(&mut self, state: &str, cx: &mut gpui_kit::Context<Self>) {
+        if matches!(state, "loading" | "disconnected") {
+            return;
+        }
+        let scope = self.socket_scope().unwrap();
+        let result = match state {
+            "denied" => Err("SS_REQUIRED".into()),
+            "unsupported" => Err("PLATFORM_UNSUPPORTED".into()),
+            "failure" => Err("NETWORK_SESSION_UNAVAILABLE".into()),
+            _ => {
+                let mut sockets: Vec<Value> =
+                    serde_json::from_str(include_str!("../../../../visual/socket_rows.json"))
+                        .unwrap();
+                let legacy = state == "netstat";
+                for row in &mut sockets {
+                    if legacy {
+                        row["rxBytes"] = Value::Null;
+                        row["txBytes"] = Value::Null;
+                    } else {
+                        row["txBytesSource"] = "acked".into();
+                    }
+                }
+                Ok(
+                    json!({"sockets":sockets,"source":if legacy{"netstat"}else{"ss"},"truncated":legacy}),
+                )
+            }
+        };
+        let success = result.is_ok();
+        assert_eq!(
+            self.finish_sockets(&scope, network(self).sequence, result, cx),
+            success
+        );
+    }
 }

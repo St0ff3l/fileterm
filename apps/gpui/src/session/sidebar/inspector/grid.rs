@@ -73,7 +73,6 @@ impl Workspace {
     fn sort_monitor_column(&mut self, slot: usize, i: usize, cx: &mut Context<Self>) {
         if let Some(state) = self.sessions.inspector.as_mut() {
             state.sort[slot] = (i, state.sort[slot] == (i, false));
-            state.scroll[slot].set_offset(Default::default());
             cx.notify();
         }
     }
@@ -107,7 +106,7 @@ impl Record {
             (Some(a), Some(b)) => a.total_cmp(&b),
             (None, Some(_)) => return Ordering::Greater,
             (Some(_), None) => return Ordering::Less,
-            _ => self.cells[column].cmp(&other.cells[column]),
+            _ => crate::manager::natural_order(&self.cells[column], &other.cells[column]),
         };
         if desc { ord.reverse() } else { ord }
     }
@@ -129,9 +128,13 @@ pub(super) fn widths(state: &Inspector, id: &'static str, n: usize, width: f32) 
     {
         return values.clone();
     }
-    if id != "processes" || width < 360. {
+    if matches!(id, "network-sockets" | "network-peers") {
+        return vec![(width / n as f32).max(110.); n];
+    }
+    if id != "processes" {
         return vec![(width / n as f32).max(50.); n];
     }
+    let width = width.max(360.);
     let pid = (width * 0.14).clamp(68., 88.);
     let user = (width * 0.18).clamp(68., 110.);
     let cpu = (width * 0.18).clamp(68., 136.);
@@ -194,7 +197,11 @@ pub(super) fn heading(
                         p.faint,
                     ))
                 })
-                .on_click(cx.listener(move |ws, _, _, cx| ws.sort_monitor_column(slot, i, cx)))
+                .on_click(cx.listener(move |ws, _, w, cx| {
+                    if !gpui_kit::base::TextSelection::has_selection(w, cx) {
+                        ws.sort_monitor_column(slot, i, cx)
+                    }
+                }))
                 .on_key_down(cx.listener(move |ws, e: &KeyDownEvent, w, cx| {
                     if matches!(e.keystroke.key.as_str(), "enter" | "space") {
                         ws.sort_monitor_column(slot, i, cx);
@@ -317,7 +324,7 @@ fn cpu_meter(value: String, n: f64, width: f32, pad: f32, p: Palette) -> Div {
         .child(div().w(unit(46.)).text_right().truncate().child(value))
 }
 impl Workspace {
-    pub(super) fn monitor_grid(&self, mut grid: Grid, cx: &mut Context<Self>) -> Div {
+    pub(super) fn monitor_grid(&self, mut grid: Grid, w: &Window, cx: &mut Context<Self>) -> Div {
         let p = self.palette;
         let state = self.sessions.inspector.as_ref().unwrap();
         let id = grid.id;
@@ -342,6 +349,8 @@ impl Workspace {
         if grid.rows.is_empty() {
             body = body.child(
                 row(72.)
+                    .id(format!("{id}-empty"))
+                    .on_click(|_, _, cx| cx.stop_propagation())
                     .justify_center()
                     .text_color(p.muted)
                     .child(grid.empty),
@@ -357,26 +366,12 @@ impl Workspace {
         };
         for (i, record) in grid.rows.into_iter().enumerate() {
             let key = record.key;
-            let tip = record
-                .cells
-                .iter()
-                .enumerate()
-                .map(|(i, v)| {
-                    if Some(i) == hidden {
-                        "••••••••"
-                    } else {
-                        v.as_str()
-                    }
-                })
-                .collect::<Vec<_>>()
-                .join("   ");
             let mut line = row(24.)
                 .id((SharedString::from(format!("{id}-row")), i))
                 .w_full()
                 .when(i > 0, |d| d.border_t_1().border_color(p.border))
                 .when(i % 2 == 1, |d| d.bg(p.section))
-                .when(record.selected, |d| d.bg(p.active))
-                .tooltip(move |w, cx| crate::ui::compact_tip(tip.clone(), w, cx));
+                .when(record.selected, |d| d.bg(p.active));
             if slot == 0 {
                 let select = move |ws: &mut Workspace, cx: &mut Context<Workspace>| {
                     if let Some(state) = ws.sessions.inspector.as_mut() {
@@ -390,7 +385,6 @@ impl Workspace {
                 line = line
                     .role(Role::ListBoxOption)
                     .aria_selected(record.selected)
-                    .tab_index(0)
                     .cursor_pointer()
                     .when(!record.selected, |d| d.hover(move |s| s.bg(p.hover)))
                     .on_key_down(cx.listener(move |ws, e: &KeyDownEvent, w, cx| {
@@ -399,7 +393,16 @@ impl Workspace {
                             keyboard(ws, cx);
                         }
                     }))
-                    .on_click(cx.listener(move |ws, _, _, cx| select(ws, cx)));
+                    .on_click(cx.listener(move |ws, _, w, cx| {
+                        if gpui_kit::base::TextSelection::has_selection(w, cx) {
+                            cx.stop_propagation();
+                        } else {
+                            select(ws, cx)
+                        }
+                    }));
+            } else {
+                // Clicking a peer is not a click on the surrounding blank region.
+                line = line.on_click(|_, _, cx| cx.stop_propagation());
             }
             let pad = if id == "processes" && grid.width < 550. {
                 5.
@@ -407,6 +410,25 @@ impl Workspace {
                 10.
             };
             for (j, value) in record.cells.into_iter().enumerate() {
+                if (id == "processes" && j == 0) || (id == "network-sockets" && j == 4) {
+                    line = line.child(
+                        row(23.)
+                            .id((SharedString::from(format!("{id}-select")), i))
+                            .test_support()
+                            .w(unit(widths[j]))
+                            .px(unit(pad))
+                            .role(Role::Button)
+                            .tab_index(0)
+                            .aria_selected(record.selected)
+                            .focus_visible(move |s| s.border_2().border_color(p.outline))
+                            .child(
+                                div()
+                                    .truncate()
+                                    .child(gpui_kit::base::SelectableText::new("key-text", value)),
+                            ),
+                    );
+                    continue;
+                }
                 line = line.child(if id == "processes" && j == 3 {
                     cpu_meter(
                         value,
@@ -415,6 +437,7 @@ impl Workspace {
                         pad,
                         p,
                     )
+                    .into_any_element()
                 } else if Some(j) == hidden {
                     div()
                         .w(unit(widths[j]))
@@ -423,13 +446,32 @@ impl Workspace {
                         .px(unit(10.))
                         .truncate()
                         .child(Address::new("socket-address", value, true, p))
+                        .into_any_element()
                 } else {
                     let display = if id == "processes" && value.is_empty() {
                         "—".into()
                     } else {
                         value
                     };
-                    cell(display, widths[j]).px(unit(pad))
+                    let clipped = !display.is_empty()
+                        && display != "-"
+                        && crate::session::caption_width(&display, true, w)
+                            > unit(widths[j] - 2. * pad + 1.);
+                    div()
+                        .id(("metric", j))
+                        .w(unit(widths[j]))
+                        .flex_shrink_0()
+                        .min_w_0()
+                        .px(unit(pad))
+                        .truncate()
+                        .child(gpui_kit::base::SelectableText::new(
+                            "value",
+                            display.clone(),
+                        ))
+                        .when(clipped, |d| {
+                            d.tooltip(move |w, cx| crate::ui::compact_tip(display.clone(), w, cx))
+                        })
+                        .into_any_element()
                 });
             }
             body = body.child(line.test_support());
@@ -461,9 +503,11 @@ impl Workspace {
                             .child(header)
                             .child(
                                 div()
+                                    .id(format!("{id}-body"))
+                                    .test_support()
                                     .flex_1()
                                     .min_h_0()
-                                    .child(scroll::vertical(body, handle, p)),
+                                    .child(scroll::table(body, handle, p, unit(24.))),
                             ),
                     ),
             )
@@ -473,6 +517,15 @@ impl Workspace {
 #[cfg(test)]
 mod tests {
     use super::{Ordering, Record};
+    #[test]
+    fn peer_addresses_compare_numeric_octets() {
+        let row = |ip: &str| Record::new(ip.into(), vec![ip.into()], false);
+        assert_eq!(
+            row("192.0.2.9").compare(&row("192.0.2.10"), (0, false), false),
+            Ordering::Less
+        );
+    }
+
     #[test]
     fn process_user_sort_keeps_missing_values_last() {
         let row = |name: &str| Record::new("1".into(), vec!["1".into(), name.into()], false);

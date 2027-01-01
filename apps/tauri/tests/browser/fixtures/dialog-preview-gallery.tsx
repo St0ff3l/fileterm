@@ -62,6 +62,7 @@ import { PortableUpdateDialog } from '../../../src/renderer/features/common/port
 import { ErrorBoundary } from '../../../src/renderer/features/common/error-boundary.tsx'
 import { SettingsModal } from '../../../src/renderer/features/settings/settings-modal/index.tsx'
 import { ProcessWorkspace } from '../../../src/renderer/features/system/process-workspace.tsx'
+import socketRows from '../../../../gpui/src/visual/socket_rows.json'
 import processRows from '../../../../gpui/src/visual/process_rows.json'
 import { NetworkConnectionsWorkspace } from '../../../src/renderer/features/system/network-connections-workspace.tsx'
 import { AiCopilotComposer } from '../../../src/renderer/features/ai/ai-copilot-composer.tsx'
@@ -784,6 +785,21 @@ function renderContent(id, theme) {
       </div>
     )
   }
+  if (id.startsWith('sockets-'))
+    return (
+      <div style={{ width: '100vw', height: '100vh' }}>
+        <NetworkConnectionsWorkspace
+          tabId="preview-tab"
+          connected={id !== 'sockets-disconnected'}
+          isActive
+          maskConnectionAddresses={id === 'sockets-masked'}
+          accessMode="user"
+          accessUser="deploy"
+          privilegeBusy={false}
+          onToggleAccessMode={noop}
+        />
+      </div>
+    )
   if (id === 'network-toolbar' || id === 'network-toolbar-hover')
     return (
       <NetworkConnectionsWorkspace
@@ -968,6 +984,28 @@ window.renderPreview = (id, mode, shape) => {
           : [],
       downloadRemotePath: () => new Promise(noop)
     }
+  if (id.startsWith('sockets-')) {
+    window.fileterm = {
+      ...previewFileterm,
+      getNetworkConnections: async () => {
+        if (id === 'sockets-loading') return new Promise(noop)
+        if (id === 'sockets-denied') throw new Error('SS_REQUIRED')
+        if (id === 'sockets-unsupported') throw new Error('PLATFORM_UNSUPPORTED')
+        if (id === 'sockets-failure') throw new Error('NETWORK_SESSION_UNAVAILABLE')
+        if (id === 'sockets-netstat')
+          return {
+            source: 'netstat',
+            truncated: true,
+            sockets: socketRows.map((row) => ({ ...row, rxBytes: null, txBytes: null }))
+          }
+        return {
+          source: 'ss',
+          truncated: false,
+          sockets: socketRows.map((row) => ({ ...row, txBytesSource: 'acked' }))
+        }
+      }
+    }
+  }
   if (id.startsWith('ssh-login')) window.fileterm = { ...previewFileterm, ...loginApi(id) }
   if (id.startsWith('version-')) window.fileterm = { ...previewFileterm, ...versionApi(id) }
 

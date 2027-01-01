@@ -1,0 +1,67 @@
+[
+  {
+    "pid": 1942,
+    "process": "nginx",
+    "protocol": "tcp",
+    "localAddress": "0.0.0.0",
+    "localPort": 443,
+    "remoteAddress": "0.0.0.0",
+    "remotePort": 0,
+    "txBytes": null,
+    "rxBytes": null,
+    "listening": true,
+    "state": "LISTEN"
+  },
+  {
+    "pid": 2681,
+    "process": "sshd",
+    "protocol": "tcp",
+    "localAddress": "::",
+    "localPort": 22,
+    "remoteAddress": "::",
+    "remotePort": 0,
+    "txBytes": null,
+    "rxBytes": null,
+    "listening": true,
+    "state": "LISTEN"
+  },
+  {
+    "pid": null,
+    "process": null,
+    "protocol": "tcp",
+    "localAddress": "127.0.0.1",
+    "localPort": 8080,
+    "remoteAddress": "0.0.0.0",
+    "remotePort": 0,
+    "txBytes": null,
+    "rxBytes": null,
+    "listening": true,
+    "state": "LISTEN"
+  },
+  {
+    "pid": 1942,
+    "process": "nginx",
+    "protocol": "tcp",
+    "localAddress": "192.0.2.1",
+    "localPort": 443,
+    "remoteAddress": "192.0.2.9",
+    "remotePort": 5021,
+    "txBytes": 10240,
+    "rxBytes": 2048,
+    "listening": false,
+    "state": "ESTABLISHED"
+  },
+  {
+    "pid": 1942,
+    "process": "nginx",
+    "protocol": "tcp",
+    "localAddress": "192.0.2.1",
+    "localPort": 443,
+    "remoteAddress": "192.0.2.10",
+    "remotePort": 5022,
+    "txBytes": 512,
+    "rxBytes": 4096,
+    "listening": false,
+    "state": "ESTABLISHED"
+  }
+]

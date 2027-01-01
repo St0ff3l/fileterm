@@ -27582,5 +27582,725 @@
       "width": 1120,
       "height": 720
     }
+  },
+  {
+    "id": "sockets-denied",
+    "title": "网络连接 · 缺少采集工具",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".network-connections-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "sockets-disconnected",
+    "title": "网络连接 · 已断线",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".network-connections-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "sockets-failure",
+    "title": "网络连接 · 读取失败",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".network-connections-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "sockets-listeners",
+    "title": "网络连接 · 监听与连接详情",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".network-connections-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "sockets-loading",
+    "title": "网络连接 · 正在刷新",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".network-connections-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "sockets-masked",
+    "title": "网络连接 · 隐藏地址",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".network-connections-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "sockets-narrow",
+    "title": "网络连接 · 窄窗口",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".network-connections-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 560,
+    "height": 720,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 560,
+      "height": 720
+    }
+  },
+  {
+    "id": "sockets-netstat",
+    "title": "网络连接 · 旧版统计",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".network-connections-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "sockets-unsupported",
+    "title": "网络连接 · 不支持的平台",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".network-connections-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "sockets-denied",
+    "title": "网络连接 · 缺少采集工具",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".network-connections-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "sockets-disconnected",
+    "title": "网络连接 · 已断线",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".network-connections-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "sockets-failure",
+    "title": "网络连接 · 读取失败",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".network-connections-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "sockets-listeners",
+    "title": "网络连接 · 监听与连接详情",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".network-connections-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "sockets-loading",
+    "title": "网络连接 · 正在刷新",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".network-connections-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "sockets-masked",
+    "title": "网络连接 · 隐藏地址",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".network-connections-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "sockets-narrow",
+    "title": "网络连接 · 窄窗口",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".network-connections-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 560,
+    "height": 720,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 560,
+      "height": 720
+    }
+  },
+  {
+    "id": "sockets-netstat",
+    "title": "网络连接 · 旧版统计",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".network-connections-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "sockets-unsupported",
+    "title": "网络连接 · 不支持的平台",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".network-connections-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "sockets-denied",
+    "title": "网络连接 · 缺少采集工具",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".network-connections-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "sockets-disconnected",
+    "title": "网络连接 · 已断线",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".network-connections-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "sockets-failure",
+    "title": "网络连接 · 读取失败",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".network-connections-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "sockets-listeners",
+    "title": "网络连接 · 监听与连接详情",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".network-connections-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "sockets-loading",
+    "title": "网络连接 · 正在刷新",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".network-connections-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "sockets-masked",
+    "title": "网络连接 · 隐藏地址",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".network-connections-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "sockets-narrow",
+    "title": "网络连接 · 窄窗口",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".network-connections-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 560,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 560,
+      "height": 720
+    }
+  },
+  {
+    "id": "sockets-netstat",
+    "title": "网络连接 · 旧版统计",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".network-connections-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "sockets-unsupported",
+    "title": "网络连接 · 不支持的平台",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".network-connections-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "sockets-denied",
+    "title": "网络连接 · 缺少采集工具",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".network-connections-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "sockets-disconnected",
+    "title": "网络连接 · 已断线",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".network-connections-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "sockets-failure",
+    "title": "网络连接 · 读取失败",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".network-connections-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "sockets-listeners",
+    "title": "网络连接 · 监听与连接详情",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".network-connections-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "sockets-loading",
+    "title": "网络连接 · 正在刷新",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".network-connections-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "sockets-masked",
+    "title": "网络连接 · 隐藏地址",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".network-connections-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "sockets-narrow",
+    "title": "网络连接 · 窄窗口",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".network-connections-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 560,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 560,
+      "height": 720
+    }
+  },
+  {
+    "id": "sockets-netstat",
+    "title": "网络连接 · 旧版统计",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".network-connections-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "sockets-unsupported",
+    "title": "网络连接 · 不支持的平台",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".network-connections-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
   }
 ]

@@ -63,7 +63,7 @@ impl MonitorPage {
             _ => tr(
                 zh,
                 "筛选进程、PID、IP 或端口",
-                "Filter process, PID, IP or port",
+                "Filter by process, PID, IP or port",
             ),
         }
     }
@@ -158,7 +158,8 @@ impl Workspace {
                     .unwrap_or(std::cmp::Ordering::Equal)
             });
             if let Some(index) = rows.iter().position(|item| item["pid"] == pid) {
-                self.sessions.inspector.as_ref().unwrap().scroll[0].scroll_to_item(index);
+                self.sessions.inspector.as_ref().unwrap().scroll[0]
+                    .set_offset(point(px(0.), -unit(index.saturating_sub(2) as f32 * 24.)));
             }
         }
         if is_network {
@@ -203,7 +204,7 @@ impl Workspace {
             }))
             .on_mouse_up(MouseButton::Left, cx.listener(Self::finish_monitor_drag))
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::finish_monitor_drag));
-        let processes = state.page == MonitorPage::Processes;
+        let table = state.page != MonitorPage::System;
         let heading = div()
             .flex()
             .flex_col()
@@ -213,14 +214,14 @@ impl Workspace {
             .child(
                 div()
                     .text_size(crate::ui::text(22.))
-                    .line_height(crate::ui::text(if processes { 31. } else { 25. }))
+                    .line_height(crate::ui::text(if table { 31. } else { 25. }))
                     .font_weight(FontWeight::BOLD)
                     .child(state.page.title(zh)),
             )
             .child(
                 div()
                     .text_size(crate::ui::text(13.))
-                    .line_height(crate::ui::text(if processes { 19. } else { 15. }))
+                    .line_height(crate::ui::text(if table { 19. } else { 15. }))
                     .text_color(p.muted)
                     .child(state.page.description(zh)),
             );
@@ -256,7 +257,7 @@ impl Workspace {
                     cx.stop_propagation();
                 }
             }));
-        if processes {
+        if state.page == MonitorPage::Processes {
             return root.child(self.process_list(source, &query, available, w, cx).flex_1());
         }
         let content = self.socket_list(
@@ -270,7 +271,7 @@ impl Workspace {
     }
 
     #[cfg(all(test, target_os = "macos"))]
-    pub(crate) fn preview_process(&self, w: &mut Window, cx: &mut Context<Self>) -> Div {
+    pub(crate) fn preview_monitor(&self, w: &mut Window, cx: &mut Context<Self>) -> Div {
         let size = w.viewport_size();
         self.monitor_workspace(
             "terminal-demo",
@@ -424,6 +425,7 @@ impl Workspace {
                     },
                     width,
                 },
+                w,
                 cx,
             ));
         if let Some((title, command)) = selected {

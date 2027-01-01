@@ -33,7 +33,7 @@ pub fn pane(id: String, content: impl IntoElement, p: Palette) -> impl IntoEleme
         list: div().id(id).size_full().overflow_y_scroll().child(content),
         handle: None,
         fit_content: false,
-        offsets: None,
+        snap: None,
         p,
     }
 }
@@ -53,7 +53,7 @@ pub fn bounded(
             .child(content),
         handle: None,
         fit_content: true,
-        offsets: None,
+        snap: None,
         p,
     }
 }
@@ -72,7 +72,7 @@ pub fn metrics(
             .child(content),
         handle: None,
         fit_content: false,
-        offsets: Some(offsets),
+        snap: Some(Snap::Metrics(offsets)),
         p,
     }
 }
@@ -82,8 +82,37 @@ pub fn vertical(list: Stateful<Div>, handle: &ScrollHandle, p: Palette) -> impl 
         list,
         handle: Some(handle.clone()),
         fit_content: false,
-        offsets: None,
+        snap: None,
         p,
+    }
+}
+
+pub fn table(
+    list: Stateful<Div>,
+    handle: &ScrollHandle,
+    p: Palette,
+    row_height: Pixels,
+) -> impl IntoElement {
+    Viewport {
+        list,
+        handle: Some(handle.clone()),
+        fit_content: false,
+        snap: Some(Snap::Rows(row_height.into())),
+        p,
+    }
+}
+
+enum Snap {
+    Metrics(Vec<f32>),
+    Rows(f32),
+}
+
+impl Snap {
+    fn target(&self, offset: f32) -> f32 {
+        match self {
+            Self::Metrics(values) => nearest_row(values, offset),
+            Self::Rows(height) => (offset / height).round() * height,
+        }
     }
 }
 
@@ -92,7 +121,7 @@ struct Viewport {
     fit_content: bool,
     list: Stateful<Div>,
     handle: Option<ScrollHandle>,
-    offsets: Option<Vec<f32>>,
+    snap: Option<Snap>,
     p: Palette,
 }
 
@@ -188,8 +217,8 @@ impl RenderOnce for Viewport {
             if g.offset != state.read(cx).last {
                 state.update(cx, |s, cx| {
                     s.last = g.offset;
-                    if let Some(offsets) = self.offsets.as_ref().filter(|_| !dragging) {
-                        let to = nearest_row(offsets, g.offset);
+                    if let Some(snap) = self.snap.as_ref().filter(|_| !dragging) {
+                        let to = snap.target(g.offset);
                         let handle = h.clone();
                         s.snap = (to != g.offset && g.offset < g.max).then(|| {
                             cx.spawn(async move |weak, cx| {
@@ -232,7 +261,11 @@ impl RenderOnce for Viewport {
                 .absolute()
                 .top(unit(2.))
                 .bottom(unit(2.))
-                .right(unit(if self.offsets.is_some() { -10. } else { 2. }))
+                .right(unit(if matches!(self.snap, Some(Snap::Metrics(_))) {
+                    -10.
+                } else {
+                    2.
+                }))
                 .w(unit(8.))
                 .role(Role::ScrollBar)
                 .aria_label("Scroll")
@@ -321,7 +354,10 @@ impl RenderOnce for Viewport {
                             });
                             w.on_mouse_event(move |e: &MouseUpEvent, phase, _, cx| {
                                 if phase.capture() && e.button == MouseButton::Left {
-                                    state.update(cx, |s, _| s.dragging = None);
+                                    state.update(cx, |s, _| {
+                                        s.dragging = None;
+                                        s.last = -1.;
+                                    });
                                     reveal(&state, cx);
                                     cx.stop_propagation();
                                 }
@@ -339,6 +375,13 @@ impl RenderOnce for Viewport {
 #[cfg(test)]
 mod tests {
     use super::{Geometry, nearest_row};
+    #[test]
+    fn table_scroll_snaps_at_half_a_row() {
+        let snap = super::Snap::Rows(30.);
+        assert_eq!(snap.target(14.), 0.);
+        assert_eq!(snap.target(15.), 30.);
+        assert_eq!(snap.target(59.), 60.);
+    }
     #[test]
     fn compact_metrics_match_the_reference_viewport() {
         let g = Geometry {
