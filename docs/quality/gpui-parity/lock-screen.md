@@ -65,3 +65,11 @@ Tauri commands/mod.rs 在编辑器同意、传输落盘与会话关闭后移除 
 Tauri commands/mod.rs → transfers::shutdown，GPUI close.rs → shutdown_checkpoint。两条路径均在持久化失败时停止退出。journal.rs 的 full_database_rolls_back_the_checkpoint_and_allows_retry 限制独立内存库的页数，触发 SQLite 实际写满错误，验证修订号、任务行回滚和扩容后重试。配合 runtime.rs 的 retry_pending 与退出失败回归。未填满主机磁盘。
 
 services/updates.rs 的 primary_update_mode 对独立运行时区分 Windows 便携更新与发布页。GPUI updates.rs 在 Windows 准备安装后复查锁屏、弹窗和忙碌窗口，写入成功才提交。其他平台发布页模式不直接替换安装文件。已验证状态切换、忙碌拦截、目标版本和取消。实机安装与重启仍未验证。
+
+## 第 70 批 · 8.02 解锁后的空闲计时
+
+[Tauri](../../../apps/tauri/src/renderer/hooks/use-session-security.ts) 在锁定时仍接收公开配置，解锁后按当前超时重新建立计时器。GPUI 的 [security_reply 和 security_settings_changed](../../../apps/gpui/src/settings/security.rs) 在锁定时忽略迟到响应，[unlock](../../../apps/gpui/src/lock_screen.rs) 只重置最后活动时间。原先锁定期间保存的超时直到重启才生效。
+
+[隔离库回归](../../../apps/gpui/src/store.rs) 在启动锁定后将“永不”改为 3 分钟。修复前解锁后读到 0。现在 verify_unlock 在密码核验成功后读取公开配置，只有接收连接库成功才恢复新的计时值。错误密码仍看不到连接，锁定期间不回填设置草稿。此分支没有新增界面。
+
+单列风险：已验证的移除主密码写入若与锁屏重叠，Tauri 会在收到无密码状态时退出锁定，GPUI 不允许通知解除锁定。若磁盘上已无密码，当前会话无法凭原密码解锁。尚未实机复现该时序，不能用公开事件替代身份验证。

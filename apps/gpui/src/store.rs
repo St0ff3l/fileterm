@@ -12,7 +12,10 @@ use fileterm_lib::{
 use serde_json::{Value, json};
 use tokio::runtime::Runtime;
 
-pub(crate) struct VerifiedLibrary(Value);
+pub(crate) struct VerifiedLibrary {
+    library: Value,
+    idle_lock_minutes: u32,
+}
 
 pub struct Store {
     pub app: AppHandle,
@@ -101,14 +104,23 @@ impl Store {
             if !commands::app_verify_security_password(app.clone(), password)? {
                 return Ok(None);
             }
+            // Security changes are ignored while locked. Refresh the timer after verification.
+            let security = commands::app_get_security_settings(app.clone())?;
+            if !security.has_lock_password {
+                return Ok(None);
+            }
             let library = tokio::runtime::Handle::current()
                 .block_on(commands::app_get_connection_library(app))?;
-            Ok(Some(VerifiedLibrary(library)))
+            Ok(Some(VerifiedLibrary {
+                library,
+                idle_lock_minutes: security.idle_lock_minutes,
+            }))
         })
     }
 
-    pub(crate) fn unlock(&mut self, library: VerifiedLibrary) -> Result<(), String> {
-        self.accept_library(library.0)?;
+    pub(crate) fn unlock(&mut self, verified: VerifiedLibrary) -> Result<(), String> {
+        self.accept_library(verified.library)?;
+        self.idle_lock_minutes = verified.idle_lock_minutes;
         self.locked = false;
         Ok(())
     }
@@ -650,7 +662,7 @@ mod tests {
         commands::app_set_security_settings(
             store.app.clone(),
             serde_json::from_value(json!({
-                "lockPassword": "fixture", "lockEnabled": true, "idleLockMinutes": 3
+                "lockPassword": "fixture", "lockEnabled": true, "idleLockMinutes": 0
             }))
             .unwrap(),
         )
@@ -658,7 +670,13 @@ mod tests {
         drop(store);
         let mut store = open();
         assert!(store.locked && store.profiles.is_empty());
-        assert_eq!(store.idle_lock_minutes, 3);
+        assert_eq!(store.idle_lock_minutes, 0);
+        // A settings write can finish after the workspace has locked.
+        commands::app_set_security_settings(
+            store.app.clone(),
+            serde_json::from_value(json!({"idleLockMinutes": 3})).unwrap(),
+        )
+        .unwrap();
         assert!(store.apply(store.delete_profile(&id)).is_err());
         assert!(
             store
@@ -676,7 +694,9 @@ mod tests {
             .unwrap()
             .unwrap();
         assert!(store.locked && store.profiles.is_empty());
+        assert_eq!(store.idle_lock_minutes, 0);
         store.unlock(verified).unwrap();
+        assert_eq!(store.idle_lock_minutes, 3);
         assert_eq!(store.profiles.len(), 2);
         store.apply(store.delete_profile(&id)).unwrap();
         assert_eq!(store.profiles.len(), 1);
