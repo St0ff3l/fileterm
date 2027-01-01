@@ -597,6 +597,8 @@ with sync_playwright() as playwright:
                     if not popover.count():
                         page.locator(".transfer-summary-button").click()
                     popover.wait_for()
+                    if case_id in {"tasks-recovery", "tasks-resuming"}:
+                        assert popover.locator(".transfer-clear-button").is_disabled()
                     if case_id in {"tasks-history", "tasks-clearing"}:
                         popover.get_by_text("已完成/终止", exact=True).click()
                         assert popover.locator(".transfer-row").count() == 2

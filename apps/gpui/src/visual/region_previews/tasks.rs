@@ -143,3 +143,9 @@ pub(super) fn capture_strips(app: &mut HeadlessAppContext, view: &Entity<Workspa
         .unwrap();
     }
 }
+
+#[test]
+#[ignore = "renders transfer and tool previews with Metal"]
+fn mac_region_previews_transfers() {
+    render_regions(Some(super::tools::capture_tools));
+}

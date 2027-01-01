@@ -73,7 +73,7 @@ fn active(t: &Value) -> bool {
     )
 }
 fn clearable(t: &Value) -> bool {
-    !active(t) && t["resumable"] != true && t["cleanupPending"] != true
+    completed(t) && t["resumable"] != true && t["cleanupPending"] != true
 }
 
 // packages/shared TRANSFER_HISTORY_LIMIT. Preserve recoverable tasks even above the limit.
@@ -85,7 +85,7 @@ pub(super) fn retain_history(items: &mut Vec<Value>) {
     let mut history: Vec<_> = items
         .iter()
         .enumerate()
-        .filter(|(_, t)| completed(t) && clearable(t))
+        .filter(|(_, t)| clearable(t))
         .map(|(i, t)| (timestamp(t), i))
         .collect();
     history.sort_unstable();

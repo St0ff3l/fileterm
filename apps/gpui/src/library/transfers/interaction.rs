@@ -44,6 +44,7 @@ fn independent_actions_release_after_error_and_allow_retry(cx: &mut gpui_kit::Te
         w.click("queue-Pause-up", cx);
         assert_eq!(view.read(cx).library.transfers.pending.len(), 2);
         show(&view, "recovery", w, cx);
+        assert_eq!(w.find("clear-transfer-history").disabled(), Some(true));
         w.click("queue-Discard-old", cx);
         assert!(!w.has_active_dialog(cx));
         assert_eq!(
@@ -157,6 +158,42 @@ fn desktop_sessions_open_their_own_transfers(cx: &mut gpui_kit::TestAppContext) 
             w.find("queue-name-own");
             w.click("close-transfer-center",cx);
         }
+    });
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[gpui_kit::test]
+fn clear_retry_preserves_progress_received_before_the_reply(cx: &mut gpui_kit::TestAppContext) {
+    let (view, cx, root) = crate::visual::open_workspace(cx);
+    cx.simulate_resize(size(px(1280.), px(820.)));
+    cx.update(|w, cx| {
+        show(&view, "history", w, cx);
+        let clear = "clear-transfer-history";
+        w.click(clear, cx);
+        view.update(cx, |ws, cx| {
+            assert_eq!(ws.library.transfers.pending["done"], Action::Clear);
+            ws.finish_transfer_action(vec!["done".into()], Err("clear failed".into()), cx);
+            assert_eq!(ws.error.take().as_deref(), Some("clear failed"));
+            assert!(ws.transfer_by_id("done").is_some());
+        });
+        w.render_frame(cx);
+        w.click(clear, cx);
+        view.update(cx, |ws, cx| {
+            assert_eq!(ws.library.transfers.pending["done"], Action::Clear);
+            ws.sessions.snapshot["workspaceRevision"] = 10.into();
+            let mut reply = ws.sessions.snapshot.clone();
+            reply["workspaceRevision"] = 11.into();
+            let tasks = reply["transfers"].as_array_mut().unwrap();
+            tasks.retain(|t| t["id"] != "done");
+            let mut progress = tasks.iter().find(|t| t["id"] == "queued").unwrap().clone();
+            progress["updatedAt"] = (progress["updatedAt"].as_u64().unwrap() + 1).into();
+            progress["status"] = "running".into();
+            ws.update_transfer(progress.clone(), cx);
+            ws.finish_transfer_action(vec!["done".into()], Ok(reply), cx);
+            assert!(ws.library.transfers.pending.is_empty());
+            assert!(ws.transfer_by_id("done").is_none());
+            assert_eq!(ws.transfer_by_id("queued"), Some(&progress));
+        });
     });
     std::fs::remove_dir_all(root).unwrap();
 }

@@ -503,6 +503,8 @@ mod tests {
     }
     #[gpui_kit::test]
     fn incorrect_password_refocuses_and_retry_restores_home(cx: &mut gpui_kit::TestAppContext) {
+        // Password verification wakes the UI from a real Tokio blocking worker.
+        cx.executor().allow_parking();
         let (view, cx, root) = crate::visual::open_workspace(cx);
         cx.update(|w, cx| {
             view.update(cx, |ws, cx| {

@@ -63,7 +63,7 @@ export function TransferPopover({
     }
   }
   const clearableTransferIds = visibleTransfers
-    .filter((transfer) => !isActiveTransfer(transfer) && !transfer.resumable && !transfer.cleanupPending)
+    .filter((transfer) => isCompletedTransfer(transfer) && !transfer.resumable && !transfer.cleanupPending)
     .map((transfer) => transfer.id)
 
   useEffect(() => {

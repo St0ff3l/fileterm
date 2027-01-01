@@ -11285,7 +11285,7 @@
   },
   {
     "id": "tasks-recovery",
-    "title": "传输详情 · 暂停与意外中断",
+    "title": "传输详情 · 暂停与意外中断（清理记录禁用）",
     "variant": "dark",
     "shape": "pill",
     "target": ".tool-preview",
@@ -11305,7 +11305,7 @@
   },
   {
     "id": "tasks-resuming",
-    "title": "传输详情 · 继续和丢弃断点",
+    "title": "传输详情 · 继续和丢弃断点（清理记录禁用）",
     "variant": "dark",
     "shape": "pill",
     "target": ".tool-preview",
@@ -11525,7 +11525,7 @@
   },
   {
     "id": "tasks-recovery",
-    "title": "传输详情 · 暂停与意外中断",
+    "title": "传输详情 · 暂停与意外中断（清理记录禁用）",
     "variant": "dark",
     "shape": "classic",
     "target": ".tool-preview",
@@ -11545,7 +11545,7 @@
   },
   {
     "id": "tasks-resuming",
-    "title": "传输详情 · 继续和丢弃断点",
+    "title": "传输详情 · 继续和丢弃断点（清理记录禁用）",
     "variant": "dark",
     "shape": "classic",
     "target": ".tool-preview",
@@ -11765,7 +11765,7 @@
   },
   {
     "id": "tasks-recovery",
-    "title": "传输详情 · 暂停与意外中断",
+    "title": "传输详情 · 暂停与意外中断（清理记录禁用）",
     "variant": "light",
     "shape": "pill",
     "target": ".tool-preview",
@@ -11785,7 +11785,7 @@
   },
   {
     "id": "tasks-resuming",
-    "title": "传输详情 · 继续和丢弃断点",
+    "title": "传输详情 · 继续和丢弃断点（清理记录禁用）",
     "variant": "light",
     "shape": "pill",
     "target": ".tool-preview",
@@ -12005,7 +12005,7 @@
   },
   {
     "id": "tasks-recovery",
-    "title": "传输详情 · 暂停与意外中断",
+    "title": "传输详情 · 暂停与意外中断（清理记录禁用）",
     "variant": "light",
     "shape": "classic",
     "target": ".tool-preview",
@@ -12025,7 +12025,7 @@
   },
   {
     "id": "tasks-resuming",
-    "title": "传输详情 · 继续和丢弃断点",
+    "title": "传输详情 · 继续和丢弃断点（清理记录禁用）",
     "variant": "light",
     "shape": "classic",
     "target": ".tool-preview",
