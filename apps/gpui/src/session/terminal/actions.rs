@@ -10,9 +10,7 @@ impl Terminal {
         // Preserve the cursor line like xterm.clear(). A separate decoder keeps
         // incomplete remote escape sequences and UTF-8 in the live parser intact.
         self.screen.clear_display(row, col);
-        self.selection = None;
-        self.drag = None;
-        self.search = None;
+        self.reset_screen_selection();
     }
 }
 

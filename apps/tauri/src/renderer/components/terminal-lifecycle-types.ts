@@ -35,6 +35,7 @@ export type TerminalLifecycleOptions = {
   fitAddonRef: MutableRef<FitAddon | null>
   terminalLogColorizerRef: MutableRef<TerminalLogColorizer | null>
   searchAddonRef: MutableRef<SearchAddon | null>
+  resetSearchRef: MutableRef<(() => void) | null>
   bootTextRef: MutableRef<string>
   renderedTranscriptRef: MutableRef<string>
   pendingWriteRef: MutableRef<string>
@@ -103,7 +104,6 @@ export type TerminalLifecycleOptions = {
 export type TerminalLifecycleRuntime = TerminalLifecycleOptions & {
   terminal: Terminal
   fitAddon: FitAddon
-  searchAddon: SearchAddon
   terminalTextarea: HTMLTextAreaElement | null
   terminalLogColorizer: TerminalLogColorizer
   adjustTerminalFontSize(change: number): boolean

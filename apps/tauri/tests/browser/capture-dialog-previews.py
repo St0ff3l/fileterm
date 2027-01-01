@@ -1226,8 +1226,13 @@ with sync_playwright() as playwright:
                                     bar.locator("button[aria-pressed]").nth(0).click()
                                     bar.locator("button[aria-pressed]").nth(1).click()
                                 if state != "empty":
-                                    field.fill({"regex": "Ubu[a-z]+", "miss": "no-match", "hit": "Ubuntu"}[state])
+                                    field.fill({"regex": "Ubu[a-z]+", "miss": "no-match", "hit": "Ubuntu", "clear": "Ubuntu"}[state])
                                     bar.locator(".terminal-find-status" if state == "miss" else ".terminal-find-count:not(:empty)").wait_for()
+                                if state == "clear":
+                                    page.locator(".xterm").first.click(button="right", modifiers=["Shift"])
+                                    menu.get_by_text("清屏", exact=True).first.click()
+                                    assert field.is_visible() and field.input_value() == "Ubuntu"
+                                    bar.locator(".terminal-find-status").wait_for(timeout=3000)
                             page.mouse.move(0, 0)
                             page.wait_for_timeout(350)
                         elif case_id.startswith("workspace-paste-"):
@@ -1600,6 +1605,10 @@ with sync_playwright() as playwright:
                     page.screenshot(path=str(image_path), animations="disabled")
                 else:
                     locator.screenshot(path=str(image_path), animations="disabled")
+                if case_id == "workspace-find-clear":
+                    field.fill("demo")
+                    bar.locator(".terminal-find-count:not(:empty)").wait_for(timeout=3000)
+                    assert not bar.locator(".terminal-find-status").is_visible()
                 metrics.append(
                     {
                         "id": case_id,

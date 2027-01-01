@@ -27,3 +27,11 @@ Tauri 的 [正文按键](../../../apps/tauri/src/renderer/components/terminal-li
 GPUI 的 terminal_key 和 app-search 现在共用 toggle_terminal_find。关闭时复用 close_terminal_find 清除选区并将焦点还给正文。右键继续调用 terminal_find。窗口测试 find_shortcut_toggles_once_per_press 用自定义 F7 打开，重复调用打开入口，返回正文再按 F7 关闭，随后长按不会重开。最后连续点击工具栏查找两次，分别断言打开和关闭。修复前第二次按键的关闭断言失败，修复后通过。
 
 [双端命中预览](../region-previews/index.html?client=compare&q=workspace-find-hit) 沿用现有静态截图，补充入口说明。真实键盘自动重复与跨平台菜单分发仍待实机验证。
+
+## 第 76 批 · 右键清屏后继续查找
+
+从右键菜单打开查找，输入 Ubuntu 命中，再右键清屏。GPUI 的 [清屏动作](../../../apps/gpui/src/session/terminal/actions.rs)原先销毁整个查找状态，现在和切换屏幕共用选区与命中坐标清理，保留查询与匹配选项，复用现有刷新计时。窗口测试 clear_screen_keeps_query_and_reindexes_the_retained_prompt 验证两次命中清屏后仅余提示符一处，行号回到 0。
+
+Chrome 实拍发现 Tauri 清屏后仍显示 1/1，错误高亮了提示符。仅清理装饰并重新搜索也能复现。xterm 的行缓存依赖光标移动、换行或尺寸变化，clear 没有触发失效。[清屏](../../../apps/tauri/src/renderer/components/terminal-view-actions.ts)现在通过[当前终端的输出处理器](../../../apps/tauri/src/renderer/components/terminal-lifecycle-output.ts)释放旧搜索订阅和插件，再绑定新插件并重查。桌面和 Docker Web 共用 renderer。
+
+[双端四种外观](../region-previews/index.html?client=compare&q=workspace-find-clear)保留 Ubuntu 并显示无匹配。Metal 通过菜单操作检查正文焦点和未命中状态，Chrome 截图后再查 demo 验证结果订阅仍有效。未实测 WebKitGTK 和 Docker 部署。

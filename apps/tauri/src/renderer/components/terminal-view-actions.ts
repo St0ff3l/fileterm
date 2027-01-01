@@ -36,6 +36,7 @@ export type TerminalViewActionsOptions = {
   fitAddonRef: MutableRef<FitAddon | null>
   terminalLogColorizerRef: MutableRef<TerminalLogColorizer | null>
   searchAddonRef: MutableRef<SearchAddon | null>
+  resetSearchRef: MutableRef<(() => void) | null>
   findOpenRef: MutableRef<boolean>
   renderedTranscriptRef: TerminalTranscript
   pendingWriteRef: MutableRef<string>
@@ -72,6 +73,7 @@ export function useTerminalViewActions({
   fitAddonRef,
   terminalLogColorizerRef,
   searchAddonRef,
+  resetSearchRef,
   findOpenRef,
   renderedTranscriptRef,
   pendingWriteRef,
@@ -324,7 +326,10 @@ export function useTerminalViewActions({
     if (!terminal) {
       return
     }
+    clearFindSelection()
     terminal.clear()
+    resetSearchRef.current?.()
+    if (findOpen && findQuery) searchTerminal(findQuery)
     terminal.focus()
   }
 

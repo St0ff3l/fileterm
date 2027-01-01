@@ -86,6 +86,7 @@ export function useTerminalView({
   const terminalRef = useRef<Terminal | null>(null)
   const fitAddonRef = useRef<FitAddon | null>(null)
   const terminalLogColorizerRef = useRef<TerminalLogColorizer | null>(null)
+  const resetSearchRef = useRef<(() => void) | null>(null)
   const searchAddonRef = useRef<SearchAddon | null>(null)
   const findInputRef = useRef<HTMLInputElement | null>(null)
   const bootTextRef = useRef(hydratedBootText)
@@ -294,6 +295,7 @@ export function useTerminalView({
     fitAddonRef,
     terminalLogColorizerRef,
     searchAddonRef,
+    resetSearchRef,
     findOpenRef,
     renderedTranscriptRef,
     pendingWriteRef,
@@ -330,6 +332,7 @@ export function useTerminalView({
     fitAddonRef,
     terminalLogColorizerRef,
     searchAddonRef,
+    resetSearchRef,
     bootTextRef,
     renderedTranscriptRef,
     pendingWriteRef,

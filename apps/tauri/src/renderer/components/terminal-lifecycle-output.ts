@@ -1,3 +1,4 @@
+import { SearchAddon } from '@xterm/addon-search'
 import { createTerminalUiState } from './terminal-ui-state'
 import { trackRendererWork } from '../lib/renderer-work-log'
 import {
@@ -28,7 +29,8 @@ export function registerTerminalOutputHandlers(runtime: TerminalLifecycleRuntime
   const {
     terminal,
     fitAddon,
-    searchAddon,
+    searchAddonRef,
+    resetSearchRef,
     hostRef,
     isActiveRef,
     tabIdRef,
@@ -92,9 +94,20 @@ export function registerTerminalOutputHandlers(runtime: TerminalLifecycleRuntime
     setFindMiss,
     findOpenRef: runtime.findOpenRef
   })
-  const searchResultsDisposable = searchAddon.onDidChangeResults(
-    trackRendererWork('terminal-search-results', uiState.search)
-  )
+  // xterm.clear() does not emit the cursor/line events that invalidate the search line cache.
+  const onResults = trackRendererWork('terminal-search-results', uiState.search)
+  const installSearch = () => {
+    const addon = new SearchAddon({ highlightLimit: 2000 })
+    terminal.loadAddon(addon)
+    searchAddonRef.current = addon
+    return addon.onDidChangeResults(onResults)
+  }
+  let searchResultsDisposable = installSearch()
+  resetSearchRef.current = () => {
+    searchResultsDisposable.dispose()
+    searchAddonRef.current?.dispose()
+    searchResultsDisposable = installSearch()
+  }
 
   const osc52Disposable = terminal.parser.registerOscHandler(52, async (payload) => {
     if (disposed) return true
@@ -352,6 +365,7 @@ export function registerTerminalOutputHandlers(runtime: TerminalLifecycleRuntime
       if (surfaceRefreshFrame !== null) window.cancelAnimationFrame(surfaceRefreshFrame)
       surfaceRefreshFrame = null
       screenBufferRenderDisposable.dispose()
+      resetSearchRef.current = null
       searchResultsDisposable.dispose()
       uiState.dispose()
       osc52Disposable.dispose()

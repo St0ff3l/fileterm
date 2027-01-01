@@ -387,3 +387,48 @@ fn find_shortcut_toggles_once_per_press(cx: &mut gpui_kit::TestAppContext) {
         }
     });
 }
+
+#[gpui_kit::test]
+fn clear_screen_keeps_query_and_reindexes_the_retained_prompt(cx: &mut gpui_kit::TestAppContext) {
+    use gpui_kit::test::TestWindowExt;
+    let (view, cx, root) = crate::visual::open_workspace(cx);
+    let field = cx.update(|w, cx| {
+        crate::visual::connected_workspace(&view, w, cx);
+        view.update(cx, |ws, cx| {
+            ws.active_terminal_mut()
+                .unwrap()
+                .process(b"\r\nMarker\r\nMarker> ");
+            ws.terminal_find(w, cx);
+            let term = ws.active_terminal_mut().unwrap();
+            term.find_case = true;
+            term.find_regex = true;
+            term.search.as_ref().unwrap().input.clone()
+        })
+    });
+    cx.update(|w, cx| field.update(cx, |s, cx| s.replace_all("Mark.r", w, cx)));
+    cx.run_until_parked();
+    cx.update(|w, cx| {
+        view.update(cx, |ws, cx| {
+            let term = ws.active_terminal_mut().unwrap();
+            assert_eq!(term.search.as_ref().unwrap().results.len(), 2);
+            term.clear_display();
+            assert!(term.selection.is_none());
+            assert!(term.search.as_ref().unwrap().results.is_empty());
+            cx.notify();
+        });
+        w.render_frame(cx);
+    });
+    cx.run_until_parked();
+    cx.executor()
+        .advance_clock(std::time::Duration::from_millis(250));
+    cx.run_until_parked();
+    cx.update(|_, cx| {
+        let term = view.read(cx).active_terminal().unwrap();
+        let search = term.search.as_ref().unwrap();
+        assert!(term.find_case && term.find_regex);
+        assert_eq!(search.input.read(cx).value(), "Mark.r");
+        assert_eq!(search.results.len(), 1);
+        assert_eq!(search.results[0].anchor.0, 0);
+    });
+    std::fs::remove_dir_all(root).unwrap();
+}

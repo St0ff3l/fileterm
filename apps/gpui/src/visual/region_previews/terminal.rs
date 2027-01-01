@@ -372,3 +372,35 @@ fn mac_region_previews_log_status() {
         }
     }));
 }
+
+#[test]
+#[ignore = "renders terminal search after clearing the viewport with Metal"]
+fn mac_region_previews_find_clear() {
+    render_regions(Some(|app, view, dir| {
+        let main = prepare_terminal(app, view);
+        for action in ["open", "find", "query", "menu", "clear"] {
+            app.update_window(main, |_, w, cx| {
+                w.render_frame(cx);
+                match action {
+                    "open" | "menu" => w.right_click("terminal-viewport", cx),
+                    "find" => managers::menu_action(w, cx, "查找"),
+                    "query" => w.input("Ubuntu", cx),
+                    "clear" => managers::menu_action(w, cx, "清屏"),
+                    _ => unreachable!(),
+                }
+            })
+            .unwrap();
+            app.advance_clock(Duration::from_millis(500));
+        }
+        app.advance_clock(Duration::from_millis(500));
+        app.update_window(main, |_, w, cx| {
+            park_mouse(w, cx);
+            w.render_frame(cx);
+            w.find("find-close");
+            w.find("find-miss");
+            assert!(view.read(cx).sessions.focus.is_focused(w));
+            save(w, "find-clear", dir);
+        })
+        .unwrap();
+    }));
+}

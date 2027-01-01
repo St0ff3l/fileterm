@@ -4,7 +4,6 @@ import { getTerminalCompatibilityOptions } from '../xterm-adapters/terminal-opti
 import { Terminal, type IDisposable } from '@xterm/xterm'
 import { disposeTerminal, releaseWebglAddon, type WebglAddonRuntime } from '../xterm-adapters/terminal-disposal'
 import { FitAddon } from '@xterm/addon-fit'
-import { SearchAddon } from '@xterm/addon-search'
 import { Unicode11Addon } from '@xterm/addon-unicode11'
 import { WebLinksAddon } from '@xterm/addon-web-links'
 import type { TerminalZoomOperation } from '@fileterm/core'
@@ -111,7 +110,6 @@ export function createTerminalLifecycleRuntime(options: TerminalLifecycleOptions
   })
   const fitAddon = new FitAddon()
   options.fitAddonRef.current = fitAddon
-  const searchAddon = new SearchAddon({ highlightLimit: 2000 })
   const unicode11Addon = new Unicode11Addon()
   const webLinksAddon = new WebLinksAddon((_event, uri) => {
     if (!isClinkAutosuggestHelpUrl(uri)) {
@@ -119,7 +117,6 @@ export function createTerminalLifecycleRuntime(options: TerminalLifecycleOptions
     }
   })
   terminal.loadAddon(fitAddon)
-  terminal.loadAddon(searchAddon)
   terminal.loadAddon(unicode11Addon)
   terminal.loadAddon(webLinksAddon)
   terminal.unicode.activeVersion = '11'
@@ -227,7 +224,6 @@ export function createTerminalLifecycleRuntime(options: TerminalLifecycleOptions
     if (import.meta.env.DEV) logTerminalRenderer('dom', 'preference', options.tabIdRef.current)
   }
   options.terminalRef.current = terminal
-  options.searchAddonRef.current = searchAddon
   const foregroundAdapter = registerTerminalForegroundAdapter(terminal)
   const terminalLogColorizer = new TerminalLogColorizer(terminal, getTerminalLogColorPalette(terminal.options.theme))
   options.terminalLogColorizerRef.current = terminalLogColorizer
@@ -393,7 +389,6 @@ export function createTerminalLifecycleRuntime(options: TerminalLifecycleOptions
     ...options,
     terminal,
     fitAddon,
-    searchAddon,
     terminalTextarea: terminalTextarea ?? null,
     terminalLogColorizer,
     adjustTerminalFontSize,

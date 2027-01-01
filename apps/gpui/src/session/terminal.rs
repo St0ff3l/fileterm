@@ -123,13 +123,18 @@ impl Terminal {
         }
         self.cursor_visible = true;
         if alt != self.screen().alternate_screen() {
-            if let Some(search) = &mut self.search {
-                search.results.clear();
-                search.current = 0;
-            }
-            self.selection = None;
-            self.drag = None;
+            self.reset_screen_selection();
         }
+    }
+
+    fn reset_screen_selection(&mut self) {
+        if let Some(search) = &mut self.search {
+            search.results.clear();
+            search.current = 0;
+            search.dirty = true;
+        }
+        self.selection = None;
+        self.drag = None;
     }
 
     fn flush_output(&mut self) {
