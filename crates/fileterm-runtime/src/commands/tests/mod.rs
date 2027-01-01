@@ -1,3 +1,6 @@
+#[cfg(test)]
+mod command_template_sparse;
+
 // Command contract and behavior tests.
 #[cfg(test)]
 mod ui_state_storage_tests {

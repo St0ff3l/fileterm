@@ -584,17 +584,27 @@ test('connection testing reports only the endpoint required by the selected prot
 
 test('template dispatch keeps a focused split leaf out of SSH broadcasts', async () => {
   const sent = []
+  const failures = []
+  const sessions = Object.fromEntries(
+    ['right', 'root', 'peer'].map((id) => [id, { connected: true, aiSessionRevision: `rev-${id}` }])
+  )
   const render = hookHarness('use-app-data-operations', {
-    '../app/app-utils': { settledResultsError: () => null },
+    '../app/app-utils': {
+      settledResultsError: (_scope, results) =>
+        results.some((result) => result.status === 'rejected') ? new Error('target unavailable') : null
+    },
     '../features/common/session-send-targets': { resolveSelectedTabIds },
     './use-workspace-data-ops': { useWorkspaceDataOps: () => ({}) }
   })
   const hook = render('useAppDataOperations', {
-    desktopApi: { executeCommandTemplate: async (id) => sent.push(id) },
+    desktopApi: {
+      executeCommandTemplate: async (id, _command, _args, options) => sent.push([id, options.sessionRevision])
+    },
+    sessions,
     activePaneTab: { id: 'right', paneRootTabId: 'root', sessionType: 'ssh' },
     sessionSendTargets: [{ tabId: 'root' }, { tabId: 'peer' }],
     setIsBusy() {},
-    onError: assert.fail
+    onError: (_scope, error) => failures.push(error)
   })
   for (const [scope, expected] of [
     ['current', ['right']],
@@ -602,6 +612,14 @@ test('template dispatch keeps a focused split leaf out of SSH broadcasts', async
     ['selected-ssh', ['peer']]
   ]) {
     await hook.executeCommandTemplate('template', [], {}, scope, ['right', 'peer', 'peer'])
-    assert.deepEqual(sent.splice(0), expected)
+    assert.deepEqual(
+      sent.splice(0),
+      expected.map((id) => [id, `rev-${id}`])
+    )
   }
+  assert.deepEqual(failures, [])
+  sessions.peer.aiSessionRevision = undefined
+  await hook.executeCommandTemplate('template', [], {}, 'all-ssh', [])
+  assert.deepEqual(sent.splice(0), [['root', 'rev-root']])
+  assert.equal(failures.length, 1)
 })

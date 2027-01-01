@@ -970,3 +970,84 @@ async fn serial_transfer_rpc_rejects_a_stale_session_revision() {
         .unwrap();
     assert!(String::from_utf8_lossy(&body).contains("串口会话已更改"));
 }
+
+#[tokio::test]
+async fn command_template_rpc_preserves_sparse_parameters_and_rejects_stale_targets() {
+    use crate::services::workspace::{WorkspaceState, WorkspaceTab, WorkspaceTabStatus};
+
+    let temp = TempDirGuard::new("fileterm-web-command-sparse");
+    let state = test_state(&temp);
+    let app = state.app.clone();
+    let workspace = app.state::<WorkspaceState>();
+    let template = "echo [p#3] [p#1] [p#1000000000]";
+    crate::storage::write_json_array(
+        &app,
+        "commands.json",
+        &[json!({"id":"cmd","command":template})],
+    )
+    .unwrap();
+    workspace.tabs.write().await.push(WorkspaceTab {
+        id: "tab".into(),
+        profile_id: "profile".into(),
+        session_type: "ssh".into(),
+        title: "Server".into(),
+        layout: "terminal-file".into(),
+        status: WorkspaceTabStatus::Connected,
+        is_background: false,
+        source: None,
+        pane_root: None,
+        pane_root_tab_id: None,
+    });
+    let (sender, mut input) = tokio::sync::mpsc::unbounded_channel();
+    workspace
+        .terminal_inputs
+        .write()
+        .await
+        .insert("tab".into(), sender);
+    workspace.touch_ai_session_revision("tab").await;
+    let router = build_router(state);
+    let request = |options: Value| {
+        Request::builder()
+            .method("POST")
+            .uri("/api/rpc")
+            .header(HOST, "127.0.0.1:18420")
+            .header(ORIGIN, "http://127.0.0.1:18420")
+            .header("content-type", "application/json")
+            .body(Body::from(
+                serde_json::to_vec(&json!({"command":"app_execute_command_template","args":{
+                    "tabId":"tab", "commandId":"cmd", "args":[], "options":options
+                }}))
+                .unwrap(),
+            ))
+            .unwrap()
+    };
+    let values = json!({"1":"one","3":"three","1000000000":"big"});
+    let stale = router
+        .clone()
+        .oneshot(request(
+            json!({"expectedTemplate":template,"parameterValues":values,"sessionRevision":"0"}),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(stale.status(), StatusCode::BAD_REQUEST);
+    assert!(input.try_recv().is_err());
+    let changed = router
+        .clone()
+        .oneshot(request(
+            json!({"expectedTemplate":"changed","parameterValues":values}),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(changed.status(), StatusCode::BAD_REQUEST);
+    assert!(input.try_recv().is_err());
+    let result = router.oneshot(request(json!({"expectedTemplate":template,"parameterValues":values,"appendCarriageReturn":false}))).await.unwrap();
+    assert_eq!(result.status(), StatusCode::OK);
+    let body: Value = serde_json::from_slice(
+        &axum::body::to_bytes(result.into_body(), 4096)
+            .await
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(body["data"]["renderedCommand"], "echo three one big");
+    assert_eq!(input.try_recv().unwrap().as_str(), "echo three one big");
+}

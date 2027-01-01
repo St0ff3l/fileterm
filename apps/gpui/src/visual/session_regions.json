@@ -72,5 +72,15 @@
       "appendCarriageReturn": true,
       "order": 1
     }
-  ]
+  ],
+  "blocked": {
+    "id": "empty-sparse",
+    "type": "command-template",
+    "parentId": "ops",
+    "name": "空参数命令",
+    "description": "空参数不可发送",
+    "command": "[p#3]",
+    "appendCarriageReturn": true,
+    "order": 2
+  }
 }

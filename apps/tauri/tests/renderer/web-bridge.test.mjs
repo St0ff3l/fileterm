@@ -214,6 +214,19 @@ test('web bridge bootstraps metadata, handles RPC, dispatches WS events & acks t
     entries: [{ command: 'pwd', createdAt: 1 }]
   })
 
+  const commandOptions = {
+    appendCarriageReturn: false,
+    expectedTemplate: 'echo [p#3] [p#1]',
+    parameterValues: { 1: 'one', 3: 'three' },
+    sessionRevision: '7'
+  }
+  await api.executeCommandTemplate('tab', 'cmd', [], commandOptions)
+  const commandCall = fetchCalls.find((call) => call.body?.command === 'app_execute_command_template')
+  assert.deepEqual(commandCall.body.args, { tabId: 'tab', commandId: 'cmd', args: [], options: commandOptions })
+  await api.executeCommandTemplate('tab', 'cmd', ['legacy'])
+  const commandCalls = fetchCalls.filter((call) => call.body?.command === 'app_execute_command_template')
+  assert.deepEqual(commandCalls[1].body.args, { tabId: 'tab', commandId: 'cmd', args: ['legacy'], options: null })
+
   await api.serialTransfer('serial', 'send', 'raw', '/tmp/synthetic', undefined, undefined, undefined, '7')
   const serialCall = fetchCalls.find((call) => call.body?.command === 'app_serial_transfer')
   assert.equal(serialCall.body.args.expectedSessionRevision, '7')

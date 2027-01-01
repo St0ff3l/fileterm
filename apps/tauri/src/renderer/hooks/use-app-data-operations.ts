@@ -35,6 +35,7 @@ export type AppDataOperationsOptions = {
   onError: ErrorReporter
   waitForSshInteractionListener(): Promise<void>
   activePaneTab: WorkspaceTab | null
+  sessions: WorkspaceSnapshot['sessions']
   sessionSendTargets: SessionSendTarget[]
 }
 
@@ -64,6 +65,7 @@ export function useAppDataOperations({
   onError,
   waitForSshInteractionListener,
   activePaneTab,
+  sessions,
   sessionSendTargets
 }: AppDataOperationsOptions) {
   const profileSaveInFlightRef = useRef(false)
@@ -285,8 +287,18 @@ export function useAppDataOperations({
       // Only broadcasts use visible tabs. The current pane can be a hidden split leaf.
       // Keep command dispatch independent: one slow or failed tab must not
       // prevent the remaining selected sessions from receiving the command.
+      if (!targetIds.length) throw new Error(t.commandNoAvailableTargets)
       const results = await Promise.allSettled(
-        Array.from(new Set(targetIds), (id) => desktopApi.executeCommandTemplate(id, commandId, args, options))
+        Array.from(new Set(targetIds), (id) => {
+          const session = sessions[id]
+          if (!session?.connected || !session.aiSessionRevision) {
+            return Promise.reject(new Error(t.commandNoAvailableTargets))
+          }
+          return desktopApi.executeCommandTemplate(id, commandId, args, {
+            ...options,
+            sessionRevision: session.aiSessionRevision
+          })
+        })
       )
       const failure = settledResultsError('执行命令模板', results)
       if (failure) throw failure

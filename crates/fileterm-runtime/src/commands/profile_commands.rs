@@ -413,7 +413,19 @@ pub async fn app_execute_command_template(
     } else {
         rendered_command.clone()
     };
-    send_terminal_input(&state, &tab_id, payload, false, None).await?;
+    let revision = match options
+        .as_ref()
+        .and_then(|value| value.get("sessionRevision"))
+    {
+        None | Some(Value::Null) => None,
+        Some(Value::String(value)) if !value.is_empty() => Some(value.as_str()),
+        Some(_) => {
+            return Err(AppError::Command(
+                "Invalid terminal session revision".into(),
+            ))
+        }
+    };
+    send_terminal_input(&state, &tab_id, payload, false, revision).await?;
 
     Ok(serde_json::json!({ "renderedCommand": rendered_command }))
 }
@@ -433,7 +445,35 @@ pub(crate) fn prepare_command_template(
         .get("command")
         .and_then(Value::as_str)
         .ok_or_else(|| AppError::Storage(format!("Command is invalid: {command_id}")))?;
-    let rendered_command = render_command_template(template, args);
+    if options
+        .and_then(|value| value.get("expectedTemplate"))
+        .is_some_and(|expected| expected.as_str() != Some(template))
+    {
+        return Err(AppError::Command(
+            "The command template changed. Review it again.".into(),
+        ));
+    }
+    let rendered_command = if let Some(values) =
+        options.and_then(|value| value.get("parameterValues"))
+    {
+        let values = values
+            .as_object()
+            .ok_or_else(|| AppError::Command("Invalid command parameters".into()))?;
+        if values.values().any(|value| !value.is_string()) {
+            return Err(AppError::Command("Invalid command parameters".into()));
+        }
+        let command =
+            render_command_template_with(template, |index| match values.get(&index.to_string()) {
+                Some(Value::String(value)) => Some(value),
+                _ => None,
+            });
+        if command.trim().is_empty() {
+            return Err(AppError::Command("The command is empty".into()));
+        }
+        command
+    } else {
+        render_command_template(template, args)
+    };
     let append_carriage_return = options
         .and_then(|value| value.get("appendCarriageReturn"))
         .and_then(Value::as_bool)

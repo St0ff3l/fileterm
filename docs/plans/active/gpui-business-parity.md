@@ -700,3 +700,5 @@ cargo test --locked --manifest-path apps/tauri/src-tauri/Cargo.toml --no-fail-fa
 第 103 批对照[远程桌面显示与连接队列](../../quality/gpui-parity/desktop-session.md#第-103-批显示操作队列与会话切换)，补齐旧会话和后台队列检查；真实服务器与跨平台窗口仍待验证。
 
 第 104 批补查[已保存代理测试和列表刷新](../../quality/gpui-parity/proxy-row-testing.md)，覆盖凭据、迟到结果及保存删除后旧读取；真实代理和多窗口仍待验证。
+
+第 105 批核对[命令模板参数与目标会话](../../quality/gpui-parity/command-template-delivery.md)，补齐稀疏参数映射、模板及修订校验；真实 SSH、旧服务端和极大编号仍待验。

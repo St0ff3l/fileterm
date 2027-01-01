@@ -40302,5 +40302,85 @@
       "width": 1280,
       "height": 720
     }
+  },
+  {
+    "id": "session-command-param-blocked",
+    "title": "SSH 底部区域 · 空参数禁止发送",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".session-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1048,
+    "height": 427,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "session-command-param-blocked",
+    "title": "SSH 底部区域 · 空参数禁止发送",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".session-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1048,
+    "height": 427,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "session-command-param-blocked",
+    "title": "SSH 底部区域 · 空参数禁止发送",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".session-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1048,
+    "height": 427,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "session-command-param-blocked",
+    "title": "SSH 底部区域 · 空参数禁止发送",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".session-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1048,
+    "height": 427,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
   }
 ]

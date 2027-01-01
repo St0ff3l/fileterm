@@ -14,6 +14,7 @@ import type {
   BackupUploadMode,
   CommandBatchRun,
   CommandBatchTarget,
+  CommandExecutionOptions,
   CommandExecutionResult,
   CommandSendPreferences,
   ConnectionImportOptions,
@@ -448,7 +449,7 @@ export function createSharedDesktopApi(
       tabId: string,
       commandId: string,
       args: string[] = [],
-      options?: { appendCarriageReturn?: boolean }
+      options?: CommandExecutionOptions
     ) =>
       invoke<CommandExecutionResult>('app_execute_command_template', {
         tabId,

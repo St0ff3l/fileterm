@@ -252,7 +252,7 @@ pub(super) fn capture_commands(app: &mut HeadlessAppContext, view: &Entity<Works
     })
     .unwrap();
     app.advance_clock(Duration::from_millis(400));
-    for state in ["empty", "focus", "clear", "many"] {
+    for state in ["empty", "focus", "clear", "many", "blocked"] {
         app.update_window(main, |_, w, cx| {
             w.render_frame(cx);
             match state {
@@ -263,6 +263,16 @@ pub(super) fn capture_commands(app: &mut HeadlessAppContext, view: &Entity<Works
                 }
                 "clear" => w.click(("param-clear", 1usize), cx),
                 "many" => w.click(("cmd-item", 1usize), cx),
+                "blocked" => {
+                    let data: Value =
+                        serde_json::from_str(include_str!("../session_regions.json")).unwrap();
+                    view.update(cx, |ws, cx| {
+                        ws.commands.templates.push(data["blocked"].clone());
+                        cx.notify();
+                    });
+                    w.render_frame(cx);
+                    w.click(("cmd-item", 2usize), cx);
+                }
                 _ => unreachable!(),
             }
         })
@@ -275,7 +285,14 @@ pub(super) fn capture_commands(app: &mut HeadlessAppContext, view: &Entity<Works
                 w.try_find(("param-clear", 1usize)).is_some(),
                 state == "focus"
             );
-            w.find(("cmd-param", if state == "many" { 8usize } else { 2usize }));
+            w.find((
+                "cmd-param",
+                match state {
+                    "many" => 8usize,
+                    "blocked" => 3usize,
+                    _ => 2usize,
+                },
+            ));
             let b = w.find("session-file-region").bounds();
             let scale = |v| (f32::from(v) * 1.25).round() as u32;
             let img = w.render_to_image().unwrap();

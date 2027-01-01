@@ -158,7 +158,8 @@ export function CommandCenter({
     !isSending &&
     selectedTemplate &&
     canSendToScope &&
-    (!isLocal || (!isEditingTemplate && previewCommand.trim()))
+    !isEditingTemplate &&
+    renderCommandPreview(selectedTemplate.command, paramValues, false).trim()
   )
 
   useEffect(() => {
@@ -431,8 +432,16 @@ export function CommandCenter({
         })
       return
     }
-    const args = paramIndexes.map((index) => paramValues[index] ?? '')
-    onExecute?.(selectedTemplate.id, args, { appendCarriageReturn }, sendScope, selectedTabIds)
+    const parameterValues = Object.fromEntries(
+      paramIndexes.filter((index) => index > 0).map((index) => [index, paramValues[index] ?? ''])
+    )
+    onExecute?.(
+      selectedTemplate.id,
+      paramIndexes.map((index) => paramValues[index] ?? ''),
+      { appendCarriageReturn, parameterValues, expectedTemplate: selectedTemplate.command },
+      sendScope,
+      selectedTabIds
+    )
   }
 
   const handleTemplateEdit = () => {

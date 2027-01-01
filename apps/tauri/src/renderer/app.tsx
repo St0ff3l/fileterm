@@ -172,6 +172,7 @@ export function App({ initialUiPreferences }: { initialUiPreferences?: InitialUi
     onError: shell.reportError,
     waitForSshInteractionListener: workspaceState.waitForSshInteractionListener,
     activePaneTab: workspaceState.activePaneTab,
+    sessions: shell.workspace.sessions,
     sessionSendTargets: workspaceState.sessionSendTargets
   })
 

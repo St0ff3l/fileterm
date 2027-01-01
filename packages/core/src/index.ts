@@ -2041,6 +2041,9 @@ export interface CommandExecutionResult {
 
 export interface CommandExecutionOptions {
   appendCarriageReturn?: boolean
+  parameterValues?: Record<number, string>
+  expectedTemplate?: string
+  sessionRevision?: string
 }
 
 export const COMMAND_BATCH_TARGET_LIMIT = 16

@@ -376,6 +376,7 @@ const captureTargets = {
   'session-command-param-focus': '.session-preview-region',
   'session-command-param-clear': '.session-preview-region',
   'session-command-param-many': '.session-preview-region',
+  'session-command-param-blocked': '.session-preview-region',
   'session-command-list': '.session-preview-region',
   'session-tunnel-delete-confirm': '.confirm-action-dialog',
   'session-tunnel-delete-busy': '.confirm-action-dialog',

@@ -1510,9 +1510,12 @@ with sync_playwright() as playwright:
                 elif case_id.startswith("session-"):
                     page.locator(".workspace-loading-state").first.wait_for(state="hidden")
                     if case_id.startswith("session-command-param"):
-                        page.locator(".command-template-select").nth(1 if case_id.endswith("-many") else 0).click()
+                        index = 2 if case_id.endswith("-blocked") else 1 if case_id.endswith("-many") else 0
+                        page.locator(".command-template-select").nth(index).click()
                         field = page.locator(".command-param-chip input").first
                         field.wait_for()
+                        if case_id.endswith("-blocked"):
+                            assert page.locator(".command-template-pane-head .command-pane-actions button.primary-button").is_disabled()
                         if case_id.endswith(("-focus", "-clear")):
                             field.fill("100")
                             clear = page.locator(".command-param-chip-clear")

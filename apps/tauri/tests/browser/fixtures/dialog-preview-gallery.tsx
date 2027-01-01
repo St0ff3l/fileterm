@@ -282,11 +282,13 @@ function SessionPreview({ id }) {
         commandPaneWidth={300}
         commandFolders={id.startsWith('session-command-') ? sessionRegions.folders : []}
         commandTemplates={
-          id.startsWith('session-command-param')
-            ? sessionRegions.params
-            : id === 'session-command-list'
-              ? sessionRegions.templates
-              : []
+          id === 'session-command-param-blocked'
+            ? [...sessionRegions.params, sessionRegions.blocked]
+            : id.startsWith('session-command-param')
+              ? sessionRegions.params
+              : id === 'session-command-list'
+                ? sessionRegions.templates
+                : []
         }
         sendTargets={[{ tabId: activeTab.id, index: 2, title: activeTab.title }]}
         onSendTerminalCommand={async (command) => {
