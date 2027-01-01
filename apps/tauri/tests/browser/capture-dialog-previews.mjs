@@ -24,7 +24,12 @@ assert.equal(new Set(inventory).size, inventory.length, 'Duplicate preview ID in
 const workspaceTargets = Object.fromEntries(
   inventory
     .filter((id) => /^(workspace|tools|copilot|server)-/.test(id))
-    .map((id) => [id, id === 'copilot-delete' ? '.confirm-action-dialog' : '.workspace-preview-region'])
+    .map((id) => [
+      id,
+      id === 'copilot-delete' || id.startsWith('workspace-close-')
+        ? '.confirm-action-dialog'
+        : '.workspace-preview-region'
+    ])
 )
 const onlyIndex = process.argv.indexOf('--only')
 const selectedCases = onlyIndex >= 0 ? process.argv.slice(onlyIndex + 1).filter((value) => !value.startsWith('--')) : []

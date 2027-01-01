@@ -2,6 +2,8 @@
 
 ## 2027-01-01 深层入口复核
 
+第 33 批对照[标签关闭](../../quality/gpui-parity/tab-close.md)和[分屏任务](../../quality/gpui-parity/terminal-search.md)，验证双窗口取消，补三组关闭快捷键截图。
+
 第 32 批核对[设备粘贴失败](../../quality/gpui-parity/terminal-paste.md)、深色确认框和关闭测试表单后的迟到请求，新增写入失败对照。
 
 第 31 批隔离[跳板认证和独立测试窗口](../../quality/gpui-parity/ssh-login-response.md)，补三组双端预览。实机重连待验证。

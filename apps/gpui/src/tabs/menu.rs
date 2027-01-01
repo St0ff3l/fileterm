@@ -261,6 +261,7 @@ impl Workspace {
                 (id, expected)
             })
             .collect::<Vec<_>>();
+        let request = self.sessions.activation_request;
         cx.spawn_in(w, async move |view, cx| {
             let mut active = None;
             for (id, expected) in targets {
@@ -319,7 +320,7 @@ impl Workspace {
             if reconnect {
                 let _ = view.update_in(cx, |ws, w, cx| {
                     ws.sessions.pending_opens -= 1;
-                    if active.is_some() {
+                    if active.is_some() && request == ws.sessions.activation_request {
                         ws.finish_open(active, w, cx);
                     }
                     cx.notify();
@@ -423,6 +424,62 @@ mod tests {
         tab["id"] = json!("temporary-ssh-x");
         tab["status"] = json!("error");
         assert!(!reconnectable(&tab));
+    }
+
+    #[gpui_kit::test]
+    fn cancel_batch_restores_terminal_focus_and_keeps_all_tabs(cx: &mut gpui_kit::TestAppContext) {
+        let (view, cx, root) = crate::visual::open_workspace(cx);
+        cx.update(|w, cx| {
+            view.update(cx, |ws, _| ws.embedded_editor = false);
+            w.render_frame(cx);
+            w.click("overview-new", cx);
+        });
+        cx.run_until_parked();
+        let (editor, previous) = cx.update(|w, cx| {
+            let editor = view.read(cx).editor_window.unwrap();
+            let previous = editor
+                .update(cx, |_, child, cx| {
+                    child.render_frame(cx);
+                    child.focused(cx).unwrap()
+                })
+                .unwrap();
+            crate::visual::connected_workspace(&view, w, cx);
+            (editor, previous)
+        });
+        for escape in [true, false] {
+            let before = cx.update(|w, cx| {
+                let before = view.read(cx).sessions.order.clone();
+                view.update(cx, |ws, cx| ws.confirm_tab_batch(None, w, cx));
+                w.render_frame(cx);
+                before
+            });
+            cx.run_until_parked();
+            cx.update(|w, cx| {
+                w.render_frame(cx);
+                w.find("cancel");
+                if escape {
+                    w.press("escape", cx);
+                } else {
+                    w.click("cancel", cx);
+                }
+            });
+            cx.run_until_parked();
+            cx.update(|w, cx| {
+                w.render_frame(cx);
+                let sessions = &view.read(cx).sessions;
+                assert!(sessions.order == before);
+                assert!(sessions.focus.is_focused(w));
+                assert_eq!(view.read(cx).editor_window, Some(editor));
+                editor
+                    .update(cx, |_, child, cx| {
+                        child.render_frame(cx);
+                        assert!(previous.is_focused(child));
+                    })
+                    .unwrap();
+                assert!(w.try_find("cancel").is_none());
+            });
+        }
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[gpui_kit::test]

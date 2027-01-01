@@ -43,8 +43,9 @@ pub(crate) fn capture(dir: &Path, name: &str, w: &mut Window, cx: &mut App) {
         (scaled(viewport.width), scaled(viewport.height)),
         "{name}"
     );
-    let isolated =
-        name.starts_with("session-tunnel-delete") || matches!(name, "key-note" | "key-import");
+    let isolated = name.starts_with("session-tunnel-delete")
+        || name.starts_with("workspace-close-")
+        || matches!(name, "key-note" | "key-import");
     if isolated || name == "home-approval-checked" {
         let card = w
             .find(if isolated { "surface" } else { "approval-card" })

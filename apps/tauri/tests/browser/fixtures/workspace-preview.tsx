@@ -1,4 +1,6 @@
 import { DEFAULT_RESOURCE_MONITORING_METRICS } from '@fileterm/core'
+import { t } from '../../../src/renderer/i18n'
+import { ConfirmActionDialog } from '../../../src/renderer/components/common/confirm-action-dialog/confirm-action-dialog'
 import React from 'react'
 import { withParentRow } from '../../../src/renderer/app/app-utils'
 import { AiCopilotPanel } from '../../../src/renderer/features/ai/ai-copilot-panel'
@@ -86,6 +88,23 @@ function Copilot({ activeSession }) {
 
 export function WorkspacePreview({ id }) {
   const [height, setHeight] = React.useState(id === 'workspace-sftp' ? 320 : 216)
+  if (id.startsWith('workspace-close-')) {
+    const [title, description] = id.endsWith('-connecting')
+      ? [t.closeShortcutConnectingTitle, t.closeShortcutConnectingDescription]
+      : id.endsWith('-last')
+        ? [t.closeShortcutLastActiveTitle, t.closeShortcutLastActiveDescription]
+        : [t.closeShortcutActiveTitle, t.closeShortcutActiveDescription]
+    return (
+      <ConfirmActionDialog
+        title={title}
+        description={description.replace('{name}', tab.title)}
+        initialFocus="none"
+        confirmLabel={t.closeShortcutCloseTab}
+        onClose={noop}
+        onConfirm={noop}
+      />
+    )
+  }
   const connecting = id === 'workspace-connecting'
   const compact = id === 'workspace-compact'
   const expanded = id === 'workspace-ai'

@@ -13,3 +13,9 @@
 [分屏](../region-previews/index.html?client=compare&q=workspace-pane-)从 [SSH 工作区](../../../apps/tauri/src/renderer/features/workspace/session-workspace.tsx)与[本地终端](../../../apps/tauri/src/renderer/features/workspace/local-terminal-workspace.tsx)进入[布局](../../../apps/tauri/src/renderer/features/workspace/split-pane-layout.tsx)和[操作](../../../apps/tauri/src/renderer/hooks/workspace-tabs-pane-actions.ts)。对照 [GPUI 窗格](../../../apps/gpui/src/session/panes.rs)、[终端](../../../apps/gpui/src/session/terminal.rs)、[快照](../../../apps/gpui/src/session/opening.rs)。临时 SSH 排除分屏。双子节点按轴拖动限制在 10% 至 90%。窗格关闭按钮跟随内部焦点和悬停，查找层位于关闭按钮之上。关闭非活动窗格仅更新快照，避免主动抢焦点。移除原根时由 sync_snapshot_tabs 接收快照推荐的根。
 
 [Metal 用例](../../../apps/gpui/src/visual/region_previews/terminal.rs)检查菜单、结果和未命中提示，进入右窗格查找后点击关闭并检查焦点。录制使用合成 SSH 数据。待核对选区与剪贴板权限、关闭失败和过期响应、正则引擎边界、超长历史、三端输入法。截图仍见命中背景、菜单禁用色、监控数据和文件列表差异，悬停渐变未验证。
+
+## 第 33 批关闭失败与过期焦点
+
+[快捷键分支](../../../apps/tauri/src/renderer/hooks/workspace-tabs-context-actions.ts)与[分屏关闭按钮](../../../apps/tauri/src/renderer/features/workspace/split-pane-layout.tsx)进入 [closePane](../../../apps/tauri/src/renderer/hooks/workspace-tabs-pane-actions.ts)。关闭活动窗格后由快照选定下一窗格，关闭非活动窗格不派发聚焦事件。失败交给 onError。
+
+[GPUI 分屏](../../../apps/gpui/src/session/panes.rs) → [任务完成与选择](../../../apps/gpui/src/session/opening.rs)。原先快照即使因修订较旧被忽略，完成回调仍可重新激活终端。现在先同步数据，再检查发起时的激活请求与当前工作区修订。切回首页后迟到结果可以更新窗格树，但不能抢回焦点。回归使用只有前端夹具存在的右侧窗格触发后端关闭失败，检查保留活动窗格，随后模拟重试成功的快照及回调前切回首页。未实测远程断线重试。

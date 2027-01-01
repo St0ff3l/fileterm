@@ -216,8 +216,13 @@ impl Workspace {
                         // must not reactivate an older session over a newer open.
                         if open
                             && !matches!(action, Action::Select(_))
-                            && (!matches!(action, Action::Attach)
+                            && (!matches!(action, Action::Attach | Action::Activate)
                                 || request == this.sessions.activation_request)
+                            && (!matches!(action, Action::Activate)
+                                || revision
+                                    >= this.sessions.snapshot["workspaceRevision"]
+                                        .as_u64()
+                                        .unwrap_or_default())
                         {
                             if !this.store.locked
                                 && let (Some(origin), Some(id)) = (origin, active.as_deref())

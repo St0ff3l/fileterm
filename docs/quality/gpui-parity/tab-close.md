@@ -38,3 +38,9 @@
 - GPUI 的 `tabs::close_tests`、`tabs::order::tests`、`tabs::state::tests` 覆盖按键与取消、同组与跨组邻居、监控清理、外部隐藏成功与失败、过期回包、首页身份与筛选关联、顺序恢复、版本控制与 PID 排除。测试使用隔离目录、模拟快照或 GPUI 测试窗口。邻居激活测试只写入三个模拟标签，检查关闭第一项前后，界面与后端是否都选中第二项。没有启动连接线程或断开真实机器。
 - GPUI 冷启动时尚无前台工作会话，未跨进程重建监控、SSH 或分屏。此前传输页会丢弃失效来源和初始目录，标准首页会单独追加工具标签。后续[工具标签修复](tool-tabs.md)补上来源、路径、首页原位替换与返回，并区分关闭最后一项和显式返回。
 - GPUI 测试平台不支持原生应用隐藏，未模拟 macOS 空闲窗口隐藏。真实会话断开、系统窗口焦点以及实际跨平台动效仍需实机验证。
+
+## 第 33 批双窗口与关闭快捷键
+
+[Tauri 菜单可用性](../../../apps/tauri/src/renderer/features/layout/app-modal-portals.tsx) → [关闭其他或全部](../../../apps/tauri/src/renderer/hooks/workspace-tabs-context-actions.ts) → 本地页筛除 → 按顺序关闭可见会话 → 应用快照。Tauri 此处没有取消弹窗。[GPUI 菜单](../../../apps/gpui/src/tabs/menu.rs)保留断开前确认。两端没有对应的批量取消双图。回归打开独立连接配置窗、聚焦主窗口终端，再依次测试 Escape 和点击取消。验证标签顺序、主窗口终端焦点、子窗句柄及原焦点。批量重连期间如果用户切换页面，迟到的完成回调不再切回原标签。
+
+[快捷键关闭对照](../region-previews/index.html?client=compare&q=workspace-close-)经过 [Tauri 弹窗绑定](../../../apps/tauri/src/renderer/features/layout/app-modal-portals.tsx) 和 [GPUI 快捷键入口](../../../apps/gpui/src/tabs.rs)。分别核对连接中、活跃连接、最后一个活跃连接。Tauri 预览使用原组件和字典，检查没有按钮预先聚焦。[GPUI 预览](../../../apps/gpui/src/visual/region_previews/terminal.rs)用 Cmd+W 进入，检查 Enter 不会断开、Escape 返回终端。两端宽 540，前两种高度 154 与 152.8，最后一种 178 与 176。原生窗口跨桌面切换未测。

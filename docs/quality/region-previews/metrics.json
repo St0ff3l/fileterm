@@ -30782,5 +30782,245 @@
       "width": 1280,
       "height": 720
     }
+  },
+  {
+    "id": "workspace-close-active",
+    "title": "快捷键关闭标签 · 活跃连接",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".confirm-action-dialog",
+    "x": 370,
+    "y": 283.15625,
+    "width": 540,
+    "height": 153.6875,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "18px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "650 18px / 21.6px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-close-connecting",
+    "title": "快捷键关闭标签 · 连接中",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".confirm-action-dialog",
+    "x": 370,
+    "y": 283.15625,
+    "width": 540,
+    "height": 153.6875,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "18px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "650 18px / 21.6px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-close-last",
+    "title": "快捷键关闭标签 · 最后一个连接",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".confirm-action-dialog",
+    "x": 370,
+    "y": 271.609375,
+    "width": 540,
+    "height": 176.78125,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "18px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "650 18px / 21.6px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-close-active",
+    "title": "快捷键关闭标签 · 活跃连接",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".confirm-action-dialog",
+    "x": 370,
+    "y": 283.15625,
+    "width": 540,
+    "height": 153.6875,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "18px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "650 18px / 21.6px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-close-connecting",
+    "title": "快捷键关闭标签 · 连接中",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".confirm-action-dialog",
+    "x": 370,
+    "y": 283.15625,
+    "width": 540,
+    "height": 153.6875,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "18px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "650 18px / 21.6px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-close-last",
+    "title": "快捷键关闭标签 · 最后一个连接",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".confirm-action-dialog",
+    "x": 370,
+    "y": 271.609375,
+    "width": 540,
+    "height": 176.78125,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "18px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "650 18px / 21.6px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-close-active",
+    "title": "快捷键关闭标签 · 活跃连接",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".confirm-action-dialog",
+    "x": 370,
+    "y": 283.15625,
+    "width": 540,
+    "height": 153.6875,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "18px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "650 18px / 21.6px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-close-connecting",
+    "title": "快捷键关闭标签 · 连接中",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".confirm-action-dialog",
+    "x": 370,
+    "y": 283.15625,
+    "width": 540,
+    "height": 153.6875,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "18px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "650 18px / 21.6px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-close-last",
+    "title": "快捷键关闭标签 · 最后一个连接",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".confirm-action-dialog",
+    "x": 370,
+    "y": 271.609375,
+    "width": 540,
+    "height": 176.78125,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "18px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "650 18px / 21.6px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-close-active",
+    "title": "快捷键关闭标签 · 活跃连接",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".confirm-action-dialog",
+    "x": 370,
+    "y": 283.15625,
+    "width": 540,
+    "height": 153.6875,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "18px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "650 18px / 21.6px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-close-connecting",
+    "title": "快捷键关闭标签 · 连接中",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".confirm-action-dialog",
+    "x": 370,
+    "y": 283.15625,
+    "width": 540,
+    "height": 153.6875,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "18px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "650 18px / 21.6px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-close-last",
+    "title": "快捷键关闭标签 · 最后一个连接",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".confirm-action-dialog",
+    "x": 370,
+    "y": 271.609375,
+    "width": 540,
+    "height": 176.78125,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "18px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "650 18px / 21.6px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
   }
 ]

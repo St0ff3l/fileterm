@@ -270,3 +270,59 @@ pub(super) fn capture_commands(app: &mut HeadlessAppContext, view: &Entity<Works
         .unwrap();
     }
 }
+
+#[test]
+#[ignore = "renders keyboard close confirmations with Metal"]
+fn mac_region_previews_close_shortcut() {
+    render_regions(Some(|app, view, dir| {
+        let main = app.update(|cx| view.read(cx).main_window);
+        app.simulate_window_scale_factor_change(main, 1.25);
+        app.update_window(main, |_, w, cx| {
+            cx.set_reduce_motion(true);
+            crate::visual::connected_workspace(view, w, cx);
+        })
+        .unwrap();
+        for (state, title) in [
+            ("connecting", "连接尚未完成"),
+            ("last", "关闭当前连接"),
+            ("active", "关闭活跃连接"),
+        ] {
+            app.update_window(main, |_, w, cx| {
+                view.update(cx, |ws, cx| {
+                    ws.sessions.tabs[0]["status"] = if state == "connecting" {
+                        "connecting"
+                    } else {
+                        "connected"
+                    }
+                    .into();
+                    if state == "active" {
+                        let mut other = ws.sessions.tabs[0].clone();
+                        other["id"] = "second".into();
+                        ws.sessions.tabs.push(other);
+                    }
+                    ws.sessions.focus.focus(w, cx);
+                });
+                w.render_frame(cx);
+                w.press("cmd-w", cx);
+            })
+            .unwrap();
+            app.run_until_parked();
+            app.update_window(main, |_, w, cx| {
+                park_mouse(w, cx);
+                w.render_frame(cx);
+                assert_eq!(w.find("confirmation-title").label(), Some(title));
+                w.press("enter", cx);
+                assert!(w.has_active_dialog(cx));
+                capture(dir, &format!("workspace-close-{state}"), w, cx);
+                w.press("escape", cx);
+            })
+            .unwrap();
+            app.run_until_parked();
+            app.update_window(main, |_, w, cx| {
+                assert!(!w.has_active_dialog(cx));
+                assert!(view.read(cx).sessions.focus.is_focused(w));
+            })
+            .unwrap();
+        }
+    }));
+}
