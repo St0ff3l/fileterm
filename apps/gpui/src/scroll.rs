@@ -181,6 +181,26 @@ impl Geometry {
     fn scroll_to(self, handle: &ScrollHandle, top: f32) {
         handle.set_offset(point(handle.offset().x, px(-top.clamp(0., self.max))));
     }
+
+    fn scroll_key(self, handle: &ScrollHandle, key: &str, line: f32, page: f32) -> bool {
+        let to = match key {
+            "home" => 0.,
+            "end" => self.max,
+            "up" => self.offset - line,
+            "down" => self.offset + line,
+            "pageup" => self.offset - page,
+            "pagedown" => self.offset + page,
+            _ => return false,
+        };
+        self.scroll_to(handle, to);
+        true
+    }
+}
+
+pub fn content_key(handle: &ScrollHandle, key: &str) -> bool {
+    let g = Geometry::read(handle);
+    // A focused renderer <pre> scrolls 40 CSS pixels or seven eighths of its viewport.
+    g.max > 0. && g.scroll_key(handle, key, unit(40.).into(), g.height * 0.875)
 }
 
 fn nearest_row(offsets: &[f32], y: f32) -> f32 {
@@ -282,17 +302,9 @@ impl RenderOnce for Viewport {
                     let h = h.clone();
                     let state = state.clone();
                     move |e, _, cx| {
-                        let page = (g.height - 32.).max(32.);
-                        let to = match e.keystroke.key.as_str() {
-                            "home" => 0.,
-                            "end" => g.max,
-                            "up" => g.offset - 32.,
-                            "down" => g.offset + 32.,
-                            "pageup" => g.offset - page,
-                            "pagedown" => g.offset + page,
-                            _ => return,
-                        };
-                        g.scroll_to(&h, to);
+                        if !g.scroll_key(&h, &e.keystroke.key, 32., (g.height - 32.).max(32.)) {
+                            return;
+                        }
                         reveal(&state, cx);
                         cx.stop_propagation();
                     }

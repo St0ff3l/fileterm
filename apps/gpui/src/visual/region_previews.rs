@@ -275,6 +275,63 @@ fn mac_region_previews() {
     render_regions(None);
 }
 
+fn capture_call_records(app: &mut HeadlessAppContext, view: &Entity<Workspace>, dir: &Path) {
+    let main = app.update(|cx| view.read(cx).main_window);
+    app.simulate_window_scale_factor_change(main, 1.25);
+    app.update_window(main, |_, w, cx| {
+        cx.set_reduce_motion(true);
+        view.update(cx, |ws, cx| {
+            ws.preview_call_records();
+            cx.notify();
+        });
+        capture(dir, "home-call-records", w, cx);
+        for (row, scene) in [
+            ("record-0", "home-call-detail"),
+            ("record-1", "home-call-error"),
+        ] {
+            if scene == "home-call-detail" {
+                w.right_click(row, cx);
+                assert!(!w.has_active_dialog(cx));
+                w.press("enter", cx);
+            } else {
+                w.click(row, cx);
+            }
+            w.render_frame(cx);
+            assert!(w.has_active_dialog(cx));
+            capture(dir, scene, w, cx);
+            if scene == "home-call-detail" {
+                let before = w.find("record-detail").bounds().top();
+                scroll(w, cx, px(-1600.));
+                capture(dir, "home-call-params", w, cx);
+                assert!(w.find("record-detail").bounds().top() < before);
+            }
+            w.close_all_dialogs(cx);
+            w.render_frame(cx);
+        }
+        w.click("record-0", cx);
+    })
+    .unwrap();
+    app.run_until_parked();
+    app.update_window(main, |_, w, cx| {
+        w.click("ok", cx);
+        cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string("other".into()));
+        w.simulate_next_frame(cx);
+        park_mouse(w, cx);
+        capture(dir, "home-call-copy-failed", w, cx);
+        w.find("ssh-error");
+        w.close_all_dialogs(cx);
+        w.render_frame(cx);
+        view.update(cx, |ws, cx| ws.navigate(crate::Page::Overview, cx));
+    })
+    .unwrap();
+}
+
+#[test]
+#[ignore = "renders call records and copy failure with Metal"]
+fn mac_region_previews_call_records() {
+    render_regions(Some(capture_call_records));
+}
+
 #[test]
 #[ignore = "renders terminal states with Metal"]
 fn mac_region_previews_terminal() {
@@ -722,38 +779,10 @@ pub(crate) fn render_regions(focused: Option<Capture>) {
                     .bounds()
                     .contains(&w.find("quick-commands").bounds().center())
             );
-            view.update(cx, |ws, cx| {
-                ws.preview_call_records();
-                cx.notify();
-            });
-            capture(&dir, "home-call-records", w, cx);
-            for (row, scene) in [
-                ("record-0", "home-call-detail"),
-                ("record-1", "home-call-error"),
-            ] {
-                if scene == "home-call-detail" {
-                    w.right_click(row, cx);
-                    assert!(!w.has_active_dialog(cx));
-                    w.press("enter", cx);
-                } else {
-                    w.click(row, cx);
-                }
-                w.render_frame(cx);
-                assert!(w.has_active_dialog(cx));
-                capture(&dir, scene, w, cx);
-                if scene == "home-call-detail" {
-                    let before = w.find("record-detail").bounds().top();
-                    scroll(w, cx, px(-1600.));
-                    capture(&dir, "home-call-params", w, cx);
-                    assert!(w.find("record-detail").bounds().top() < before);
-                }
-                w.close_all_dialogs(cx);
-                w.render_frame(cx);
-            }
-            view.update(cx, |ws, cx| ws.navigate(crate::Page::Overview, cx));
         })
         .unwrap();
 
+        capture_call_records(&mut app, &view, &dir);
         background_sessions(&mut app, &view, &dir);
         app.update_window(main.into(), |_, w, cx| {
             view.update(cx, |ws, cx| ws.open_settings_window(w, cx))

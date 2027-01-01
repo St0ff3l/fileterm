@@ -782,12 +782,21 @@ with sync_playwright() as playwright:
                     page.get_by_text("调用记录", exact=True).first.click()
                     rows = page.locator(".mcp-call-log-row")
                     rows.nth(1).wait_for()
-                    if case_id in {"home-call-detail", "home-call-params"}:
+                    if case_id in {"home-call-detail", "home-call-params", "home-call-copy-failed"}:
                         rows.first.press("Enter")
                     elif case_id == "home-call-error":
                         rows.nth(1).click()
                     if case_id != "home-call-records":
                         page.locator(".mcp-call-log-dialog").wait_for()
+                    if case_id == "home-call-copy-failed":
+                        page.evaluate("""() => {
+                            const fail = async () => { throw new Error("无法确认已复制，请重试。") }
+                            window.fileterm.writeClipboardText = fail
+                            Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: fail } })
+                            document.execCommand = () => false
+                        }""")
+                        page.get_by_role("button", name="复制 JSON", exact=True).click()
+                        page.get_by_text("无法确认已复制，请重试。", exact=True).wait_for()
                     if case_id == "home-call-params":
                         page.locator(".mcp-call-log-dialog .external-operation-confirmation__content").evaluate(
                             "el => el.scrollTop = el.scrollHeight"
