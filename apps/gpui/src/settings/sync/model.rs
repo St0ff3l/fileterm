@@ -7,6 +7,9 @@ pub(in crate::settings) struct SyncState {
     pub(super) upload_merge: bool,
     pub(super) download_overwrite: bool,
     pub(super) pending_s3: bool,
+    pub(super) transfer_focus: Option<[gpui_kit::FocusHandle; 2]>,
+    pub(in crate::settings) error_ticket: Option<u64>,
+    other_error_ticket: Option<u64>,
     other_feedback: Option<String>,
     other: Value,
     other_saved: Value,
@@ -23,6 +26,8 @@ impl SyncState {
     }
 
     pub(in crate::settings) fn clear(&mut self) {
+        self.error_ticket = None;
+        self.other_error_ticket = None;
         self.other_feedback = None;
         self.other = Value::Null;
         self.saved = Value::Null;
@@ -32,6 +37,7 @@ impl SyncState {
     pub(super) fn switch(&mut self, draft: &mut Value, feedback: &mut Option<String>, s3: bool) {
         if self.s3 != s3 {
             std::mem::swap(&mut self.other_feedback, feedback);
+            std::mem::swap(&mut self.error_ticket, &mut self.other_error_ticket);
             std::mem::swap(&mut self.other, draft);
             std::mem::swap(&mut self.saved, &mut self.other_saved);
             self.s3 = s3;
@@ -279,6 +285,12 @@ pub(super) fn failure(error: &str, zh: bool) -> &'static str {
             zh,
             "备份主密码无效或备份包已损坏。",
             "The backup password is invalid or the backup is damaged.",
+        )
+    } else if error.contains("WebDAV ETag 冲突") {
+        tr(
+            zh,
+            "WebDAV ETag 冲突：远端文件已被其他设备修改",
+            "WebDAV ETag conflict: another device changed the remote file.",
         )
     } else if error.contains("ETag") || error.contains("412") {
         tr(

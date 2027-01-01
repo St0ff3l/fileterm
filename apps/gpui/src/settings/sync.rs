@@ -24,6 +24,15 @@ impl Settings {
 }
 
 impl Workspace {
+    pub(crate) fn dismiss_sync_error(&mut self, ticket: u64) -> bool {
+        if self.settings.tab != "sync" || self.settings.sync.error_ticket != Some(ticket) {
+            return false;
+        }
+        self.settings.sync.error_ticket = None;
+        self.settings.feedback = None;
+        true
+    }
+
     fn sync_input(&self, cx: &App) -> Value {
         input(self.settings.sync.s3, &self.settings.draft, |key| {
             self.settings
@@ -52,14 +61,18 @@ impl Workspace {
             && !self.sync_changed(cx)
     }
 
-    fn read_sync_config(&mut self) -> bool {
+    fn saved_sync_config(&self) -> Option<Value> {
         let app = self.store.app.clone();
         let result = if self.settings.sync.s3 {
             commands::app_get_s3_backup_config(app)
         } else {
             commands::app_get_webdav_sync_config(app)
         };
-        let Some(v) = result.ok().and_then(public) else {
+        result.ok().and_then(public)
+    }
+
+    fn read_sync_config(&mut self) -> bool {
+        let Some(v) = self.saved_sync_config() else {
             return false;
         };
         self.settings.sync.saved = v.clone();
@@ -95,10 +108,33 @@ impl Workspace {
         } else {
             tr(self.zh, "上传", "Upload")
         };
+        if let Some(buttons) = &self.settings.sync.transfer_focus {
+            buttons[usize::from(op.download())].focus(w, cx);
+        }
         self.confirm_settings(title, op.warning(self.zh), w, cx, move |ws, w, cx| {
-            if ws.settings.sync.s3 == s3 && ws.settings.sync.saved == saved {
-                ws.start_sync(op, w, cx);
+            if ws.settings.sync.s3 != s3
+                || ws.settings.sync.saved != saved
+                || !ws.sync_ready(cx)
+                || ws.settings.pending()
+                || ws.settings.sync.mode(op.download()) != op
+            {
+                return;
             }
+            // Transfer commands read the persisted target, which another window can change.
+            if ws.saved_sync_config().as_ref() != Some(&saved) {
+                ws.settings.sync.error_ticket = None;
+                ws.settings.feedback = Some(
+                    tr(
+                        ws.zh,
+                        "无法确认当前备份目标，请重新打开同步设置后再试。",
+                        "Could not verify the backup target. Reopen sync settings and try again.",
+                    )
+                    .into(),
+                );
+                cx.notify();
+                return;
+            }
+            ws.start_sync(op, w, cx);
         });
     }
 
@@ -115,6 +151,7 @@ impl Workspace {
         } else {
             let draft = self.sync_input(cx);
             if let Err(e) = validate(s3, &draft, self.zh) {
+                self.settings.sync.error_ticket = None;
                 self.settings.feedback = Some(e.into());
                 cx.notify();
                 return;
@@ -124,6 +161,7 @@ impl Workspace {
         let Some(ticket) = self.settings.begin(op.key()) else {
             return;
         };
+        self.settings.sync.error_ticket = None;
         self.settings.sync.pending_s3 = s3;
         self.settings.feedback = Some(tr(self.zh, "请求处理中…", "Working…").into());
         cx.notify();
@@ -167,16 +205,38 @@ impl Workspace {
                 .await
                 .map_err(|_| String::new())
                 .and_then(|r| r.map_err(|e| e.to_string()));
+            let _ = view.update_in(cx, |ws, w, cx| {
+                ws.present_sync_reply(ticket, s3, op, reply, w, cx)
+            });
             if let Some(wait) = std::time::Duration::from_millis(360).checked_sub(started.elapsed())
             {
                 cx.background_executor().timer(wait).await;
             }
-            let _ = view.update_in(cx, |ws, w, cx| ws.sync_reply(ticket, s3, op, reply, w, cx));
+            let _ = view.update(cx, |ws, cx| {
+                ws.settings.release(ticket);
+                cx.notify();
+            });
         })
         .detach();
     }
 
+    #[cfg(test)]
     fn sync_reply(
+        &mut self,
+        ticket: Ticket,
+        s3: bool,
+        op: Operation,
+        result: Result<Value, String>,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.present_sync_reply(ticket, s3, op, result, w, cx);
+        if ticket.action == op.key() {
+            self.settings.release(ticket);
+        }
+    }
+
+    fn present_sync_reply(
         &mut self,
         ticket: Ticket,
         s3: bool,
@@ -188,7 +248,7 @@ impl Workspace {
         if self.settings.pending.get("sync") != Some(&ticket) || ticket.action != op.key() {
             return;
         }
-        let current = self.settings.release(ticket);
+        let current = self.settings.tab == ticket.tab;
         cx.notify();
         if self.store.locked {
             return;
@@ -214,6 +274,7 @@ impl Workspace {
         // A provider switch keeps the operation alive and its response on its own tab.
         let visible = self.settings.sync.s3;
         self.settings.switch_sync(s3);
+        self.settings.sync.error_ticket = result.is_err().then_some(ticket.sequence);
         self.apply_sync_result(op, result, reload_failed);
         self.settings.switch_sync(visible);
     }

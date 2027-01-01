@@ -32,3 +32,7 @@
 - [提交命令](../../../crates/fileterm-runtime/src/commands/import_commands.rs#L129)先取连接库锁。[写入服务](../../../crates/fileterm-runtime/src/services/connections.rs#L546)在读写配置前已取走计划，发生错误时可能已有部分写入。GPUI 成功或失败后都重新读取连接库。失败保留勾选和策略，只有计划仍在才可重试。过期时要求重新选择文件，避免重复导入。Tauri 在异常时通过全局状态提示并恢复提交按钮，GPUI 在弹窗内提示，遮罩开启时隐藏错误详情。
 - 本轮 17 项连接导入与导出测试通过。[交互测试](../../../apps/gpui/src/manager/exchange/interaction_tests.rs)用隔离库验证勾选子集写入、提交时 Esc、过期计划、取消、子窗口提示范围和计时。[双端预览](../region-previews/index.html?client=compare&q=connection-import)用相同的[合成数据](../../../apps/gpui/src/visual/import_regions.json)覆盖默认、覆盖、另存、清空选择、全无效、提交、滚动到底和 600px 窄窗。提交截图冻结在等待状态，不写入真实连接。
 - 待验项包括三端原生文件对话框、实际读屏与窗口焦点恢复、部分写入后的恢复和不同语言下极长错误信息。并排图仍可见字体渲染、阴影、滚动条常显时机和窄窗背景列表列宽差异。
+
+## 第 60 批补录测试
+
+connection-import-preview-modal.tsx 与 use-app-shell-state.ts 的提交回调对应 manager/exchange/dialog.rs。interaction_tests.rs 验证提交期间禁用关闭和 Esc、只导入选中项、计划失效后保留选择且禁止重放、取消关闭。可重试错误的真实再次提交仍需验证。

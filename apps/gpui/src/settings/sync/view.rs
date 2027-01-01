@@ -360,12 +360,18 @@ impl Workspace {
             .child(self.manual_sync(w, cx))
     }
 
-    fn manual_sync(&self, w: &Window, cx: &Context<Self>) -> Div {
+    fn manual_sync(&mut self, w: &Window, cx: &Context<Self>) -> Div {
         let (p, zh, busy) = (self.palette, self.zh, self.settings.pending());
         let generation = self.settings.generation;
         let s3 = self.settings.sync.s3;
         let pending = self.settings.sync_pending_action();
         let ready = self.sync_ready(cx);
+        let buttons = self
+            .settings
+            .sync
+            .transfer_focus
+            .get_or_insert_with(|| std::array::from_fn(|_| cx.focus_handle().tab_stop(true)))
+            .clone();
         let heading = line()
             .gap(unit(7.))
             .text_size(text(13.))
@@ -515,6 +521,7 @@ impl Workspace {
             let loading = pending == Some(op.key());
             let button = p
                 .action_button(format!("sync-{id}"))
+                .track_focus(&buttons[usize::from(download)])
                 .flex_none()
                 .ml_auto()
                 .bg(p.input)

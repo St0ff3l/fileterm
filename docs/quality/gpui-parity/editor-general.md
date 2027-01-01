@@ -26,3 +26,7 @@
 ## 从凭据预览继续追踪
 
 从[串口密码行](../region-previews/index.html?client=compare&q=auth-serial)上方追到[设备扫描与选择](editor-serial-picker.md)、[常规页参数](editor-serial-mode.md)、[输入与保存](editor-serial-data.md)和[终端设置](editor-serial-terminal.md)。旧版无设备占位与原版不符、流控和 RS-485 分行、缺少平台提示及重连次数只在自动模式出现的问题已调整。实机驱动和设备通信待验。
+
+## 第 60 批补录测试
+
+GPUI `editor/view/tests.rs` 的 `general_uses_effective_settings_and_keeps_custom_paths` 验证低占用超时阈值、跟随终端往返保留自定义路径、点击网络设备后隐藏低占用说明及路径控件。厂商切换后回显仍待实机。

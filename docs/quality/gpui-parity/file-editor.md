@@ -144,3 +144,13 @@ Tauri main 321d4f8f 的 [Monaco 挂载配置](../../../apps/tauri/src/renderer/f
 [编辑器实测](../../../apps/gpui/src/file_editor/regression.rs)对照 Monaco findModel 的 replaceAll → _regularReplaceAll。选区内有 20001 个以空格分开的猫，选区两头各有一个同名字符。替换为 ab 后，首尾均未改，撤销和重做分别恢复原文与结果，反向单选区仍在。四种数量和范围组合在本机两次耗时 4.16 秒和 4.37 秒。试验合并写入后耗时 38.59 秒，采样落在高亮布局，未采用该方案。耗时含初始化与绘制，不能视为纯替换耗时。
 
 [字符类](../../../apps/gpui/src/file_editor/search/ecma.rs)按 JS gu 验证空集、否定空集、左方括号、双与号和双波浪号。避免 Rust 集合运算改变匹配。两端[实际预览](../region-previews/index.html?client=compare&q=file-editor-find-class)搜索 `p[o&&x]rt:`，均匹配 port 一处。4.25 待核非法范围、转义、多选区长行绘制。
+
+## 第 59 批 · 4.25 转义与多选区长行
+
+Monaco textModelSearch.js 使用 Unicode 模式。按 Node RegExp 的 gu 结果校验 file_editor/search/ecma.rs。新增控制字符、空字节、垂直制表符与十六进制范围，拒绝非法身份转义和集合充当范围端点。对照[有效转义](../region-previews/index.html?client=compare&q=file-editor-find-escape)及[非法范围](../region-previews/index.html?client=compare&q=file-editor-find-range)四种外观。GPUI 的错误提示右侧仍多出空白。
+
+regression.rs 在同一长行首尾选择两个猫字，中间保留同名命中。按正反方向切换并绘制帧，验证只在两处间移动。matches.rs 提供范围给 GPUI 的 layout_range_decorations，后者按屏幕可见跨度裁剪。未做长行像素断言。
+
+## 4.26 Unicode 与跨行
+
+核对 Monaco textModelSearch.js 的 isMultilineRegexSource 与 search/matches.rs。实际换行与转义 n、r、W 可启动多行，双反斜线保持字面。search/ecma.rs 将相邻固定宽度的 UTF-16 高低代理合成单个码点，验证重复量词、表情范围与 Script=Han。未配对代理、不同引擎的 Unicode 属性别名列入后续边界，暂不扩展路径。

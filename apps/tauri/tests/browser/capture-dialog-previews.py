@@ -31,6 +31,7 @@ wide_cases = {
     "settings-security",
     "settings-sync",
     "settings-sync-s3-custom",
+    "settings-sync-conflict",
     "settings-sync-s3-busy",
     "settings-sync-s3-r2",
     "settings-sync-s3-bitiful",
@@ -84,6 +85,8 @@ def viewport_for(case_id):
         return {"width": 1200, "height": 800}
     if case_id == "ai-composer":
         return {"width": 1200, "height": 700}
+    if case_id == "settings-sync-conflict":
+        return {"width": 1040, "height": 680}
     if case_id in wide_cases or case_id.startswith("settings-agent-"):
         return {"width": 1440, "height": 760}
     if case_id.startswith(("tools-tmux-attach", "tools-containers-auth-")):
@@ -936,6 +939,11 @@ with sync_playwright() as playwright:
                         page.get_by_text("常驻 CLI JSONL 命令已复制", exact=True).scroll_into_view_if_needed()
                     page.mouse.move(0,0)
                     page.wait_for_timeout(320)
+                elif case_id == "settings-sync-conflict":
+                    page.locator(".sync-op-btn").first.click()
+                    page.get_by_text("WebDAV ETag 冲突", exact=False).first.wait_for()
+                    page.mouse.move(0, 0)
+                    page.wait_for_timeout(450)
                 elif case_id == "settings-sync-s3-busy":
                     page.get_by_role("button", name="测试连接", exact=True).click()
                     page.locator("#settings-sync-tab-s3").click()
@@ -1343,6 +1351,14 @@ with sync_playwright() as playwright:
                             page.locator(".find-widget .codicon-find-replace-all").first.click()
                             page.locator(".file-editor-window .view-lines").filter(has_text="1.1.1.1").first.wait_for()
                             page.locator(".find-widget .matchesCount").filter(has_text="No results").wait_for()
+                        elif case_id.endswith("-range"):
+                            page.locator(".find-widget .codicon-regex").first.click()
+                            field.fill(r"[a-\d]")
+                            page.get_by_text("Invalid character class", exact=False).first.wait_for()
+                        elif case_id.endswith("-escape"):
+                            page.locator(".find-widget .codicon-regex").first.click()
+                            field.fill(r"[\x70-\x72]ort:")
+                            page.locator(".find-widget .matchesCount").filter(has_text="of 1").wait_for()
                         elif case_id.endswith("-class"):
                             page.locator(".find-widget .codicon-regex").first.click()
                             field.fill(r"p[o&&x]rt:")

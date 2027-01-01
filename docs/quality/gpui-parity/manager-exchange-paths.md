@@ -18,3 +18,7 @@
 - 用 Node.js 24.15.0 载入基准提交的 [i18n](../../../apps/tauri/src/renderer/i18n.ts) 和 `formatAppError`，对照中英文各四个错误样本。中文剥掉内部前缀。英文对含中文的 JSON 和写入错误会落入串口错误提示。GPUI 保留正确的导入或导出上下文，未复刻串口误报。Tauri 的错误翻译、窗口打开和 Web 桥现有 17 项测试通过，它们不覆盖真实文件选择器。
 - [路径回归](../../../apps/gpui/src/manager/exchange/paths_tests.rs)使用隔离连接库和模拟系统选择器，覆盖取消、多选文件、嵌套目录、预览回收、错误与遮罩、关闭独立窗口、导出警告、内容、拒绝覆盖、等候连接库时锁屏。测试平台不保留传入的建议文件名，默认名按源码核对。本轮 6 项路径测试均通过。
 - [导入预览对照](../region-previews/index.html?client=compare&q=connection-import)覆盖应用内预览。原生系统选择器和 GPUI 特有的明文警告不属于双端同一界面。
+
+## 第 60 批补录测试
+
+connection-manager-modal.tsx 的 onExportConnections 对应 manager/exchange.rs 的 export_connections → choose_export_path。paths_tests.rs 的 export_needs_confirmation_then_saves_one_bundle_without_replacing_it 覆盖取消明文确认、取消路径选择、成功写入与已有文件保护。路径框为模拟返回。

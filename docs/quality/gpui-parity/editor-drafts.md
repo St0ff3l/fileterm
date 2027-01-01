@@ -31,3 +31,7 @@
 [连接入口](../../../apps/tauri/src/renderer/features/connections/connection-modal.tsx)对应[导航](../../../apps/gpui/src/editor/view.rs)。数据库是设备角色，不单列协议。FTP 明文清证书，隐式 TLS 在默认端口间切换，保留自定义端口，隐式代理报错定位网络页。Telnet 终端类型、四种换行、CR NUL 与登录脚本由[原版](../../../apps/tauri/src/renderer/features/connections/connection-terminal-section.tsx)对照[终端设置](../../../apps/gpui/src/editor/terminal.rs)。[草稿测试](../../../apps/gpui/src/editor/draft/tests.rs)覆盖旧配置缺省、显式关闭、脚本保留和数据库角色。
 
 [网络页](../../../apps/tauri/src/renderer/features/connections/connection-network-section.tsx) → [自定义代理](../../../apps/tauri/src/renderer/features/connections/connection-proxy-section.tsx)对应[网络](../../../apps/gpui/src/editor/network.rs)及[共享代理](../../../apps/gpui/src/editor/shared_routes.rs)。VNC 和 RDP 已有代理时仍显示 SSH 转发。选择跳板清空代理引用、地址和密码草稿，回到直连不还原密码。代理字段改为两列。见[VNC 并排预览](../region-previews/index.html?client=compare&q=auth-vnc)。仅模拟配置，未建立真实代理和远程桌面连接。日志写入、重连超时及传输侧栏运行时行为仍需单列实机核对。
+
+## 第 60 批补录测试
+
+GPUI `editor/draft/tests.rs` 的 `every_protocol_pair_round_trips_the_original_draft` 验证九种协议选项间 72 个有向切换的端口、编辑身份与草稿恢复。`editor/tests.rs` 的 `protocol_drafts_keep_endpoint_choices_but_isolate_login_and_test_identity` 验证 SSH Config 转 SFTP 不携带密码、指纹、密钥和 OTP。未连接真实服务。

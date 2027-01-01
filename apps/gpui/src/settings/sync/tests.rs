@@ -287,6 +287,23 @@ fn mac_backup_required_preview() {
                 ws.settings.select("sync");
                 ws.settings.sync.saved = json!({"enabled":true,"url":"https://dav.example.invalid","remotePath":"fileterm-connections.json"});
                 ws.settings.draft = ws.settings.sync.saved.clone();
+                ws.start_sync(Operation::ReplaceCloud,w,cx);
+                let ticket=ws.settings.pending["sync"];
+                ws.sync_reply(ticket,false,Operation::ReplaceCloud,Err("WebDAV ETag 冲突：远端文件已被其他设备修改".into()),w,cx);
+                assert!(ws.settings.feedback.as_deref().unwrap().contains("WebDAV ETag 冲突"));
+            });
+            w.render_frame(cx);
+            crate::visual::region_previews::park_mouse(w,cx);
+            let reduced=cx.reduce_motion();
+            cx.set_reduce_motion(true);
+            w.scroll("dav-url",gpui_kit::ScrollDelta::Pixels(gpui_kit::point(px(0.),px(-1000.))),cx);
+            crate::visual::region_previews::park_mouse(w,cx);
+            w.render_frame(cx);
+            assert!(w.try_find("sync-error-bubble").is_some());
+            crate::visual::region_previews::capture(dir,"settings-sync-conflict",w,cx);
+            w.scroll("dav-url",gpui_kit::ScrollDelta::Pixels(gpui_kit::point(px(0.),px(1000.))),cx);
+            cx.set_reduce_motion(reduced);
+            view.update(cx,|ws,cx|{
                 ws.start_sync(Operation::Test,w,cx);
             });
             w.render_frame(cx);
@@ -423,5 +440,106 @@ fn pending_operations_follow_provider_across_switches(cx: &mut gpui_kit::TestApp
         });
     });
     cx.run_until_parked();
+    crate::settings::tests::cleanup(root);
+}
+
+#[gpui_kit::test]
+fn overwrite_confirmation_rechecks_persisted_target(cx: &mut gpui_kit::TestAppContext) {
+    let (view, cx, root) = open_workspace(cx);
+    cx.update(|w, cx| {
+        view.update(cx, |ws, cx| {
+            ws.page = Page::Settings;
+            ws.settings.select("sync");
+            commands::app_set_webdav_sync_config(
+                ws.store.app.clone(),
+                json!({"enabled":true,"url":"https://dav.invalid","remotePath":"old.json"}),
+            )
+            .unwrap();
+            cx.notify();
+        });
+        w.render_frame(cx);
+        view.update(cx, |ws, cx| {
+            assert!(ws.sync_ready(cx));
+            ws.sync_confirm(Operation::ReplaceCloud, w, cx);
+            commands::app_set_webdav_sync_config(
+                ws.store.app.clone(),
+                json!({"enabled":true,"url":"https://dav.invalid","remotePath":"new.json"}),
+            )
+            .unwrap();
+        });
+    });
+    cx.run_until_parked();
+    cx.executor()
+        .advance_clock(std::time::Duration::from_millis(500));
+    cx.update(|w, cx| {
+        w.render_frame(cx);
+        w.click("ok", cx);
+        assert!(!w.has_active_dialog(cx));
+        let ws = view.read(cx);
+        assert!(!ws.settings.pending());
+        assert!(ws.settings.feedback.is_some());
+        assert_eq!(ws.settings.sync.saved["remotePath"], "old.json");
+        assert_eq!(ws.saved_sync_config().unwrap()["remotePath"], "new.json");
+    });
+    crate::settings::tests::cleanup(root);
+}
+
+#[gpui_kit::test]
+fn conflict_feedback_precedes_unlock_and_retry_cancel_refocuses_upload(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    let (view, cx, root) = open_workspace(cx);
+    cx.simulate_resize(gpui_kit::size(gpui_kit::px(1400.), gpui_kit::px(1200.)));
+    cx.update(|w, cx| {
+        view.update(cx, |ws, cx| {
+            ws.page = Page::Settings;
+            ws.settings.select("sync");
+            commands::app_set_webdav_sync_config(
+                ws.store.app.clone(),
+                json!({"enabled":true,"url":"https://dav.invalid","remotePath":"conflict.json"}),
+            )
+            .unwrap();
+            cx.notify();
+        });
+        w.render_frame(cx);
+        view.update(cx, |ws, cx| {
+            ws.start_sync(Operation::ReplaceCloud, w, cx);
+            let ticket = ws.settings.pending["sync"];
+            ws.present_sync_reply(
+                ticket,
+                false,
+                Operation::ReplaceCloud,
+                Err("412 ETag".into()),
+                w,
+                cx,
+            );
+            assert!(ws.settings.feedback.as_deref().unwrap().contains("ETag"));
+            ws.start_sync(Operation::ReplaceCloud, w, cx);
+            assert_eq!(ws.settings.pending["sync"], ticket);
+            assert!(ws.settings.release(ticket));
+            cx.notify();
+        });
+        w.render_frame(cx);
+        w.click("sync-upload", cx);
+        assert!(w.has_active_dialog(cx));
+    });
+    cx.run_until_parked();
+    cx.executor()
+        .advance_clock(std::time::Duration::from_millis(500));
+    cx.update(|w, cx| {
+        w.render_frame(cx);
+        w.press("escape", cx);
+    });
+    cx.run_until_parked();
+    cx.executor()
+        .advance_clock(std::time::Duration::from_millis(500));
+    cx.update(|w, cx| {
+        w.render_frame(cx);
+        assert!(!w.has_active_dialog(cx));
+        let ws = view.read(cx);
+        assert!(!ws.settings.pending());
+        assert!(ws.settings.sync.transfer_focus.as_ref().unwrap()[0].is_focused(w));
+        assert!(ws.settings.feedback.as_deref().unwrap().contains("ETag"));
+    });
     crate::settings::tests::cleanup(root);
 }

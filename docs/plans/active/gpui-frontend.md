@@ -1119,6 +1119,10 @@ Page::Transfers 提供两侧独立目录、来源选择、路径输入、筛选�
 
 第 50 批接入[选区替换和历史面板](../../quality/gpui-parity/file-editor.md)，补充删除选区、撤销和忙碌保护测试。正则方言与多选区复核见 4.20。
 
+第 60 批补齐云冲突重试、数据库写满、系统菜单及 Unicode 路径的源码核对。后续按[未验证分支](../../quality/gpui-parity/paths.md)补证据，真实设备单列。
+
+第 59 批核对[正则、探测、同步覆盖和退出恢复](../../quality/gpui-parity/paths.md)，新增两组查找状态。
+
 第 58 批核对[画板移除、工具结果和云备份切换](../../quality/gpui-parity/paths.md)，新增四组 S3 和一组代理失败预览。
 
 第 57 批核对[历史草稿与审批取消](../../quality/gpui-parity/providers.md)和[云备份密码缺失](../../quality/gpui-parity/lock-screen.md)，补两组对照。

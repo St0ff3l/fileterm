@@ -17,6 +17,7 @@ const DISPLAY: Duration = Duration::from_secs(10);
 struct Bubble {
     message: Option<String>,
     exiting: bool,
+    sync_ticket: Option<u64>,
     timer: Option<Task<()>>,
 }
 
@@ -30,6 +31,7 @@ impl Bubble {
         if self.exiting {
             return;
         }
+        let ticket = self.sync_ticket;
         self.timer = Some(cx.spawn(async move |state, cx| {
             if !delay.is_zero() {
                 cx.background_executor().timer(delay).await;
@@ -43,7 +45,11 @@ impl Bubble {
             };
             cx.background_executor().timer(EXIT).await;
             let _ = owner.update(cx, |ws, cx| {
-                if let Some(editor) = &mut ws.editor
+                if let Some(ticket) = ticket {
+                    if ws.dismiss_sync_error(ticket) {
+                        cx.notify();
+                    }
+                } else if let Some(editor) = &mut ws.editor
                     && matches!(&editor.feedback, Some(Err(active)) if active == &message)
                 {
                     editor.feedback = None;
@@ -61,12 +67,34 @@ pub(super) fn error(
     w: &mut Window,
     cx: &mut Context<Workspace>,
 ) -> AnyElement {
-    let state: Entity<Bubble> =
-        w.use_keyed_state("editor-error-state", cx, |_, _| Bubble::default());
-    if state.read(cx).message.as_deref() != Some(message) {
+    error_notice(message, p, zh, w, cx, None)
+}
+
+pub(crate) fn error_notice(
+    message: &str,
+    p: Palette,
+    zh: bool,
+    w: &mut Window,
+    cx: &mut Context<Workspace>,
+    sync_ticket: Option<u64>,
+) -> AnyElement {
+    let sync = sync_ticket.is_some();
+    let state: Entity<Bubble> = w.use_keyed_state(
+        if sync {
+            "sync-error-state"
+        } else {
+            "editor-error-state"
+        },
+        cx,
+        |_, _| Bubble::default(),
+    );
+    if state.read(cx).message.as_deref() != Some(message)
+        || state.read(cx).sync_ticket != sync_ticket
+    {
         let owner = cx.weak_entity();
         state.update(cx, |s, cx| {
             s.message = Some(message.to_owned());
+            s.sync_ticket = sync_ticket;
             s.exiting = false;
             s.dismiss_after(DISPLAY, owner, cx);
         });
@@ -80,14 +108,19 @@ pub(super) fn error(
     let bubble = div()
         .absolute()
         .left(unit(28.))
-        .right(unit(20.))
+        .right(unit(if sync { 40. } else { 20. }))
         .flex()
         .justify_end()
-        .bottom(relative(1.))
+        .when(sync, |d| d.bottom(unit(44.)))
+        .when(!sync, |d| d.bottom(relative(1.)))
         .mb(unit(12.))
         .child(
             div()
-                .id("editor-error-bubble")
+                .id(if sync {
+                    "sync-error-bubble"
+                } else {
+                    "editor-error-bubble"
+                })
                 .test_support()
                 .role(Role::Alert)
                 .aria_label(title)
@@ -154,16 +187,23 @@ pub(super) fn error(
                         ),
                 )
                 .child(
-                    p.close_button("editor-dismiss-error", true)
-                        .size(unit(20.))
-                        .p_0()
-                        .ml(unit(4.))
-                        .accessibility_label(tr(zh, "关闭", "Close"))
-                        .on_click(move |_, _, cx| {
-                            state.update(cx, |s, cx| {
-                                s.dismiss_after(Duration::ZERO, close_owner.clone(), cx);
-                            })
-                        }),
+                    p.close_button(
+                        if sync {
+                            "sync-dismiss-error"
+                        } else {
+                            "editor-dismiss-error"
+                        },
+                        true,
+                    )
+                    .size(unit(20.))
+                    .p_0()
+                    .ml(unit(4.))
+                    .accessibility_label(tr(zh, "关闭", "Close"))
+                    .on_click(move |_, _, cx| {
+                        state.update(cx, |s, cx| {
+                            s.dismiss_after(Duration::ZERO, close_owner.clone(), cx);
+                        })
+                    }),
                 ),
         );
     if cx.reduce_motion() {

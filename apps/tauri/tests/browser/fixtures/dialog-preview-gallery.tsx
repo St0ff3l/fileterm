@@ -62,6 +62,7 @@ import { SshKeyNoteDialog } from '../../../src/renderer/features/ssh-keys/ssh-ke
 import { ExternalOperationConfirmation } from '../../../src/renderer/features/connections/external-operation-confirmation.tsx'
 import { PortableUpdateDialog } from '../../../src/renderer/features/common/portable-update-dialog.tsx'
 import { ErrorBoundary } from '../../../src/renderer/features/common/error-boundary.tsx'
+import { FeedbackBubbleViewport } from '../../../src/renderer/components/common/feedback-bubble/feedback-bubble'
 import { SettingsModal } from '../../../src/renderer/features/settings/settings-modal/index.tsx'
 import { ProcessWorkspace } from '../../../src/renderer/features/system/process-workspace.tsx'
 import socketRows from '../../../../gpui/src/visual/socket_rows.json'
@@ -775,6 +776,14 @@ function renderContent(id, theme) {
   if (id === 'settings' || id.startsWith('settings-file-icons')) return settings(theme, 'interface')
   if (id === 'settings-local-terminal') return settings(theme, 'local-terminal')
   if (id.startsWith('settings-security')) return settings(theme, 'security')
+  if (id === 'settings-sync-conflict') {
+    return (
+      <>
+        {settings(theme, 'sync')}
+        <FeedbackBubbleViewport />
+      </>
+    )
+  }
   if (id.startsWith('settings-sync')) return settings(theme, 'sync')
   if (id === 'settings-updates') return settings(theme, 'updates')
   if (id.startsWith('settings-agent')) {
@@ -963,6 +972,13 @@ window.renderPreview = (id, mode, shape) => {
                 : [],
             folders: []
           }),
+          ...(id === 'settings-sync-conflict'
+            ? {
+                uploadWebDavSync: async () => {
+                  throw new Error('WebDAV ETag 冲突：远端文件已被其他设备修改')
+                }
+              }
+            : {}),
           ...(id === 'settings-sync-s3-busy' ? { testWebDavSync: () => new Promise<never>(() => {}) } : {}),
           getWebDavSyncConfig: async () => ({
             enabled: true,

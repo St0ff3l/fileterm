@@ -561,3 +561,48 @@ fn write(
     }
     Ok(revision)
 }
+
+#[test]
+fn full_database_rolls_back_the_checkpoint_and_allows_retry() {
+    // Limit only this SQLite connection. Never fill the host volume.
+    let mut db = Connection::open_in_memory().unwrap();
+    db.execute_batch(SCHEMA).unwrap();
+    db.execute_batch("INSERT INTO journal VALUES(1,'before'); PRAGMA max_page_count=1;")
+        .unwrap();
+    let mut task: TransferTask = serde_json::from_value(serde_json::json!({
+        "id":"job", "name":"a".repeat(256*1024), "direction":"download",
+        "createdAt":1, "updatedAt":1, "progress":100, "status":"done"
+    }))
+    .unwrap();
+    let batch = snapshot(std::slice::from_mut(&mut task));
+    {
+        let tx = db
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .unwrap();
+        let err = write(&tx, "before", &batch).unwrap_err();
+        assert!(
+            err.to_string().contains("database or disk is full"),
+            "{err}"
+        );
+    }
+    let revision: String = db
+        .query_row("SELECT revision FROM journal", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(revision, "before");
+    assert_eq!(
+        db.query_row("SELECT count(*) FROM tasks", [], |row| row.get::<_, i64>(0))
+            .unwrap(),
+        0
+    );
+    db.execute_batch("PRAGMA max_page_count=1024;").unwrap();
+    let tx = db
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .unwrap();
+    write(&tx, "before", &batch).unwrap();
+    tx.commit().unwrap();
+    assert_eq!(
+        db.query_row("SELECT id FROM tasks", [], |row| row.get::<_, String>(0))
+            .unwrap(),
+        "job"
+    );
+}

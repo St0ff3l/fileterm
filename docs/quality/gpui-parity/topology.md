@@ -13,3 +13,7 @@
 ## 6.29 右键移除与代理刷新
 
 对照 Tauri 的 server-topology-page.tsx、use-proxy-library.ts 与 GPUI topology/{canvas_view,details,routes,tests}.rs。右键节点 → End → Enter → 确认前该节点成为跳板 → 拒绝移除并恢复节点焦点。切换路线时清空选择，代理刷新失败保留上次用于展示的路线，忽略过期返回。保存冲突在弹窗与详情中提示，重试成功清除。22 项拓扑测试通过，含 Metal [错误与删除预览](../region-previews/index.html?client=compare&q=server-topology-)。仍待真实代理环境及不同平台键盘复核。
+
+## 6.30 服务探测
+
+对照 server-topology-page.tsx 的目标列表、定时器和活动标记，及节点卡和设置中 45 秒时效。topology/samples.rs 将计时从请求完成后移到独立周期。main.rs 的 replace_preferences 接受跨窗设置或菜单重载时重排周期，不改变正在探测的目标代次。忙时跳过，锁定、切页、目标变更时不接收旧结果。测试覆盖 300 秒改 20 秒、19 秒未触发、20 秒触发、端口变更、超时和过期。GPUI 端口变化立即丢弃旧读数，Tauri 依 ID 暂留。真实延迟网络待验。

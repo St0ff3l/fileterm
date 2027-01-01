@@ -55,3 +55,13 @@ macOS 隔离数据实测，修复前连接编辑器和管理器无法用 ⌘W �
 [WebDAV](../../../crates/fileterm-runtime/src/services/webdav/sync.rs)和[S3](../../../crates/fileterm-runtime/src/services/s3_backup/sync.rs)下载后先判断备份是否需要密码。加密包走[本地密码读取](../../../crates/fileterm-runtime/src/services/backup_prompt.rs)，明文旧包不触发密码请求。当前流程不触发旧版一次性密码弹窗。
 
 [同步控制器](../../../apps/tauri/src/renderer/features/settings/settings-modal/controller/sync.ts) → [安全页](../../../apps/tauri/src/renderer/features/settings/settings-modal/controller/security.ts) → [密码框](../../../apps/tauri/src/renderer/features/security/security-settings-panel.tsx)。[GPUI](../../../apps/gpui/src/settings/sync.rs)缺少密码只跳安全页并聚焦，不叠加旧弹窗。原密码错误或备份包损坏留在同步页，显示对应原因。重试前不会自动覆盖本地数据。[隔离测试](../../../apps/gpui/src/settings/sync/tests.rs)分别注入两种服务的失败、重试、旧回复和缺密码结果，断言输入框可见且聚焦。[并排图](../region-previews/index.html?client=compare&q=settings-sync-password)使用合成设置。提示位置、平滑滚动、真实云端恢复仍待验。
+
+## 8.09 进程退出后重新打开首页
+
+Tauri commands/mod.rs 在编辑器同意、传输落盘与会话关闭后移除 main.tab-ui，home-workspace.tsx 默认 overview。GPUI close.rs 完成检查点，main.rs 的主窗口关闭回调执行同一清理顺序。visual.rs 的独立子进程写入合成连接并打开第二个首页，确认存储存在后走退出检查点及关闭处理。父进程重新打开同一临时目录，确认旧标签状态清除、连接保留、唯一首页与操作按钮可见。未启动打包应用或系统安装器。
+
+## 8.10 写入容量与安装分支
+
+Tauri commands/mod.rs → transfers::shutdown，GPUI close.rs → shutdown_checkpoint。两条路径均在持久化失败时停止退出。journal.rs 的 full_database_rolls_back_the_checkpoint_and_allows_retry 限制独立内存库的页数，触发 SQLite 实际写满错误，验证修订号、任务行回滚和扩容后重试。配合 runtime.rs 的 retry_pending 与退出失败回归。未填满主机磁盘。
+
+services/updates.rs 的 primary_update_mode 对独立运行时区分 Windows 便携更新与发布页。GPUI updates.rs 在 Windows 准备安装后复查锁屏、弹窗和忙碌窗口，写入成功才提交。其他平台发布页模式不直接替换安装文件。已验证状态切换、忙碌拦截、目标版本和取消。实机安装与重启仍未验证。

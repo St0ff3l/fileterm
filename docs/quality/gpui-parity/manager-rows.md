@@ -18,3 +18,7 @@
 [交互测试](../../../apps/gpui/src/manager/rows/tests.rs)使用隔离数据，验证嵌套按钮右击、双击展开、Escape 取消、编辑锁定前后的尺寸、拖出分组再拖回后 `parentId` 与 `group` 一致，以及落点边界。[字段测试](../../../apps/gpui/src/manager/rows/cells.rs)检查明暗主题下的脱敏、摘要、占位和多行命令显示。
 
 本轮 GPUI 行内测试 6 项通过。5px 起拖阈值使用斜向移动验证，横纵各移动 3px 仍按点击处理，横移 3px、纵移 4px 开始拖动。编辑锁定测试固定页面入场动画，严格比较 100%、125%、150%、200% 缩放下的按钮位置和尺寸。深色对照图确认展开后的子行列已对齐，文字在两种渲染器中仍有字重观感差异。新建和重命名行已重录。拖出与拖回用例固定页面入场位置后连续运行 15 次通过。越窗取消和动画中间帧还需复核。分组保存沿用 GPUI 同步接口，未模拟 Tauri 异步等待期间的禁用和转圈。尚未验证 Windows 与 Linux 真机、所有平台中文输入法及辅助功能读屏。
+
+## 第 60 批补录测试
+
+manager/rows/tests.rs 的 nested_row_controls_do_not_open_parent_menus_or_toggle_expansion 对照行按钮的事件隔离。实际悬停、子按钮右键不打开父菜单、Escape 退出重命名保持展开通过。键盘逐项定位仍待实机。[悬停预览](../region-previews/index.html?client=compare&q=manage-command-hover)。

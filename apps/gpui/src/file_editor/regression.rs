@@ -409,6 +409,8 @@ pub(crate) fn capture_states(
         "find-partial",
         "find-zero",
         "find-class",
+        "find-escape",
+        "find-range",
         "find-optional",
         "find-flags",
         "find-assertion",
@@ -452,6 +454,8 @@ pub(crate) fn capture_states(
                             "find-partial" => "e",
                             "find-assertion" => r"(?<=0)\.(0)\.\1",
                             "find-applied" => "0",
+                            "find-escape" => r"[\x70-\x72]ort:",
+                            "find-range" => r"[a-\d]",
                             "find-class" => "p[o&&x]rt:",
                             "find-optional" => r"(?:(host)|port)\1:",
                             "find-flags" => "(?i)host",
@@ -460,7 +464,7 @@ pub(crate) fn capture_states(
                             "find-missing" => "missing",
                             _ => "host",
                         };
-                        input.set_search_regex(matches!(state,"find-invalid"|"find-zero"|"find-assertion"|"find-class"|"find-optional"|"find-flags"), cx);
+                        input.set_search_regex(matches!(state,"find-invalid"|"find-zero"|"find-assertion"|"find-class"|"find-range"|"find-escape"|"find-optional"|"find-flags"), cx);
                         input.set_search_query(query, true, cx);
                         d.search.fields[0].update(cx, |f,cx|f.set_value(query,w,cx));
                     });
@@ -554,7 +558,7 @@ pub(crate) fn capture_states(
                 );
                 assert_eq!(
                     doc.read(cx).search.error().is_some(),
-                    matches!(state, "find-invalid" | "find-flags")
+                    matches!(state, "find-invalid" | "find-flags" | "find-range")
                 );
                 assert_eq!(
                     doc.read(cx).search.hits(&doc.read(cx).input, cx).len(),
@@ -562,7 +566,7 @@ pub(crate) fn capture_states(
                         "find-zero" => 7,
                         "find-partial" => 2,
                         "find" | "find-replace" | "find-scope" | "find-assertion"
-                        | "find-class" | "find-optional" => 1,
+                        | "find-class" | "find-escape" | "find-optional" => 1,
                         _ => 0,
                     }
                 );
@@ -994,4 +998,43 @@ fn replace_all_tracks_one_selection_across_the_monaco_limit(cx: &mut gpui_kit::T
         });
         fs::remove_dir_all(root).unwrap();
     }
+}
+
+#[gpui_kit::test]
+fn long_line_scopes_skip_the_middle_hit_in_both_directions(cx: &mut gpui_kit::TestAppContext) {
+    let (ws, cx, root) = open_workspace(cx);
+    let pad = "ab".repeat(6000);
+    let original = format!("猫{pad}猫{pad}猫");
+    let first = 0.."猫".len();
+    let last = original.len() - "猫".len()..original.len();
+    cx.update(|w, cx| {
+        ws.update(cx, |ws, cx| {
+            ws.open_file_editor(None, "wide.txt".into(), Ok(original), w, cx)
+        });
+    });
+    cx.run_until_parked();
+    child(&ws, cx, |doc, w, cx| {
+        doc.update(cx, |d, cx| {
+            d.open_find(false, w, cx);
+            d.input.update(cx, |s, cx| {
+                s.set_selections(vec![(first.clone(), false), (last.clone(), true)], cx);
+                s.set_search_regex(true, cx);
+                s.set_search_query(r"\u{732b}", true, cx);
+            });
+            d.toggle_find("l", cx);
+            assert_eq!(*d.search.hits(&d.input, cx), [first.clone(), last.clone()]);
+        });
+        w.render_frame(cx);
+        for back in [false, true] {
+            let before = doc.read(cx).input.read(cx).selected_range();
+            doc.update(cx, |d, cx| d.find_next(back, cx));
+            w.render_frame(cx);
+            let d = doc.read(cx);
+            let selected = d.input.read(cx).selected_range();
+            assert_ne!(before, selected);
+            assert!(selected == first || selected == last);
+            assert_eq!(*d.search.hits(&d.input, cx), [first.clone(), last.clone()]);
+        }
+    });
+    let _ = fs::remove_dir_all(root);
 }

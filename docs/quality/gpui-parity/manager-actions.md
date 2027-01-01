@@ -16,3 +16,7 @@
 [并排预览](../region-previews/index.html?client=compare&q=manage-)按连接和命令分别查看文件夹右键、重命名、行悬停、条目菜单、删除确认。[提交中](../region-previews/index.html?client=compare&q=deleting)和[目标已变更](../region-previews/index.html?client=compare&q=manage-connection-failure)属于受控测试状态，不能代替实际磁盘错误、窗口并发或锁屏测试。
 
 [交互测试](../../../apps/gpui/src/manager/actions/tests.rs)覆盖命令行和菜单、Enter 默认取消、文件夹搜索词、过期目标、提交禁用和子项保留。macOS 本轮 `manager::actions::tests` 四项通过。三平台原生菜单焦点、读屏、极端缩放、磁盘写入失败后的重试和真实并发仍需实机验证。
+
+## 第 60 批补录测试
+
+manager/actions/tests.rs 的 folder_actions_keep_search_until_sidebar_target_is_filtered_out 覆盖菜单定位、过滤和内联编辑。manager/rows/tests.rs 覆盖重命名后 Escape 与展开状态。空白名称走 manager.rs 的 trim 分支，对照 connection-manager-modal.tsx 的 saveFolderRename，仅源码核对，缺独立空值回归。[两端重命名预览](../region-previews/index.html?client=compare&q=manage-connection-rename)。

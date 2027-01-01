@@ -539,6 +539,15 @@ impl Workspace {
             .id(id)
             .track_scroll(&handle)
             .overflow_y_scroll();
+        let sync_error = self
+            .settings
+            .sync
+            .error_ticket
+            .filter(|_| self.settings.tab == "sync")
+            .zip(self.settings.feedback.as_deref())
+            .map(|(ticket, message)| {
+                crate::editor::feedback::error_notice(message, p, zh, w, cx, Some(ticket))
+            });
         let body = div()
             .flex()
             .flex_col()
@@ -551,18 +560,24 @@ impl Workspace {
                     .min_h_0()
                     .child(scroll::vertical(list, &handle, p)),
             )
-            .when_some(self.settings.feedback.clone(), |d, msg| {
-                d.child(
-                    div()
-                        .px_4()
-                        .py_2()
-                        .text_size(crate::ui::text(12.))
-                        .text_color(p.muted)
-                        .border_t_1()
-                        .border_color(p.border)
-                        .child(msg),
-                )
-            });
+            .when_some(
+                self.settings
+                    .feedback
+                    .clone()
+                    .filter(|_| sync_error.is_none()),
+                |d, msg| {
+                    d.child(
+                        div()
+                            .px_4()
+                            .py_2()
+                            .text_size(crate::ui::text(12.))
+                            .text_color(p.muted)
+                            .border_t_1()
+                            .border_color(p.border)
+                            .child(msg),
+                    )
+                },
+            );
         let no_motion = crate::motion::Entrance::default();
         let motion = if standalone {
             &no_motion
@@ -606,5 +621,6 @@ impl Workspace {
                     .child(body)
                     .test_support(),
             )
+            .children(sync_error)
     }
 }

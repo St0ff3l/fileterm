@@ -123,29 +123,7 @@ fn main() -> Result<(), String> {
                 cx.on_window_closed(move |cx, id| {
                     if id == main.window_id() {
                         let workspace = view.read(cx);
-                        let store = &workspace.store;
-                        if bridge_started {
-                            fileterm_lib::services::mcp::remove_runtime_descriptor(&store.app);
-                        }
-                        store.runtime.block_on(async {
-                            // OS teardown can bypass the normal quit action.
-                            if workspace.exit_task.is_none()
-                                && workspace.exit_checkpoint.is_none()
-                                && let Err(e) =
-                                    fileterm_lib::services::transfers::shutdown(&store.app).await
-                            {
-                                eprintln!("FileTerm transfer shutdown: {e}");
-                            }
-                            fileterm_lib::commands::shutdown_session_workers(&store.app).await;
-                        });
-                        if workspace.exit_checkpoint.is_some()
-                            && let Err(e) = fileterm_lib::commands::app_remove_ui_state_item(
-                                store.app.clone(),
-                                tabs::state::KEY.into(),
-                            )
-                        {
-                            eprintln!("FileTerm tab state: {e}");
-                        }
+                        workspace.finish_main_window_close(bridge_started);
                         cx.quit();
                     }
                 })
@@ -283,13 +261,43 @@ fn palette_for(prefs: &Value, window: &Window) -> (Palette, ui::TerminalColors) 
 }
 
 impl Workspace {
-    fn replace_preferences(&mut self, prefs: Value, _cx: &App) {
+    fn finish_main_window_close(&self, bridge_started: bool) {
+        let store = &self.store;
+        if bridge_started {
+            fileterm_lib::services::mcp::remove_runtime_descriptor(&store.app);
+        }
+        store.runtime.block_on(async {
+            // OS teardown can bypass the normal quit action.
+            if self.exit_task.is_none()
+                && self.exit_checkpoint.is_none()
+                && let Err(e) = fileterm_lib::services::transfers::shutdown(&store.app).await
+            {
+                eprintln!("FileTerm transfer shutdown: {e}");
+            }
+            fileterm_lib::commands::shutdown_session_workers(&store.app).await;
+        });
+        if self.exit_checkpoint.is_some()
+            && let Err(e) = fileterm_lib::commands::app_remove_ui_state_item(
+                store.app.clone(),
+                tabs::state::KEY.into(),
+            )
+        {
+            eprintln!("FileTerm tab state: {e}");
+        }
+    }
+
+    fn replace_preferences(&mut self, prefs: Value, cx: &mut Context<Self>) {
         // AppKit owns the traffic lights. Clear its override when returning to system mode.
         #[cfg(target_os = "macos")]
         if native_appearance(&self.store.preferences) != native_appearance(&prefs) {
-            _cx.set_window_appearance(native_appearance(&prefs));
+            cx.set_window_appearance(native_appearance(&prefs));
         }
+        let interval_changed = self.store.preferences["topologyServiceProbeIntervalSeconds"]
+            != prefs["topologyServiceProbeIntervalSeconds"];
         self.store.preferences = prefs;
+        if interval_changed && self.page == Page::Topology {
+            self.reset_topology_interval(cx);
+        }
         self.sessions.refresh_history_limit(&self.store.preferences);
     }
 
