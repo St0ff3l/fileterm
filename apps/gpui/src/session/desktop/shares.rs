@@ -130,6 +130,12 @@ impl Workspace {
         turn: tokio::sync::OwnedMutexGuard<()>,
         cx: &mut Context<Self>,
     ) {
+        if let Some(tab) = &self.sessions.active
+            && let Some(o) = self.sessions.desktop_settings.get_mut(tab)
+            && o.connection_error.take().is_some()
+        {
+            cx.notify();
+        }
         match change {
             Change::Remove(id) => {
                 let result = rdp_shared_folders::remove_folder(&self.store.app, &profile, &id);

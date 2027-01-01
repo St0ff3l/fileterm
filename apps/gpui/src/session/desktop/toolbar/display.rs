@@ -231,6 +231,9 @@ impl Workspace {
                         cx.notify();
                         return None;
                     }
+                    if o.connection_error.take().is_some() {
+                        cx.notify();
+                    }
                     if matches!(action, Action::Scale(_)) {
                         o.scale_pending = None;
                     }
@@ -682,15 +685,12 @@ mod tests {
             });
             cx.update(|_, cx| {
                 view.update(cx, |ws, _| {
-                    if matches!(action, Action::Rate(_)) {
-                        assert!(
-                            ws.error
-                                .as_deref()
-                                .is_some_and(|e| e.contains("reconnect failed"))
-                        );
-                    } else {
-                        assert!(ws.error.is_none(), "{:?}", ws.error);
-                    }
+                    assert!(ws.error.is_none(), "{:?}", ws.error);
+                    assert!(
+                        ws.sessions.desktop_settings["terminal-demo"]
+                            .connection_error
+                            .is_none()
+                    );
                     ws.store.reload().unwrap();
                     let profile = ws.store.profiles.iter().find(|p| p["id"] == id).unwrap();
                     assert_eq!(profile[field], value);

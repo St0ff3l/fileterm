@@ -1,4 +1,5 @@
 import React from 'react'
+import { InlineNotice } from '../../../src/renderer/components/common/inline-notice/inline-notice'
 import { MaterialIcon } from '../../../src/renderer/components/common/material-icon/material-icon'
 import { localizeRemoteDesktopErrorText, t } from '../../../src/renderer/i18n'
 import { RemoteDesktopToolbar } from '../../../src/renderer/features/workspace/remote-desktop-toolbar'
@@ -14,7 +15,8 @@ export function DesktopPreview({ id }) {
   const display = id.endsWith('-status-display')
   const stats = id.includes('stats')
   const audio = id.includes('audio')
-  const state = display || id.endsWith('-status-stats') ? 'disconnected' : id.split('-status-')[1]
+  const retry = id.endsWith('-status-retry')
+  const state = display || retry || id.endsWith('-status-stats') ? 'disconnected' : id.split('-status-')[1]
   const connected = !state || state === 'waiting'
   const failed = state === 'refused' || state === 'certificate'
   const status = connected ? 'connected' : failed ? 'error' : state
@@ -107,6 +109,11 @@ export function DesktopPreview({ id }) {
           setOpenPanel: setOpen
         } as React.ComponentProps<typeof RemoteDesktopToolbar>)}
       />
+      {retry && (
+        <InlineNotice className="remote-desktop-notice" role="alert" tone="error">
+          Reconnect failed: Connection refused
+        </InlineNotice>
+      )}
       {state && (
         <div className="remote-desktop-viewport">
           {connected || status === 'connecting' ? (

@@ -39262,5 +39262,85 @@
       "width": 1280,
       "height": 820
     }
+  },
+  {
+    "id": "desktop-rdp-status-retry",
+    "title": "远程桌面 · RDP 重连失败与会话提示",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".remote-desktop",
+    "x": 0,
+    "y": 0,
+    "width": 1060,
+    "height": 340,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "desktop-rdp-status-retry",
+    "title": "远程桌面 · RDP 重连失败与会话提示",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".remote-desktop",
+    "x": 0,
+    "y": 0,
+    "width": 1060,
+    "height": 340,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "desktop-rdp-status-retry",
+    "title": "远程桌面 · RDP 重连失败与会话提示",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".remote-desktop",
+    "x": 0,
+    "y": 0,
+    "width": 1060,
+    "height": 340,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "desktop-rdp-status-retry",
+    "title": "远程桌面 · RDP 重连失败与会话提示",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".remote-desktop",
+    "x": 0,
+    "y": 0,
+    "width": 1060,
+    "height": 340,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
   }
 ]

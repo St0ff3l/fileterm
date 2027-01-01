@@ -97,6 +97,7 @@ impl Workspace {
                 {
                     return;
                 }
+                o.connection_error = None;
                 ws.apply_desktop_action(&id, action, w, cx);
             });
         })
@@ -217,11 +218,8 @@ mod tests {
         });
         cx.update(|_, cx| {
             let ws = view.read(cx);
-            assert!(
-                ws.error
-                    .as_deref()
-                    .is_some_and(|e| e.contains("reconnect failed"))
-            );
+            assert!(ws.error.is_none());
+            assert!(ws.sessions.desktop_settings[ID].connection_error.is_none());
             assert!(ws.sessions.desktop_settings[ID].pending.is_empty());
         });
         std::fs::remove_dir_all(root).unwrap();

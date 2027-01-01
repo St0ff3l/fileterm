@@ -71,6 +71,7 @@ fn record(app: &mut HeadlessAppContext, view: &Entity<Workspace>, dir: &Path) {
         "desktop-rdp-audio-muted",
         "desktop-rdp-audio-zero",
         "desktop-rdp-status-disconnected",
+        "desktop-rdp-status-retry",
         "desktop-rdp-status-display",
         "desktop-rdp-status-refused",
         "desktop-rdp-status-certificate",
@@ -105,7 +106,7 @@ fn record(app: &mut HeadlessAppContext, view: &Entity<Workspace>, dir: &Path) {
                             ws.sessions.tabs[0]["status"] = match state {
                                 "connecting" => "connecting",
                                 "waiting" => "connected",
-                                "disconnected" | "display" | "stats" => "disconnected",
+                                "disconnected" | "display" | "stats" | "retry" => "disconnected",
                                 _ => "error",
                             }
                             .into();
@@ -140,6 +141,8 @@ fn record(app: &mut HeadlessAppContext, view: &Entity<Workspace>, dir: &Path) {
                                 .unwrap()
                                 .sync(o, w, cx);
                         }
+                        o.connection_error = (status == Some("retry"))
+                            .then(|| "Reconnect failed: Connection refused".into());
                         o.connection_busy = busy;
                         o.sync_clipboard = true;
                         o.read_only = name.ends_with("readonly");
@@ -249,6 +252,9 @@ fn record(app: &mut HeadlessAppContext, view: &Entity<Workspace>, dir: &Path) {
                 } else {
                     "desktop-clipboard-panel"
                 });
+            }
+            if status == Some("retry") {
+                w.find("desktop-connection-error");
             }
             if let Some(state) = status {
                 w.find(if matches!(state, "waiting" | "connecting") {

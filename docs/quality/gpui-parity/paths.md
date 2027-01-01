@@ -34,6 +34,8 @@
 
 第 74 批补查 [2.02 协议草稿](editor-drafts.md)。修改 FTPS 主机、端口或切回草稿后，测试和保存继续使用手填指纹。更新[双端预览](../region-previews/index.html?client=compare&q=profile-ftps)，沿用原卡片。
 
+第 75 批补查 [6.01 重连失败与后续操作](desktop-session.md)。连接错误跟随桌面标签，后续操作执行时清除。新增[会话内提示](../region-previews/index.html?client=compare&q=desktop-rdp-status-retry)，共 492 组入口。
+
 ## 路径计数
 
 [返回原清单](README.md) · 第 60 批。每行是一条可复走的路径，链接指向源码与证据。✓ 表示该列有对应证据，— 表示尚未确认或未单独记录。测试与截图仅覆盖链接内列出的状态。待实机涵盖三端，任何单列都不表示整条路径完成。

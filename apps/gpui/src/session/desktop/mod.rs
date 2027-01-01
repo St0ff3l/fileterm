@@ -27,6 +27,7 @@ pub(super) struct Options {
     view_mode: String,
     map_cmd: bool,
     pending: std::collections::HashSet<toolbar::Key>,
+    pub(super) connection_error: Option<String>,
     pub(super) connection_busy: bool,
     pub(super) connection_pending: bool,
     scale_pending: Option<u32>,
@@ -556,6 +557,25 @@ impl Workspace {
             .overflow_hidden()
             .bg(p.bg)
             .child(self.desktop_toolbar(id, tab, w, cx));
+        if let Some(error) = self
+            .sessions
+            .desktop_settings
+            .get(id)
+            .and_then(|o| o.connection_error.as_ref())
+        {
+            panel = panel.child(
+                crate::ui::inline_notice(div())
+                    .border_0()
+                    .id("desktop-connection-error")
+                    .test_support()
+                    .role(Role::Alert)
+                    .flex_shrink_0()
+                    .px(crate::ui::unit(14.))
+                    .py(crate::ui::unit(10.))
+                    .text_color(p.muted)
+                    .child(error.clone()),
+            );
+        }
         let Some(d) = self.sessions.desktop.as_ref().filter(|d| {
             session["connected"] == true
                 && d.size.0 > 0

@@ -225,9 +225,19 @@ impl Workspace {
             }
             let result = async {
                 let Some((size, tiles)) = view
-                    .read_with(cx, |ws, _| {
+                    .update(cx, |ws, cx| {
                         if !active(ws) {
                             return None;
+                        }
+                        if ws
+                            .sessions
+                            .desktop_settings
+                            .get_mut(&id)?
+                            .connection_error
+                            .take()
+                            .is_some()
+                        {
+                            cx.notify();
                         }
                         let d = ws.sessions.desktop.as_ref()?;
                         let tiles = d

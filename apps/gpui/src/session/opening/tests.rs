@@ -282,12 +282,12 @@ fn desktop_connection_blocks_reentry_until_error(cx: &mut gpui_kit::TestAppConte
         !view.read(cx).sessions.desktop_settings[id].connection_busy
     });
     cx.update(|_, cx| {
+        assert!(view.read(cx).error.is_none());
         assert!(
-            view.read(cx)
-                .error
-                .as_ref()
-                .unwrap()
-                .contains("connection failed")
+            view.read(cx).sessions.desktop_settings[id]
+                .connection_error
+                .as_deref()
+                .is_some_and(|e| e.contains("connection failed"))
         )
     });
     std::fs::remove_dir_all(root).unwrap();

@@ -324,6 +324,7 @@ const captureTargets = {
   'desktop-rdp-audio-muted': '.remote-desktop',
   'desktop-rdp-audio-zero': '.remote-desktop',
   'desktop-rdp-stats-standard': '.remote-desktop',
+  'desktop-rdp-status-retry': '.remote-desktop',
   'desktop-rdp-status-disconnected': '.remote-desktop',
   'desktop-rdp-status-display': '.remote-desktop',
   'desktop-rdp-status-refused': '.remote-desktop',

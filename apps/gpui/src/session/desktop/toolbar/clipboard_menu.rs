@@ -108,6 +108,16 @@ impl Workspace {
             let prompts = view
                 .update(cx, |ws, cx| {
                     ws.clipboard_surface(&id, generation, write)?;
+                    if ws
+                        .sessions
+                        .desktop_settings
+                        .get_mut(&id)?
+                        .connection_error
+                        .take()
+                        .is_some()
+                    {
+                        cx.notify();
+                    }
                     let save = if let Files::Download(_, file) = &files {
                         Some(crate::services::save::Save::Clipboard.pick(cx, &file.name, None))
                     } else {

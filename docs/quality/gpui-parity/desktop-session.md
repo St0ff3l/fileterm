@@ -26,7 +26,7 @@
 
 - [GPUI 分派](../../../apps/gpui/src/session/desktop/toolbar/queue.rs)与[会话选项](../../../apps/gpui/src/session/desktop/mod.rs)按标签串行。显示设置原先共用忙标记，现分开处理显示模式、分辨率、自定义尺寸、Retina、布局、缩放、画质、帧率和 Cmd 映射。预设和自定义尺寸仍共享一个分辨率操作。[保存和应用](../../../apps/gpui/src/session/desktop/toolbar/display.rs)保留执行权到实时调整返回或[重连](../../../apps/gpui/src/session/opening.rs)结束。
 - [截图](../../../apps/gpui/src/session/desktop/screenshot.rs)轮到时再读取当前帧。[目录选择、读写切换和移除](../../../apps/gpui/src/session/desktop/shares.rs)在修改映射前等待，锁屏或切换时沿用选择任务取消机制。等待期间生成的其他请求执行前重新检查当前会话。已经交给系统的写入和共享目录通知不能回滚。
-- GPUI 回归用例在持有队列时提交两次全屏、一次显示模式、两次帧率，确认三类等待，锁屏释放后不执行。另一个用例模拟重连失败后全屏只执行一次。未实测真实服务器重连期间切换布局、断线后迅速切回同标签、重新解锁或系统面板焦点。Tauri 每次执行前清除局部错误，GPUI 仍沿用工作区错误提示，消失时机待验。
+- GPUI 回归用例在持有队列时提交两次全屏、一次显示模式、两次帧率，确认三类等待，锁屏释放后不执行。另一个用例模拟重连失败后全屏只执行一次。未实测真实服务器重连期间切换布局、断线后迅速切回同标签、重新解锁或系统面板焦点。连接错误提示的作用范围与清除时机见第 75 批。
 
 ### 6.16 剪贴板菜单与拖放
 
@@ -96,3 +96,9 @@ Tao 通过 GDK 读取每屏位置与缩放。GPUI 的 [Wayland 输出](../../../
 ### 6.27 重连期间的设置队列
 
 [Tauri 工作区](../../../apps/tauri/src/renderer/features/workspace/remote-desktop-workspace.tsx)按操作去重后串行处理。[GPUI 连接](../../../apps/gpui/src/session/opening.rs)持有队列期间，[设置分派](../../../apps/gpui/src/session/desktop/toolbar/queue.rs)原来直接丢弃变更。现允许设置排队，执行时检查队列身份、目标配置、锁定及活动标签，保存返回时复查归属。模拟重连失败后帧率落盘为 15 FPS，排队时更换配置则取消。实际服务端重连成功、混合屏幕和长延迟尚待实机。
+
+## 第 75 批 · 连接错误与队列
+
+[Tauri 的 queueAction](../../../apps/tauri/src/renderer/features/workspace/remote-desktop-workspace.tsx)在任务实际执行时清除错误，失败信息显示在当前桌面工具栏下方。GPUI [连接回调](../../../apps/gpui/src/session/opening.rs)按标签与操作队列归属记录错误，锁屏或队列替换后丢弃旧失败。[桌面面板](../../../apps/gpui/src/session/desktop/mod.rs)保留断线状态卡与独立 alert。重试、全屏、显示设置、剪贴板、共享目录和截图在开始执行时清除旧连接错误。
+
+[连接测试](../../../apps/gpui/src/session/opening/tests.rs)断言失败留在会话内。[全屏队列](../../../apps/gpui/src/session/desktop/toolbar/queue.rs)和[帧率保存](../../../apps/gpui/src/session/desktop/toolbar/display.rs)覆盖重连失败后执行已排队操作。[四种外观](../region-previews/index.html?client=compare&q=desktop-rdp-status-retry)使用模拟拒绝信息。尚未实测真实 RDP/VNC 断线，也未覆盖全部非连接类错误的显示位置。

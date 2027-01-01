@@ -48,3 +48,7 @@ Chrome 左右对比模式四套外观各 490 个唯一入口，逐卡核对两�
 - [流式三态](../region-previews/index.html?client=compare&q=copilot-stream-)、[参考终端](../region-previews/index.html?client=compare&q=copilot-context-on)、[移除供应商](../region-previews/index.html?client=compare&q=copilot-orphan)沿用历史预览的两种视口，368 × 780 与 460 × 1025。验收时先统一可用高度。
 - [工具审批三态](../region-previews/index.html?client=compare&q=copilot-review-)为 340 × 183 与 425 × 289，需核对内容换行和容器高度。
 - 控件合集的代理图仅用于导航，不能代表实际控件。
+
+## 第 75 批 · 索引复核
+
+Chrome 四种外观各 492 组，两侧共 3936 次解码成功。沿用上次筛选条件，深色两套各 37 组、浅色两套各 35 组。重录的 FTPS 表单和新增的远程桌面会话错误均未进入比例差异列表。实际键鼠与平台验收仍待完成。

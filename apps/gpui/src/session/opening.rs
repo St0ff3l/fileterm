@@ -136,6 +136,7 @@ impl Workspace {
         let Some(options) = self.sessions.desktop_settings.get_mut(id) else {
             return;
         };
+        options.connection_error = None;
         options.connection_busy = true;
         self.release_desktop_input();
         cx.notify();
@@ -247,11 +248,23 @@ impl Workspace {
                 .map_err(|e| e.to_string())
                 .and_then(|r| r.map_err(|e| e.to_string()));
             let _ = this.update_in(cx, |this, w, cx| {
-                if let Action::DesktopConnection(id, _turn) = &action
-                    && let Some(options) = this.sessions.desktop_settings.get_mut(id)
-                {
-                    options.connection_busy = false;
-                    cx.notify();
+                if let Action::DesktopConnection(id, turn) = &action {
+                    let options = this.sessions.desktop_settings.get_mut(id).filter(|o| {
+                        std::sync::Arc::ptr_eq(
+                            &o.actions,
+                            tokio::sync::OwnedMutexGuard::mutex(turn),
+                        )
+                    });
+                    if let Some(options) = options {
+                        options.connection_busy = false;
+                        if !this.store.locked {
+                            options.connection_error = result.as_ref().err().cloned();
+                        }
+                        cx.notify();
+                    }
+                    if result.is_err() {
+                        return;
+                    }
                 }
                 if let Some(profile) = &connecting {
                     this.sessions.connecting_profiles.remove(profile);
