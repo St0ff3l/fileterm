@@ -10,7 +10,7 @@ import { useState, useMemo, useRef, useEffect, type DragEvent } from 'react'
 import type { CommandFolder, CommandTemplate, CommandTemplateInput } from '@fileterm/core'
 import { ConfirmActionDialog } from '../common/confirm-action-dialog'
 import { ContextMenu } from '../common/context-menu'
-import { t } from '../../i18n'
+import { formatMessage, t } from '../../i18n'
 import { CommandEditorModal, emptyCommandForm, toCommandTemplateInput } from './command-editor-modal'
 import { AppIcon } from '../common/app-icon'
 import { CloseButton } from '../common/close-button'
@@ -777,7 +777,10 @@ export function CommandManagerModal({
       {pendingDelete ? (
         <ConfirmActionDialog
           confirmLabel={t.delete}
-          description={`${t.deleteConfirmPrefix}${pendingDelete.name}${t.deleteConfirmSuffix}`}
+          description={formatMessage(
+            pendingDelete.kind === 'folder' ? t.deleteCommandFolderConfirm : t.deleteManagerItemConfirm,
+            { name: pendingDelete.name }
+          )}
           errorMessage={deleteError}
           isSubmitting={isDeleting}
           onClose={() => {

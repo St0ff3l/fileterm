@@ -3,7 +3,7 @@ import { MaterialIcon } from '../../components/common/material-icon/material-ico
 import { isDesktopOnlySession, type ConnectionProfile, type ConnectionFolder } from '@fileterm/core'
 import { useState, useMemo, useRef, useEffect, type DragEvent } from 'react'
 import { ConfirmActionDialog } from '../common/confirm-action-dialog'
-import { t } from '../../i18n'
+import { formatMessage, t } from '../../i18n'
 import { connectionProfileSummary } from '../../app/connection-profile-summary'
 import { AppIcon } from '../common/app-icon'
 import { CloseButton } from '../common/close-button'
@@ -796,7 +796,10 @@ export function ConnectionManagerModal({
       {pendingDelete ? (
         <ConfirmActionDialog
           confirmLabel={t.delete}
-          description={`${t.deleteConfirmPrefix}${pendingDelete.name}${t.deleteConfirmSuffix}`}
+          description={formatMessage(
+            pendingDelete.kind === 'folder' ? t.deleteConnectionFolderConfirm : t.deleteManagerItemConfirm,
+            { name: pendingDelete.name }
+          )}
           errorMessage={deleteError}
           isSubmitting={isDeleting}
           onClose={() => {
