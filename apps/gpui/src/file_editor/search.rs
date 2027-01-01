@@ -140,6 +140,10 @@ impl Search {
         }
     }
 
+    pub(super) fn error(&self) -> Option<&String> {
+        self.custom.as_ref().and_then(|m| m.error.as_ref())
+    }
+
     pub(super) fn hits(&self, input: &Entity<EditorState>, cx: &App) -> Rc<Vec<Range<usize>>> {
         self.custom
             .as_ref()

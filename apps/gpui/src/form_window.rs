@@ -277,7 +277,57 @@ impl Workspace {
         true
     }
 
+    pub(crate) fn quit_after_editors(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        let Some(form) = self.blocking_form(cx) else {
+            self.save_geometry(w);
+            w.remove_window();
+            return;
+        };
+        if self.store.locked || form.document().is_none() {
+            self.allow_main_close(cx);
+            return;
+        }
+        if let Some(child) = form.handle {
+            let owner = cx.weak_entity();
+            cx.defer(move |cx| {
+                let _ = child.update(cx, |_, w, cx| {
+                    let _ = owner.update(cx, |ws, cx| {
+                        if ws.store.locked {
+                            return;
+                        }
+                        if ws.blocking_form(cx).and_then(|f| f.handle) != Some(child) {
+                            return ws.resume_editor_quit(cx);
+                        }
+                        #[cfg(any(windows, target_os = "linux"))]
+                        crate::tray::reveal_child(w, cx);
+                        w.activate_window();
+                        ws.close_form_for_exit(w, cx, true);
+                    });
+                });
+            });
+        }
+    }
+
+    // Recheck every editor after each approval. Cancel never schedules the next one.
+    pub(crate) fn resume_editor_quit(&self, cx: &mut Context<Self>) {
+        let main = self.main_window;
+        let owner = cx.weak_entity();
+        cx.defer(move |cx| {
+            let _ = main.update(cx, |_, w, cx| {
+                let _ = owner.update(cx, |ws, cx| {
+                    if !ws.store.locked {
+                        ws.quit_after_editors(w, cx);
+                    }
+                });
+            });
+        });
+    }
+
     pub(crate) fn close_form(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        self.close_form_for_exit(w, cx, false);
+    }
+
+    fn close_form_for_exit(&mut self, w: &mut Window, cx: &mut Context<Self>, quitting: bool) {
         let Some(index) = self
             .forms
             .iter()
@@ -290,7 +340,10 @@ impl Workspace {
         }
         if self.forms[index].busy(cx) {
             if let Some(doc) = self.forms[index].document() {
-                doc.update(cx, |d, _| d.close_after_save = true);
+                doc.update(cx, |d, _| {
+                    d.close_after_save = true;
+                    d.quit_after_save |= quitting;
+                });
             }
             return;
         }
@@ -333,6 +386,9 @@ impl Workspace {
                         {
                             ws.forms.remove(i);
                             w.remove_window();
+                            if quitting {
+                                ws.resume_editor_quit(cx);
+                            }
                             cx.notify();
                         }
                     });

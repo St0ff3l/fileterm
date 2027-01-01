@@ -36142,5 +36142,85 @@
       "width": 1200,
       "height": 800
     }
+  },
+  {
+    "id": "file-editor-find-assertion",
+    "title": "文件编辑器 · 后向断言和反向引用",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".file-editor-window",
+    "x": 0,
+    "y": 0,
+    "width": 1200,
+    "height": 800,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 800
+    }
+  },
+  {
+    "id": "file-editor-find-assertion",
+    "title": "文件编辑器 · 后向断言和反向引用",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".file-editor-window",
+    "x": 0,
+    "y": 0,
+    "width": 1200,
+    "height": 800,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 800
+    }
+  },
+  {
+    "id": "file-editor-find-assertion",
+    "title": "文件编辑器 · 后向断言和反向引用",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".file-editor-window",
+    "x": 0,
+    "y": 0,
+    "width": 1200,
+    "height": 800,
+    "background": "rgb(240, 240, 242)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 800
+    }
+  },
+  {
+    "id": "file-editor-find-assertion",
+    "title": "文件编辑器 · 后向断言和反向引用",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".file-editor-window",
+    "x": 0,
+    "y": 0,
+    "width": 1200,
+    "height": 800,
+    "background": "rgb(240, 240, 242)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 800
+    }
   }
 ]

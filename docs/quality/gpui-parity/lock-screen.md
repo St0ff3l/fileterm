@@ -17,3 +17,11 @@
 第 39 批，基准 321d4f8f。[菜单](../../../apps/tauri/src-tauri/src/lib/menu.rs) → [事件](../../../apps/tauri/src-tauri/src/lib/runtime.rs) → [按焦点关窗或还原主窗口](../../../apps/tauri/src-tauri/src/lib/platform.rs)。[GPUI 工作区](../../../apps/gpui/src/main.rs)的标签快捷键不处理子窗口，原先[原生菜单](../../../apps/gpui/src/chrome/menubar/native.rs)也没有为子窗口绑定 ⌘W、⌘Q。补上子窗口按键上下文，关闭走当前窗口，退出经[主窗口](../../../apps/gpui/src/close.rs)置前后确认。调试版 F12 指向当前窗口，检查器内容未验证。
 
 macOS 隔离数据实测，修复前连接编辑器和管理器无法用 ⌘W 关闭，从管理器点退出时主窗口确认框被遮挡。修复后新建连接和连接管理器分别按 ⌘W 只关闭子窗口，命令管理器按 ⌘Q 主窗口置前，Escape 撤销退出且管理器保留。主窗口连续新建两次后按 ⌘W、再点关闭窗口，标签依次为 3、2、1。[退出确认预览](../region-previews/index.html?client=compare&q=close-confirm)只覆盖弹窗，系统菜单和窗口堆叠没有截图。含未保存内容、锁定和最小化组合待实机。
+
+## 8.05 托盘强制退出与连续编辑器确认
+
+[Tauri 托盘](../../../apps/tauri/src-tauri/src/lib/runtime.rs) → [quit_application](../../../apps/tauri/src-tauri/src/commands/mod.rs) → [按窗口标签逐个请求](../../../apps/tauri/src-tauri/src/lib/state.rs) → [保存完成后重查脏状态或取消退出](../../../apps/tauri/src/renderer/hooks/use-app-workspace.ts)。即使强制退出也会先征得编辑器同意。
+
+[GPUI 托盘](../../../apps/gpui/src/tray.rs)原先只激活首个阻塞窗口。现在由[子窗口管理](../../../apps/gpui/src/form_window.rs)按表单顺序复用[放弃确认](../region-previews/index.html?client=compare&q=file-editor-discard)。确认后重新查找阻塞窗口，取消不再继续。[保存中](../../../apps/gpui/src/file_editor.rs)记录退出意图，结束后重新检查来源、锁屏及草稿。普通退出仍保留既有提示。非编辑器忙时保持阻塞。
+
+[双窗口测试](../../../apps/gpui/src/close.rs)先放弃第一份修改，再取消第二份，主窗口和第二份草稿保留。复用现有弹窗截图，未录制系统托盘。8.06 待查排序差异、已有确认框时重复请求、保存期间锁屏再解锁、最后一个窗口确认后的原生退出和传输清理。

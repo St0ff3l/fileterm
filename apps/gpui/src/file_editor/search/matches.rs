@@ -1,11 +1,12 @@
 use super::*;
-use regex::{Regex, RegexBuilder};
+use fancy_regex::{Regex, RegexBuilder};
 
 #[derive(Default)]
 pub(super) struct Matches {
     pub(super) ranges: Rc<Vec<Range<usize>>>,
     // Capture expansion must use the same clipped text as the original search.
     pub(super) segments: Vec<Range<usize>>,
+    pub(super) error: Option<String>,
     pub(super) pattern: Option<Regex>,
     pub(super) fills: Option<RangeDecorationCollection>,
 }
@@ -53,22 +54,29 @@ impl Matches {
             let mut offset = scope.start;
             for segment in slice.splitn(if lines { usize::MAX } else { 1 }, '\n') {
                 // Monaco allows an empty hit immediately after a nonempty hit, except at EOF.
-                let hits_in_segment = std::iter::successors(pattern.find(segment), |prev| {
-                    if prev.end() == segment.len() {
-                        return None;
+                let mut next = 0;
+                loop {
+                    let m = match pattern.find_from_pos(segment, next) {
+                        Ok(Some(m)) => m,
+                        Ok(None) => break,
+                        Err(error) => {
+                            // A partial result must never be available to Replace All.
+                            self.error = Some(error.to_string());
+                            self.segments.clear();
+                            return;
+                        }
+                    };
+                    if !words || whole(segment, m.range()) {
+                        hits.push(offset + m.start()..offset + m.end());
+                        self.segments.push(offset..offset + segment.len());
                     }
-                    let mut next = prev.end();
-                    if prev.is_empty() {
-                        next += segment[next..].chars().next()?.len_utf8();
+                    next = m.end();
+                    if next == segment.len() {
+                        break;
                     }
-                    pattern.find_at(segment, next)
-                });
-                for m in hits_in_segment {
-                    if words && !whole(segment, m.range()) {
-                        continue;
+                    if m.start() == next {
+                        next += segment[next..].chars().next().unwrap().len_utf8();
                     }
-                    hits.push(offset + m.start()..offset + m.end());
-                    self.segments.push(offset..offset + segment.len());
                 }
                 offset += segment.len() + 1;
             }
@@ -102,7 +110,7 @@ impl Document {
             return;
         }
         let mut matches = Matches::default();
-        if !s.query.is_empty() && !s.matcher.is_invalid() {
+        if !s.query.is_empty() {
             let text = state.value();
             let scopes = self
                 .search
@@ -120,11 +128,24 @@ impl Document {
             } else {
                 !s.query.contains('\n')
             };
-            matches.pattern = RegexBuilder::new(&query)
+            match RegexBuilder::new(&query)
                 .case_insensitive(s.case_insensitive)
                 .multi_line(!lines)
                 .build()
-                .ok();
+            {
+                Ok(pattern) => matches.pattern = Some(pattern),
+                Err(error) => {
+                    use fancy_regex::{Error::ParseError, ParseError::*};
+                    let message = match error {
+                        ParseError(_, InvalidClass) => "Unterminated character class".into(),
+                        ParseError(_, UnclosedOpenParen) => "Unterminated group".into(),
+                        other => other.to_string(),
+                    };
+                    matches.error = Some(format!(
+                        "Invalid regular expression: /{query}/gu: {message}"
+                    ));
+                }
+            }
             matches.collect(&text, scopes, lines, s.is_whole_word());
         }
         // GPUI's native search paints all document matches and drops empty ones.
@@ -155,6 +176,33 @@ impl Document {
 #[cfg(test)]
 mod tests {
     use super::{Matches, Regex, multiline};
+    #[test]
+    fn aborted_search_never_exposes_partial_matches() {
+        let mut m = Matches {
+            pattern: Some(
+                fancy_regex::RegexBuilder::new("ok|(x+x+)+(?>y)")
+                    .backtrack_limit(1)
+                    .build()
+                    .unwrap(),
+            ),
+            ..Default::default()
+        };
+        let text = "ok\nxxxxxxxxxxy";
+        m.collect(text, std::iter::once(0..text.len()).collect(), true, false);
+        assert!(m.error.is_some());
+        assert!(m.ranges.is_empty() && m.segments.is_empty());
+    }
+    #[test]
+    fn all_hits_remain_available_past_the_decoration_limit() {
+        let mut m = Matches {
+            pattern: Some(Regex::new("猫").unwrap()),
+            ..Default::default()
+        };
+        let text = "猫".repeat(super::MATCHES_LIMIT + 2);
+        m.collect(&text, std::iter::once(0..text.len()).collect(), true, false);
+        assert_eq!(m.ranges.len(), super::MATCHES_LIMIT + 2);
+        assert_eq!(m.ranges.last().unwrap().end, text.len());
+    }
     #[test]
     fn adjacent_empty_hits_advance_by_code_point_and_stop_at_segment_end() {
         let mut m = Matches {

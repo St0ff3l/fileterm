@@ -50,10 +50,7 @@ fn listen(
                             "quit" => ws.request_close(true, w, cx),
                             "force" => {
                                 restore(w, cx);
-                                if ws.allow_main_close(cx) {
-                                    ws.save_geometry(w);
-                                    w.remove_window();
-                                }
+                                ws.quit_after_editors(w, cx);
                             }
                             "show" | "toggle" | "connections" | "commands" => restore(w, cx),
                             _ => {}

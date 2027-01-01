@@ -52,6 +52,7 @@ pub(crate) struct Document {
     error: Option<String>,
     pub saving: bool,
     pub(crate) close_after_save: bool,
+    pub(crate) quit_after_save: bool,
 }
 
 impl Workspace {
@@ -159,6 +160,7 @@ impl Workspace {
                         error,
                         saving: false,
                         close_after_save: false,
+                        quit_after_save: false,
                     }
                 });
                 Content::File(doc)
@@ -207,8 +209,16 @@ impl Document {
     fn finish_saving(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         self.saving = false;
         // The deferred close rechecks the updated baseline or shows the discard prompt.
+        let quitting = std::mem::take(&mut self.quit_after_save);
         if std::mem::take(&mut self.close_after_save) && self.source_available(cx) {
-            self.close(w, cx);
+            if quitting {
+                let owner = self.owner.clone();
+                w.defer(cx, move |_, cx| {
+                    let _ = owner.update(cx, |ws, cx| ws.resume_editor_quit(cx));
+                });
+            } else {
+                self.close(w, cx);
+            }
         }
     }
 

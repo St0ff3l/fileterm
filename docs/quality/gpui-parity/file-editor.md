@@ -114,3 +114,11 @@ Tauri main 321d4f8f 的 [Monaco 挂载配置](../../../apps/tauri/src/renderer/f
 第 51 批用填充色替换匹配框线。深色并排复查时，两端行首位置纵向对齐，GPUI 行号栏偏窄，零宽首个高亮原先覆盖字符，改为半透明后重录确认首字可见，当前行与 Tauri 相差一行。选区整行底色宽度和字重也仍有差异。保留当前匹配定位与绘制复验，不能按像素一致验收。
 
 4.21 部分核对。Monaco textModelSearch.js 的 Searcher 在非空命中后继续从终点匹配，到片段末尾才停止。空结果按 Unicode 码点前进。GPUI 改用 find_at，测试 a🔥a 的 a* 返回字节区间 0..1、1..1、5..6。findModel.js 与 findWidget.js 限制装饰和计数为 19999，全部替换另行遍历。GPUI 自绘装饰和面板已加上限，仍缓存所有命中供导航及替换，超大文档内存、原生普通搜索装饰和 JS 断言兼容仍待查。
+
+## 第 52 批 · 4.21 正则与大文件
+
+重新拉取 origin/main，基准仍为 321d4f8f。Tauri 通过 [Monaco 编辑器](../../../apps/tauri/src/renderer/features/files/file-editor-modal.tsx)进入 findWidget.js 的 gu 输入校验，findModel.js 再按选项构建搜索，textModelSearch.js 按行或整段取匹配，replacePattern.js 解析捕获。GPUI 曾经在查找、错误提示和替换三处都依赖原生 matcher 对表达式的判断，导致有效的断言和反向引用被拒绝。
+
+[GPUI 搜索](../../../apps/gpui/src/file_editor/search/matches.rs)改用 fancy-regex 0.22，保留默认回溯限制。查找和[替换](../../../apps/gpui/src/file_editor/search/replace.rs)共用表达式和原始选区片段，编译失败或匹配中止不提供部分结果。[面板](../../../apps/gpui/src/file_editor/search/panel.rs)使用本次执行的错误。验证正向、后向断言与数字引用同时出现时只替换符合上下文的中文字符对，回溯限制触发时不暴露之前行的命中，20001 个中文结果仍可访问最后一项。[断言预览](../region-previews/index.html?client=compare&q=file-editor-find-assertion)在合成地址中匹配一处。
+
+4.22 待查。fancy-regex 与 JavaScript 的字符类、未参与捕获组、具名引用及非法语法边界仍可能不同。载入时 [normalized](../../../apps/gpui/src/file_editor/model.rs) 已把 CRLF 和孤立 CR 转成 LF。Monaco 超过限制时整文替换会读取 LF 文本，GPUI 使用原子多段编辑。尚未验证大量替换后选区、撤销和内存占用。

@@ -218,6 +218,25 @@ fn cursor_search_replace_endings_whitespace_and_menu_shortcuts(cx: &mut gpui_kit
         assert!(doc.read(cx).dirty(cx));
         assert!(!doc.read(cx).close_after_save);
         assert_eq!(doc.read(cx).error.as_deref(), Some("save failed"));
+        doc.update(cx, |d, _| d.saving = true);
+    });
+    cx.update(|w, cx| ws.update(cx, |ws, cx| ws.quit_after_editors(w, cx)));
+    cx.run_until_parked();
+    child(&ws, cx, |doc, w, cx| {
+        assert!(doc.read(cx).quit_after_save);
+        assert!(!w.has_active_dialog(cx));
+        doc.update(cx, |d, cx| d.finish_saving(w, cx));
+    });
+    cx.run_until_parked();
+    child(&ws, cx, |doc, w, cx| {
+        assert!(w.has_active_dialog(cx));
+        assert!(!doc.read(cx).quit_after_save);
+        w.press("escape", cx);
+    });
+    cx.run_until_parked();
+    child(&ws, cx, |doc, w, cx| {
+        assert!(!w.has_active_dialog(cx));
+        assert!(doc.read(cx).dirty(cx));
     });
     fs::remove_dir_all(root).unwrap();
 }
@@ -352,6 +371,7 @@ pub(crate) fn capture_states(
         "find-replace",
         "find-partial",
         "find-zero",
+        "find-assertion",
         "find-scope",
         "goto",
         "goto-line",
@@ -389,12 +409,13 @@ pub(crate) fn capture_states(
                     d.input.update(cx, |input, cx| {
                         let query = match state {
                             "find-partial" => "e",
+                            "find-assertion" => r"(?<=0)\.(0)\.\1",
                             "find-zero" => "^",
                             "find-invalid" => "[",
                             "find-missing" => "missing",
                             _ => "host",
                         };
-                        input.set_search_regex(matches!(state,"find-invalid"|"find-zero"), cx);
+                        input.set_search_regex(matches!(state,"find-invalid"|"find-zero"|"find-assertion"), cx);
                         input.set_search_query(query, true, cx);
                         d.search.fields[0].update(cx, |f,cx|f.set_value(query,w,cx));
                     });
@@ -475,13 +496,16 @@ pub(crate) fn capture_states(
                     search.replace_mode,
                     matches!(state, "find-replace" | "find-scope" | "find-partial")
                 );
-                assert_eq!(search.matcher.is_invalid(), state == "find-invalid");
+                assert_eq!(
+                    doc.read(cx).search.error().is_some(),
+                    state == "find-invalid"
+                );
                 assert_eq!(
                     doc.read(cx).search.hits(&doc.read(cx).input, cx).len(),
                     match state {
                         "find-zero" => 7,
                         "find-partial" => 2,
-                        "find" | "find-replace" | "find-scope" => 1,
+                        "find" | "find-replace" | "find-scope" | "find-assertion" => 1,
                         _ => 0,
                     }
                 );
@@ -697,6 +721,43 @@ fn replace_one_selects_first_and_rechecks_busy_state(cx: &mut gpui_kit::TestAppC
         w.press("escape", cx);
         assert!(!doc.read(cx).input.read(cx).search_session().is_active());
         assert!(doc.read(cx).input.read(cx).focus_handle(cx).is_focused(w));
+    });
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[gpui_kit::test]
+fn assertions_and_backreferences_replace_only_matching_pairs(cx: &mut gpui_kit::TestAppContext) {
+    let (ws, cx, root) = open_workspace(cx);
+    cx.update(|w, cx| {
+        ws.update(cx, |ws, cx| {
+            ws.open_file_editor(
+                None,
+                "pairs.txt".into(),
+                Ok("x猫猫! x狗狗? y猫猫! x猫狗!".into()),
+                w,
+                cx,
+            )
+        })
+    });
+    cx.run_until_parked();
+    child(&ws, cx, |doc, w, cx| {
+        doc.update(cx, |d, cx| {
+            d.open_find(true, w, cx);
+            d.input.update(cx, |s, cx| {
+                s.set_search_regex(true, cx);
+                s.set_search_query(r"(?<=x)(.)\1(?=!)", true, cx);
+            });
+            d.refresh_matches(cx);
+            let hits = d.search.hits(&d.input, cx);
+            assert_eq!(hits.len(), 1);
+            assert_eq!(hits[0], 1..7);
+            d.search.fields[1].update(cx, |f, cx| f.set_value("<$1>", w, cx));
+            d.replace_hits(true, w, cx);
+            assert_eq!(
+                d.input.read(cx).value().as_ref(),
+                "x<猫>! x狗狗? y猫猫! x猫狗!"
+            );
+        });
     });
     fs::remove_dir_all(root).unwrap();
 }

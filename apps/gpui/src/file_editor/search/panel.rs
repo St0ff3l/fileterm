@@ -29,7 +29,7 @@ impl Document {
         let hits = self.search.hits(&self.input, cx);
         let selected = state.selected_range();
         let index = hits.iter().take(MATCHES_LIMIT).position(|r| *r == selected);
-        let invalid = s.matcher.is_invalid();
+        let error = self.search.error();
         let missing = hits.is_empty() && !s.query.is_empty();
         let status = if missing {
             "No results".into()
@@ -227,25 +227,7 @@ impl Document {
                                 .child(button("find-all", "⇉", "Replace All", false, blocked)),
                         )
                     })
-                    .when(invalid, |d| {
-                        let message = regex::Regex::new(&s.query)
-                            .err()
-                            .map(|e| {
-                                match e
-                                    .to_string()
-                                    .lines()
-                                    .last()
-                                    .unwrap_or_default()
-                                    .trim_start_matches("error: ")
-                                {
-                                    "unclosed character class" => {
-                                        "Unterminated character class".into()
-                                    }
-                                    "unclosed group" => "Unterminated group".into(),
-                                    other => other.to_string(),
-                                }
-                            })
-                            .unwrap_or_default();
+                    .when_some(error, |d, error| {
                         d.child(
                             div()
                                 .w((width - unit(192.)).max(unit(100.)))
@@ -254,10 +236,7 @@ impl Document {
                                 .border_color(color(0xbe1100, 0xbe1100))
                                 .p(unit(4.))
                                 .text_size(unit(12.))
-                                .child(format!(
-                                    "Invalid regular expression: /{}/gu: {message}",
-                                    s.query
-                                )),
+                                .child(error.clone()),
                         )
                     }),
             )

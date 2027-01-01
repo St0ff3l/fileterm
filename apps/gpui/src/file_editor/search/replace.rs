@@ -58,7 +58,7 @@ impl Document {
         self.refresh_matches(cx);
         let state = self.input.read(cx);
         let session = state.search_session();
-        if !session.replace_mode || !state.is_replaceable() || session.matcher.is_invalid() {
+        if !session.replace_mode || !state.is_replaceable() {
             return;
         }
         let hits = self.search.hits(&self.input, cx);
@@ -85,7 +85,7 @@ impl Document {
                 let Some(re) = &m.pattern else { return };
                 let segment = &m.segments[idx];
                 let offset = range.start - segment.start;
-                let Some(caps) = re.captures_at(&text[segment.clone()], offset) else {
+                let Ok(Some(caps)) = re.captures_from_pos(&text[segment.clone()], offset) else {
                     return;
                 };
                 if caps.get(0).map(|m| m.range()) != Some(offset..offset + range.len()) {
@@ -115,7 +115,7 @@ impl Document {
 }
 
 // Monaco treats $0 and $& as the full match and leaves unknown groups literal.
-fn expand(caps: &regex::Captures<'_>, pattern: &str, keep: bool) -> String {
+fn expand(caps: &fancy_regex::Captures<'_, str>, pattern: &str, keep: bool) -> String {
     let mut out = String::new();
     let mut dynamic = false;
     let mut case_ops = Vec::new();
@@ -177,8 +177,8 @@ mod tests {
     fn segments_and_captures() {
         assert_eq!(preserve("FOO-Bar", "new-name"), "NEW-Name");
         assert_eq!(preserve("Foo_BAR", "tag_value"), "Tag_VALUE");
-        let re = regex::Regex::new("(a)(b)").unwrap();
-        let caps = re.captures("ab").unwrap();
+        let re = fancy_regex::Regex::new("(a)(b)").unwrap();
+        let caps = re.captures("ab").unwrap().unwrap();
         assert_eq!(expand(&caps, r"\u$0 \U$& $1 \u\u$0", false), "Ab AB a AB");
         assert_eq!(
             expand(&caps, "$2$1 $$ $& $0 $12 $9", true),

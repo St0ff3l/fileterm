@@ -303,6 +303,68 @@ mod tests {
     }
 
     #[gpui_kit::test]
+    fn tray_quit_checks_each_dirty_editor_and_cancel_stops_the_chain(
+        cx: &mut gpui_kit::TestAppContext,
+    ) {
+        let (view, cx, root) = crate::visual::open_workspace(cx);
+        cx.update(|w, cx| {
+            view.update(cx, |ws, cx| {
+                for name in ["one.txt", "two.txt"] {
+                    ws.open_file_editor(None, name.into(), Ok("draft\r\n".into()), w, cx);
+                }
+            });
+        });
+        cx.run_until_parked();
+        cx.update(|w, cx| {
+            for i in 0..2 {
+                let child = view.read(cx).forms[i].handle.unwrap();
+                child
+                    .update(cx, |_, w, cx| {
+                        w.render_frame(cx);
+                        w.click("file-ending", cx);
+                        w.press("down", cx);
+                        w.press("enter", cx);
+                        assert!(
+                            view.read(cx).forms[i]
+                                .document()
+                                .unwrap()
+                                .read(cx)
+                                .dirty(cx)
+                        );
+                    })
+                    .unwrap();
+            }
+            view.update(cx, |ws, cx| ws.quit_after_editors(w, cx));
+        });
+        cx.run_until_parked();
+        for (count, button) in [(2, "ok"), (1, "cancel")] {
+            cx.update(|_, cx| {
+                assert_eq!(view.read(cx).forms.len(), count);
+                let child = view.read(cx).forms[0].handle.unwrap();
+                child
+                    .update(cx, |_, w, cx| {
+                        w.render_frame(cx);
+                        assert!(w.has_active_dialog(cx));
+                        w.click(button, cx);
+                    })
+                    .unwrap();
+            });
+            cx.run_until_parked();
+        }
+        cx.update(|_, cx| {
+            assert_eq!(cx.windows().len(), 2);
+            assert!(
+                view.read(cx).forms[0]
+                    .document()
+                    .unwrap()
+                    .read(cx)
+                    .dirty(cx)
+            );
+        });
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[gpui_kit::test]
     fn discard_requires_an_explicit_choice(cx: &mut gpui_kit::TestAppContext) {
         let (view, cx, root) = crate::visual::open_workspace(cx);
         cx.update(|w, cx| {
