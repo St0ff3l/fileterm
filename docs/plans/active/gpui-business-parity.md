@@ -659,6 +659,8 @@ cargo test --locked --manifest-path apps/tauri/src-tauri/Cargo.toml --no-fail-fa
 
 第 50 批接入[选区替换和历史面板](../../quality/gpui-parity/file-editor.md)，补充删除选区、撤销和忙碌保护测试。正则方言与多选区复核见 4.20。
 
+第 57 批核对[历史草稿与审批取消](../../quality/gpui-parity/providers.md)和[云备份密码缺失](../../quality/gpui-parity/lock-screen.md)，补两组对照。
+
 第 56 批核对[密码移除和重置](../../quality/gpui-parity/lock-screen.md)与[本地对话删除](../../quality/gpui-parity/providers.md)，新增八组并排预览。生成中删除与云端恢复另验。
 
 第 55 批核对[画板删除](../../quality/gpui-parity/topology.md)、[选区替换](../../quality/gpui-parity/file-editor.md)和[更新退出](../../quality/gpui-parity/lock-screen.md)，新列安全、AI 和画板深层路径。

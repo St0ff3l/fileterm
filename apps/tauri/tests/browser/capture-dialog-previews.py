@@ -30,6 +30,7 @@ wide_cases = {
     "settings-local-terminal",
     "settings-security",
     "settings-sync",
+    "settings-sync-password",
     "settings-agent",
     "settings-updates",
     "settings-ai",
@@ -930,6 +931,11 @@ with sync_playwright() as playwright:
                         page.get_by_text("常驻 CLI JSONL 命令已复制", exact=True).scroll_into_view_if_needed()
                     page.mouse.move(0,0)
                     page.wait_for_timeout(320)
+                elif case_id == "settings-sync-password":
+                    page.locator(".sync-security-link").first.click()
+                    page.locator(".security-settings-panel input[autocomplete=new-password]:focus").wait_for()
+                    page.mouse.move(0, 0)
+                    page.wait_for_timeout(650)
                 elif case_id.startswith(("settings-security-remove", "settings-security-reset")):
                     remove = case_id.startswith("settings-security-remove")
                     page.locator(".security-reset-password-button").nth(0 if remove else 1).click()
@@ -1166,6 +1172,9 @@ with sync_playwright() as playwright:
                         page.locator(".ai-copilot-conversation-back").click()
                         if case_id == "copilot-delete":
                             page.locator(".ai-copilot-conversation-list-item-delete").press("Enter")
+                        elif case_id == "copilot-history-empty":
+                            page.locator(".ai-copilot-conversation-search input").fill("missing")
+                            page.locator(".ai-copilot-conversation-list-empty").wait_for()
                         elif case_id != "copilot-history":
                             page.locator(".ai-copilot-conversation-list-item-open").click()
                             page.locator(".ai-copilot-panel pre").first.wait_for()

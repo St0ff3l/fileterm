@@ -273,6 +273,7 @@ const captureTargets = {
   'settings-local-terminal': '.settings-modal',
   'settings-security': '.settings-modal',
   'settings-sync': '.settings-modal',
+  'settings-sync-password': '.settings-modal',
   'settings-agent': '.settings-modal',
   'settings-agent-full': '.settings-modal',
   'settings-agent-scope': '.settings-modal',

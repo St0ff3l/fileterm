@@ -63,8 +63,8 @@ impl Workspace {
         self.settings.feedback = Some(
             tr(
                 self.zh,
-                "请先设置远程备份密码。",
-                "Set a remote backup password first.",
+                "请先在会话安全页设置远程备份密码。",
+                "Set the remote backup password on the Session Security page first.",
             )
             .into(),
         );
@@ -194,7 +194,6 @@ impl Workspace {
         match result {
             Err(e) if e.contains("SECURITY_BACKUP_PASSWORD_REQUIRED") => {
                 self.open_backup_security(w, cx);
-                self.backup_setup(s3, w, cx);
             }
             Err(e) => self.settings.feedback = Some(failure(&e, self.zh).into()),
             Ok(data) => {

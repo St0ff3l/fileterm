@@ -501,6 +501,9 @@ impl Workspace {
             .use_keyed_state(id.clone(), cx, |_, _| ScrollHandle::new())
             .read(cx)
             .clone();
+        if self.settings.tab == "security" && self.settings.focus_backup {
+            handle.scroll_to_bottom();
+        }
         let overflowing = handle.max_offset().y > px(0.);
         let gutter = if overflowing { 8. } else { 0. };
         let content_width = width - side_width - 2. * (outer + inner + 1.) - gutter;

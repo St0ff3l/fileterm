@@ -242,7 +242,7 @@ impl Workspace {
                 });
             }
             let body = if chat.history.is_some() {
-                chat.history_page(p, zh, cx)
+                chat.history_page(p, zh, w, cx)
             } else if can_chat || chat.conversation.is_some() {
                 chat.messages(p, zh, cx)
             } else {

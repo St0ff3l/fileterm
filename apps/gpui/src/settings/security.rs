@@ -198,6 +198,7 @@ fn message(raw: &str, zh: bool) -> &'static str {
 }
 
 impl Workspace {
+    #[cfg(all(test, windows))]
     pub(crate) fn backup_setup(&self, s3: bool, w: &mut Window, cx: &mut Context<Self>) {
         use crate::ui::{confirm, form_input, text};
         if self.settings.draft["hasBackupPassword"] == true {

@@ -30,3 +30,11 @@
 [标题](../../../apps/tauri/src/renderer/features/ai/ai-copilot-chat-meta.tsx)与[列表和消息确认](../../../apps/tauri/src/renderer/features/ai/ai-copilot-panel.tsx) → [GPUI 历史](../../../apps/gpui/src/session/copilot/history.rs)和[消息](../../../apps/gpui/src/session/copilot/messages.rs)。当前对话在标题旁确认，绑定对话 ID 和标题。历史列表和消息仍弹窗，失败显示错误且保留原内容，删除对话成功清空筛选。[回归](../../../apps/gpui/src/session/copilot/tests.rs)覆盖本地历史、取消与失败。[两种预览](../region-previews/index.html?client=compare&q=copilot-delete-)仅展示标题和消息确认。GPUI 删除仍同步，生成期间其他会话的操作另列 7.12。
 
 7.12 的入口限制已核实。两端生成时均禁用打开历史的按钮。若列表已打开，[原版列表](../../../apps/tauri/src/renderer/features/ai/ai-copilot-conversation-list.tsx)和[删除回调](../../../apps/tauri/src/renderer/features/ai/use-ai-copilot.ts)只保护生成中的当前会话，GPUI 仍拦截所有删除。并发状态的实际可达性和异步返回尚待验证。
+
+## 第 57 批 · 7.10、7.12
+
+以 main 321d4f8f 的[会话面板](../../../apps/tauri/src/renderer/features/ai/ai-copilot-panel.tsx)、[历史](../../../apps/tauri/src/renderer/features/ai/ai-copilot-conversation-list.tsx)、[流](../../../apps/tauri/src/renderer/features/ai/ai-copilot-stream.ts)和[请求](../../../apps/tauri/src/renderer/features/ai/use-ai-copilot.ts)对照 [GPUI 历史](../../../apps/gpui/src/session/copilot/history.rs)、[发送](../../../apps/gpui/src/session/copilot/request.rs)、[快照](../../../apps/gpui/src/session/copilot/context.rs)、[审批](../../../apps/gpui/src/session/copilot/review.rs)及[流结束](../../../apps/gpui/src/session/copilot/stream.rs)。
+
+- 历史搜索无结果补齐图标、标题、说明、聚焦样式和清除按钮。复用输入状态。打开记录保留筛选和未发送草稿，读取失败先退出列表，回车不再直接打开首项。新建时清空两者。[测试](../../../apps/gpui/src/session/copilot/tests.rs)及[并排图](../region-previews/index.html?client=compare&q=copilot-history-empty)。
+- 生成中禁止进入历史。历史页没有发送区，GPUI 提交函数还会拒绝历史页请求。常规点击无法构造上一批的并发删除假设，未放开后台删除。快速异步竞态和同步删除耗时仍待实机。
+- [审批回归](../../../apps/gpui/src/session/copilot/tests/review.rs)验证取消事件即使携带可重试标记也不显示失败或重试，拒绝等待中的已配对审批，忽略后到断流及执行。过期、目标变更和未配对审批不能执行。保留 GPUI 发送前单次快照确认，Tauri 启用上下文后自动附加。未以真实终端发送数据。Tauri 工具结果返回时另读模式，GPUI 记录结果后的状态刷新拆到 7.14。

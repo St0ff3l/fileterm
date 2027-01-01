@@ -775,7 +775,7 @@ function renderContent(id, theme) {
   if (id === 'settings' || id.startsWith('settings-file-icons')) return settings(theme, 'interface')
   if (id === 'settings-local-terminal') return settings(theme, 'local-terminal')
   if (id.startsWith('settings-security')) return settings(theme, 'security')
-  if (id === 'settings-sync') return settings(theme, 'sync')
+  if (id === 'settings-sync' || id === 'settings-sync-password') return settings(theme, 'sync')
   if (id === 'settings-updates') return settings(theme, 'updates')
   if (id.startsWith('settings-agent')) {
     const mcpAgent =
@@ -924,7 +924,7 @@ window.renderPreview = (id, mode, shape) => {
     id.startsWith('settings-agent') ||
     id.startsWith('settings-file-icons') ||
     id.startsWith('settings-security') ||
-    ['settings-local-terminal', 'settings-updates', 'settings-sync'].includes(id)
+    ['settings-local-terminal', 'settings-updates', 'settings-sync', 'settings-sync-password'].includes(id)
       ? {
           ...previewFileterm,
           ...serverApi,
@@ -1212,6 +1212,12 @@ window.renderPreview = (id, mode, shape) => {
   // Set the platform before resolving fonts, even when reusing the previous scene's document.
   if (id.startsWith('tool-') || id.startsWith('tasks-')) document.documentElement.dataset.runtime = 'tauri'
   else delete document.documentElement.dataset.runtime
+  if (id === 'settings-sync-password') {
+    window.fileterm = {
+      ...window.fileterm,
+      getSecuritySettings: async () => ({ ...(await serverApi.getSecuritySettings()), hasBackupPassword: false })
+    }
+  }
   if (id.startsWith('settings-security-remove') || id.startsWith('settings-security-reset')) {
     const rejectOrWait = async () => {
       if (id.endsWith('-busy')) return new Promise<never>(() => {})

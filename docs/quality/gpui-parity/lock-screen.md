@@ -49,3 +49,9 @@ macOS 隔离数据实测，修复前连接编辑器和管理器无法用 ⌘W �
 ## 第 56 批 · 7.08 和 7.09
 
 [安全设置](../../../apps/tauri/src/renderer/features/security/security-settings-panel.tsx) → [GPUI](../../../apps/gpui/src/settings/security.rs) → [回归](../../../apps/gpui/src/settings/security/tests.rs)。以 main 321d4f8f 为准。移除主密码输入当前密码，空值禁用，提交时阻止取消和重复操作。失败留在原弹窗，修改后清错重试。重置本机备份密码单独提示已有备份仍需原密码，不直接发起同步。成功按请求和窗口关闭对应确认框。隔离测试与[六种预览](../region-previews/index.html?client=compare&q=settings-security-)使用模拟响应。真实密码、锁定时迟到响应及后续云端恢复待实机。
+
+## 第 57 批 · 7.13
+
+[WebDAV](../../../crates/fileterm-runtime/src/services/webdav/sync.rs)和[S3](../../../crates/fileterm-runtime/src/services/s3_backup/sync.rs)下载后先判断备份是否需要密码。加密包走[本地密码读取](../../../crates/fileterm-runtime/src/services/backup_prompt.rs)，明文旧包不触发密码请求。当前流程不触发旧版一次性密码弹窗。
+
+[同步控制器](../../../apps/tauri/src/renderer/features/settings/settings-modal/controller/sync.ts) → [安全页](../../../apps/tauri/src/renderer/features/settings/settings-modal/controller/security.ts) → [密码框](../../../apps/tauri/src/renderer/features/security/security-settings-panel.tsx)。[GPUI](../../../apps/gpui/src/settings/sync.rs)缺少密码只跳安全页并聚焦，不叠加旧弹窗。原密码错误或备份包损坏留在同步页，显示对应原因。重试前不会自动覆盖本地数据。[隔离测试](../../../apps/gpui/src/settings/sync/tests.rs)分别注入两种服务的失败、重试、旧回复和缺密码结果，断言输入框可见且聚焦。[并排图](../region-previews/index.html?client=compare&q=settings-sync-password)使用合成设置。提示位置、平滑滚动、真实云端恢复仍待验。

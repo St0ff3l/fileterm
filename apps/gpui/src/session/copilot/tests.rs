@@ -56,7 +56,14 @@ fn history_filters_local_titles_and_requires_confirmation(cx: &mut gpui_kit::Tes
         assert!(w.has_active_dialog(cx));
         w.close_all_dialogs(cx);
         w.render_frame(cx);
+        w.click("open-chat-Second",cx);
+        w.render_frame(cx);
+        assert!(chat.read(cx).history.is_none());
+        assert!(chat.read(cx).error.is_some());
+        w.click("chat-history",cx);
+        w.render_frame(cx);
         w.click("history-new-chat", cx);
+        assert!(chat.read(cx).query.read(cx).value().is_empty());
         assert!(chat.read(cx).history.is_none());
         chat.update(cx,|chat,cx|{
             chat.conversation=Some(serde_json::from_value(serde_json::json!({
@@ -209,10 +216,30 @@ fn title_search_provider_change_and_deletion_are_scoped_to_the_local_chat(
         w.render_frame(cx);
         w.click("chat-search", cx);
         w.input("No match", cx);
+        w.render_frame(cx);
+        assert!(w.try_find("history-empty").is_some());
+        w.click("clean", cx);
+        w.render_frame(cx);
+        assert!(chat.read(cx).query.read(cx).value().is_empty());
+        assert!(w.try_find("history-empty").is_none());
+        w.input("No match", cx);
         w.press("escape", cx);
         assert!(chat.read(cx).query.read(cx).value().is_empty());
         w.input("saved", cx);
+        w.render_frame(cx);
         w.press("enter", cx);
+        assert!(chat.read(cx).history.is_some());
+        chat.read(cx)
+            .draft
+            .clone()
+            .update(cx, |s, cx| s.set_value("keep draft", w, cx));
+        w.click(format!("open-chat-{id}"), cx);
+        w.render_frame(cx);
+        assert_eq!(chat.read(cx).draft.read(cx).value(), "keep draft");
+        w.click("chat-history", cx);
+        w.render_frame(cx);
+        assert_eq!(chat.read(cx).query.read(cx).value(), "saved");
+        w.click(format!("open-chat-{id}"), cx);
         assert!(chat.read(cx).history.is_none());
         chat.update(cx, |s, _| {
             s.model = Some("second".into());
@@ -449,6 +476,7 @@ fn mac_chat_deletion_previews() {
         for (name, target) in [
             ("copilot-delete-current", "copilot-panel"),
             ("copilot-delete-message", "surface"),
+            ("copilot-history-empty", "copilot-panel"),
         ] {
             app.run_until_parked();
             app.advance_clock(std::time::Duration::from_millis(500));
@@ -468,7 +496,17 @@ fn mac_chat_deletion_previews() {
                 .to_image()
                 .save(dir.join(format!("{name}.png")))
                 .unwrap();
-                if target == "copilot-panel" {
+                if name == "copilot-delete-message" {
+                    use gpui_kit::component::WindowExt;
+                    w.close_all_dialogs(cx);
+                    w.render_frame(cx);
+                    w.click("chat-history", cx);
+                    w.render_frame(cx);
+                    w.click("chat-search", cx);
+                    w.input("missing", cx);
+                    w.render_frame(cx);
+                    assert!(w.try_find("history-empty").is_some());
+                } else if name == "copilot-delete-current" {
                     w.click("cancel-delete-chat", cx);
                     w.render_frame(cx);
                     w.within("message-a").click("delete-message", cx);

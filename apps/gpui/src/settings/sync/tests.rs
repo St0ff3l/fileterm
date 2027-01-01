@@ -133,6 +133,7 @@ fn drafts_read_back_independently_and_backup_requires_a_current_confirmation(
         });
         w.render_frame(cx);
         assert!(w.try_find("backupPassword").is_some());
+        assert!(!w.has_active_dialog(cx));
         view.update(cx,|ws,cx|{
             ws.settings.select("sync");
             assert!(ws.read_sync_config());
@@ -160,4 +161,125 @@ impl crate::Workspace {
         });
         self.settings.draft = self.settings.sync.saved.clone();
     }
+}
+
+#[gpui_kit::test]
+fn restore_failure_retry_and_missing_password_route(cx: &mut gpui_kit::TestAppContext) {
+    use gpui_kit::Focusable;
+    let (view, cx, root) = open_workspace(cx);
+    cx.simulate_resize(gpui_kit::size(gpui_kit::px(1040.), gpui_kit::px(680.)));
+    for s3 in [false, true] {
+        cx.update(|w, cx| {
+            view.update(cx, |ws, cx| {
+                ws.page = Page::Settings;
+                ws.settings.select("sync");
+                ws.settings.sync.s3 = s3;
+                let op = Operation::MergeLocal;
+                let first = ws.settings.begin(op.key()).unwrap();
+                ws.sync_reply(
+                    first,
+                    s3,
+                    op,
+                    Err("command error: 备份主密码无效或备份包已损坏。".into()),
+                    w,
+                    cx,
+                );
+                assert_eq!(ws.settings.tab, "sync");
+                assert_eq!(
+                    ws.settings.feedback.as_deref(),
+                    Some(super::model::failure(
+                        "备份主密码无效或备份包已损坏。",
+                        ws.zh
+                    ))
+                );
+                assert_ne!(
+                    ws.settings.feedback.as_deref(),
+                    Some(super::model::failure("network", ws.zh))
+                );
+                let retry = ws.settings.begin(op.key()).unwrap();
+                ws.sync_reply(
+                    first,
+                    s3,
+                    op,
+                    Err("SECURITY_BACKUP_PASSWORD_REQUIRED".into()),
+                    w,
+                    cx,
+                );
+                assert_eq!(ws.settings.pending["sync"], retry);
+                ws.sync_reply(
+                    retry,
+                    s3,
+                    op,
+                    Err("SECURITY_BACKUP_PASSWORD_REQUIRED".into()),
+                    w,
+                    cx,
+                );
+                assert_eq!(ws.settings.tab, "security");
+            });
+            w.render_frame(cx);
+        });
+        cx.run_until_parked();
+        cx.update(|w, cx| {
+            w.render_frame(cx);
+            assert!(!w.has_active_dialog(cx));
+            assert!(
+                view.read(cx).settings.fields["backupPassword"]
+                    .focus_handle(cx)
+                    .is_focused(w)
+            );
+            let field = w.find("backupPassword").bounds();
+            assert!(
+                field.top() > gpui_kit::px(0.) && field.bottom() <= w.viewport_size().height,
+                "{field:?}"
+            );
+        });
+    }
+    crate::settings::tests::cleanup(root);
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+#[ignore = "renders backup password recovery with Metal"]
+fn mac_backup_required_preview() {
+    use gpui_kit::{px, size};
+    crate::visual::region_previews::render_regions(Some(|app, view, dir| {
+        let main = app.update(|cx| view.read(cx).main_window);
+        app.update_window(main, |_, w, cx| {
+            view.update(cx, |ws, cx| ws.open_settings_window(w, cx))
+        })
+        .unwrap();
+        app.run_until_parked();
+        let child = app.update(|cx| {
+            view.read(cx)
+                .forms
+                .iter()
+                .find(|f| f.kind == "settings")
+                .and_then(|f| f.handle)
+                .unwrap()
+        });
+        app.update_window(child, |_, w, _| w.resize(size(px(1040.), px(680.))))
+            .unwrap();
+        app.simulate_window_scale_factor_change(child, 1.25);
+        app.run_until_parked();
+        app.update_window(child, |_, w, cx| {
+            view.update(cx, |ws, cx| {
+                ws.settings.select("sync");
+                ws.open_backup_security(w, cx);
+                let mut data: serde_json::Value =
+                    serde_json::from_str(include_str!("../../visual/server_regions.json")).unwrap();
+                data["security"]["hasBackupPassword"] = false.into();
+                ws.settings.draft = data["security"].clone();
+            });
+            w.render_frame(cx);
+        })
+        .unwrap();
+        app.run_until_parked();
+        app.advance_clock(std::time::Duration::from_millis(500));
+        app.update_window(child, |_, w, cx| {
+            w.render_frame(cx);
+            assert!(w.find("backupPassword").bounds().bottom() <= w.viewport_size().height);
+            crate::visual::region_previews::capture(dir, "settings-sync-password", w, cx);
+        })
+        .unwrap();
+    }));
 }

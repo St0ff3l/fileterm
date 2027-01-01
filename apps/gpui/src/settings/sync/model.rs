@@ -255,7 +255,13 @@ pub(super) fn feedback(op: Operation, data: &Value, zh: bool) -> String {
 }
 
 pub(super) fn failure(error: &str, zh: bool) -> &'static str {
-    if error.contains("ETag") || error.contains("412") {
+    if error.contains("备份主密码无效或备份包已损坏") {
+        tr(
+            zh,
+            "备份主密码无效或备份包已损坏。",
+            "The backup password is invalid or the backup is damaged.",
+        )
+    } else if error.contains("ETag") || error.contains("412") {
         tr(
             zh,
             "远端版本冲突或缺少 ETag，请重新核对备份。",

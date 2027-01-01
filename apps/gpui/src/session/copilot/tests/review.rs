@@ -439,3 +439,43 @@ fn workspace_bus_routes_copilot_review_without_resolving_it(cx: &mut TestAppCont
     });
     cleanup(root);
 }
+
+#[gpui_kit::test]
+fn cancelled_stream_rejects_waiting_review_and_ignores_late_callbacks(cx: &mut TestAppContext) {
+    let (ws, cx, root) = crate::visual::open_workspace(cx);
+    cx.update(|w, cx| {
+        let chat = streaming(&ws, w, cx);
+        let ticket = chat.read(cx).generation;
+        call(&chat, proposal("pending", "test", "read-only"), cx);
+        assert!(publish(&ws, &approval("pending", "test"), cx));
+        chat.update(cx, |chat, cx| {
+            chat.toggle_history(chat.zh, w, cx);
+            assert!(chat.history.is_none());
+            assert_eq!(chat.generation, ticket);
+            assert!(!chat.consume(
+                ticket,
+                "stream",
+                Event::Error {
+                    code: "AI_REQUEST_CANCELLED".into(),
+                    message: "cancelled".into(),
+                    retryable: true,
+                },
+                cx
+            ));
+            chat.disconnected(ticket, "stream", cx);
+            chat.decide(ticket, "pending", Decision::Approve, cx);
+            assert!(chat.pending.is_none());
+            assert!(chat.report.stopped && chat.error.is_none() && !chat.can_retry());
+            assert_eq!(
+                chat.decisions,
+                [(String::from("pending"), Decision::Reject)]
+            );
+            chat.toggle_history(chat.zh, w, cx);
+            assert!(chat.history.is_some());
+            chat.send(w, cx);
+            assert!(chat.pending.is_none());
+        });
+    });
+    cx.run_until_parked();
+    cleanup(root);
+}
