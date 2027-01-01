@@ -995,6 +995,16 @@ with sync_playwright() as playwright:
                     if case_id.endswith("-hover"):
                         refresh.hover()
                         page.wait_for_timeout(180)
+                elif case_id.startswith("file-editor-read-"):
+                    retry = page.get_by_label("重新按编码打开", exact=True)
+                    retry.wait_for()
+                    assert retry.is_disabled() == case_id.endswith("-busy")
+                    assert page.locator(".monaco-editor").count() == 0
+                    if case_id.endswith("-options"):
+                        retry.click()
+                        options = page.locator(".dropdown-select-menu button")
+                        options.first.wait_for()
+                        assert options.count() == 16
                 elif case_id.startswith("file-editor"):
                     page.locator(".file-editor-modal .monaco-editor").wait_for(state="visible")
                     if case_id.endswith("-discard"):

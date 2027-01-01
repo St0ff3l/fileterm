@@ -1,6 +1,6 @@
-# 文件编辑器保存与放弃更改
+# 文件编辑器读取、保存与放弃更改
 
-第 22 批基准为 `origin/main` 的 `321d4f8f`。[四组对比](../region-previews/index.html?client=compare&q=file-editor-)使用合成 YAML。原版编辑器内部没有另存为命令，原清单中假设的另存覆盖路径拆成了实际的保存、关闭与外部修改冲突。
+第 22 批基准为 `origin/main` 的 `321d4f8f`。[编辑器对比](../region-previews/index.html?client=compare&q=file-editor-)使用合成 YAML。原版编辑器内部没有另存为命令，原清单中假设的另存覆盖路径拆成了实际的保存、关闭与外部修改冲突。
 
 ## 4.06 文件右键到编辑器
 
@@ -25,4 +25,20 @@
 | 错误区底色   | `#352828`、`#362928` | `#eddfe1`、`#eee0e2` |
 | 放弃确认背景 | 两端 `#1e1e1e`       | 两端 `#fafafa`       |
 
-禁用态按 60% 透明度绘制。上边距按实际生效的通用错误区样式取 12 px。背景合成仍有单通道 1 级差异，禁用文字边缘、字重、确认框阴影和位置仍有差别。合成窗口下确认框中心比 Tauri 高约 10 逻辑像素，未用固定偏移补偿。
+禁用态按 60% 透明度绘制。上边距按实际生效的通用错误区样式取 12 px。背景合成仍有单通道 1 级差异，禁用文字边缘、字重、确认框阴影和位置仍有差别。第 22 批合成窗口下确认框偏高，原因见下。
+
+## 4.09 首次读取失败与编码重试
+
+[独立窗口](../../../apps/tauri/src/renderer/features/layout/app-standalone-windows.tsx) → [错误提示](../../../apps/tauri/src/renderer/features/files/file-editor-read-error.tsx) → [编码表](../../../apps/tauri/src/renderer/features/files/file-editor-config.ts) → [读取与重试](../../../apps/tauri/src/renderer/hooks/use-file-editor.ts)。GPUI 的[会话文件](../../../apps/gpui/src/session/files/actions.rs)和[双栏传输](../../../apps/gpui/src/session/files/transfer/actions.rs)都把读取结果传入独立窗口。
+
+原先首次失败仍显示菜单、编辑区和状态栏。现在[视图](../../../apps/gpui/src/file_editor/view.rs)仅保留标题、可关闭按钮、错误与[编码重试](../../../apps/gpui/src/file_editor/controls.rs)。禁用占位项，复用 15 种编码。展开后 Escape 取消。重试时保留错误、禁用选择器。已有文档重读失败保留内容和编码。未保存、忙碌或来源失效时拒绝重载。Tauri 用读取序号排除过期结果，GPUI 单次只发起一个任务，[返回时](../../../apps/gpui/src/file_editor/model.rs)检查草稿、锁屏和会话来源。UTF-8 检测 BOM 后切换编码标记。
+
+[下拉菜单](../../../apps/gpui/src/ui/select.rs)原先使用组件 CSS 的 280 px，实际[会话样式](../../../apps/tauri/src/renderer/styles/features/session.css)覆盖为 320 px。统一调整通用菜单上限，长列表的首项高亮、滚动条和阴影仍需对照。文件菜单中的编码子菜单与原版状态栏弹层入口仍有差别。
+
+[双端预览](../region-previews/index.html?client=compare&q=file-editor-read-)包含首次失败、展开和忙态。GPUI 使用真实失败入口与选择器，切换忙态及返回结果用合成数据。[回归测试](../../../apps/gpui/src/file_editor/regression.rs)检查未加载时隐藏编辑器控件、重试成功、失败、锁屏、会话替换。真实远程重试和逐编码键盘选择仍待验证。
+
+第 23 批发现 Metal 录制在调整窗口前通知缩放，导致布局视口仍是 1220×780，画布却按 1200×800 绘制。先设尺寸再通知缩放，并断言视口与输出尺寸，重录七组。未改变生产窗口尺寸或给确认框加偏移。
+
+## 4.10 本地外部改写
+
+[Tauri 保存](../../../apps/tauri/src/renderer/hooks/use-file-editor.ts)调用[共享本地写入](../../../crates/fileterm-runtime/src/sessions/local_files/file_operations.rs)，未传旧内容。[GPUI 保存](../../../apps/gpui/src/file_editor.rs)额外先按当前编码读取并比较原文，内容不同拒绝写入，保留草稿和错误。保留保护，未标一致。比较和写入之间仍有竞态。临时文件测试 local_save_preserves_marker_and_refuses_changed_content 验证 BOM、换行与冲突后磁盘内容。冲突后的手工恢复和远程并发写入待验。

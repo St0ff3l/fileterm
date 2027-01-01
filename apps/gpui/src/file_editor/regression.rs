@@ -178,6 +178,8 @@ fn read_error_retry_lock_and_reconnected_tab_reject_obsolete_documents(
     child(&ws, cx, |doc, w, cx| {
         doc.update(cx, |d, cx| {
             assert!(!d.loaded && !d.editable(cx));
+            assert!(w.try_find("file-read-encoding").is_some());
+            assert!(w.try_find("file-encoding").is_none());
             d.finish_reload(Ok(String::new()), "gbk", w, cx);
             assert!(d.loaded && d.error.is_none() && !d.crlf);
             assert_eq!(d.counts(cx), (1, 0));
@@ -219,13 +221,7 @@ pub(crate) fn capture_states(
     app.update_window(main, |_, w, cx| {
         cx.set_reduce_motion(true);
         view.update(cx, |ws, cx| {
-            ws.open_file_editor(
-                None,
-                "app.yaml".into(),
-                Ok("server:\n  host: 0.0.0.0\n  port: 8080\n\nlogging:\n  level: info\n".into()),
-                w,
-                cx,
-            )
+            ws.open_file_editor(None, "app.yaml".into(), Err("读取文件失败".into()), w, cx)
         });
     })
     .unwrap();
@@ -234,19 +230,34 @@ pub(crate) fn capture_states(
         let form = &view.read(cx).forms[0];
         (form.handle.unwrap(), form.document().unwrap())
     });
-    app.simulate_window_scale_factor_change(handle, 1.25);
-    app.update_window(handle, |_, w, cx| {
+    app.update_window(handle, |_, w, _| {
         w.resize(size(px(1200.), px(800.)));
-        doc.update(cx, |d, cx| {
-            d.baseline = Default::default();
-            cx.notify();
-        });
     })
     .unwrap();
-    for state in ["dirty", "saving", "failure", "discard"] {
+    // Headless resize updates the surface. The scale event also refreshes the layout viewport.
+    app.simulate_window_scale_factor_change(handle, 1.25);
+    for state in [
+        "read-error",
+        "read-options",
+        "read-busy",
+        "dirty",
+        "saving",
+        "failure",
+        "discard",
+    ] {
         app.update_window(handle, |_, w, cx| {
+            if state == "read-options" {
+                w.click("file-read-encoding", cx);
+            } else if state == "read-busy" {
+                w.press("escape", cx);
+            }
             doc.update(cx, |d, cx| {
                 match state {
+                    "dirty" => {
+                        d.finish_reload(Ok("server:\n  host: 0.0.0.0\n  port: 8080\n\nlogging:\n  level: info\n".into()),"utf-8",w,cx);
+                        d.baseline=Default::default();
+                    }
+                    "read-busy" => d.loading = true,
                     "saving" => d.saving = true,
                     "failure" => {
                         d.saving = false;
@@ -265,8 +276,17 @@ pub(crate) fn capture_states(
         app.advance_clock(std::time::Duration::from_millis(350));
         app.update_window(handle, |_, w, cx| {
             w.render_frame(cx);
-            assert!(doc.read(cx).dirty(cx));
+            assert_eq!(doc.read(cx).dirty(cx), !state.starts_with("read-"));
             assert_eq!(w.has_active_dialog(cx), state == "discard");
+            assert_eq!(
+                w.try_find("file-read-encoding").is_some(),
+                state.starts_with("read-")
+            );
+            assert_eq!(
+                w.try_find(("dropdown-option", 1usize)).is_some(),
+                state == "read-options"
+            );
+            assert_eq!(w.viewport_size(), size(px(1200.), px(800.)));
             let img = w.render_to_image().unwrap();
             assert_eq!(img.dimensions(), (1500, 1000));
             img.save(dir.join(format!("file-editor-{state}.png")))

@@ -165,7 +165,7 @@ type Picker = SelectState<MenuItems>;
 fn field(state: &Entity<Picker>, p: Palette) -> Select<MenuItems> {
     Select::new(state)
         .appearance(false)
-        .menu_max_h(unit(280.))
+        .menu_max_h(unit(320.))
         .bg(p.input)
         .text_color(p.text)
         .font_weight(FontWeight::NORMAL)

@@ -205,12 +205,12 @@ impl Render for Document {
                     .child(tr(zh, "已保存", "Saved")),
             );
         }
-        div()
+        let shell = div()
             .size_full()
             .flex()
             .flex_col()
             .bg(p.toolbar)
-            .capture_key_down(cx.listener(Self::key))
+            .when(self.loaded, |d| d.capture_key_down(cx.listener(Self::key)))
             .child(
                 div()
                     .flex()
@@ -222,7 +222,10 @@ impl Render for Document {
                     .border_b_1()
                     .border_color(p.border_default)
                     .bg(p.toolbar)
-                    .child(self.menu_bar(p, zh, cx).when(center, |d| d.flex_1()))
+                    .when(self.loaded, |d| {
+                        d.child(self.menu_bar(p, zh, cx).when(center, |d| d.flex_1()))
+                    })
+                    .when(!self.loaded && center, |d| d.child(div().flex_1()))
                     .child(status)
                     .child(
                         div()
@@ -231,7 +234,7 @@ impl Render for Document {
                             .when(center, |d| d.flex_1())
                             .child(
                                 p.close_button("file-close", true)
-                                    .disabled(self.loading || self.saving)
+                                    .disabled(self.loaded && (self.loading || self.saving))
                                     .accessibility_label(tr(zh, "关闭", "Close"))
                                     .on_click(cx.listener(|doc, _, w, cx| doc.close(w, cx))),
                             ),
@@ -242,12 +245,17 @@ impl Render for Document {
                     crate::interaction::modal_error(p, error)
                         .mx(unit(10.))
                         .mb(unit(8.))
+                        .when(!self.loaded, |d| d.child(self.retry_encoding(p, zh, cx)))
                         .when(p.dark, |d| {
                             d.border_color(p.danger.opacity(0.28))
                                 .bg(p.danger.opacity(0.08))
                         }),
                 )
-            })
+            });
+        if !self.loaded {
+            return shell;
+        }
+        shell
             .child(
                 div()
                     .flex()

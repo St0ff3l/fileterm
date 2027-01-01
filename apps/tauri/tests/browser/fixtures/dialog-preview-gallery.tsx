@@ -36,6 +36,8 @@ import { RootAccessModal } from '../../../src/renderer/features/files/root-acces
 import { FileActionModal } from '../../../src/renderer/features/files/file-action-modal.tsx'
 import { FilePermissionModal } from '../../../src/renderer/features/files/file-permission-modal.tsx'
 import { ConflictResolutionModal } from '../../../src/renderer/features/files/conflict-resolution-modal.tsx'
+import { CloseButton } from '../../../src/renderer/features/common/close-button'
+import { FileEditorReadError } from '../../../src/renderer/features/files/file-editor-read-error'
 import { FileEditorModal } from '../../../src/renderer/features/files/file-editor-modal.tsx'
 import { SmbCredentialsModal } from '../../../src/renderer/features/files/smb-credentials-modal.tsx'
 import { SmbSharePickerModal } from '../../../src/renderer/features/files/smb-share-picker-modal.tsx'
@@ -629,6 +631,23 @@ function renderContent(id, theme) {
     )
   }
   if (id === 'portable-update') return <PortableUpdateDialog onClose={noop} onOpenReleasePage={noop} />
+  if (id.startsWith('file-editor-read-')) {
+    return (
+      <div aria-busy={false} className="standalone-shell file-editor-window">
+        <div className={`modal-card file-editor-modal ${theme === 'dark' ? 'file-editor-modal--dark' : ''} standalone`}>
+          <header className="file-editor-header" data-tauri-drag-region="deep">
+            <div className="file-editor-title">
+              <strong>app.yaml</strong>
+            </div>
+            <div className="file-editor-header-actions">
+              <CloseButton onClick={noop} size="compact" />
+            </div>
+          </header>
+          <FileEditorReadError message="读取文件失败" busy={id.endsWith('-busy')} retry={noop} />
+        </div>
+      </div>
+    )
+  }
   if (id.startsWith('file-editor')) {
     const pending = id.endsWith('-saving')
     const failed = id.endsWith('-failure')

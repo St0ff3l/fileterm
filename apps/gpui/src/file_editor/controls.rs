@@ -420,6 +420,34 @@ impl Document {
                 },
             ))
     }
+    pub(super) fn retry_encoding(
+        &self,
+        p: Palette,
+        zh: bool,
+        cx: &Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let label = tr(zh, "重新按编码打开", "Reopen with Encoding");
+        let mut options = vec![("".into(), label.to_owned())];
+        options.extend(ENCODINGS.map(|(id, _, _)| (id.into(), encoding_label(id, zh))));
+        crate::ui::select::select(
+            "file-read-encoding",
+            "".into(),
+            options,
+            p,
+            cx,
+            |doc, value, w, cx| {
+                if let Some(&(id, _, _)) =
+                    ENCODINGS.iter().find(|item| Some(item.0) == value.as_str())
+                {
+                    doc.reload(id, w, cx);
+                }
+            },
+        )
+        .aria_label(label)
+        .unavailable(vec!["".into()])
+        .disabled(self.loading || self.saving || !self.source_available(cx))
+    }
+
     fn reload(&mut self, encoding: &'static str, w: &mut Window, cx: &mut Context<Self>) {
         if self.dirty(cx) || self.saving || self.loading {
             return;

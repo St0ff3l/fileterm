@@ -2,6 +2,8 @@
 
 ## 2027-01-01 深层入口复核
 
+第 23 批核对[编辑器读取与保存](../../quality/gpui-parity/file-editor.md)，补齐编码重试，修正离屏布局尺寸，保留外部改写保护。
+
 第 22 批核对[文件编辑器](../../quality/gpui-parity/file-editor.md)，补充保存状态、错误反馈和放弃更改的二级确认。
 
 第 21 批核对[命令面板](../../quality/gpui-parity/command-panel.md)，补充参数输入、清空、焦点和多参数预览。
