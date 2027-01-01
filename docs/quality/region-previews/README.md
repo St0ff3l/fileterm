@@ -24,7 +24,7 @@ try {
 
 ## 对照范围
 
-- Tauri 的 456 组场景各有深浅色与胶囊、经典圆角四种组合，共 1824 张。
+- Tauri 的 460 组场景各有深浅色与胶囊、经典圆角四种组合，共 1840 张。
 - [连接身份与凭据](index.html?client=compare&q=auth-)共 43 组。两端用[合成连接](../../../apps/gpui/src/visual/auth_regions.json)展示 SSH 重新验证、窄窗、清除中、清除后、SFTP 草稿、密码与 OTP、RDP 证书与安全模式、VNC 剪贴板、Telnet 和串口密码。SSH 写入等待与完成使用固定状态，显示密码只填入公开示例文本。持久化另见[临时库测试](../gpui-parity/editor-trust.md)。
 - [SSH 运行时隧道](index.html?client=compare&q=session-tunnel-delete-)对比删除确认、提交中和失败。
 - [代理与隧道](index.html?client=compare&q=home-proxy-)共 18 组。含独立隧道停止请求、停止中、操作失败、启动错误、右键菜单、搜索、空结果、关联复核、返回选择与删除失败。
@@ -53,16 +53,16 @@ try {
 - [MCP / CLI 八组对比](index.html?client=compare&q=settings-agent)覆盖审批策略、完全访问警告、空列表和指定连接授权、MCP 客户端、注册配置、CLI 调用与复制反馈。两端读取[同一份模拟检测结果](../../../apps/gpui/src/visual/agent_regions.json)，不启动客户端。
 - [连接反馈对比](index.html?client=compare&q=连接%20·)覆盖底栏保存成功和测试失败气泡。使用合成主机与错误，不连接服务器。
 - 在[左右对比](index.html?client=compare)中筛选“SSH 底部区域”，可查看文件、命令预览、临时编辑和隧道。两端共用[合成会话](../../../apps/gpui/src/session/fixture.json)，截取工具栏和面板内容。[列表样本](../../../apps/gpui/src/visual/session_regions.json)覆盖命令分类、选中预览、运行中和已停止的隧道，另有命令库、临时历史及隧道为空时的截图。截图等待切页遮罩消失。两端录制范围为 1048 × 427 逻辑像素，Windows 125% 缩放时原图为 1310 × 534 像素。
-- GPUI 有 455 组直接对应截图，共 1820 张截图。另一个入口为控件圆角合集。GPUI 与对比模式用代理表单作入口，点击可查看 6 类共 41 组控件与交互状态，含编辑器未保存、保存失败和放弃确认。Tauri 模式保留可交互的 HTML 示例。
+- GPUI 有 459 组直接对应截图，共 1836 张截图。另一个入口为控件圆角合集。GPUI 与对比模式用代理表单作入口，点击可查看 6 类共 41 组控件与交互状态，含编辑器未保存、保存失败和放弃确认。Tauri 模式保留可交互的 HTML 示例。
 - 本轮补录备份密码、单项和多项敏感输入、sudo 密码、同名文件处理与错误详情。备份密码采用当前的本机保存流程，保存后手动重试同步。敏感输入多行 JSON 为兼容预览，当前 MCP 请求逐字段提交。错误详情由工作区错误通知打开，重新加载只请求工作区快照。文件冲突使用文件面板已加载的同名文件，保留默认跳过策略和整批确认。
 - 场景计数仅表示有预览。两端的示例数据、语言、焦点、设置条目和滚动位置可能不同。GPUI 的 AI 对话区截取原生侧栏。Tauri 的模板为独立画布。真实协议交互和系统窗口外框需另测。
 - 独立设置窗口和内嵌设置页共用合成的 Windows Shell 检测结果与安全配置标记。MCP 审批预览用模拟请求勾选风险提示，未提交审批。
 
 ## 服务器管理与设置
 
-在[左右对比](index.html?client=compare)中筛选 `server-`，可查看总览卡片、列表、选中节点的拓扑画板、回看与鼠标操作、本地 Shell、已配置密码的会话安全页，以及应用更新的“已是最新版本”和“发现新版”两种状态。两端共用[合成主机和设置样本](../../../apps/gpui/src/visual/server_regions.json)。对照范围为标签栏下方的 1280 × 756 逻辑像素，包含主机导航、详情和页脚。样本仅提供密码是否存在的标记，不包含密码，也不连接主机。
+在[左右对比](index.html?client=compare)中筛选 `server-`，可查看总览卡片、列表、选中节点的拓扑画板、节点移除与连线删除确认、回看与鼠标操作、本地 Shell、已配置密码的会话安全页，以及应用更新的“已是最新版本”和“发现新版”两种状态。两端共用[合成主机和设置样本](../../../apps/gpui/src/visual/server_regions.json)。对照范围为标签栏下方的 1280 × 756 逻辑像素，包含主机导航、详情和页脚。样本仅提供密码是否存在的标记，不包含密码，也不连接主机。
 
-仅重录这八组时，GPUI 可设置 `FILETERM_SERVER_PREVIEWS_ONLY=1`，录制后移除。Tauri 可用 `--only server-overview server-list server-topology server-scrollback server-shell server-security server-updates server-update-available`。独立窗口的 `settings-local-terminal`、`settings-security`、`settings-security-actions` 和 `settings-updates` 需另外录制。应用更新截图使用合成状态，独立设置窗口展示尚未检查的状态，录制过程中不访问发布页或下载更新。
+另有删除连线保存失败场景。macOS 用 `cargo test --manifest-path apps/gpui/Cargo.toml --locked mac_topology_removal_previews -- --ignored` 录制三个拓扑弹窗，Tauri 用 `--only server-topology-link-failed` 单独录制失败场景。Windows 仅重录其余十组时，GPUI 可设置 `FILETERM_SERVER_PREVIEWS_ONLY=1`，录制后移除。Tauri 可用 `--only server-overview server-list server-topology server-topology-node-remove server-topology-link-remove server-scrollback server-shell server-security server-updates server-update-available`。独立窗口的 `settings-local-terminal`、`settings-security`、`settings-security-actions` 和 `settings-updates` 需另外录制。应用更新截图使用合成状态，独立设置窗口展示尚未检查的状态，录制过程中不访问发布页或下载更新。
 
 ## SSH 工作区、主机工具与 AI
 
@@ -82,7 +82,7 @@ try {
 - [GPUI 主机工具](../../../apps/gpui/src/session/wings/tools.rs)与 [Tauri 工具栏](../../../apps/tauri/src/renderer/features/layout/host-tools-wing.css)共用各自的主窗口。GPUI 在屏幕可用时向右扩展，保留 8 像素分隔区和 17 × 42 的收起按钮。最大化或全屏时在现有边界内分配。组合图直接截取同一帧，默认展开宽度为 1608。跨屏拖动和操作系统贴边仍需实测。
 - 在 `workspace-ai` 中，中央区域宽 692 像素。Tauri 保留“文件传输”和 SFTP 版本选择。GPUI 的[文件工具栏](../../../apps/gpui/src/session/files/toolbar.rs)在总宽不足 720 时只显示传输图标，远程栏宽度不超过 430 时隐藏协议选择器。两端窄屏下仍有差异。
 - 文件工具栏的原生 title 提示需手动悬停检查。长进程命令使用应用内提示，已单独录制。
-- 重录上述 27 组及服务器管理与设置的 8 组时，GPUI 可在下方重录命令前设置环境变量 `FILETERM_WORKSPACE_PREVIEWS_ONLY=1`，录制后移除该变量。Tauri 可用 `--only` 指定场景 ID。
+- 重录上述 27 组及服务器管理与设置的 10 组时，GPUI 可在下方重录命令前设置环境变量 `FILETERM_WORKSPACE_PREVIEWS_ONLY=1`，录制后移除该变量。Tauri 可用 `--only` 指定场景 ID。
 
 - 仅检查主机工具和工作区关联控件时，设置 `FILETERM_HOST_TOOLS_PREVIEWS_ONLY=1`，录制后移除。该模式只录 18 组，包含文件提权、容器授权、菜单、连接把手及主机工具详情。Tauri 可用 `--only container-sudo workspace-file-mode`。
 - 参见[公共控件调用复核](../gpui-control-review.md)。在[区域索引](index.html?client=compare#container-sudo)搜索 `container-sudo` 对照密码框、登录用户与授权范围。两端使用相同的合成登录名。
@@ -105,16 +105,16 @@ try {
 
 ## 原索引之外的窗口
 
-从 GPUI 的弹窗调用处反查，以下场景也需要单独的双端基准。它们没有计入上面的 456 组。
+从 GPUI 的弹窗调用处反查，以下场景也需要单独的双端基准。它们没有计入上面的 460 组。
 
-| 入口                                                                                                                     | 待录场景                                             |
-| ------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------- |
-| [AI 助手](../../../apps/gpui/src/session/copilot/messages.rs)                                                            | 模型流式中断、工具执行审批、上下文授权、孤立会话历史 |
-| [主机工具](../../../apps/gpui/src/session/host_tools/actions.rs)                                                         | 主机操作确认。容器提权已收录为 `container-sudo`      |
-| [终端粘贴](../../../apps/gpui/src/session/terminal/paste.rs)与[串口控制](../../../apps/gpui/src/session/serial/lines.rs) | 逐行粘贴。串口清空与复位确认已收录                   |
-| [密钥管理](../../../apps/gpui/src/library/key_folders.rs)与[拓扑](../../../apps/gpui/src/topology/details.rs)            | 密钥文件夹编辑、拓扑节点和连线移除                   |
-| [会话安全](../../../apps/gpui/src/settings/security.rs)                                                                  | 移除主密码、重置备份密码。需使用隔离数据             |
-| [文件复制](../../../apps/gpui/src/session/files/transfer/copy.rs)                                                        | 整批覆盖或跳过的确认。需另核对逐文件冲突策略         |
+| 入口                                                                                                                     | 待录场景                                                                               |
+| ------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------- |
+| [AI 助手](../../../apps/gpui/src/session/copilot/messages.rs)                                                            | 模型流式中断、工具执行审批、上下文授权、孤立会话历史                                   |
+| [主机工具](../../../apps/gpui/src/session/host_tools/actions.rs)                                                         | 主机操作确认。容器提权已收录为 `container-sudo`                                        |
+| [终端粘贴](../../../apps/gpui/src/session/terminal/paste.rs)与[串口控制](../../../apps/gpui/src/session/serial/lines.rs) | 逐行粘贴。串口清空与复位确认已收录                                                     |
+| [密钥管理](../../../apps/gpui/src/library/key_folders.rs)与[拓扑](../../../apps/gpui/src/topology/details.rs)            | 密钥文件夹行内编辑。拓扑删除确认与保存失败已收录                                       |
+| [会话安全](../../../apps/gpui/src/settings/security.rs)                                                                  | 移除主密码、重置备份密码。需使用隔离数据                                               |
+| [文件复制](../../../apps/gpui/src/session/files/transfer/copy.rs)                                                        | 逐文件冲突策略。整批确认已收录在 tool-transfer-copy-skip 与 tool-transfer-copy-replace |
 
 ## 配色和尺寸核对
 
@@ -242,7 +242,7 @@ node apps/tauri/tests/browser/capture-dialog-previews.mjs --only home-overview h
   profile-sftp profile-ftp profile-ftp-auth profile-ftps \
   connection-svn connection-svn-edit settings-file-icons settings-file-icons-open \
   settings-file-icons-vcs-open settings-file-icons-swapped workspace-file-archive \
-  file-editor-dirty file-editor-find-partial file-editor-find-zero file-editor-find-optional file-editor-find-flags file-editor-find-applied file-editor-find-assertion file-editor-find-scope file-editor-find file-editor-find-missing file-editor-find-invalid file-editor-find-replace file-editor-goto file-editor-goto-line file-editor-goto-offset file-editor-menu-file file-editor-menu-edit file-editor-menu-search file-editor-menu-preferences file-editor-menu-encoding file-editor-menu-ending file-editor-menu-language file-editor-saving file-editor-failure file-editor-discard file-editor-read-error file-editor-read-options file-editor-read-busy \
+  file-editor-dirty file-editor-find-partial file-editor-find-zero file-editor-find-class file-editor-find-optional file-editor-find-flags file-editor-find-applied file-editor-find-assertion file-editor-find-scope file-editor-find file-editor-find-missing file-editor-find-invalid file-editor-find-replace file-editor-goto file-editor-goto-line file-editor-goto-offset file-editor-menu-file file-editor-menu-edit file-editor-menu-search file-editor-menu-preferences file-editor-menu-encoding file-editor-menu-ending file-editor-menu-language file-editor-saving file-editor-failure file-editor-discard file-editor-read-error file-editor-read-options file-editor-read-busy \
   session-command-param-empty session-command-param-focus session-command-param-clear session-command-param-many \
   dropdown-last-visible workspace-close-connecting workspace-close-active workspace-close-active-en workspace-close-last \
   workspace-serial-clear workspace-serial-reset workspace-log-saved workspace-log-failed workspace-find-menu workspace-find-empty workspace-find-hit workspace-find-regex workspace-find-miss workspace-pane-divider workspace-pane-hover workspace-pane-menu workspace-pane-search \

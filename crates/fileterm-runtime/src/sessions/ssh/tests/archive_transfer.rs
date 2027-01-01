@@ -1,8 +1,65 @@
+fn transfer_fixture_app(fixture: &OpenSshFixture) -> crate::runtime::AppHandle {
+    use crate::runtime::{AppHandle, StandaloneRuntime};
+    let root = fixture.root.join("app");
+    AppHandle::from_web(StandaloneRuntime::new(root.clone(), root.clone(), root))
+}
+
+fn transfer_fixture_profile(fixture: &OpenSshFixture, app: &crate::runtime::AppHandle) -> String {
+    use serde_json::json;
+    let public = russh::keys::load_public_key(fixture.root.join("host-key.pub")).unwrap();
+    let profile = crate::services::profile_ops::create_profile(
+        app,
+        json!({
+            "type": "ssh", "name": "Archive fixture", "host": "127.0.0.1",
+            "port": fixture.port, "username": current_test_username(),
+            "authType": "privateKey", "privateKeyPath": fixture.client_key,
+            "trustedHostFingerprint": super::fingerprint_sha256_base64(&public),
+            "enableResourceMonitoring": false, "enableExecChannel": true,
+            "remotePath": fixture.remote_dir, "reconnectMode": "none",
+        }),
+    )
+    .unwrap();
+    profile["id"].as_str().unwrap().into()
+}
+
+async fn connect_transfer_fixture(app: &crate::runtime::AppHandle, id: &str) -> String {
+    use crate::services::WorkspaceState;
+    crate::commands::app_open_profile(app.clone(), id.into())
+        .await
+        .unwrap();
+    let state = app.state::<WorkspaceState>();
+    let tab = state.active_tab_id.read().await.clone().unwrap();
+    timeout(Duration::from_secs(20), async {
+        loop {
+            if state
+                .tabs
+                .read()
+                .await
+                .iter()
+                .any(|t| t.id == tab && t.status.is_connected())
+                && state
+                    .sessions
+                    .read()
+                    .await
+                    .get(&tab)
+                    .is_some_and(|s| s.remote_capabilities.is_some() && !s.remote_files_loading)
+            {
+                break;
+            }
+            sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await
+    .expect("loopback SSH worker did not connect");
+
+    tab
+}
+
 #[tokio::test]
 async fn real_openssh_archive_transfer() {
-    use crate::commands::{app_close_tab, app_open_profile};
-    use crate::runtime::{AppHandle, StandaloneRuntime};
-    use crate::services::{transfers, WorkspaceState};
+    use crate::commands::app_close_tab;
+    use crate::runtime::AppHandle;
+    use crate::services::transfers;
     use serde_json::json;
     use std::{fs, path::Path};
     async fn send(
@@ -39,42 +96,9 @@ async fn real_openssh_archive_transfer() {
     }
     let fixture = start_openssh_fixture_with_config("SetEnv HISTFILE=/dev/null\n");
     wait_for_openssh(fixture.port).await;
-    let root = fixture.root.join("app");
-    let app = AppHandle::from_web(StandaloneRuntime::new(root.clone(), root.clone(), root));
-    let public = russh::keys::load_public_key(fixture.root.join("host-key.pub")).unwrap();
-    let profile = crate::services::profile_ops::create_profile(
-        &app,
-        json!({
-            "type": "ssh", "name": "Archive fixture", "host": "127.0.0.1",
-            "port": fixture.port, "username": current_test_username(),
-            "authType": "privateKey", "privateKeyPath": fixture.client_key,
-            "trustedHostFingerprint": super::fingerprint_sha256_base64(&public),
-            "enableResourceMonitoring": false, "enableExecChannel": true,
-            "remotePath": fixture.remote_dir, "reconnectMode": "none",
-        }),
-    )
-    .unwrap();
-    app_open_profile(app.clone(), profile["id"].as_str().unwrap().into())
-        .await
-        .unwrap();
-    let state = app.state::<WorkspaceState>();
-    let tab = state.active_tab_id.read().await.clone().unwrap();
-    timeout(Duration::from_secs(20), async {
-        loop {
-            if state
-                .tabs
-                .read()
-                .await
-                .iter()
-                .any(|t| t.id == tab && t.status.is_connected())
-            {
-                break;
-            }
-            sleep(Duration::from_millis(50)).await;
-        }
-    })
-    .await
-    .expect("loopback SSH worker did not connect");
+    let app = transfer_fixture_app(&fixture);
+    let profile = transfer_fixture_profile(&fixture, &app);
+    let tab = connect_transfer_fixture(&app, &profile).await;
 
     for gzip in [false, true] {
         let src = fixture.root.join(format!("source{gzip}"));
@@ -174,4 +198,79 @@ async fn real_openssh_archive_transfer() {
         );
     }
     app_close_tab(app.clone(), tab).await.unwrap();
+}
+
+#[tokio::test]
+#[ignore = "requires loopback sshd and an in-flight download"]
+async fn real_openssh_quit_and_resume() {
+    use crate::services::transfers;
+    use std::fs;
+    let fixture = start_openssh_fixture_with_config("SetEnv HISTFILE=/dev/null\n");
+    wait_for_openssh(fixture.port).await;
+    let remote = fixture.remote_dir.join("restart.bin");
+    let local = fixture.root.join("out");
+    fs::create_dir_all(&local).unwrap();
+    let data: Vec<_> = (0..32 * 1024 * 1024).map(|i| (i % 251) as u8).collect();
+    fs::write(&remote, &data).unwrap();
+    let app = transfer_fixture_app(&fixture);
+    let profile = transfer_fixture_profile(&fixture, &app);
+    let tab = connect_transfer_fixture(&app, &profile).await;
+    let id = transfers::create_download(
+        &app,
+        tab,
+        remote.to_string_lossy().into_owned(),
+        local.to_string_lossy().into_owned(),
+        None,
+        None,
+    )
+    .await
+    .unwrap();
+    let partial = std::path::PathBuf::from(
+        transfers::list(&app)
+            .await
+            .unwrap()
+            .pop()
+            .unwrap()
+            .partial_path
+            .unwrap(),
+    );
+    timeout(Duration::from_secs(20), async {
+        while !fs::metadata(&partial).is_ok_and(|m| m.len() > 0) {
+            sleep(Duration::from_millis(2)).await;
+        }
+    })
+    .await
+    .unwrap();
+    let checkpoint = transfers::shutdown_checkpoint(&app).await.unwrap();
+    let bytes = fs::metadata(&partial).unwrap().len();
+    assert!(bytes > 0 && bytes < data.len() as u64);
+    crate::commands::shutdown_session_workers(&app).await;
+    drop(app);
+    drop(checkpoint);
+
+    let app = transfer_fixture_app(&fixture);
+    let task = transfers::list(&app).await.unwrap().pop().unwrap();
+    assert_eq!(task.id, id);
+    assert_eq!(task.status, "paused");
+    let tab = connect_transfer_fixture(&app, &profile).await;
+    transfers::resume(&app, id).await.unwrap();
+    timeout(Duration::from_secs(60), async {
+        loop {
+            let task = transfers::list(&app).await.unwrap().pop().unwrap();
+            if task.terminal() {
+                assert_eq!(task.status, "done", "{:?}", task.message);
+                break;
+            }
+            sleep(Duration::from_millis(25)).await;
+        }
+    })
+    .await
+    .unwrap();
+    let output = fs::read(local.join("restart.bin")).unwrap();
+    assert_eq!(output.len(), data.len());
+    assert!(output == data);
+    assert!(!partial.exists());
+    crate::commands::app_close_tab(app.clone(), tab)
+        .await
+        .unwrap();
 }

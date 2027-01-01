@@ -52,7 +52,7 @@ const common = {
 }
 export function ServerPreview({ id, settings }) {
   const overview = id === 'server-overview' || id === 'server-list'
-  const topology = id === 'server-topology'
+  const topology = id.startsWith('server-topology')
   React.useEffect(() => {
     void hydrateServerInsights()
   }, [])

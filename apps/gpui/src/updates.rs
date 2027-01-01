@@ -172,22 +172,21 @@ impl Workspace {
 
     #[cfg(windows)]
     fn prepare_restart(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        if self.preparing_update
+        if self.update_task.is_some()
             || self.exit_task.is_some()
             || w.window_handle() != self.main_window
         {
             return;
         }
-        self.preparing_update = true;
         let app = self.store.app.clone();
         let job = self
             .store
             .runtime
             .spawn(async move { fileterm_lib::services::updates::prepare_install(&app).await });
-        cx.spawn_in(w, async move |view, cx| {
+        self.update_task = Some(cx.spawn_in(w, async move |view, cx| {
             let result = job.await.map_err(|e| e.to_string()).and_then(|r| r);
             let _ = view.update_in(cx, |ws, w, cx| {
-                ws.preparing_update = false;
+                ws.update_task = None;
                 let prepared = match result {
                     Ok(p) => p,
                     Err(e) => return ws.show_error(e, cx),
@@ -196,12 +195,9 @@ impl Workspace {
                 if ws.store.locked || w.has_active_dialog(cx) || !ws.allow_main_close(cx) {
                     return;
                 }
-                ws.save_geometry(w);
-                prepared.commit();
-                w.remove_window();
+                ws.prepare_exit_with(w, cx, move || prepared.commit());
             });
-        })
-        .detach();
+        }));
     }
 
     fn open_update(&mut self, w: &mut Window, cx: &mut Context<Self>) {

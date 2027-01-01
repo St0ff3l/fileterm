@@ -39,3 +39,9 @@ macOS 隔离数据实测，修复前连接编辑器和管理器无法用 ⌘W �
 退出 → [传输持久化](../../../crates/fileterm-runtime/src/services/transfers/cleanup.rs) → [关闭应用](../../../apps/gpui/src/close.rs)。Tauri 仍在 shutdown 返回时释放锁。GPUI 持有传输生命周期锁至退出，避免写入完成后又启动任务。锁屏再解锁撤销旧退出任务，写入失败允许重试。
 
 [数据库回归](../../../crates/fileterm-runtime/src/services/transfers/tests/transfer_database.rs)用 SQLite 触发器拒绝写入后重试，重新初始化运行时读取暂停记录。模拟远端配合真实临时文件验证中断、断点续传与完整内容。无新增可见状态。8.08 待核真实 SFTP 进程退出后首页、实际磁盘故障和 Windows 安装交叉。
+
+## 第 55 批 · 8.08 更新与退出交叉
+
+[首页](../../../apps/tauri/src/renderer/components/common/sidebar-update-hint/sidebar-update-hint.tsx)和[设置](../../../apps/tauri/src/renderer/features/settings/settings-modal/panels/updates-settings-panel.tsx)调用 installUpdate → [Windows 便携版](../../../crates/fileterm-runtime/src/services/updates.rs)先保存传输、停止会话，再确认安装。[GPUI](../../../apps/gpui/src/updates.rs)之前在退出检查前就确认安装。现将准备任务绑定锁屏生命周期，经[退出流程](../../../apps/gpui/src/close.rs)保存传输并复核弹窗、锁和草稿后才确认。GPUI 在主窗口关闭时停会话，辅助进程等待应用退出。回归用回调验证正常确认一次、保存失败或锁屏后不确认。Windows 二进制未执行。
+
+[真实 OpenSSH 夹具](../../../crates/fileterm-runtime/src/sessions/ssh/tests/archive_transfer.rs)等待 SFTP 就绪，读取任务实际临时路径，32 MiB 下载尚未完成时发起退出。关闭会话，新建运行时从同目录加载暂停任务，重连原配置并恢复，检查完整文件逐字节相等和临时文件消失。首次单测及两轮 OpenSSH 套件均通过。此测试不计量网络实际重传字节数。8.09 待核独立进程重启后首页、物理磁盘写满与真实安装。

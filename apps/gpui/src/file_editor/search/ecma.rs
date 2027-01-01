@@ -16,6 +16,21 @@ pub(super) fn translate(pattern: &str) -> Result<String, String> {
                         }
                     }
                 }
+                // JS /u has no nested classes or set operations.
+                '[' | '&' | '~' if in_class => {
+                    out.push_str(&format!(r"\x{:02x}", c as u32));
+                    continue;
+                }
+                '[' if chars.as_str().starts_with(']') => {
+                    chars.next();
+                    out.push_str(r"[^\s\S]");
+                    continue;
+                }
+                '[' if chars.as_str().starts_with("^]") => {
+                    chars.nth(1);
+                    out.push_str(r"[\s\S]");
+                    continue;
+                }
                 '[' => in_class = true,
                 ']' => in_class = false,
                 '.' if !in_class => {
@@ -79,6 +94,11 @@ pub(super) fn translate(pattern: &str) -> Result<String, String> {
 #[test]
 fn javascript_classes_keep_unicode_literals_and_capture_indices() {
     for (pattern, text, expected) in [
+        (r"[]|b", "ab", "b"),
+        (r"[^]+", "猫😀", "猫😀"),
+        (r"[[]", "[", "["),
+        (r"[a&&b]+", "a&b", "a&b"),
+        (r"[a~~b]+", "a~b", "a~b"),
         (r"\w+", "猫a", "a"),
         (r"\d+", "١1", "1"),
         (r"[\w.]+", "猫.A", ".A"),

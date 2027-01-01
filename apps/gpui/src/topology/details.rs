@@ -325,37 +325,53 @@ impl Workspace {
         } else {
             tr(zh, "移除节点", "Remove node")
         };
-        let text = if link {
-            tr(
-                zh,
-                "从画板删除这条连线？",
-                "Remove this link from the board?",
-            )
-        } else {
-            tr(
-                zh,
-                "从画板移除节点及其连线。已保存的连接会保留。",
-                "Remove this node and its links from the board? The saved connection will remain.",
-            )
-        };
         let view = cx.weak_entity();
         let id = self.topology.selected.clone();
         let target = self.topology.target.clone();
         let stored = self.topology.stored.clone();
-        if !link && !self.topology_removable(&id) {
-            return;
-        }
-        w.open_alert_dialog(cx, move |d, _, cx| {
+        let board = &self.topology.board;
+        let text = if link {
+            let Some(index) = board.link(&id, &target) else {
+                return;
+            };
+            self.endpoints_label(&board.links[index])
+        } else {
+            if !self.topology_removable(&id) {
+                return;
+            }
+            let Some(node) = board.nodes.iter().find(|n| n["id"] == id) else {
+                return;
+            };
+            let name = self.topology_title(node);
+            if zh {
+                format!("从画板移除「{name}」及其连线。已保存的连接会保留。")
+            } else {
+                format!(
+                    "Remove “{name}” and its links from the board. The saved connection stays available."
+                )
+            }
+        };
+        let failed = std::rc::Rc::new(std::cell::Cell::new(false));
+        w.open_alert_dialog(cx, move |d, w, cx| {
+            let failed = failed.clone();
             let view = view.clone();
             let id = id.clone();
             let target = target.clone();
             let stored = stored.clone();
-            crate::ui::confirm::action(d, cx, title, Some(text))
+            crate::ui::confirm::action(d, cx, title, Some(text.clone()))
+                .in_window(w)
+                .when(failed.get(), |dialog| {
+                    dialog.child(crate::interaction::modal_error(
+                        *cx.global::<crate::Palette>(),
+                        tr(zh, "无法保存画板更改。", "Could not save the board change.")
+                            .to_string(),
+                    ))
+                })
                 .ok_text(title)
                 .ok_variant(ButtonVariant::Danger)
                 .cancel_text(tr(zh, "取消", "Cancel"))
                 .on_ok(move |_, w, cx| {
-                    let _ = view.update(cx, |ws, cx| {
+                    view.update(cx, |ws, cx| {
                         if ws.store.locked
                             || ws.page != crate::Page::Topology
                             || ws.topology.selected != id
@@ -363,7 +379,7 @@ impl Workspace {
                             || (link && ws.topology.target != target)
                             || (!link && !ws.topology_removable(&id))
                         {
-                            return;
+                            return true;
                         }
                         let mut board = ws.topology.board.clone();
                         if link {
@@ -373,14 +389,17 @@ impl Workspace {
                         } else {
                             board.remove(&id);
                         }
-                        if ws.save_board(board, cx) {
-                            ws.topology.target.clear();
-                            if !link || ws.topology.link_draft.is_some() {
-                                ws.topology.select(String::new(), w, cx);
-                            }
+                        if !ws.save_board(board, cx) {
+                            failed.set(true);
+                            w.refresh();
+                            return false;
                         }
-                    });
-                    true
+                        if !link || ws.topology.link_draft.is_some() {
+                            ws.topology.select(String::new(), w, cx);
+                        }
+                        true
+                    })
+                    .unwrap_or(true)
                 })
         });
     }

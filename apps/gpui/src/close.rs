@@ -16,8 +16,17 @@ impl Workspace {
     }
 
     pub(crate) fn prepare_exit(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        self.prepare_exit_with(w, cx, || {});
+    }
+
+    pub(crate) fn prepare_exit_with(
+        &mut self,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+        commit: impl FnOnce() + 'static,
+    ) {
         #[cfg(windows)]
-        if self.preparing_update {
+        if self.update_task.is_some() {
             return;
         }
         if self.exit_task.is_some() {
@@ -32,7 +41,9 @@ impl Workspace {
         });
         self.exit_task = Some(cx.spawn_in(w, async move |view, cx| {
             let result = job.await.map_err(|e| e.to_string()).and_then(|r| r);
-            let _ = view.update_in(cx, |ws, w, cx| ws.finish_exit(result, locked, w, cx));
+            let _ = view.update_in(cx, |ws, w, cx| {
+                ws.finish_exit(result, locked, w, cx, commit)
+            });
         }));
     }
 
@@ -42,6 +53,7 @@ impl Workspace {
         locked: bool,
         w: &mut Window,
         cx: &mut Context<Self>,
+        commit: impl FnOnce(),
     ) {
         let checkpoint = match result {
             Ok(checkpoint) => checkpoint,
@@ -57,6 +69,7 @@ impl Workspace {
         }
         self.exit_checkpoint = Some(checkpoint);
         self.save_geometry(w);
+        commit();
         w.remove_window();
     }
 
@@ -355,6 +368,7 @@ mod tests {
         app: &mut gpui_kit::TestAppContext,
     ) {
         let (view, cx, root) = crate::visual::open_workspace(app);
+        let committed = std::rc::Rc::new(std::cell::Cell::new(false));
         cx.update(|w, cx| {
             view.update(cx, |ws, cx| {
                 ws.store
@@ -363,7 +377,9 @@ mod tests {
                         &ws.store.app,
                     ))
                     .unwrap();
-                ws.quit_after_editors(w, cx);
+                let flag = committed.clone();
+                ws.prepare_exit_with(w, cx, move || assert!(!flag.replace(true)));
+                assert!(!committed.get());
                 ws.quit_after_editors(w, cx);
                 assert!(ws.exit_task.is_some());
             })
@@ -379,6 +395,7 @@ mod tests {
         });
         app.run_until_parked();
         app.update(|cx| assert!(cx.windows().is_empty()));
+        assert!(committed.get());
         std::fs::remove_dir_all(root).unwrap();
     }
 
@@ -393,7 +410,7 @@ mod tests {
                     .state::<fileterm_lib::services::WorkspaceState>();
                 let gate = state.transfer_lifecycle.clone();
                 let guard = gate.clone().try_lock_owned().unwrap();
-                ws.prepare_exit(w, cx);
+                ws.prepare_exit_with(w, cx, || panic!("stale update committed"));
                 ws.store.has_lock_password = true;
                 ws.lock(w, cx);
                 ws.store.locked = false;
@@ -425,7 +442,9 @@ mod tests {
         cx.update(|w, cx| {
             view.update(cx, |ws, cx| {
                 ws.exit_task = Some(gpui_kit::Task::ready(()));
-                ws.finish_exit(Err("checkpoint failed".into()), false, w, cx);
+                ws.finish_exit(Err("checkpoint failed".into()), false, w, cx, || {
+                    panic!("committed failed checkpoint")
+                });
                 assert!(ws.exit_task.is_none());
                 assert_eq!(ws.error.as_deref(), Some("checkpoint failed"));
                 ws.exit_task = Some(gpui_kit::Task::ready(()));
@@ -436,7 +455,13 @@ mod tests {
                     .state::<fileterm_lib::services::WorkspaceState>()
                     .transfer_lifecycle
                     .clone();
-                ws.finish_exit(Ok(gate.clone().try_lock_owned().unwrap()), false, w, cx);
+                ws.finish_exit(
+                    Ok(gate.clone().try_lock_owned().unwrap()),
+                    false,
+                    w,
+                    cx,
+                    || panic!("committed while locked"),
+                );
                 assert!(gate.try_lock().is_ok());
                 assert!(ws.exit_task.is_none());
                 ws.store.locked = false;

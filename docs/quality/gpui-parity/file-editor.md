@@ -138,3 +138,9 @@ Tauri main 321d4f8f 的 [Monaco 挂载配置](../../../apps/tauri/src/renderer/f
 全部替换 → 撤销 → 重做。[替换逻辑](../../../apps/gpui/src/file_editor/search/replace.rs)将文本与选区还原纳入同一撤销组。[回归](../../../apps/gpui/src/file_editor/regression.rs)覆盖 3、19999、20001 处，重做后保留单个反向选区。4.24 待核限域大批编辑性能与其他 JS 正则边界。
 
 9.03 复核[编辑器局部对照](../region-previews/editor-detail.png)。当前深色原图两端均有错误条，未保存文字、标签底色、错误底色与前表相符。错误条边框分别为 #6d3735 与 #6e3835。GPUI 字形更重，焦点环与面板高度仍待同缩放实机验收。
+
+## 第 55 批 · 4.24 大选区与字符类
+
+[编辑器实测](../../../apps/gpui/src/file_editor/regression.rs)对照 Monaco findModel 的 replaceAll → _regularReplaceAll。选区内有 20001 个以空格分开的猫，选区两头各有一个同名字符。替换为 ab 后，首尾均未改，撤销和重做分别恢复原文与结果，反向单选区仍在。四种数量和范围组合在本机两次耗时 4.16 秒和 4.37 秒。试验合并写入后耗时 38.59 秒，采样落在高亮布局，未采用该方案。耗时含初始化与绘制，不能视为纯替换耗时。
+
+[字符类](../../../apps/gpui/src/file_editor/search/ecma.rs)按 JS gu 验证空集、否定空集、左方括号、双与号和双波浪号。避免 Rust 集合运算改变匹配。两端[实际预览](../region-previews/index.html?client=compare&q=file-editor-find-class)搜索 `p[o&&x]rt:`，均匹配 port 一处。4.25 待核非法范围、转义、多选区长行绘制。

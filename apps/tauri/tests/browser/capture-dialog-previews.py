@@ -925,9 +925,24 @@ with sync_playwright() as playwright:
                     page.mouse.move(0,0)
                     page.wait_for_timeout(320)
                 elif case_id.startswith("server-") or case_id in {"settings-local-terminal","settings-security-actions","settings-sync"}:
-                    if case_id == "server-topology":
+                    if case_id in {"server-topology-link-remove", "server-topology-link-failed"}:
+                        page.locator(".server-topology__link-hit").first.dispatch_event("click")
+                        page.get_by_role("button", name="删除连线", exact=True).first.click()
+                        page.get_by_role("dialog").last.wait_for()
+                        if case_id.endswith("-failed"):
+                            page.evaluate("() => { window.restoreBoardWrite = Storage.prototype.setItem; Storage.prototype.setItem = () => { throw new Error('fixture') } }")
+                            try:
+                                dialog = page.get_by_role("dialog").last
+                                dialog.get_by_role("button", name="删除连线", exact=True).click()
+                                dialog.get_by_role("alert").wait_for()
+                            finally:
+                                page.evaluate("() => { Storage.prototype.setItem = window.restoreBoardWrite; delete window.restoreBoardWrite }")
+                    elif case_id.startswith("server-topology"):
                         page.locator(".server-topology__node").first.click()
                         page.locator(".server-topology__identity").wait_for()
+                        if case_id == "server-topology-node-remove":
+                            page.get_by_role("button", name="移除节点", exact=True).first.click()
+                            page.get_by_role("dialog").last.wait_for()
                     elif case_id == "server-list":
                         page.get_by_text("列表", exact=True).first.click()
                     elif case_id in {"server-security", "server-scrollback", "server-shell", "settings-local-terminal", "settings-security-actions", "settings-sync"}:
@@ -1269,6 +1284,10 @@ with sync_playwright() as playwright:
                             page.locator(".find-widget .codicon-find-replace-all").first.click()
                             page.locator(".file-editor-window .view-lines").filter(has_text="1.1.1.1").first.wait_for()
                             page.locator(".find-widget .matchesCount").filter(has_text="No results").wait_for()
+                        elif case_id.endswith("-class"):
+                            page.locator(".find-widget .codicon-regex").first.click()
+                            field.fill(r"p[o&&x]rt:")
+                            page.locator(".find-widget .matchesCount").filter(has_text="of 1").wait_for()
                         elif case_id.endswith("-optional"):
                             page.locator(".find-widget .codicon-regex").first.click()
                             field.fill(r"(?:(host)|port)\1:")

@@ -128,7 +128,7 @@ fn main() -> Result<(), String> {
                             fileterm_lib::services::mcp::remove_runtime_descriptor(&store.app);
                         }
                         store.runtime.block_on(async {
-                            // Update installs and OS teardown bypass the normal quit action.
+                            // OS teardown can bypass the normal quit action.
                             if workspace.exit_task.is_none()
                                 && workspace.exit_checkpoint.is_none()
                                 && let Err(e) =
@@ -215,7 +215,7 @@ struct Workspace {
     geometry_save: Option<Task<()>>,
     update_status: Value,
     #[cfg(windows)]
-    preparing_update: bool,
+    update_task: Option<Task<()>>,
     exit_task: Option<Task<()>>,
     exit_checkpoint: Option<tokio::sync::OwnedMutexGuard<()>>,
     links: chrome::Links,
@@ -399,7 +399,7 @@ impl Workspace {
             geometry_save: None,
             update_status: Value::Null,
             #[cfg(windows)]
-            preparing_update: false,
+            update_task: None,
             exit_task: None,
             exit_checkpoint: None,
             links: Default::default(),
@@ -479,6 +479,10 @@ impl Workspace {
         }
         self.store.lock();
         // A checkpoint may finish after unlock. Retire only the UI continuation.
+        #[cfg(windows)]
+        {
+            self.update_task = None;
+        }
         self.exit_task = None;
         for doc in self.forms.iter().filter_map(|f| f.document()) {
             doc.update(cx, |d, _| {

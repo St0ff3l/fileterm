@@ -203,7 +203,7 @@ impl Topology {
 }
 
 impl Workspace {
-    #[cfg(all(test, windows))]
+    #[cfg(all(test, any(windows, target_os = "macos")))]
     pub(crate) fn preview_board(&mut self, board: &Value, cx: &mut Context<Self>) {
         self.topology.board = Board::decode(&board.to_string(), 1.).unwrap();
         self.topology.loaded = true;

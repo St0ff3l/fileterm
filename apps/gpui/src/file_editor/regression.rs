@@ -408,6 +408,7 @@ pub(crate) fn capture_states(
         "find-replace",
         "find-partial",
         "find-zero",
+        "find-class",
         "find-optional",
         "find-flags",
         "find-assertion",
@@ -451,6 +452,7 @@ pub(crate) fn capture_states(
                             "find-partial" => "e",
                             "find-assertion" => r"(?<=0)\.(0)\.\1",
                             "find-applied" => "0",
+                            "find-class" => "p[o&&x]rt:",
                             "find-optional" => r"(?:(host)|port)\1:",
                             "find-flags" => "(?i)host",
                             "find-zero" => "^",
@@ -458,7 +460,7 @@ pub(crate) fn capture_states(
                             "find-missing" => "missing",
                             _ => "host",
                         };
-                        input.set_search_regex(matches!(state,"find-invalid"|"find-zero"|"find-assertion"|"find-optional"|"find-flags"), cx);
+                        input.set_search_regex(matches!(state,"find-invalid"|"find-zero"|"find-assertion"|"find-class"|"find-optional"|"find-flags"), cx);
                         input.set_search_query(query, true, cx);
                         d.search.fields[0].update(cx, |f,cx|f.set_value(query,w,cx));
                     });
@@ -560,7 +562,7 @@ pub(crate) fn capture_states(
                         "find-zero" => 7,
                         "find-partial" => 2,
                         "find" | "find-replace" | "find-scope" | "find-assertion"
-                        | "find-optional" => 1,
+                        | "find-class" | "find-optional" => 1,
                         _ => 0,
                     }
                 );
@@ -919,7 +921,12 @@ fn navigation_reveals_only_folds_hiding_the_target(cx: &mut gpui_kit::TestAppCon
 
 #[gpui_kit::test]
 fn replace_all_tracks_one_selection_across_the_monaco_limit(cx: &mut gpui_kit::TestAppContext) {
-    for (count, expected) in [(3, 3..4), (19_999, 2..3), (20_001, 2..3)] {
+    for (count, scoped, expected) in [
+        (3, false, 3..4),
+        (19_999, false, 2..3),
+        (20_001, false, 2..3),
+        (20_003, true, 4..5),
+    ] {
         let (ws, cx, root) = open_workspace(cx);
         let source = "猫 ".repeat(count);
         cx.update(|w, cx| {
@@ -933,12 +940,20 @@ fn replace_all_tracks_one_selection_across_the_monaco_limit(cx: &mut gpui_kit::T
                 d.open_find(true, w, cx);
                 d.input.update(cx, |s, cx| {
                     s.set_search_query("猫", false, cx);
+                    if scoped {
+                        s.set_selected_range(4..source.len() - 4, cx);
+                    }
+                });
+                if scoped {
+                    d.toggle_find("l", cx);
+                }
+                d.input.update(cx, |s, cx| {
                     s.set_selected_range_with_direction(4..7, true, cx);
                 });
                 d.search.fields[1].update(cx, |s, cx| s.set_value("ab", w, cx));
                 d.replace_hits(true, w, cx);
                 let state = d.input.read(cx);
-                assert_eq!(state.value().len(), count * 3);
+                assert_eq!(state.value().len(), count * 3 + if scoped { 2 } else { 0 });
                 assert_eq!(state.selections(), vec![(expected.clone(), true)]);
                 d.input.update(cx, |s, cx| s.focus(w, cx));
             });
@@ -969,7 +984,12 @@ fn replace_all_tracks_one_selection_across_the_monaco_limit(cx: &mut gpui_kit::T
         cx.run_until_parked();
         child(&ws, cx, |doc, _, cx| {
             let s = doc.read(cx).input.read(cx);
-            assert_eq!(s.value().as_ref(), "ab ".repeat(count));
+            let result = if scoped {
+                format!("猫 {}猫 ", "ab ".repeat(count - 2))
+            } else {
+                "ab ".repeat(count)
+            };
+            assert_eq!(s.value().as_ref(), result);
             assert_eq!(s.selections(), vec![(expected, true)]);
         });
         fs::remove_dir_all(root).unwrap();

@@ -1119,6 +1119,8 @@ Page::Transfers 提供两侧独立目录、来源选择、路径输入、筛选�
 
 第 50 批接入[选区替换和历史面板](../../quality/gpui-parity/file-editor.md)，补充删除选区、撤销和忙碌保护测试。正则方言与多选区复核见 4.20。
 
+第 55 批核对[画板删除](../../quality/gpui-parity/topology.md)、[选区替换](../../quality/gpui-parity/file-editor.md)和[更新退出](../../quality/gpui-parity/lock-screen.md)，新列安全、AI 和画板深层路径。
+
 第 54 批核对[正则与重做](../../quality/gpui-parity/file-editor.md)、[退出与断点恢复](../../quality/gpui-parity/lock-screen.md)，余 4.24、8.08、9.03。
 
 第 53 批核对[全部替换与原选区](../../quality/gpui-parity/file-editor.md)、[退出重入和传输持久化](../../quality/gpui-parity/lock-screen.md)。继续跟踪 4.23、8.07 和 9.03。
