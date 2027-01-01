@@ -345,27 +345,45 @@ async fn saved_socks_proxy_default_probe_authenticates_without_a_target() {
     );
     write_secrets(&paths, &secrets).unwrap();
     let server = tokio::spawn(async move {
-        let (mut socket, _) = listener.accept().await.unwrap();
-        let mut greeting = [0; 4];
-        socket.read_exact(&mut greeting).await.unwrap();
-        assert_eq!(greeting, [5, 2, 0, 2]);
-        socket.write_all(&[5, 2]).await.unwrap();
-        let mut header = [0; 2];
-        socket.read_exact(&mut header).await.unwrap();
-        assert_eq!(header, [1, 4]);
-        let mut user = [0; 4];
-        socket.read_exact(&mut user).await.unwrap();
-        let mut length = [0];
-        socket.read_exact(&mut length).await.unwrap();
-        let mut password = vec![0; length[0] as usize];
-        socket.read_exact(&mut password).await.unwrap();
-        assert_eq!(&user, b"user");
-        assert_eq!(&password, b"pass");
-        socket.write_all(&[1, 0]).await.unwrap();
+        for _ in 0..2 {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut greeting = [0; 4];
+            socket.read_exact(&mut greeting).await.unwrap();
+            assert_eq!(greeting, [5, 2, 0, 2]);
+            socket.write_all(&[5, 2]).await.unwrap();
+            let mut header = [0; 2];
+            socket.read_exact(&mut header).await.unwrap();
+            assert_eq!(header, [1, 4]);
+            let mut user = [0; 4];
+            socket.read_exact(&mut user).await.unwrap();
+            let mut length = [0];
+            socket.read_exact(&mut length).await.unwrap();
+            let mut password = vec![0; length[0] as usize];
+            socket.read_exact(&mut password).await.unwrap();
+            assert_eq!(&user, b"user");
+            assert_eq!(&password, b"pass");
+            socket.write_all(&[1, 0]).await.unwrap();
+        }
     });
-    let input: TestProxyInput = serde_json::from_value(serde_json::json!({"id":"saved"})).unwrap();
-    let result = test_proxy(&app, input).await.unwrap();
-    assert!(result.success, "{:?}", result.error);
+    let stale: TestProxyInput = serde_json::from_value(serde_json::json!({
+        "id":"saved", "type":"socks5", "host":"127.0.0.1", "port":port, "username":"other"
+    }))
+    .unwrap();
+    assert!(
+        test_proxy(&app, stale)
+            .await
+            .unwrap_err()
+            .to_string()
+            .contains("代理配置已更改")
+    );
+    for json in [
+        serde_json::json!({"id":"saved"}),
+        serde_json::json!({"id":"saved", "name":"Saved", "type":"socks5", "host":"127.0.0.1", "port":port, "username":"user"}),
+    ] {
+        let input: TestProxyInput = serde_json::from_value(json).unwrap();
+        let result = test_proxy(&app, input).await.unwrap();
+        assert!(result.success, "{:?}", result.error);
+    }
     server.await.unwrap();
     fs::remove_dir_all(root).unwrap();
 }

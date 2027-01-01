@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type {
   CreateProxyProfileInput,
   ProxyProfile,
@@ -11,16 +11,21 @@ export function useProxyLibrary() {
   const [proxies, setProxies] = useState<ProxyProfile[]>([])
   const [loading, setLoading] = useState(Boolean(desktopApi))
   const [error, setError] = useState<string | null>(null)
+  const reloadVersion = useRef(0)
 
   const refresh = useCallback(async () => {
     if (!desktopApi) return
+    const version = ++reloadVersion.current
     try {
-      setProxies(await desktopApi.listProxyProfiles())
-      setError(null)
+      const profiles = await desktopApi.listProxyProfiles()
+      if (reloadVersion.current === version) {
+        setProxies(profiles)
+        setError(null)
+      }
     } catch (nextError) {
-      setError(errorMessage(nextError))
+      if (reloadVersion.current === version) setError(errorMessage(nextError))
     } finally {
-      setLoading(false)
+      if (reloadVersion.current === version) setLoading(false)
     }
   }, [desktopApi])
 
@@ -30,6 +35,7 @@ export function useProxyLibrary() {
       void refresh()
     })
     return () => {
+      reloadVersion.current += 1
       stop?.()
     }
   }, [refresh, desktopApi])
@@ -39,6 +45,8 @@ export function useProxyLibrary() {
       if (!desktopApi) throw new Error('Desktop API unavailable')
       try {
         const saved = await desktopApi.saveProxyProfile(input)
+        reloadVersion.current += 1
+        setLoading(false)
         setProxies((current) => {
           const index = current.findIndex((p) => p.id === saved.id)
           if (index >= 0) {
@@ -63,6 +71,8 @@ export function useProxyLibrary() {
       if (!desktopApi) return
       try {
         await desktopApi.deleteProxyProfile(id)
+        reloadVersion.current += 1
+        setLoading(false)
         setProxies((current) => current.filter((p) => p.id !== id))
         setError(null)
       } catch (nextError) {

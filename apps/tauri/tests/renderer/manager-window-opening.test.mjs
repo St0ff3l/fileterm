@@ -32,6 +32,8 @@ function loadComponent(path, api, library = {}) {
           }
         }
         if (name.endsWith('/use-proxy-library')) return { useProxyLibrary: () => ({ proxies: [proxy], ...library }) }
+        if (name.endsWith('/use-proxy-test-states'))
+          return { useProxyTestStates: () => ({ testStates: {}, handleTestProxy() {} }) }
         if (name.endsWith('/use-tunnel-library'))
           return { useTunnelLibrary: () => ({ tunnels: library.tunnels ?? [] }) }
         if (name.endsWith('/use-pointer-sort-fallback')) return { usePointerSortFallback: () => () => {} }

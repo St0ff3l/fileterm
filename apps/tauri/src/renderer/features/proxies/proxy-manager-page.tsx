@@ -7,6 +7,7 @@ import {
 import { useManagerSort } from '../../hooks/use-manager-sort'
 import { applySavedManagerOrder, moveManagerRowInView, sortManagerRows } from '../common/manager-sort-model'
 import { useProxyManagerDrag } from './use-proxy-manager-drag'
+import { useProxyTestStates } from './use-proxy-test-states'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type {
   ConnectionProfile,
@@ -123,9 +124,7 @@ export function ProxyManagerPage({
     null
   )
   const [deleteError, setDeleteError] = useState<string | null>(null)
-  const [testStates, setTestStates] = useState<
-    Record<string, { testing: boolean; success?: boolean; latencyMs?: number }>
-  >({})
+  const { testStates, handleTestProxy } = useProxyTestStates(proxies, testProxy)
 
   const stats = useMemo<ProxyManagerStats>(
     () => ({
@@ -302,21 +301,6 @@ export function ProxyManagerPage({
     } finally {
       setIsSubmitting(false)
     }
-  }
-
-  const handleTestProxy = async (proxy: ProxyProfile) => {
-    setTestStates((current) => ({ ...current, [proxy.id]: { testing: true } }))
-    const result = await testProxy({
-      name: proxy.name,
-      type: proxy.type,
-      host: proxy.host,
-      port: proxy.port,
-      username: proxy.username
-    })
-    setTestStates((current) => ({
-      ...current,
-      [proxy.id]: { testing: false, success: result.success, latencyMs: result.latencyMs }
-    }))
   }
 
   const openAssignments = (proxy: ProxyProfile) => {

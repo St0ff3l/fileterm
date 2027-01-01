@@ -23,9 +23,17 @@ impl Library {
                 .find(same)
                 .zip(items.iter().find(same))
                 .is_some_and(|(old, new)| {
-                    ["type", "host", "port", "updatedAt"]
-                        .iter()
-                        .all(|key| old[*key] == new[*key])
+                    [
+                        "type",
+                        "host",
+                        "port",
+                        "username",
+                        "hasPassword",
+                        "createdAt",
+                        "updatedAt",
+                    ]
+                    .iter()
+                    .all(|key| old[*key] == new[*key])
                 })
         });
         self.items = items;
@@ -47,6 +55,18 @@ impl Library {
         }
         true
     }
+}
+
+fn saved_test_input(proxy: &Value) -> Option<TestProxyInput> {
+    Some(TestProxyInput {
+        id: Some(proxy["id"].as_str()?.into()),
+        proxy_type: Some(proxy["type"].as_str()?.into()),
+        host: Some(proxy["host"].as_str()?.into()),
+        port: Some(proxy["port"].as_u64()?.try_into().ok()?),
+        username: Some(proxy["username"].as_str().unwrap_or_default().into()),
+        password: None,
+        target: None,
+    })
 }
 
 pub(super) fn active(data: &Value) -> bool {
@@ -110,25 +130,17 @@ impl Workspace {
     }
 
     pub(super) fn test_saved_proxy(&mut self, id: &str, cx: &mut Context<Self>) {
-        if self.page != Page::Proxies
-            || !self.can_navigate()
-            || self.library.testing(id)
-            || !self
-                .library
-                .items
-                .iter()
-                .any(|p| p["id"] == id && p["host"].is_string())
-        {
+        if self.page != Page::Proxies || !self.can_navigate() || self.library.testing(id) {
             return;
         }
-        let input = TestProxyInput {
-            id: Some(id.into()),
-            proxy_type: None,
-            host: None,
-            port: None,
-            username: None,
-            password: None,
-            target: None,
+        let Some(input) = self
+            .library
+            .items
+            .iter()
+            .find(|p| p["id"] == id && p["host"].is_string())
+            .and_then(saved_test_input)
+        else {
+            return;
         };
         let request = Rc::new(());
         let id = id.to_owned();
@@ -321,16 +333,44 @@ mod tests {
                 assert!(!lib.finish_test("p", &first, Some(99)));
                 assert!(lib.finish_test("p", &second, Some(17)));
                 proxy["usageCount"] = 3.into();
-                lib.replace_routes(vec![proxy]);
+                lib.replace_routes(vec![proxy.clone()]);
                 assert!(matches!(
                     lib.proxy_tests.get("p"),
                     Some(TestState::Success(17))
                 ));
+                for (field, value) in [
+                    ("username", json!("changed")),
+                    ("hasPassword", json!(true)),
+                    ("createdAt", json!(5)),
+                ] {
+                    let pending = Rc::new(());
+                    lib.proxy_tests
+                        .insert("p".into(), TestState::Pending(pending.clone()));
+                    proxy[field] = value;
+                    lib.replace_routes(vec![proxy.clone()]);
+                    assert!(lib.proxy_tests.is_empty());
+                    assert!(!lib.finish_test("p", &pending, Some(9)));
+                }
                 lib.replace_routes(vec![]);
                 assert!(lib.proxy_tests.is_empty());
             })
         });
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn saved_proxy_test_includes_identity_without_exposing_password() {
+        let proxy = json!({"id":"p", "type":"socks5", "host":"proxy.test", "port":1080, "username":"alice"});
+        let input = super::saved_test_input(&proxy).unwrap();
+        assert_eq!(input.id.as_deref(), Some("p"));
+        assert_eq!(input.proxy_type.as_deref(), Some("socks5"));
+        assert_eq!(input.host.as_deref(), Some("proxy.test"));
+        assert_eq!(input.port, Some(1080));
+        assert_eq!(input.username.as_deref(), Some("alice"));
+        assert!(input.password.is_none() && input.target.is_none());
+        let mut invalid = proxy;
+        invalid["port"] = json!(65536);
+        assert!(super::saved_test_input(&invalid).is_none());
     }
 
     #[test]
