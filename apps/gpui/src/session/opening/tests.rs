@@ -292,3 +292,87 @@ fn desktop_connection_blocks_reentry_until_error(cx: &mut gpui_kit::TestAppConte
     });
     std::fs::remove_dir_all(root).unwrap();
 }
+
+#[gpui_kit::test]
+fn background_open_updates_the_transfer_summary_before_completion(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    use gpui_kit::test::TestWindowExt;
+    let (view, cx, root) = open_workspace(cx);
+    let (finish, rx) = tokio::sync::oneshot::channel::<()>();
+    cx.update(|w, cx| {
+        crate::visual::connected_workspace(&view, w, cx);
+        assert_eq!(w.find("session-transfers").label(), Some("0 个任务运行中"));
+        view.update(cx, |ws, cx| {
+            ws.run_snapshot(
+                async move {
+                    rx.await.unwrap();
+                    Err(AppError::Command("fixture error".into()))
+                },
+                Action::Update,
+                Some("other".into()),
+                w,
+                cx,
+            );
+        });
+    });
+    cx.run_until_parked();
+    cx.update(|w, _| {
+        assert_eq!(w.find("session-transfers").label(), Some("更新中..."));
+    });
+    finish.send(()).unwrap();
+    run_until(&view, cx, Duration::from_secs(4), |_, cx| {
+        !view.read(cx).sessions.connecting_profiles.contains("other")
+    });
+    cx.run_until_parked();
+    cx.update(|w, _| {
+        assert_eq!(w.find("session-transfers").label(), Some("0 个任务运行中"));
+    });
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+#[ignore = "renders a background connection's transfer summary with Metal"]
+fn background_connection_transfer_preview() {
+    use crate::visual::region_previews::render_regions;
+    use gpui_kit::{px, size, test::TestWindowExt};
+    render_regions(Some(|app, view, dir| {
+        let main = app.update(|cx| view.read(cx).main_window);
+        app.update_window(main, |_, w, _| w.resize(size(px(1280.), px(820.))))
+            .unwrap();
+        app.simulate_window_scale_factor_change(main, 1.25);
+        app.update_window(main, |_, w, cx| {
+            crate::visual::connected_workspace(view, w, cx);
+            view.update(cx, |ws, cx| {
+                ws.run_snapshot(
+                    std::future::pending(),
+                    Action::Update,
+                    Some("other".into()),
+                    w,
+                    cx,
+                );
+            });
+        })
+        .unwrap();
+        app.run_until_parked();
+        app.update_window(main, |_, w, cx| {
+            w.render_frame(cx);
+            assert_eq!(w.find("session-transfers").label(), Some("更新中..."));
+            let bounds = w.find("transfer-strip").bounds();
+            let scaled = |n| (f32::from(n) * 1.25).round() as u32;
+            let (left, top) = (scaled(bounds.left()), scaled(bounds.top()));
+            image::imageops::crop_imm(
+                &w.render_to_image().unwrap(),
+                left,
+                top,
+                scaled(bounds.right()) - left,
+                scaled(bounds.bottom()) - top,
+            )
+            .to_image()
+            .save(dir.join("workspace-background-pending.png"))
+            .unwrap();
+        })
+        .unwrap();
+    }));
+}

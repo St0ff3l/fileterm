@@ -222,6 +222,8 @@ impl Workspace {
         }
         if open {
             self.sessions.pending_opens += 1;
+        }
+        if open || connecting.is_some() {
             cx.notify();
         }
         let origin = if matches!(action, Action::ReplaceHome) {

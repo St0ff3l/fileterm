@@ -4004,6 +4004,26 @@
     }
   },
   {
+    "id": "workspace-background-pending",
+    "title": "终端 · 后台连接时传输摘要",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".transfer-strip",
+    "x": 0,
+    "y": 720,
+    "width": 1280,
+    "height": 24,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
     "id": "workspace-ready",
     "title": "SSH 工作区 · 监控、终端与文件",
     "variant": "dark",
@@ -4304,6 +4324,26 @@
     }
   },
   {
+    "id": "workspace-background-pending",
+    "title": "终端 · 后台连接时传输摘要",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".transfer-strip",
+    "x": 0,
+    "y": 720,
+    "width": 1280,
+    "height": 24,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
     "id": "workspace-ready",
     "title": "SSH 工作区 · 监控、终端与文件",
     "variant": "dark",
@@ -4604,6 +4644,26 @@
     }
   },
   {
+    "id": "workspace-background-pending",
+    "title": "终端 · 后台连接时传输摘要",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".transfer-strip",
+    "x": 0,
+    "y": 720,
+    "width": 1280,
+    "height": 24,
+    "background": "rgb(239, 239, 239)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
     "id": "workspace-ready",
     "title": "SSH 工作区 · 监控、终端与文件",
     "variant": "light",
@@ -4894,6 +4954,26 @@
     "width": 1280,
     "height": 720,
     "background": "rgb(240, 240, 242)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-background-pending",
+    "title": "终端 · 后台连接时传输摘要",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".transfer-strip",
+    "x": 0,
+    "y": 720,
+    "width": 1280,
+    "height": 24,
+    "background": "rgb(239, 239, 239)",
     "borderRadius": "0px",
     "headerBackground": null,
     "titleFont": null,

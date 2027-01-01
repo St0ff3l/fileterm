@@ -66,6 +66,8 @@
 
 第 90 批补查[SSH 密钥列表异步刷新](ssh-key-refresh.md)，避免旧请求覆盖新列表，核对连接表单及 GPUI 事件。
 
+第 91 批补查[后台连接的传输底栏](transfer-background-busy.md)，修复连接开始后底栏未立即刷新的问题，新增[双端预览](../region-previews/index.html?client=compare&q=workspace-background-pending)。
+
 ## 路径计数
 
 [返回原清单](README.md) · 第 60 批。每行是一条可复走的路径，链接指向源码与证据。✓ 表示该列有对应证据，— 表示尚未确认或未单独记录。测试与截图仅覆盖链接内列出的状态。待实机涵盖三端，任何单列都不表示整条路径完成。

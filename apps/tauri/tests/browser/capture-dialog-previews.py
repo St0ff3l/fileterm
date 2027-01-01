@@ -1285,6 +1285,8 @@ with sync_playwright() as playwright:
                     page.locator(".confirm-action-dialog").wait_for()
                     assert not page.locator(".confirm-action-dialog button:focus").count()
                 elif case_id.startswith(("workspace-", "copilot-")):
+                    if case_id == "workspace-background-pending":
+                        page.locator(".transfer-strip").get_by_text("更新中...", exact=True).wait_for()
                     if case_id.startswith("workspace-"):
                         expected = {"workspace-split": 2, "workspace-nested": 3}.get(case_id, 1)
                         page.locator(".xterm").nth(expected - 1).wait_for()

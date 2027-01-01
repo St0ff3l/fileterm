@@ -55,6 +55,7 @@ assert.deepEqual([...titles.keys()].sort(), inventory, 'Gallery image paths must
 
 const captureTargets = {
   ...workspaceTargets,
+  'workspace-background-pending': '.transfer-strip',
   'home-overview': '.home-workspace',
   'home-card-hover': '.home-workspace',
   'home-quick-hover': '.home-workspace',

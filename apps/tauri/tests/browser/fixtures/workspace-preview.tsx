@@ -325,11 +325,17 @@ export function WorkspacePreview({ id }) {
       )}
     </div>
   )
-  if (!menu) return workspace
+  if (!menu && id !== 'workspace-background-pending') return workspace
   return (
     <div {...common} style={{ width: 1280 }}>
       {workspace}
-      <TransferBar activeCount={0} activeTabId={tab.id} activeTabStatus={root.status} isPending={false} onOpen={noop} />
+      <TransferBar
+        activeCount={0}
+        activeTabId={tab.id}
+        activeTabStatus={root.status}
+        isPending={id === 'workspace-background-pending'}
+        onOpen={noop}
+      />
     </div>
   )
 }
