@@ -2739,7 +2739,7 @@ export interface UiPreferencesInput {
   resourceMonitoringMetrics?: ResourceMonitoringMetric[]
   resourceMonitoringMetricOrder?: ResourceMonitoringMetric[]
   connectionDefaults?: Partial<SshConnectionDefaults>
-  mcpAgent?: Partial<McpAgentPreferences>
+  mcpAgent?: Partial<McpAgentPreferences> & { allowedProfileChange?: { profileId: string; allowed: boolean } }
   overviewShowStats?: boolean
   overviewShowRecent?: boolean
   overviewShowAllConnections?: boolean

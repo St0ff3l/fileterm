@@ -19,14 +19,24 @@ await build({
 import React from 'react'
 import {createRoot} from 'react-dom/client'
 import {useAgentSettingsController} from './apps/tauri/src/renderer/features/settings/settings-modal/controller/agent'
+import {SettingsModalProvider} from './apps/tauri/src/renderer/features/settings/settings-modal/context'
+import {AgentSettingsPanel} from './apps/tauri/src/renderer/features/settings/settings-modal/panels/agent-settings-panel'
+import {t} from './apps/tauri/src/renderer/i18n'
 window.calls = []; window.listeners = new Set(); window.hold = false
 window.broadcast = prefs => { for (const listener of window.listeners) listener({mcpAgent:prefs}) }
 window.server = { connectionScope: 'selected-connections', operationPolicy: 'read-only', allowedProfileIds: ['profile'] }
 const api = {
-  getMcpAgentSetup: async () => ({}), getConnectionLibrary: async () => ({profiles: []}),
+  getMcpAgentSetup: async () => ({clients:[],filetermCommand:'fileterm'}),
+  getConnectionLibrary: async () => ({profiles: [{id:'profile',name:'First profile',type:'ssh',host:'first.invalid',port:22},{id:'other',name:'Second profile',type:'ssh',host:'other.invalid',port:22}]}),
   onUiPreferencesChanged: callback => { window.listeners.add(callback); return () => window.listeners.delete(callback) },
   setUiPreferences: patch => {
-    window.calls.push(patch); window.server = {...window.server, ...patch.mcpAgent};
+    window.calls.push(patch);
+    const {allowedProfileChange, ...fields} = patch.mcpAgent;
+    window.server = {...window.server, ...fields};
+    if (allowedProfileChange) {
+      const {profileId, allowed} = allowedProfileChange;
+      window.server.allowedProfileIds = allowed ? [...new Set([...window.server.allowedProfileIds, profileId])] : window.server.allowedProfileIds.filter(id => id !== profileId)
+    }
     const snapshot = {mcpAgent: {...window.server}}
     return window.hold ? new Promise((resolve, reject) => { window.finish = () => resolve(snapshot); window.fail = reject }) : Promise.resolve(snapshot)
   }
@@ -44,7 +54,7 @@ function Harness() {
   mcpAgentProfileSearch, setMcpAgentProfileSearch, agentSubTab, setAgentSubTab }
  window.controller = useAgentSettingsController({state})
  React.useEffect(() => api.onUiPreferencesChanged(preferences => setMcpAgentPreferences(preferences.mcpAgent)), [])
- return null
+ return <SettingsModalProvider value={{...state,...window.controller,t}}><AgentSettingsPanel /></SettingsModalProvider>
 }
 createRoot(document.getElementById('root')).render(<React.StrictMode><Harness /></React.StrictMode>)
 `
@@ -52,6 +62,7 @@ createRoot(document.getElementById('root')).render(<React.StrictMode><Harness />
   bundle: true,
   outfile: join(directory, 'bundle.js'),
   jsx: 'automatic',
+  loader: { '.svg': 'dataurl', '.ttf': 'dataurl', '.woff2': 'dataurl', '.png': 'dataurl' },
   logLevel: 'silent'
 })
 const browser = await chromium.launch({ headless: true, channel: process.env.PLAYWRIGHT_CHANNEL })
@@ -116,6 +127,26 @@ try {
     'read-only',
     'failed save without a newer event restores the previous value'
   )
+  await page.evaluate(() => {
+    window.hold = false
+    window.server.allowedProfileIds = ['profile', 'other']
+  })
+  await page.getByRole('checkbox', { name: /First profile/ }).uncheck()
+  await page.waitForFunction(() => window.calls.length === 5 && window.controller.mcpAgentOperation === null)
+  assert.deepEqual(await page.evaluate(() => window.calls[4]), {
+    mcpAgent: { allowedProfileChange: { profileId: 'profile', allowed: false } }
+  })
+  assert.deepEqual(
+    await page.evaluate(() => window.server.allowedProfileIds),
+    ['other'],
+    'removing one profile preserves an unseen concurrent selection'
+  )
+  await page.getByRole('checkbox', { name: /Second profile/ }).uncheck()
+  await page.waitForFunction(() => window.calls.length === 6 && window.controller.mcpAgentOperation === null)
+  assert.deepEqual(await page.evaluate(() => window.calls[5]), {
+    mcpAgent: { allowedProfileChange: { profileId: 'other', allowed: false } }
+  })
+  assert.deepEqual(await page.evaluate(() => window.server.allowedProfileIds), [])
   console.log('agent preference partial save passed')
 } finally {
   await browser.close()

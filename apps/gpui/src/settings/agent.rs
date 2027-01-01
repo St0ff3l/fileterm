@@ -170,20 +170,18 @@ impl Workspace {
     fn save_agent(
         &mut self,
         previous: &Value,
-        key: &'static str,
-        next: Value,
+        patch: Value,
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
         if !self.agent_page(self.settings.generation)
             || self.settings.pending()
             || previous != &self.store.preferences["mcpAgent"]
-            || previous[key] == next
         {
             return;
         }
         self.settings.draft["message"] = Value::Null;
-        if self.persist_preference(json!({"mcpAgent":{(key):next}}), w, cx) {
+        if self.persist_preference(json!({"mcpAgent":patch}), w, cx) {
             self.settings.draft["message"] =
                 tr(self.zh, "MCP / CLI 设置已保存", "MCP / CLI settings saved").into();
         } else if let Some(error) = self.error.take() {
@@ -233,10 +231,10 @@ impl Workspace {
                 warning,
                 w,
                 cx,
-                move |ws, w, cx| ws.save_agent(&previous, key, value.clone(), w, cx),
+                move |ws, w, cx| ws.save_agent(&previous, json!({(key):value}), w, cx),
             );
         } else {
-            self.save_agent(&previous, key, value, w, cx)
+            self.save_agent(&previous, json!({(key):value}), w, cx)
         }
     }
 
@@ -254,19 +252,18 @@ impl Workspace {
         {
             return;
         }
-        let mut ids = previous["allowedProfileIds"]
+        let selected = previous["allowedProfileIds"]
             .as_array()
-            .cloned()
-            .unwrap_or_default();
-        if ids.iter().any(|v| v == id) == checked {
+            .is_some_and(|ids| ids.iter().any(|value| value == id));
+        if selected == checked {
             return;
         }
-        if checked {
-            ids.push(id.into())
-        } else {
-            ids.retain(|v| v != id)
-        }
-        self.save_agent(&previous, "allowedProfileIds", ids.into(), w, cx);
+        self.save_agent(
+            &previous,
+            json!({"allowedProfileChange":{"profileId":id,"allowed":checked}}),
+            w,
+            cx,
+        );
     }
 
     fn agent_options<const N: usize>(

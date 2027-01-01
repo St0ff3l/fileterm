@@ -38,6 +38,7 @@ fn client_discovery_cancel_scope_and_isolated_preferences(cx: &mut gpui_kit::Tes
         view.update(cx,|ws,cx|{
             ws.page=Page::Settings;
             ws.store.profiles=vec![json!({"id":"a","name":"One","type":"ssh","host":"a.invalid","port":22})];
+            fileterm_lib::storage::write_json_array(&ws.store.app, "profiles.json", &ws.store.profiles).unwrap();
             ws.settings.select("agent");
             ws.set_preference(json!({"mcpAgent":{"connectionScope":"selected-connections","allowedProfileIds":[],"operationPolicy":"read-only"}}),w,cx);
             cx.notify();
@@ -233,6 +234,54 @@ fn reentering_agent_ignores_the_previous_library_and_launches_only_the_detected_
         assert!(view.read(cx).settings.draft["launched"].is_null());
         w.click("agent-launch-dsh", cx);
         assert_eq!(view.read(cx).settings.draft["launched"], true);
+    });
+    cx.run_until_parked();
+    crate::settings::tests::cleanup(root);
+}
+
+#[gpui_kit::test]
+fn profile_click_preserves_a_concurrent_grant_and_rejects_deleted_target(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    let (view, cx, root) = open_workspace(cx);
+    cx.update(|w, cx| {
+        view.update(cx, |ws, cx| {
+            ws.page = Page::Settings;
+            ws.store.profiles = vec![
+                json!({"id":"a","name":"First","type":"ssh","host":"a.invalid","port":22}),
+                json!({"id":"b","name":"Second","type":"ssh","host":"b.invalid","port":22}),
+            ];
+            fileterm_lib::storage::write_json_array(&ws.store.app, "profiles.json", &ws.store.profiles).unwrap();
+            ws.settings.select("agent");
+            ws.set_preference(json!({"mcpAgent":{"connectionScope":"selected-connections","allowedProfileIds":[]}}), w, cx);
+            cx.notify();
+        });
+        w.render_frame(cx);
+        view.update(cx, |ws, cx| {
+            let ticket = ws.settings.pending["agent"];
+            ws.agent_loaded(ticket, Some((json!({"clients":[],"filetermCommand":"fileterm"}), json!(ws.store.profiles))), cx);
+        });
+        w.render_frame(cx);
+        w.click(("agent-profile", 0usize), cx);
+        w.render_frame(cx);
+        view.update(cx, |ws, _| {
+            let app = ws.store.app.clone();
+            let prefs = fileterm_lib::commands::app_get_ui_preferences(app.clone()).unwrap();
+            assert_eq!(prefs.mcp_agent.allowed_profile_ids, ["a"]);
+            fileterm_lib::commands::app_set_ui_preferences(app, serde_json::from_value(json!({"mcpAgent":{"allowedProfileChange":{"profileId":"b","allowed":true}}})).unwrap()).unwrap();
+        });
+        w.click(("agent-profile", 0usize), cx);
+        w.render_frame(cx);
+        view.update(cx, |ws, cx| {
+            let app = ws.store.app.clone();
+            let prefs = fileterm_lib::commands::app_get_ui_preferences(app.clone()).unwrap();
+            assert_eq!(prefs.mcp_agent.allowed_profile_ids, ["b"]);
+            fileterm_lib::services::profile_ops::delete_profile(&app, "a").unwrap();
+            ws.toggle_agent_profile("a", true, w, cx);
+            let prefs = fileterm_lib::commands::app_get_ui_preferences(app).unwrap();
+            assert_eq!(prefs.mcp_agent.allowed_profile_ids, ["b"]);
+            assert!(ws.settings.draft["message"].is_string());
+        });
     });
     cx.run_until_parked();
     crate::settings::tests::cleanup(root);

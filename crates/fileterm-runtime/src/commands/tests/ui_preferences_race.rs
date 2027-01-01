@@ -170,3 +170,128 @@ fn separate_processes_preserve_distinct_preference_updates() {
     );
     std::fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn independent_profile_toggles_merge_and_deleted_profiles_cannot_be_reauthorized() {
+    let root =
+        std::env::temp_dir().join(format!("fileterm-agent-profiles-{}", uuid::Uuid::new_v4()));
+    let app = AppHandle::from_web(StandaloneRuntime::new(
+        root.clone(),
+        root.clone(),
+        root.clone(),
+    ));
+    let profiles = [
+        serde_json::json!({"id":"a","name":"A","type":"ssh"}),
+        serde_json::json!({"id":"b","name":"B","type":"ssh"}),
+    ];
+    crate::storage::write_json_array(&app, "profiles.json", &profiles).unwrap();
+    app_set_ui_preferences(app.clone(), serde_json::from_value(serde_json::json!({"mcpAgent":{"connectionScope":"selected-connections","allowedProfileIds":[]}})).unwrap()).unwrap();
+    let start = Arc::new(Barrier::new(3));
+    let workers: Vec<_> = ["a", "b"].into_iter().map(|id| {
+        let app = app.clone();
+        let start = start.clone();
+        std::thread::spawn(move || {
+            start.wait();
+            app_set_ui_preferences(app, serde_json::from_value(serde_json::json!({"mcpAgent":{"allowedProfileChange":{"profileId":id,"allowed":true}}})).unwrap()).unwrap();
+        })
+    }).collect();
+    start.wait();
+    for worker in workers {
+        worker.join().unwrap();
+    }
+    let mut ids = app_get_ui_preferences(app.clone())
+        .unwrap()
+        .mcp_agent
+        .allowed_profile_ids;
+    ids.sort();
+    assert_eq!(ids, ["a", "b"]);
+    crate::services::profile_ops::delete_profile(&app, "a").unwrap();
+    crate::commands::clear_deleted_profile_from_mcp_policy(&app, "a").unwrap();
+    assert!(app_set_ui_preferences(app.clone(), serde_json::from_value(serde_json::json!({"mcpAgent":{"allowedProfileChange":{"profileId":"a","allowed":true}}})).unwrap()).is_err());
+    assert_eq!(
+        app_get_ui_preferences(app)
+            .unwrap()
+            .mcp_agent
+            .allowed_profile_ids,
+        ["b"]
+    );
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn deleting_and_authorizing_the_same_profile_never_leaves_a_stale_grant() {
+    let root = std::env::temp_dir().join(format!(
+        "fileterm-agent-delete-race-{}",
+        uuid::Uuid::new_v4()
+    ));
+    let app = AppHandle::from_web(StandaloneRuntime::new(
+        root.clone(),
+        root.clone(),
+        root.clone(),
+    ));
+    for _ in 0..20 {
+        crate::storage::write_json_array(
+            &app,
+            "profiles.json",
+            &[serde_json::json!({"id":"a","name":"A","type":"ssh"})],
+        )
+        .unwrap();
+        app_set_ui_preferences(app.clone(), serde_json::from_value(serde_json::json!({"mcpAgent":{"connectionScope":"selected-connections","allowedProfileIds":[]}})).unwrap()).unwrap();
+        let start = Arc::new(Barrier::new(3));
+        let delete_app = app.clone();
+        let delete_start = start.clone();
+        let delete = std::thread::spawn(move || {
+            delete_start.wait();
+            crate::services::profile_ops::delete_profile(&delete_app, "a").unwrap();
+            crate::commands::clear_deleted_profile_from_mcp_policy(&delete_app, "a").unwrap();
+        });
+        let grant_app = app.clone();
+        let grant_start = start.clone();
+        let grant = std::thread::spawn(move || {
+            grant_start.wait();
+            app_set_ui_preferences(grant_app, serde_json::from_value(serde_json::json!({"mcpAgent":{"allowedProfileChange":{"profileId":"a","allowed":true}}})).unwrap())
+        });
+        start.wait();
+        delete.join().unwrap();
+        let _ = grant.join().unwrap();
+        assert!(!app_get_ui_preferences(app.clone())
+            .unwrap()
+            .mcp_agent
+            .allowed_profile_ids
+            .contains(&"a".to_string()));
+    }
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn agent_profile_delta_rejects_invalid_or_ambiguous_requests() {
+    let root = std::env::temp_dir().join(format!(
+        "fileterm-agent-validation-{}",
+        uuid::Uuid::new_v4()
+    ));
+    let app = AppHandle::from_web(StandaloneRuntime::new(
+        root.clone(),
+        root.clone(),
+        root.clone(),
+    ));
+    crate::storage::write_json_array(
+        &app,
+        "profiles.json",
+        &[serde_json::json!({"id":"a","name":"A","type":"ssh"})],
+    )
+    .unwrap();
+    for patch in [
+        serde_json::json!({"mcpAgent":{"allowedProfileChange":{"profileId":" a","allowed":true}}}),
+        serde_json::json!({"mcpAgent":{"allowedProfileChange":{"profileId":"missing","allowed":true}}}),
+        serde_json::json!({"mcpAgent":{"allowedProfileIds":[],"allowedProfileChange":{"profileId":"a","allowed":true}}}),
+        serde_json::json!({"mcpAgent":{"connectionScope":"all-saved-connections","allowedProfileChange":{"profileId":"a","allowed":true}}}),
+    ] {
+        assert!(
+            app_set_ui_preferences(app.clone(), serde_json::from_value(patch).unwrap()).is_err()
+        );
+    }
+    let prefs = app_get_ui_preferences(app).unwrap();
+    assert_eq!(prefs.mcp_agent.connection_scope, "selected-connections");
+    assert!(prefs.mcp_agent.allowed_profile_ids.is_empty());
+    std::fs::remove_dir_all(root).unwrap();
+}

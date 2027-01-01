@@ -56,4 +56,10 @@ Tauri 的 [面板](../../../apps/tauri/src/renderer/features/settings/settings-m
 
 [共享偏好写入](../../../crates/fileterm-runtime/src/commands/ui_preferences_commands.rs)与[删除连接时清理授权](../../../crates/fileterm-runtime/src/commands/profile_commands.rs)现在复用独立文件锁，锁内完成读取、合并、原子替换和广播，避免并发丢失及读取半截文件。共享后端为 Tauri、GPUI 和 Web 提供相同持久化行为；各端默认数据目录仍独立。多个进程共用目录时文件锁保护写入，但事件仍只在各自进程内广播。
 
-[运行时测试](../../../crates/fileterm-runtime/src/commands/tests/ui_preferences_race.rs)在隔离目录并发修改范围与策略，以及同时删除授权连接和修改策略，核对最终文件与最后的广播，并使用两个独立进程并发写入不同字段。修复前第一项可复现丢失；[浏览器回归](../../../apps/tauri/tests/browser/agent-preferences-concurrency.mjs)覆盖旧快照提交、迟到成功和失败回执。均使用合成偏好，不触碰真实连接或授权。同一授权列表由不同窗口同时编辑时仍按最后一次保存为准，未合并各自的勾选；三端原生多窗口及跨进程事件刷新仍待实机验证。
+[运行时测试](../../../crates/fileterm-runtime/src/commands/tests/ui_preferences_race.rs)在隔离目录并发修改范围与策略，以及同时删除授权连接和修改策略，核对最终文件与最后的广播，并使用两个独立进程并发写入不同字段。修复前第一项可复现丢失；[浏览器回归](../../../apps/tauri/tests/browser/agent-preferences-concurrency.mjs)覆盖旧快照提交、迟到成功和失败回执。均使用合成偏好，不触碰真实连接或授权。本批时同一授权列表并发编辑仍可能覆盖，后续修复见第 108 批；三端原生多窗口及跨进程事件刷新仍待实机验证。
+
+## 第 108 批：同一授权列表的并发勾选
+
+Tauri 和 GPUI 的连接复选框现在通过共享偏好命令提交单个连接的勾选或取消，锁内基于最新列表合并，不再提交旧列表。已有整表输入继续兼容。新增授权前核对连接仍在本机库中且指定连接范围仍生效；无效 ID、混合整表和单项更新、达到上限或连接已删除时返回错误。删除连接与迟到授权交错时，删除清理与偏好修改使用同一锁，避免留下无效授权。
+
+[运行时回归](../../../crates/fileterm-runtime/src/commands/tests/ui_preferences_race.rs)覆盖并发勾选、删除与授权竞争、失效 ID 和输入冲突；[Tauri 浏览器回归](../../../apps/tauri/tests/browser/agent-preferences-concurrency.mjs)点击真实复选框，模拟其他窗口先授权另一条连接；[GPUI 窗口测试](../../../apps/gpui/src/settings/agent/tests.rs)点击实际控件，检查并发授权保留及删除后的迟到勾选。均使用隔离目录和合成连接。[双端预览](../region-previews/index.html?client=compare&q=settings-agent-profiles)沿用相同界面并更新操作说明。跨进程实时广播、三端原生窗口与实际客户端授权尚未实测。

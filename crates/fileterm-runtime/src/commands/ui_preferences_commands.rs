@@ -267,8 +267,46 @@ pub fn app_set_ui_preferences(
         if let Some(operation_policy) = mcp_agent.operation_policy {
             preferences.mcp_agent.operation_policy = operation_policy;
         }
+        if mcp_agent.allowed_profile_ids.is_some() && mcp_agent.allowed_profile_change.is_some() {
+            return Err(AppError::Command(
+                "Conflicting agent profile updates".into(),
+            ));
+        }
         if let Some(allowed_profile_ids) = mcp_agent.allowed_profile_ids {
             preferences.mcp_agent.allowed_profile_ids = allowed_profile_ids;
+        }
+        if let Some(change) = mcp_agent.allowed_profile_change {
+            let id = change.profile_id.as_str();
+            if id.is_empty()
+                || id.trim() != id
+                || id.len() > 256
+                || id.chars().any(char::is_control)
+            {
+                return Err(AppError::Command("Invalid agent profile ID".into()));
+            }
+            if preferences.mcp_agent.connection_scope != "selected-connections" {
+                return Err(AppError::Command(
+                    "Selected connection scope is no longer active".into(),
+                ));
+            }
+            let ids = &mut preferences.mcp_agent.allowed_profile_ids;
+            if change.allowed {
+                let profiles = read_json_array(&app, "profiles.json")?;
+                if !profiles
+                    .iter()
+                    .any(|profile| profile["id"].as_str() == Some(id))
+                {
+                    return Err(AppError::Command("Connection no longer exists".into()));
+                }
+                if !ids.iter().any(|existing| existing == id) {
+                    if ids.len() >= 256 {
+                        return Err(AppError::Command("Too many authorized connections".into()));
+                    }
+                    ids.push(id.to_string());
+                }
+            } else {
+                ids.retain(|existing| existing != id);
+            }
         }
     }
     if let Some(overview_show_stats) = input.overview_show_stats {

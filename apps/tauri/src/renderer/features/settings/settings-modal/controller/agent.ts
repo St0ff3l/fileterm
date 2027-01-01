@@ -108,11 +108,20 @@ export function useAgentSettingsController({
     ) {
       return
     }
+    const { allowedProfileIds, ...otherFields } = patch
+    const added = allowedProfileIds?.filter((id) => !previousPreferences.allowedProfileIds.includes(id)) ?? []
+    const removed = allowedProfileIds
+      ? previousPreferences.allowedProfileIds.filter((id) => !allowedProfileIds.includes(id))
+      : []
+    const input =
+      added.length + removed.length === 1
+        ? { ...otherFields, allowedProfileChange: { profileId: added[0] ?? removed[0], allowed: added.length === 1 } }
+        : patch
     setMcpAgentPreferences(nextPreferences)
     setMcpAgentMessage(null)
     setMcpAgentOperation('save')
     void desktopApi
-      .setUiPreferences({ mcpAgent: patch })
+      .setUiPreferences({ mcpAgent: input })
       .then((preferences) => {
         if (preferencesRevision.current === saveRevision) {
           setMcpAgentPreferences({ ...DEFAULT_MCP_AGENT_PREFERENCES, ...preferences.mcpAgent })
