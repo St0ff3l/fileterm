@@ -620,6 +620,7 @@ export function AppMainWorkspace({ model }: { model: AppViewModel }) {
               data-nav-direction={workspaceNavDirection}
             >
               <KeepAliveWorkspaceStage
+                serialInteractionsAllowed={!sessionSecurity.isLocked}
                 serverManagement={isServerManagementMode ? serverManagementNavigation : undefined}
                 onApplySnapshot={shell.applySnapshot}
                 activeLocalTab={activeLocalTab}

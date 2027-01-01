@@ -1,3 +1,4 @@
+import { SerialQuickSendPanel } from '../../../src/renderer/features/serial/serial-quick-send-panel'
 import React from 'react'
 import { DropdownSelect } from '../../../src/renderer/components/common/dropdown-select/dropdown-select'
 import { DesktopPreview } from './desktop-preview'
@@ -828,6 +829,12 @@ function renderContent(id, theme) {
     return settings(theme, 'agent', false, { mcpAgent })
   }
   if (id.startsWith('settings-ai')) return settings(theme, 'ai')
+  if (id === 'serial-quick-loop')
+    return (
+      <div className="serial-toolbar" style={{ width: 900, padding: 8 }}>
+        <SerialQuickSendPanel profileId="preview" tabId="preview" revision="preview" connected />
+      </div>
+    )
   if (id === 'error-dialog')
     return (
       <ErrorBoundary key={id}>
@@ -1301,6 +1308,7 @@ window.renderPreview = (id, mode, shape) => {
       resetSecurityBackupPassword: rejectOrWait
     }
   }
+  if (id === 'serial-quick-loop') window.fileterm = { ...window.fileterm, writeTerminal: () => new Promise(() => {}) }
   if (window.fileterm?.platform === 'darwin') document.documentElement.dataset.platform = 'darwin'
   else delete document.documentElement.dataset.platform
   applyThemeVariables(theme, createDefaultThemeConfig(mode === 'light' ? 'light' : 'dark'))

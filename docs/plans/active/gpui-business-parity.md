@@ -2,6 +2,8 @@
 
 ## 2027-01-02 深层入口复核
 
+第 100 批核对[串口快捷发送循环](../../quality/gpui-parity/serial-quick-lifecycle.md)的收起、后台、锁屏及延迟回执。
+
 第 99 批检查[网络采样范围](../../quality/gpui-parity/network-scope.md)，覆盖权限、会话代次和旧请求交错。
 
 第 96 批跟踪代理编辑器测试目标。核对 Tauri、GPUI、Web 到共享服务的参数、握手和目标连接，使用本地模拟代理验证，再补双端预览与未验证项。

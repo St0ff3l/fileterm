@@ -397,6 +397,7 @@ test('switching SVN tabs keeps both workspaces mounted with their own profile, s
       if (name === '../common/table-column-layout/table-column-layout')
         return { TableColumnLayoutProvider: ({ children }) => children }
       if (name === '../svn/svn-workspace') return { SvnWorkspace: 'SVN' }
+      if (name === '../serial/serial-quick-activity') return { SerialQuickActivityContext: ({ children }) => children }
       return {}
     }
   })

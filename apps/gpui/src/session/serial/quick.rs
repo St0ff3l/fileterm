@@ -479,6 +479,72 @@ mod tests {
     use gpui_kit::test::TestWindowExt;
     use serde_json::{Value, json};
     use std::time::Duration;
+    #[cfg(target_os = "macos")]
+    #[test]
+    #[ignore = "renders serial quick-send loop with Metal"]
+    fn mac_region_preview_serial_quick_loop() {
+        use crate::visual::region_previews::render_regions;
+        render_regions(Some(|app, view, dir| {
+            let main = app.update(|cx| view.read(cx).main_window);
+            app.simulate_window_scale_factor_change(main, 1.25);
+            app.update_window(main, |_, w, cx| {
+                let id = "terminal-demo";
+                view.update(cx, |ws, cx| {
+                    let mut snapshot: Value =
+                        serde_json::from_str(include_str!("../fixture.json")).unwrap();
+                    snapshot["tabs"][0]["sessionType"] = "serial".into();
+                    snapshot["tabs"][0]["layout"] = "terminal".into();
+                    snapshot["sessions"][id]["aiSessionRevision"] = "preview".into();
+                    snapshot["sessions"][id]["connected"] = true.into();
+                    ws.sessions.apply(snapshot, cx);
+                    ws.sessions.active = Some(id.into());
+                    ws.sessions.panel(id).lines.poll = Some(gpui_kit::Task::ready(()));
+                    cx.notify();
+                });
+                w.render_frame(cx);
+                w.click("serial-quick", cx);
+                view.update(cx, |ws, cx| {
+                    let quick = ws.sessions.serial[id].quick.as_ref().unwrap();
+                    quick
+                        .draft
+                        .update(cx, |draft, cx| draft.set_value("hello", w, cx));
+                });
+                w.render_frame(cx);
+            })
+            .unwrap();
+            app.run_until_parked();
+            app.update_window(main, |_, w, cx| {
+                let id = "terminal-demo";
+                w.render_frame(cx);
+                w.click("quick-loop", cx);
+                w.render_frame(cx);
+                assert!(
+                    view.read(cx).sessions.serial[id]
+                        .quick
+                        .as_ref()
+                        .unwrap()
+                        .looping
+                );
+                let region = w.find("terminal-area").bounds();
+                let header = w.find("serial-quick").bounds();
+                let last = w.find("quick-loop").bounds();
+                let scale = |value| (f32::from(value) * 1.25).round() as u32;
+                let image = w.render_to_image().unwrap();
+                image::imageops::crop_imm(
+                    &image,
+                    scale(region.left()),
+                    scale(header.top()),
+                    scale(region.right()) - scale(region.left()),
+                    scale(last.bottom() + gpui_kit::px(8.)) - scale(header.top()),
+                )
+                .to_image()
+                .save(dir.join("serial-quick-loop.png"))
+                .unwrap();
+            })
+            .unwrap();
+        }));
+    }
+
     #[test]
     fn profile_local_macros_and_history() {
         let (store, root) = crate::visual::fixture();

@@ -1,5 +1,6 @@
 import { AlignedLabel } from '../../components/common/icon-label/icon-label'
-import { useEffect, useRef, useState } from 'react'
+import { use, useEffect, useRef, useState } from 'react'
+import { SerialQuickActivityContext } from './serial-quick-activity'
 import { AppIcon } from '../common/app-icon'
 import { SelectionControl } from '../common/selection-control'
 import { localizeSerialTerminalText, t } from '../../i18n'
@@ -64,7 +65,16 @@ export function SerialQuickSendPanel({
   const [loopRevision, setLoopRevision] = useState<string>()
   const looping = revision !== undefined && loopRevision === revision
   const [message, setMessage] = useState<string | null>(null)
-  const loopWriteInFlight = useRef(false)
+  const loopWriteInFlight = useRef(new Set<string>())
+  const loopEpoch = useRef(0)
+  const stopLoop = () => {
+    loopEpoch.current += 1
+    setLoopRevision(undefined)
+  }
+  const active = use(SerialQuickActivityContext)
+  const panel = useRef<HTMLDetailsElement>(null)
+  const current = useRef({ active, connected, tabId, revision })
+  current.current = { active, connected, tabId, revision }
 
   useEffect(() => {
     setMacros(loadMacros(profileId))
@@ -74,35 +84,60 @@ export function SerialQuickSendPanel({
   }, [profileId])
 
   useEffect(() => {
-    if (!connected) {
+    if (!connected || !active) {
       // A reconnect must never silently resume a macro that was running on a
       // different serial session. Require an explicit user action after the
       // port is available again.
       setLoopRevision(undefined)
-      loopWriteInFlight.current = false
     }
-  }, [connected])
+  }, [connected, active])
 
   useEffect(() => {
     const writeTerminal = window.fileterm?.writeTerminal
-    if (!looping || !connected || !draft.trim() || !writeTerminal) return
+    if (!looping || !connected || !active || !draft.trim() || !writeTerminal) return
+    let cancelled = false
+    const target = JSON.stringify([tabId, revision])
+    const epoch = loopEpoch.current
     const timer = window.setInterval(
       () => {
-        if (loopWriteInFlight.current) return
-        loopWriteInFlight.current = true
+        const state = current.current
+        if (
+          !state.active ||
+          !state.connected ||
+          state.tabId !== tabId ||
+          state.revision !== revision ||
+          !panel.current?.open
+        )
+          return
+        if (loopWriteInFlight.current.has(target)) return
+        loopWriteInFlight.current.add(target)
         void writeTerminal(tabId, appendNewline ? `${draft}\r` : draft, undefined, revision)
           .catch((error) => {
+            const state = current.current
+            if (
+              cancelled ||
+              loopEpoch.current !== epoch ||
+              !state.active ||
+              !state.connected ||
+              state.tabId !== tabId ||
+              state.revision !== revision ||
+              !panel.current?.open
+            )
+              return
             setMessage(localizeSerialTerminalText(String(error)))
             setLoopRevision(undefined)
           })
           .finally(() => {
-            loopWriteInFlight.current = false
+            loopWriteInFlight.current.delete(target)
           })
       },
       Math.min(3_600_000, Math.max(50, loopInterval))
     )
-    return () => window.clearInterval(timer)
-  }, [appendNewline, connected, draft, loopInterval, looping, revision, tabId])
+    return () => {
+      cancelled = true
+      window.clearInterval(timer)
+    }
+  }, [active, appendNewline, connected, draft, loopInterval, looping, revision, tabId])
 
   const send = async (value: string) => {
     if (!connected || !window.fileterm?.writeTerminal || !value) return
@@ -142,7 +177,13 @@ export function SerialQuickSendPanel({
   }
 
   return (
-    <details className="serial-quick-panel">
+    <details
+      ref={panel}
+      className="serial-quick-panel"
+      onToggle={(event) => {
+        if (!event.currentTarget.open) stopLoop()
+      }}
+    >
       <summary>
         <AlignedLabel>{t.serialQuickSend}</AlignedLabel>
       </summary>
@@ -225,11 +266,17 @@ export function SerialQuickSendPanel({
             />
           </label>
           {looping ? (
-            <button type="button" onClick={() => setLoopRevision(undefined)}>
+            <button type="button" onClick={stopLoop}>
               <AlignedLabel alignTo="button">{t.serialQuickSendLoopStop}</AlignedLabel>
             </button>
           ) : (
-            <button disabled={!connected || !draft} type="button" onClick={() => setLoopRevision(revision)}>
+            <button
+              disabled={!active || !connected || !draft}
+              type="button"
+              onClick={() => {
+                if (active) setLoopRevision(revision)
+              }}
+            >
               <AppIcon name="play" size={12} />
               <AlignedLabel alignTo="button">{t.serialQuickSendLoopStart}</AlignedLabel>
             </button>

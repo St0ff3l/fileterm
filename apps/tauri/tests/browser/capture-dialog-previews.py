@@ -597,6 +597,11 @@ with sync_playwright() as playwright:
                 page.evaluate("async () => { await document.fonts.ready; return true; }")
                 page.wait_for_timeout(100)
 
+                if case_id == "serial-quick-loop":
+                    page.locator(".serial-quick-panel summary").click()
+                    page.locator(".serial-quick-panel__compose input").first.fill("hello")
+                    page.locator(".serial-quick-panel__loop button").click()
+                    assert page.locator(".serial-quick-panel__compose input").first.is_disabled()
                 if case_id == "proxy-test-target":
                     page.locator(".proxy-edit-modal .ssh-modal-nav button").nth(2).click()
                     page.locator(".proxy-edit-modal input[placeholder*='github.com']").fill("example.test:443")
