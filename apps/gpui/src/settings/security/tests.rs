@@ -371,3 +371,75 @@ fn mac_security_reset_previews() {
         }
     }));
 }
+
+#[gpui_kit::test]
+fn password_removal_is_ordered_with_lock(cx: &mut gpui_kit::TestAppContext) {
+    use fileterm_lib::commands;
+    cx.executor().allow_parking();
+    for (lock_first, password) in [(true, "fixture"), (false, "wrong"), (false, "fixture")] {
+        let (view, cx, root) = open_workspace(cx);
+        let app = cx.update(|_, cx| view.read(cx).store.app.clone());
+        let saved = commands::app_set_security_settings(
+            app.clone(),
+            serde_json::from_value(json!({"lockPassword":"fixture","lockEnabled":true})).unwrap(),
+        )
+        .unwrap();
+        cx.update(|w, cx| {
+            view.update(cx, |ws, cx| {
+                ws.page = Page::Settings;
+                ws.settings.select("security");
+                ws.apply_security_flags(&saved);
+                ws.settings.draft = json!(saved);
+                let change = Change::Remove;
+                let op = mutation(
+                    change,
+                    &ws.settings.draft,
+                    [password.into(), String::new(), String::new()],
+                    false,
+                )
+                .unwrap();
+                let ticket = ws.settings.begin(change.name()).unwrap();
+                ws.run_security(ticket, change, op, cx);
+                if lock_first {
+                    ws.lock(w, cx);
+                    assert!(ws.store.locked);
+                }
+            });
+        });
+        let retained = lock_first || password == "wrong";
+        if !retained {
+            // The worker has committed, but the dialog is still waiting for its reply.
+            crate::visual::run_until(&view, cx, std::time::Duration::from_secs(10), |_, cx| {
+                let settings = &view.read(cx).settings;
+                let removal = settings.removal.as_ref().unwrap();
+                matches!(*removal.0.lock().unwrap(), super::RemovalState::Removed)
+            });
+            cx.update(|w, cx| {
+                view.update(cx, |ws, cx| {
+                    assert!(ws.settings.pending());
+                    ws.lock(w, cx);
+                    assert!(!ws.store.locked && !ws.store.has_lock_password);
+                });
+            });
+        }
+        let start = std::time::Instant::now();
+        while cx.update(|_, cx| view.read(cx).settings.pending.contains_key("security")) {
+            assert!(start.elapsed().as_secs() < 10);
+            cx.run_until_parked();
+            cx.executor()
+                .advance_clock(std::time::Duration::from_millis(400));
+        }
+        assert_eq!(
+            commands::app_verify_security_password(app, "fixture".into()).unwrap(),
+            retained
+        );
+        cx.update(|w, cx| {
+            view.update(cx, |ws, cx| {
+                assert_eq!(ws.store.has_lock_password, retained);
+                ws.lock(w, cx);
+                assert_eq!(ws.store.locked, retained);
+            });
+        });
+        crate::settings::tests::cleanup(root);
+    }
+}

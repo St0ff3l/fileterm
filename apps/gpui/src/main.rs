@@ -458,7 +458,8 @@ impl Workspace {
     }
 
     fn lock(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.store.has_lock_password || self.store.locked {
+        if !self.store.has_lock_password || self.store.locked || self.password_removed_before_lock()
+        {
             return;
         }
         self.lock_ui.clear_error();

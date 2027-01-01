@@ -72,4 +72,10 @@ services/updates.rs 的 primary_update_mode 对独立运行时区分 Windows 便
 
 [隔离库回归](../../../apps/gpui/src/store.rs) 在启动锁定后将“永不”改为 3 分钟。修复前解锁后读到 0。现在 verify_unlock 在密码核验成功后读取公开配置，只有接收连接库成功才恢复新的计时值。错误密码仍看不到连接，锁定期间不回填设置草稿。此分支没有新增界面。
 
-单列风险：已验证的移除主密码写入若与锁屏重叠，Tauri 会在收到无密码状态时退出锁定，GPUI 不允许通知解除锁定。若磁盘上已无密码，当前会话无法凭原密码解锁。尚未实机复现该时序，不能用公开事件替代身份验证。
+## 第 71 批 · 7.08 与 8.02 移除密码和锁屏重叠
+
+[Tauri](../../../apps/tauri/src/renderer/hooks/use-session-security.ts) 在收到无主密码配置后退出锁定。GPUI 不允许公开通知解锁。[安全设置提交](../../../apps/gpui/src/settings/security.rs)调用[本地运行时](../../../crates/fileterm-runtime/src/services/security.rs)验证当前密码并写入，提交反馈至少显示 360 毫秒。修复前在提交后立即锁定，隔离库复现工作区已锁定、原密码却不再有效。
+
+[锁屏入口](../../../apps/gpui/src/main.rs)和本次删除共用互斥状态。先锁屏则取消尚未执行的删除。写入已开始时锁屏会等待本地命令结束，不等界面反馈。只有本次命令确认已无密码才跳过锁屏，错误密码仍能锁屏。已锁定的工作区不由迟到响应解锁。
+
+[隔离测试](../../../apps/gpui/src/settings/security/tests.rs) password_removal_is_ordered_with_lock 覆盖先锁定、错误密码、删除成功后反馈前锁定，直接验证磁盘密码与锁定状态。[提交中](../region-previews/index.html?client=compare&q=settings-security-remove-busy)和[锁屏](../region-previews/index.html?client=compare&q=security-lock-focused)复用现有画面。未验证慢盘下的等待时长和多进程同时改密。

@@ -36,6 +36,17 @@ impl Change {
 struct ResetReply(Ticket, Option<&'static str>);
 impl EventEmitter<ResetReply> for Workspace {}
 
+#[derive(Default)]
+pub(super) struct Removal(std::sync::Arc<std::sync::Mutex<RemovalState>>);
+
+#[derive(Default)]
+enum RemovalState {
+    #[default]
+    Pending,
+    Cancelled,
+    Removed,
+}
+
 enum Mutation {
     Save(SecuritySettingsInput),
     ResetBackup,
@@ -323,17 +334,43 @@ impl Workspace {
         if cfg!(test) {
             return;
         }
+        self.run_security(ticket, change, op, cx);
+    }
+
+    fn run_security(
+        &mut self,
+        ticket: Ticket,
+        change: Change,
+        op: Mutation,
+        cx: &mut Context<Self>,
+    ) {
         let app = self.store.app.clone();
         let started = std::time::Instant::now();
-        let job = self.store.runtime.spawn_blocking(move || match op {
-            Mutation::Save(input) => commands::app_set_security_settings(app, input),
-            Mutation::ResetBackup => commands::app_reset_security_backup_password(app),
-        });
+        let runtime = self.store.runtime.handle().clone();
+        let removal = (change == Change::Remove)
+            .then(|| self.settings.removal.insert(Removal::default()).0.clone());
         cx.spawn(async move |view, cx| {
-            let reply = job
+            let reply = runtime
+                .spawn_blocking(move || {
+                    let mut state = removal
+                        .as_ref()
+                        .map(|m| m.lock().unwrap_or_else(|e| e.into_inner()));
+                    if matches!(state.as_deref(), Some(RemovalState::Cancelled)) {
+                        return Err(String::new());
+                    }
+                    let result = match op {
+                        Mutation::Save(input) => commands::app_set_security_settings(app, input),
+                        Mutation::ResetBackup => commands::app_reset_security_backup_password(app),
+                    };
+                    if let Some(state) = state.as_mut()
+                        && result.as_ref().is_ok_and(|flags| !flags.has_lock_password)
+                    {
+                        **state = RemovalState::Removed;
+                    }
+                    result.map_err(|e| e.to_string())
+                })
                 .await
-                .map_err(|_| String::new())
-                .and_then(|r| r.map_err(|e| e.to_string()));
+                .unwrap_or_else(|_| Err(String::new()));
             if let Some(wait) = std::time::Duration::from_millis(360).checked_sub(started.elapsed())
             {
                 cx.background_executor().timer(wait).await;
@@ -342,6 +379,21 @@ impl Workspace {
         })
         .detach();
     }
+    // Only a concurrent local removal can invalidate the password before its UI reply.
+    pub(crate) fn password_removed_before_lock(&mut self) -> bool {
+        let Some(removal) = &self.settings.removal else {
+            return false;
+        };
+        let mut state = removal.0.lock().unwrap_or_else(|e| e.into_inner());
+        if matches!(*state, RemovalState::Removed) {
+            self.store.has_lock_password = false;
+            self.store.idle_lock_minutes = 0;
+            return true;
+        }
+        *state = RemovalState::Cancelled;
+        false
+    }
+
     fn security_reply(
         &mut self,
         ticket: Ticket,
@@ -353,6 +405,7 @@ impl Workspace {
         {
             return;
         }
+        self.settings.removal = None;
         let current = self.settings.release(ticket);
         cx.notify();
         if self.store.locked {

@@ -162,6 +162,7 @@ struct Ticket {
 pub(crate) struct Settings {
     pending: HashMap<&'static str, Ticket>,
     sequence: u64,
+    removal: Option<security::Removal>,
     focus_backup: bool,
     tab_focus: HashMap<&'static str, FocusHandle>,
     tab: &'static str,
@@ -206,6 +207,7 @@ impl Settings {
         Self {
             pending: HashMap::new(),
             sequence: 0,
+            removal: None,
             focus_backup: false,
             tab_focus: TABS
                 .iter()
