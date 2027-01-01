@@ -267,11 +267,45 @@ async fn only_changed_entries_are_written_and_failed_batches_are_retryable() {
     assert!(task_for(&fixture.app(), "job").await.is_err());
 }
 
-#[tokio::test]
-async fn migrated_downloads_and_upload_use_actual_checkpoints_after_restart() {
+async fn transfer_worker(
+    app: &AppHandle,
+    endpoint: &str,
+) -> tokio::sync::mpsc::Receiver<WorkerCmd> {
     use crate::services::workspace::{
         ConnectionCapabilities, WorkspaceState, WorkspaceTab, WorkspaceTabStatus,
     };
+    let state = app.state::<WorkspaceState>();
+    state.tabs.write().await.push(WorkspaceTab {
+        id: "new-tab".into(),
+        profile_id: "fixture-profile".into(),
+        session_type: "sftp".into(),
+        title: "fixture".into(),
+        layout: "file-only".into(),
+        status: WorkspaceTabStatus::Connected,
+        is_background: false,
+        source: None,
+        pane_root: None,
+        pane_root_tab_id: None,
+    });
+    let mut session: crate::services::SessionSnapshot = serde_json::from_value(json!({
+        "profileId":"fixture-profile","aiSessionRevision":"1","accessHost":"fixture:22",
+        "summary":"fixture","terminalTranscript":"","remotePath":"/","followShellCwd":false,
+        "remoteFilesLoading":false,"remoteFiles":[],"fileAccessMode":"user","hasReusableSudoAuth":false,
+        "connected":true,"capabilities":ConnectionCapabilities::for_session_type("sftp")
+    })).unwrap();
+    session.transfer_endpoint = Some(endpoint.into());
+    state
+        .sessions
+        .write()
+        .await
+        .insert("new-tab".into(), session);
+    let (tx, rx) = tokio::sync::mpsc::channel(4);
+    state.workers.write().await.insert("new-tab".into(), tx);
+    rx
+}
+
+#[tokio::test]
+async fn migrated_downloads_and_upload_use_actual_checkpoints_after_restart() {
     use crate::sessions::TransferFileStat;
     use std::io::Write;
     let fixture = Fixture::new();
@@ -312,33 +346,8 @@ async fn migrated_downloads_and_upload_use_actual_checkpoints_after_restart() {
     assert!(initial[0].manifest.as_ref().unwrap().files.is_empty());
     assert_eq!(fs::read(&partial).unwrap(), b"abc");
     let app = fixture.app();
-    let state = app.state::<WorkspaceState>();
-    state.tabs.write().await.push(WorkspaceTab {
-        id: "new-tab".into(),
-        profile_id: "fixture-profile".into(),
-        session_type: "sftp".into(),
-        title: "fixture".into(),
-        layout: "file-only".into(),
-        status: WorkspaceTabStatus::Connected,
-        is_background: false,
-        source: None,
-        pane_root: None,
-        pane_root_tab_id: None,
-    });
-    let mut session: crate::services::SessionSnapshot = serde_json::from_value(json!({
-        "profileId":"fixture-profile","aiSessionRevision":"1","accessHost":"fixture:22",
-        "summary":"fixture","terminalTranscript":"","remotePath":"/","followShellCwd":false,
-        "remoteFilesLoading":false,"remoteFiles":[],"fileAccessMode":"user","hasReusableSudoAuth":false,
-        "connected":true,"capabilities":ConnectionCapabilities::for_session_type("sftp")
-    })).unwrap();
-    session.transfer_endpoint = Some("other-endpoint".into());
-    state
-        .sessions
-        .write()
-        .await
-        .insert("new-tab".into(), session);
-    let (tx, mut rx) = tokio::sync::mpsc::channel(4);
-    state.workers.write().await.insert("new-tab".into(), tx);
+    let state = app.state::<crate::services::workspace::WorkspaceState>();
+    let mut rx = transfer_worker(&app, "other-endpoint").await;
     // A cold resume must not wait on the lifecycle lock held by startup cleanup.
     let mismatch = tokio::time::timeout(Duration::from_secs(3), resume(&app, "job".into()))
         .await
@@ -771,4 +780,117 @@ async fn out_of_range_legacy_integers_do_not_block_existing_or_valid_new_tasks()
     );
     fixture.legacy(3, json!([folder(&fixture.0)]));
     assert_eq!(list(&fixture.app()).await.unwrap().len(), 3);
+}
+
+#[tokio::test]
+async fn quit_checkpoint_retries_failed_writes_and_guards_restart() {
+    let fixture = Fixture::new();
+    let app = fixture.app();
+    ensure_loaded(&app).await.unwrap();
+    let state = app.state::<crate::services::workspace::WorkspaceState>();
+    let partial = fixture.0.join("documents/部分.job.fileterm-part");
+    fs::create_dir_all(partial.parent().unwrap()).unwrap();
+    fs::write(&partial, b"a").unwrap();
+    state
+        .transfers
+        .write()
+        .await
+        .push(serde_json::from_value(folder(&fixture.0)).unwrap());
+    let db = fixture.db();
+    db.execute_batch("CREATE TRIGGER fail_checkpoint BEFORE INSERT ON tasks BEGIN SELECT RAISE(ABORT,'test checkpoint'); END;").unwrap();
+    assert!(shutdown_checkpoint(&app).await.is_err());
+    assert!(state.transfer_lifecycle.try_lock().is_ok());
+    db.execute_batch("DROP TRIGGER fail_checkpoint;").unwrap();
+    let guard = shutdown_checkpoint(&app).await.unwrap();
+    assert!(state.transfer_lifecycle.try_lock().is_err());
+    drop(guard);
+    assert!(state.transfer_lifecycle.try_lock().is_ok());
+    let restored = list(&fixture.app()).await.unwrap();
+    assert_eq!(restored.len(), 1);
+    assert_eq!(restored[0].status, "paused");
+    assert_eq!(restored[0].transferred_bytes, Some(7));
+    assert!(restored[0].resumable);
+    assert_eq!(fs::read(&partial).unwrap(), b"a");
+}
+
+#[tokio::test]
+async fn quitting_mid_download_resumes_at_the_flushed_offset_after_restart() {
+    use std::io::Write;
+    let fixture = Fixture::new();
+    let root = &fixture.0;
+    let partial = root.join("single.one.fileterm-part");
+    fs::write(&partial, b"a").unwrap();
+    fixture.legacy(3, json!([{
+        "id":"one","direction":"download","name":"single","progress":15,"status":"paused",
+        "transferredBytes":1,"resumable":true,"sessionType":"sftp","profileId":"fixture-profile",
+        "fileAccessMode":"user","endpoint":"fixture-endpoint","downloadRoot":root,
+        "sourceIdentity":{"size":6,"modifiedAt":123},"sourcePath":"/source/single",
+        "destinationPath":root.join("single"),"partialPath":partial
+    }]));
+    for offset in [1, 3] {
+        let app = fixture.app();
+        let mut rx = transfer_worker(&app, "fixture-endpoint").await;
+        let (ready, started) = tokio::sync::oneshot::channel();
+        let worker = tokio::spawn(async move {
+            while let Some(cmd) = rx.recv().await {
+                match cmd {
+                    WorkerCmd::StatRemoteFile { respond_to, .. } => {
+                        respond_to
+                            .send(Ok(Some(crate::sessions::TransferFileStat {
+                                size: 6,
+                                modified_at: Some(123),
+                            })))
+                            .unwrap();
+                    }
+                    WorkerCmd::DownloadRemoteFile {
+                        local_path,
+                        resume_offset,
+                        cancel,
+                        respond_to,
+                        ..
+                    } => {
+                        assert_eq!(resume_offset, offset);
+                        let mut file = fs::OpenOptions::new()
+                            .append(true)
+                            .open(local_path)
+                            .unwrap();
+                        file.write_all(if offset == 1 { b"bc" } else { b"def" })
+                            .unwrap();
+                        file.sync_all().unwrap();
+                        drop(file);
+                        ready.send(()).unwrap();
+                        if offset == 1 {
+                            cancel.cancelled().await;
+                        }
+                        let _ = respond_to.send(Ok(()));
+                        return;
+                    }
+                    _ => panic!("unexpected command"),
+                }
+            }
+        });
+        resume(&app, "one".into()).await.unwrap();
+        tokio::time::timeout(Duration::from_secs(5), started)
+            .await
+            .unwrap()
+            .unwrap();
+        if offset == 1 {
+            let guard = shutdown_checkpoint(&app).await.unwrap();
+            assert_eq!(fs::read(&partial).unwrap(), b"abc");
+            assert_eq!(task_for(&app, "one").await.unwrap().status, "paused");
+            drop(guard);
+        }
+        worker.await.unwrap();
+        let state = app.state::<crate::services::workspace::WorkspaceState>();
+        tokio::time::timeout(Duration::from_secs(5), async {
+            while !state.transfer_runs.read().await.is_empty() {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .unwrap();
+    }
+    assert_eq!(fs::read(root.join("single")).unwrap(), b"abcdef");
+    assert!(!partial.exists());
+    assert!(task_for(&fixture.app(), "one").await.unwrap().done());
 }

@@ -156,12 +156,15 @@ impl Document {
         let tracked = all.then(|| tracked_selection(&text, selected, &edits));
         let end = edits[0].0.start + edits[0].1.len();
         self.input.update(cx, |state, cx| {
+            // Record the tracked selection on redo, not one insertion cursor per hit.
+            state.begin_undo_group();
             state.replace_ranges(edits, w, cx);
             state.set_selected_range_with_direction(
                 tracked.unwrap_or(end..end),
                 all && reversed,
                 cx,
             );
+            state.end_undo_group();
         });
         self.refresh_matches(cx);
         if !all {

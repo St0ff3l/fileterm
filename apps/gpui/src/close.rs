@@ -20,46 +20,48 @@ impl Workspace {
         if self.preparing_update {
             return;
         }
-        if self.preparing_exit {
+        if self.exit_task.is_some() {
             return;
         }
-        self.preparing_exit = true;
         let app = self.store.app.clone();
         let locked = self.store.locked;
         let job = self.store.runtime.spawn(async move {
-            fileterm_lib::services::transfers::shutdown(&app)
+            fileterm_lib::services::transfers::shutdown_checkpoint(&app)
                 .await
                 .map_err(|e| e.to_string())
         });
-        cx.spawn_in(w, async move |view, cx| {
+        self.exit_task = Some(cx.spawn_in(w, async move |view, cx| {
             let result = job.await.map_err(|e| e.to_string()).and_then(|r| r);
             let _ = view.update_in(cx, |ws, w, cx| ws.finish_exit(result, locked, w, cx));
-        })
-        .detach();
+        }));
     }
 
     fn finish_exit(
         &mut self,
-        result: Result<(), String>,
+        result: Result<tokio::sync::OwnedMutexGuard<()>, String>,
         locked: bool,
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if let Err(error) = result {
-            self.preparing_exit = false;
-            return self.show_error(error, cx);
-        }
+        let checkpoint = match result {
+            Ok(checkpoint) => checkpoint,
+            Err(error) => {
+                self.exit_task = None;
+                return self.show_error(error, cx);
+            }
+        };
         // A child can become dirty while transfer checkpoints are being written.
         if locked != self.store.locked || w.has_active_dialog(cx) || !self.allow_main_close(cx) {
-            self.preparing_exit = false;
+            self.exit_task = None;
             return;
         }
+        self.exit_checkpoint = Some(checkpoint);
         self.save_geometry(w);
         w.remove_window();
     }
 
     pub(crate) fn request_close(&self, quit: bool, w: &mut Window, cx: &mut Context<Self>) {
-        if self.preparing_exit {
+        if self.exit_task.is_some() {
             return;
         }
         #[cfg(target_os = "macos")]
@@ -363,7 +365,7 @@ mod tests {
                     .unwrap();
                 ws.quit_after_editors(w, cx);
                 ws.quit_after_editors(w, cx);
-                assert!(ws.preparing_exit);
+                assert!(ws.exit_task.is_some());
             })
         });
         cx.run_until_parked();
@@ -381,18 +383,62 @@ mod tests {
     }
 
     #[gpui_kit::test]
+    fn lock_and_unlock_retire_an_inflight_exit(cx: &mut gpui_kit::TestAppContext) {
+        let (view, cx, root) = crate::visual::open_workspace(cx);
+        cx.update(|w, cx| {
+            view.update(cx, |ws, cx| {
+                let state = ws
+                    .store
+                    .app
+                    .state::<fileterm_lib::services::WorkspaceState>();
+                let gate = state.transfer_lifecycle.clone();
+                let guard = gate.clone().try_lock_owned().unwrap();
+                ws.prepare_exit(w, cx);
+                ws.store.has_lock_password = true;
+                ws.lock(w, cx);
+                ws.store.locked = false;
+                assert!(ws.exit_task.is_none());
+                drop(guard);
+                ws.store.runtime.block_on(async {
+                    fileterm_lib::services::transfers::ensure_loaded(&ws.store.app)
+                        .await
+                        .unwrap();
+                    tokio::task::yield_now().await;
+                });
+            });
+        });
+        cx.run_until_parked();
+        cx.update(|w, cx| {
+            assert_eq!(cx.windows().len(), 1);
+            view.update(cx, |ws, cx| {
+                assert!(ws.exit_checkpoint.is_none());
+                ws.request_close(true, w, cx);
+                assert!(w.has_active_dialog(cx));
+            });
+        });
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[gpui_kit::test]
     fn checkpoint_failure_and_late_locks_leave_exit_retryable(cx: &mut gpui_kit::TestAppContext) {
         let (view, cx, root) = crate::visual::open_workspace(cx);
         cx.update(|w, cx| {
             view.update(cx, |ws, cx| {
-                ws.preparing_exit = true;
+                ws.exit_task = Some(gpui_kit::Task::ready(()));
                 ws.finish_exit(Err("checkpoint failed".into()), false, w, cx);
-                assert!(!ws.preparing_exit);
+                assert!(ws.exit_task.is_none());
                 assert_eq!(ws.error.as_deref(), Some("checkpoint failed"));
-                ws.preparing_exit = true;
+                ws.exit_task = Some(gpui_kit::Task::ready(()));
                 ws.store.locked = true;
-                ws.finish_exit(Ok(()), false, w, cx);
-                assert!(!ws.preparing_exit);
+                let gate = ws
+                    .store
+                    .app
+                    .state::<fileterm_lib::services::WorkspaceState>()
+                    .transfer_lifecycle
+                    .clone();
+                ws.finish_exit(Ok(gate.clone().try_lock_owned().unwrap()), false, w, cx);
+                assert!(gate.try_lock().is_ok());
+                assert!(ws.exit_task.is_none());
                 ws.store.locked = false;
                 ws.request_close(true, w, cx);
                 assert!(w.has_active_dialog(cx));

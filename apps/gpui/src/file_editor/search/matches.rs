@@ -119,32 +119,45 @@ impl Document {
                 .map(|scope| scope.get_ranges(cx))
                 .unwrap_or_else(|| std::iter::once(0..text.len()).collect());
             let query = if s.is_regex() {
-                ecma::classes(&s.query)
+                ecma::translate(&s.query)
             } else {
-                regex::escape(&s.query)
+                Ok(regex::escape(&s.query))
             };
             let lines = if s.is_regex() {
                 !multiline(&s.query)
             } else {
                 !s.query.contains('\n')
             };
-            match RegexBuilder::new(&query)
-                .case_insensitive(s.case_insensitive)
-                .multi_line(!lines)
-                .build()
-            {
+            let compiled = query.and_then(|query| {
+                RegexBuilder::new(&query)
+                    .case_insensitive(s.case_insensitive)
+                    .multi_line(!lines)
+                    .build()
+                    .map_err(|error| {
+                        use fancy_regex::{CompileError, Error, ParseError};
+                        match error {
+                            Error::ParseError(_, ParseError::InvalidClass) => {
+                                "Unterminated character class".into()
+                            }
+                            Error::ParseError(_, ParseError::UnclosedOpenParen) => {
+                                "Unterminated group".into()
+                            }
+                            Error::CompileError(ref reason)
+                                if matches!(**reason, CompileError::InvalidBackref(_)) =>
+                            {
+                                "Invalid escape".into()
+                            }
+                            other => other.to_string(),
+                        }
+                    })
+            });
+            match compiled {
                 Ok(pattern) => matches.pattern = Some(pattern),
-                Err(error) => {
-                    use fancy_regex::{Error::ParseError, ParseError::*};
-                    let message = match error {
-                        ParseError(_, InvalidClass) => "Unterminated character class".into(),
-                        ParseError(_, UnclosedOpenParen) => "Unterminated group".into(),
-                        other => other.to_string(),
-                    };
+                Err(message) => {
                     matches.error = Some(format!(
                         "Invalid regular expression: /{}/gu: {message}",
                         s.query
-                    ));
+                    ))
                 }
             }
             matches.collect(&text, scopes, lines, s.is_whole_word());

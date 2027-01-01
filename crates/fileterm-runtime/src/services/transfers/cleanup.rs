@@ -465,9 +465,16 @@ pub async fn clear(app: &AppHandle, transfer_ids: Vec<String>) -> Result<(), App
 }
 
 pub async fn shutdown(app: &AppHandle) -> Result<(), AppError> {
+    shutdown_checkpoint(app).await.map(drop)
+}
+
+/// Keep new transfer commands out until the caller commits or cancels window close.
+pub async fn shutdown_checkpoint(
+    app: &AppHandle,
+) -> Result<tokio::sync::OwnedMutexGuard<()>, AppError> {
     ensure_loaded(app).await?;
     let state = app.state::<crate::services::workspace::WorkspaceState>();
-    let _lifecycle = state.transfer_lifecycle.lock().await;
+    let lifecycle = state.transfer_lifecycle.clone().lock_owned().await;
     let active_ids = state
         .transfers
         .read()
@@ -494,5 +501,6 @@ pub async fn shutdown(app: &AppHandle) -> Result<(), AppError> {
         "transfer",
         format!("shutdown active_tasks={active_count}"),
     );
-    persist_if_needed(app, active_count > 0).await
+    persist_if_needed(app, active_count > 0).await?;
+    Ok(lifecycle)
 }

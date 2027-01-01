@@ -408,6 +408,8 @@ pub(crate) fn capture_states(
         "find-replace",
         "find-partial",
         "find-zero",
+        "find-optional",
+        "find-flags",
         "find-assertion",
         "find-scope",
         "goto",
@@ -449,12 +451,14 @@ pub(crate) fn capture_states(
                             "find-partial" => "e",
                             "find-assertion" => r"(?<=0)\.(0)\.\1",
                             "find-applied" => "0",
+                            "find-optional" => r"(?:(host)|port)\1:",
+                            "find-flags" => "(?i)host",
                             "find-zero" => "^",
                             "find-invalid" => "[",
                             "find-missing" => "missing",
                             _ => "host",
                         };
-                        input.set_search_regex(matches!(state,"find-invalid"|"find-zero"|"find-assertion"), cx);
+                        input.set_search_regex(matches!(state,"find-invalid"|"find-zero"|"find-assertion"|"find-optional"|"find-flags"), cx);
                         input.set_search_query(query, true, cx);
                         d.search.fields[0].update(cx, |f,cx|f.set_value(query,w,cx));
                     });
@@ -548,14 +552,15 @@ pub(crate) fn capture_states(
                 );
                 assert_eq!(
                     doc.read(cx).search.error().is_some(),
-                    state == "find-invalid"
+                    matches!(state, "find-invalid" | "find-flags")
                 );
                 assert_eq!(
                     doc.read(cx).search.hits(&doc.read(cx).input, cx).len(),
                     match state {
                         "find-zero" => 7,
                         "find-partial" => 2,
-                        "find" | "find-replace" | "find-scope" | "find-assertion" => 1,
+                        "find" | "find-replace" | "find-scope" | "find-assertion"
+                        | "find-optional" => 1,
                         _ => 0,
                     }
                 );
@@ -934,7 +939,7 @@ fn replace_all_tracks_one_selection_across_the_monaco_limit(cx: &mut gpui_kit::T
                 d.replace_hits(true, w, cx);
                 let state = d.input.read(cx);
                 assert_eq!(state.value().len(), count * 3);
-                assert_eq!(state.selections(), vec![(expected, true)]);
+                assert_eq!(state.selections(), vec![(expected.clone(), true)]);
                 d.input.update(cx, |s, cx| s.focus(w, cx));
             });
             w.render_frame(cx);
@@ -948,10 +953,24 @@ fn replace_all_tracks_one_selection_across_the_monaco_limit(cx: &mut gpui_kit::T
             );
         });
         cx.run_until_parked();
-        child(&ws, cx, |doc, _, cx| {
+        child(&ws, cx, |doc, w, cx| {
             let s = doc.read(cx).input.read(cx);
             assert_eq!(s.value().as_ref(), source);
             assert_eq!(s.selections(), vec![(4..7, true)]);
+            w.press(
+                if cfg!(target_os = "macos") {
+                    "cmd-shift-z"
+                } else {
+                    "ctrl-y"
+                },
+                cx,
+            );
+        });
+        cx.run_until_parked();
+        child(&ws, cx, |doc, _, cx| {
+            let s = doc.read(cx).input.read(cx);
+            assert_eq!(s.value().as_ref(), "ab ".repeat(count));
+            assert_eq!(s.selections(), vec![(expected, true)]);
         });
         fs::remove_dir_all(root).unwrap();
     }

@@ -33,3 +33,9 @@ macOS 隔离数据实测，修复前连接编辑器和管理器无法用 ⌘W �
 [Tauri quit_application](../../../apps/tauri/src-tauri/src/commands/mod.rs) → [transfer shutdown](../../../crates/fileterm-runtime/src/services/transfers/cleanup.rs) → [检查点持久化](../../../crates/fileterm-runtime/src/services/transfers/runtime.rs) → [停止会话](../../../crates/fileterm-runtime/src/commands/session_runtime.rs) → 删除 main.tab-ui。原 GPUI 在关窗后才尝试持久化，发生错误时已无法重试。现在[普通退出和托盘退出](../../../apps/gpui/src/close.rs)共用异步检查点，重复请求不重复提交。失败保留窗口，成功后再次核对锁屏、模态框和未保存修改。关窗后清理会话及首页状态，Windows 更新安装保留旧的关窗清理路径。隐藏窗口不走退出。
 
 自动化验证已有确认上叠加两次退出、下一份取消、锁屏再解锁后保存结束、注入错误和空传输队列实际完成退出。涉及的放弃提示沿用[现有对比](../region-previews/index.html?client=compare&q=file-editor-discard)。8.07 保留实际传输中断与重启恢复、写入期间新建传输、真实磁盘故障、Windows 安装交叉以及真实进程退出后首页状态复核。
+
+## 第 54 批 · 8.07 退出写入、锁屏重入与恢复
+
+退出 → [传输持久化](../../../crates/fileterm-runtime/src/services/transfers/cleanup.rs) → [关闭应用](../../../apps/gpui/src/close.rs)。Tauri 仍在 shutdown 返回时释放锁。GPUI 持有传输生命周期锁至退出，避免写入完成后又启动任务。锁屏再解锁撤销旧退出任务，写入失败允许重试。
+
+[数据库回归](../../../crates/fileterm-runtime/src/services/transfers/tests/transfer_database.rs)用 SQLite 触发器拒绝写入后重试，重新初始化运行时读取暂停记录。模拟远端配合真实临时文件验证中断、断点续传与完整内容。无新增可见状态。8.08 待核真实 SFTP 进程退出后首页、实际磁盘故障和 Windows 安装交叉。

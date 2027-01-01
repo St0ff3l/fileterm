@@ -172,7 +172,10 @@ impl Workspace {
 
     #[cfg(windows)]
     fn prepare_restart(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        if self.preparing_update || self.preparing_exit || w.window_handle() != self.main_window {
+        if self.preparing_update
+            || self.exit_task.is_some()
+            || w.window_handle() != self.main_window
+        {
             return;
         }
         self.preparing_update = true;

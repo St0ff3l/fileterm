@@ -1269,6 +1269,14 @@ with sync_playwright() as playwright:
                             page.locator(".find-widget .codicon-find-replace-all").first.click()
                             page.locator(".file-editor-window .view-lines").filter(has_text="1.1.1.1").first.wait_for()
                             page.locator(".find-widget .matchesCount").filter(has_text="No results").wait_for()
+                        elif case_id.endswith("-optional"):
+                            page.locator(".find-widget .codicon-regex").first.click()
+                            field.fill(r"(?:(host)|port)\1:")
+                            page.locator(".find-widget .matchesCount").filter(has_text="of 1").wait_for()
+                        elif case_id.endswith("-flags"):
+                            page.locator(".find-widget .codicon-regex").first.click()
+                            field.fill("(?i)host")
+                            page.get_by_text("Invalid group", exact=False).first.wait_for()
                         elif case_id.endswith("-assertion"):
                             page.locator(".find-widget .codicon-regex").first.click()
                             field.fill(r"(?<=0)\.(0)\.\1")

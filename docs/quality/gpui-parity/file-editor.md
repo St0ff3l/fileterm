@@ -130,3 +130,11 @@ Tauri main 321d4f8f 的 [Monaco 挂载配置](../../../apps/tauri/src/renderer/f
 [GPUI 替换](../../../apps/gpui/src/file_editor/search/replace.rs)以前交给 gpui-base 为每一处建立独立光标，下一次打字可能改写全部位置。现在合并相邻范围，整文达到上限时合成一次编辑，限定选区时保留范围。按 UTF-16 跟踪原选区、方向和行末插入。测试覆盖反向选择、中文、表情、删除、插入、一次撤销恢复和两万处以上的末尾命中。[全部替换后预览](../region-previews/index.html?client=compare&q=file-editor-find-applied)以 app.yaml 的六处数字替换为例，原版点全部替换，GPUI 调用同一业务处理并断言只有一个选区。四种外观单独重置上个场景的保留大小写开关。
 
 用相同输入比对 Node RegExp gu 和 fancy-regex。未转换时，后者的单词字符包含汉字，数字包含阿拉伯文数字，猫cat猫的 cat 没有单词边界。具名反向引用和可变长后向断言样例一致。[字符类转换](../../../apps/gpui/src/file_editor/search/ecma.rs)处理单词、数字、空白、点号、边界、转义和字符类中的退格。仍有明确差异，(a)?b 之后引用未参与的第一组时，JavaScript 可匹配 b，当前引擎不匹配。独立的内联大小写标志在 JavaScript 中无效，当前引擎接受。4.23 跟踪这些情况、超量替换后重做、混合换行及限域大批量性能。
+
+## 第 54 批 · 4.23 未参与捕获、非法分组与重做
+
+编辑器 → 查找 → 开启正则 → [可选捕获](../region-previews/index.html?client=compare&q=file-editor-find-optional)或[非法分组](../region-previews/index.html?client=compare&q=file-editor-find-flags)。对照 Monaco 与 Node RegExp，GPUI [转换器](../../../apps/gpui/src/file_editor/search/ecma.rs)让未参与的数字和具名引用匹配空串，拒绝独立标志和原子分组。Chromium 打开深色并排页，两端均命中一处 port，独立标志均提示 Invalid group。
+
+全部替换 → 撤销 → 重做。[替换逻辑](../../../apps/gpui/src/file_editor/search/replace.rs)将文本与选区还原纳入同一撤销组。[回归](../../../apps/gpui/src/file_editor/regression.rs)覆盖 3、19999、20001 处，重做后保留单个反向选区。4.24 待核限域大批编辑性能与其他 JS 正则边界。
+
+9.03 复核[编辑器局部对照](../region-previews/editor-detail.png)。当前深色原图两端均有错误条，未保存文字、标签底色、错误底色与前表相符。错误条边框分别为 #6d3735 与 #6e3835。GPUI 字形更重，焦点环与面板高度仍待同缩放实机验收。

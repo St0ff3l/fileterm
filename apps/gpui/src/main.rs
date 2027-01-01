@@ -129,7 +129,8 @@ fn main() -> Result<(), String> {
                         }
                         store.runtime.block_on(async {
                             // Update installs and OS teardown bypass the normal quit action.
-                            if !workspace.preparing_exit
+                            if workspace.exit_task.is_none()
+                                && workspace.exit_checkpoint.is_none()
                                 && let Err(e) =
                                     fileterm_lib::services::transfers::shutdown(&store.app).await
                             {
@@ -137,7 +138,7 @@ fn main() -> Result<(), String> {
                             }
                             fileterm_lib::commands::shutdown_session_workers(&store.app).await;
                         });
-                        if workspace.preparing_exit
+                        if workspace.exit_checkpoint.is_some()
                             && let Err(e) = fileterm_lib::commands::app_remove_ui_state_item(
                                 store.app.clone(),
                                 tabs::state::KEY.into(),
@@ -215,7 +216,8 @@ struct Workspace {
     update_status: Value,
     #[cfg(windows)]
     preparing_update: bool,
-    preparing_exit: bool,
+    exit_task: Option<Task<()>>,
+    exit_checkpoint: Option<tokio::sync::OwnedMutexGuard<()>>,
     links: chrome::Links,
     terminal_colors: ui::TerminalColors,
     focus: FocusHandle,
@@ -398,7 +400,8 @@ impl Workspace {
             update_status: Value::Null,
             #[cfg(windows)]
             preparing_update: false,
-            preparing_exit: false,
+            exit_task: None,
+            exit_checkpoint: None,
             links: Default::default(),
             terminal_colors,
             shortcuts: shortcuts::Shortcuts::new(&store, window, cx),
@@ -475,6 +478,8 @@ impl Workspace {
             }
         }
         self.store.lock();
+        // A checkpoint may finish after unlock. Retire only the UI continuation.
+        self.exit_task = None;
         for doc in self.forms.iter().filter_map(|f| f.document()) {
             doc.update(cx, |d, _| {
                 d.close_after_save = false;
