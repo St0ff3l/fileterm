@@ -89,16 +89,19 @@ impl Workspace {
         window: &Window,
         cx: &mut Context<Self>,
     ) {
-        if self.store.locked
-            || self.sessions.active.as_deref() != Some(id)
-            || !self
-                .sessions
-                .tabs
-                .iter()
-                .any(|tab| tab["id"] == id && tab["status"] != "connecting")
-        {
+        if self.store.locked || self.sessions.active.as_deref() != Some(id) {
             return;
         }
+        let Some(tab) = self
+            .sessions
+            .tabs
+            .iter()
+            .find(|tab| tab["id"] == id && tab["status"] != "connecting")
+        else {
+            return;
+        };
+        let profile = tab["profileId"].clone();
+        let revision = self.sessions.snapshot["sessions"][id]["aiSessionRevision"].clone();
         let Some(options) = self.sessions.desktop_settings.get_mut(id) else {
             return;
         };
@@ -118,15 +121,19 @@ impl Workspace {
                 let Some(options) = ws.sessions.desktop_settings.get_mut(&id) else {
                     return;
                 };
+                if !options.owns_action(&turn) {
+                    return;
+                }
                 options.connection_pending = false;
                 cx.notify();
                 if !ws.store.locked
+                    && ws.sessions.snapshot["sessions"][&id]["aiSessionRevision"] == revision
                     && ws.sessions.active.as_ref() == Some(&id)
-                    && ws
-                        .sessions
-                        .tabs
-                        .iter()
-                        .any(|tab| tab["id"] == id && tab["status"] != "connecting")
+                    && ws.sessions.tabs.iter().any(|tab| {
+                        tab["id"] == id
+                            && tab["profileId"] == profile
+                            && tab["status"] != "connecting"
+                    })
                 {
                     ws.start_desktop_connection(&id, turn, task, w, cx);
                 }
@@ -146,6 +153,9 @@ impl Workspace {
         let Some(options) = self.sessions.desktop_settings.get_mut(id) else {
             return;
         };
+        if !options.owns_action(&turn) {
+            return;
+        }
         options.connection_error = None;
         options.connection_busy = true;
         self.release_desktop_input();

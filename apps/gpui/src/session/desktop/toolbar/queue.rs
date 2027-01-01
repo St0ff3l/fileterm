@@ -146,6 +146,73 @@ mod tests {
     }
 
     #[gpui_kit::test]
+    fn queued_connection_does_not_follow_replaced_session(cx: &mut gpui_kit::TestAppContext) {
+        use std::sync::{
+            Arc,
+            atomic::{AtomicBool, Ordering},
+        };
+        let (view, cx, root) = crate::visual::open_workspace(cx);
+        for replacement in ["options", "profile", "revision"] {
+            let ran = Arc::new(AtomicBool::new(false));
+            let flag = ran.clone();
+            let turn = cx.update(|w, cx| {
+                view.update(cx, |ws, cx| {
+                    ws.desktop_fixture("rdp", w, cx);
+                    ws.sessions.snapshot["sessions"][ID]["aiSessionRevision"] = "old".into();
+                    let turn = ws.sessions.desktop_settings[ID]
+                        .actions
+                        .clone()
+                        .try_lock_owned()
+                        .unwrap();
+                    ws.desktop_connection_task(
+                        ID,
+                        async move {
+                            flag.store(true, Ordering::SeqCst);
+                            Err(fileterm_lib::AppError::Command("old connection".into()))
+                        },
+                        w,
+                        cx,
+                    );
+                    assert!(ws.sessions.desktop_settings[ID].connection_pending);
+                    match replacement {
+                        "options" => {
+                            ws.desktop_fixture("vnc", w, cx);
+                            ws.sessions
+                                .desktop_settings
+                                .get_mut(ID)
+                                .unwrap()
+                                .connection_pending = true;
+                        }
+                        "profile" => ws.sessions.tabs[0]["profileId"] = "replacement".into(),
+                        "revision" => {
+                            ws.sessions.snapshot["sessions"][ID]["aiSessionRevision"] = "new".into()
+                        }
+                        _ => unreachable!(),
+                    }
+                    turn
+                })
+            });
+            drop(turn);
+            cx.run_until_parked();
+            cx.update(|_, cx| {
+                let ws = view.read(cx);
+                assert!(
+                    !ran.load(Ordering::SeqCst),
+                    "{replacement} request executed"
+                );
+                let current = &ws.sessions.desktop_settings[ID];
+                assert_eq!(
+                    current.connection_pending,
+                    replacement == "options",
+                    "{replacement}"
+                );
+                assert!(!current.connection_busy, "{replacement}");
+            });
+        }
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[gpui_kit::test]
     fn queued_actions_deduplicate_and_recheck_lock(cx: &mut gpui_kit::TestAppContext) {
         let (view, cx, root) = crate::visual::open_workspace(cx);
         let turn = cx.update(|w, cx| {

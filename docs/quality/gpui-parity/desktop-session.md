@@ -117,3 +117,15 @@ Tao 通过 GDK 读取每屏位置与缩放。GPUI 的 [Wayland 输出](../../../
 [Renderer 回归](../../../apps/tauri/tests/renderer/desktop-clipboard-lifecycle.test.mjs)以受控 Promise 模拟取消、画面重建、回包乱序、慢读取、手动操作和卸载。GPUI 复核其既有活动窗口、会话 ID、画面代次与只读测试。无界面变化，沿用现有剪贴板预览；真实 RDP 和系统剪贴板的跨窗口时序仍待实机验证。
 
 本机工作区 renderer 542 项通过，新增生命周期定向 10 项通过，GPUI 剪贴板定向 2 项通过；类型、lint 和格式检查通过。上述测试使用模拟剪贴板与受控回包。
+
+## 第 103 批：显示操作队列与会话切换
+
+从 Tauri 的 [工具栏队列与显示回调](../../../apps/tauri/src/renderer/features/workspace/remote-desktop-workspace.tsx)对照 GPUI 的 [连接队列](../../../apps/gpui/src/session/opening.rs)和[显示队列](../../../apps/gpui/src/session/desktop/toolbar/queue.rs)。Tauri 原先在组件卸载后仍执行等待中的重连；GPUI 在旧队列释放时可能清除同标签新会话的等待状态，并启动旧连接操作。
+
+Tauri 现在跳过离开工作区、锁屏、卸载或配置变化前排队的操作；手动连接操作及分辨率、布局、缩放、画质保存后的运行时操作还检查会话修订。已经提交的设置保存仍会完成，但过期结果不会继续重连或操作新会话。GPUI 等待连接队列时检查队列归属、配置及会话修订，旧请求不得清除新队列状态；普通排队、失败释放和离线显示设置保持原有路径。
+
+[Chromium 实际组件回归](../../../apps/tauri/tests/browser/desktop-connection-queue.mjs)覆盖卸载、隐藏或锁屏后返回、配置及修订变化、过期显示保存、正常排队和 StrictMode；[GPUI 回归](../../../apps/gpui/src/session/desktop/toolbar/queue.rs)覆盖同标签队列、配置和修订被替换。修复前两端定向用例分别复现旧重连执行与新状态被清除。已有[重连状态](../region-previews/index.html?client=compare&q=desktop-rdp-reconnecting)和[离线显示设置](../region-previews/index.html?client=compare&q=desktop-rdp-status-display)预览继续适用，截图不展示队列过程。
+
+验证使用模拟会话与受控回执，没有连接真实 RDP/VNC。Docker Web 与 Tauri 共用 renderer，但运行时不支持远程桌面连接，本项不作为 Web 实机验证。已经提交给后端的重连或断开无法由前端撤回；Windows/Linux 原生窗口、真实服务器拒绝和快速重连仍待实机。
+
+本机 GPUI 全量 843 项通过、44 项忽略，格式、Clippy 和构建通过。Tauri Renderer 547 项通过，共享 Rust 1232 项通过、2 项忽略，Tauri Rust、类型、lint、格式及 Clippy 通过；锁屏接入后重新运行类型、lint、格式和 Renderer。双端预览索引与 CSS 合约检查通过。控件新增违规为零，工作区既有清单与控件修改尚未同步，清单一致性检查未通过。

@@ -696,3 +696,5 @@ cargo test --locked --manifest-path apps/tauri/src-tauri/Cargo.toml --no-fail-fa
 第 51 批核对[多选区、零宽匹配与折叠导航](../../quality/gpui-parity/file-editor.md)，新增首行选区和行首断言对照图，剩余正则方言与大文件边界见 4.21。
 
 第 102 批补查 [GPUI 串口选择器中断](../../quality/gpui-parity/serial-transfer-lifecycle.md#第-102-批gpui-选择器中断)，验证旧选择与新请求隔离；跨平台原生选择器和真实串口仍待验。
+
+第 103 批对照[远程桌面显示与连接队列](../../quality/gpui-parity/desktop-session.md#第-103-批显示操作队列与会话切换)，补齐旧会话和后台队列检查；真实服务器与跨平台窗口仍待验证。
