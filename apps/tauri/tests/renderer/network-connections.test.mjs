@@ -218,7 +218,15 @@ test('one click on blank space clears socket selection; refresh cannot reselect 
             useRef: (current) => ({ current }),
             useState: (initial) => {
               const index = cursor++
-              if (!(index in states)) states[index] = index === 0 ? snapshot : initial
+              if (!(index in states))
+                states[index] =
+                  index === 0
+                    ? {
+                        scope: JSON.stringify(['tab', 'user', 'root', undefined, undefined, undefined]),
+                        snapshot,
+                        updatedAt: ''
+                      }
+                    : initial
               return [
                 states[index],
                 (value) => {
@@ -259,7 +267,11 @@ test('one click on blank space clears socket selection; refresh cannot reselect 
     false
   )
   assert.equal(tables(page)[1].props.rows.length, 0)
-  states[0] = { ...snapshot, sockets: snapshot.sockets.map((socket) => ({ ...socket })) }
+  states[0] = {
+    scope: JSON.stringify(['tab', 'user', 'root', undefined, undefined, undefined]),
+    snapshot: { ...snapshot, sockets: snapshot.sockets.map((socket) => ({ ...socket })) },
+    updatedAt: ''
+  }
   assert.equal(
     tables(render())[0].props.rows.some((row) => row.selected),
     false

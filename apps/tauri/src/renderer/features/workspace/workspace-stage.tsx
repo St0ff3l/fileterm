@@ -353,6 +353,9 @@ function WorkspaceStageContent({
       <NetworkConnectionsWorkspace
         key={activeTab?.id}
         tabId={activeTab?.id ?? ''}
+        sessionRevision={activeSession?.aiSessionRevision}
+        monitoringGeneration={activeSession?.monitoring?.generation}
+        profileId={activeSession?.profileId}
         connected={Boolean(activeSession?.connected)}
         isActive={Boolean(isWorkspaceActive)}
         maskConnectionAddresses={maskConnectionAddresses}
