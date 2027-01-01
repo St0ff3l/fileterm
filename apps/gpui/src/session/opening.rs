@@ -5,6 +5,7 @@ use serde_json::Value;
 
 enum Action {
     Update,
+    BusyUpdate,
     DesktopConnection(String, tokio::sync::OwnedMutexGuard<()>),
     Activate,
     Select(String),
@@ -70,6 +71,15 @@ impl Workspace {
             window,
             cx,
         );
+    }
+
+    pub(crate) fn busy_snapshot(
+        &mut self,
+        task: impl Future<Output = Result<Value, AppError>> + Send + 'static,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.run_snapshot(task, Action::BusyUpdate, None, window, cx);
     }
 
     pub(super) fn desktop_connection_task(
@@ -209,7 +219,10 @@ impl Workspace {
         window: &Window,
         cx: &mut Context<Self>,
     ) {
-        let open = !matches!(action, Action::Update | Action::DesktopConnection(..));
+        let open = !matches!(
+            action,
+            Action::Update | Action::BusyUpdate | Action::DesktopConnection(..)
+        );
         if (open || connecting.is_some()) && self.store.locked {
             return;
         }
@@ -223,7 +236,10 @@ impl Workspace {
         if open {
             self.sessions.pending_opens += 1;
         }
-        if open || connecting.is_some() {
+        if matches!(action, Action::BusyUpdate) {
+            self.sessions.pending_updates += 1;
+        }
+        if open || connecting.is_some() || matches!(action, Action::BusyUpdate) {
             cx.notify();
         }
         let origin = if matches!(action, Action::ReplaceHome) {
@@ -272,6 +288,9 @@ impl Workspace {
                 }
                 if open {
                     this.sessions.pending_opens -= 1;
+                }
+                if matches!(action, Action::BusyUpdate) {
+                    this.sessions.pending_updates -= 1;
                 }
                 match result {
                     Err(e) => {
@@ -450,12 +469,7 @@ impl Workspace {
     }
 
     pub fn close_session(&mut self, id: String, w: &mut Window, cx: &mut Context<Self>) {
-        self.snapshot_task(
-            commands::app_close_tab(self.store.app.clone(), id),
-            false,
-            w,
-            cx,
-        );
+        self.busy_snapshot(commands::app_close_tab(self.store.app.clone(), id), w, cx);
     }
     pub fn activate_session(&mut self, id: String, w: &mut Window, cx: &mut Context<Self>) {
         if self.store.locked {

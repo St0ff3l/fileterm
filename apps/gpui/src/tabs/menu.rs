@@ -163,7 +163,7 @@ impl Workspace {
                     }
                     Action::Log if can_save_log(tab) => self.export_tab_log(id, w, cx),
                     Action::Disconnect if tab["status"] == "connected" => {
-                        self.snapshot_task(commands::app_disconnect_tab(app, id), false, w, cx)
+                        self.busy_snapshot(commands::app_disconnect_tab(app, id), w, cx)
                     }
                     Action::Connect
                         if matches!(tab["status"].as_str(), Some("idle" | "closed" | "error")) =>

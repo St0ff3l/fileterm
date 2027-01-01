@@ -96,6 +96,7 @@ pub struct Sessions {
     input: mpsc::Sender<terminal::Write>,
     // Every foreground open must settle before batch reconnect or hidden-error cleanup.
     pub(crate) pending_opens: usize,
+    pub(crate) pending_updates: usize,
     last_open_revision: u64,
     pub(crate) activation_request: u64,
     connecting_profiles: std::collections::HashSet<String>,
@@ -354,6 +355,7 @@ impl Sessions {
             focus: cx.focus_handle(),
             input,
             pending_opens: 0,
+            pending_updates: 0,
             last_open_revision: 0,
             activation_request: 0,
             connecting_profiles: Default::default(),

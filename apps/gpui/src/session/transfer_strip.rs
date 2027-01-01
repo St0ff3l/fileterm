@@ -283,8 +283,9 @@ impl Workspace {
             p.hover
         };
         // Server management can open a connection in the background without a foreground tab.
-        let pending =
-            self.sessions.pending_opens > 0 || !self.sessions.connecting_profiles.is_empty();
+        let pending = self.sessions.pending_opens > 0
+            || self.sessions.pending_updates > 0
+            || !self.sessions.connecting_profiles.is_empty();
         let summary = summary_text(zh, self.transfer_count(), pending);
         let title = tr(zh, "传输任务", "Transfers");
         let queue = session.is_none()

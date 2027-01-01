@@ -188,9 +188,8 @@ impl Workspace {
                     {
                         return self.close_session(tab, w, cx);
                     }
-                    self.snapshot_task(
+                    self.busy_snapshot(
                         fileterm_lib::commands::app_disconnect_tab(self.store.app.clone(), tab),
-                        false,
                         w,
                         cx,
                     );

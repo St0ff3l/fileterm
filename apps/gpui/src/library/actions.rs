@@ -380,7 +380,7 @@ impl Workspace {
         let entry = || self.library.items.iter().find(|item| item["id"] == id);
         match action {
             Attach => self.attach_background(id, w, cx),
-            Reconnect => self.snapshot_task(commands::app_reconnect_tab(app, id), false, w, cx),
+            Reconnect => self.busy_snapshot(commands::app_reconnect_tab(app, id), w, cx),
             Close => self.close_session(id, w, cx),
             Pause | Resume | Discard | ForceDiscard | Clear => {
                 self.transfer_action(action, &id, w, cx)

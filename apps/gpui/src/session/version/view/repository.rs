@@ -582,12 +582,11 @@ impl Workspace {
                                             && t["status"] != "connecting"
                                     })
                                 {
-                                    ws.snapshot_task(
+                                    ws.busy_snapshot(
                                         commands::app_reconnect_tab(
                                             ws.store.app.clone(),
                                             key.clone(),
                                         ),
-                                        false,
                                         w,
                                         cx,
                                     )

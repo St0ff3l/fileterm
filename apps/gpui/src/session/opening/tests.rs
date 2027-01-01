@@ -376,3 +376,60 @@ fn background_connection_transfer_preview() {
         .unwrap();
     }));
 }
+
+#[gpui_kit::test]
+fn background_actions_keep_transfer_summary_busy_until_all_finish(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    use gpui_kit::test::TestWindowExt;
+    let (view, cx, root) = open_workspace(cx);
+    let (first, first_rx) = tokio::sync::oneshot::channel::<()>();
+    let (second, second_rx) = tokio::sync::oneshot::channel::<()>();
+    cx.update(|w, cx| {
+        crate::visual::connected_workspace(&view, w, cx);
+        view.update(cx, |ws, cx| {
+            let snapshot = ws.sessions.snapshot.clone();
+            ws.busy_snapshot(
+                async move {
+                    first_rx.await.unwrap();
+                    Err(AppError::Command("first failed".into()))
+                },
+                w,
+                cx,
+            );
+            ws.busy_snapshot(
+                async move {
+                    second_rx.await.unwrap();
+                    Ok(snapshot)
+                },
+                w,
+                cx,
+            );
+        });
+    });
+    cx.run_until_parked();
+    cx.update(|w, _| assert_eq!(w.find("session-transfers").label(), Some("更新中...")));
+    first.send(()).unwrap();
+    run_until(&view, cx, Duration::from_secs(4), |_, cx| {
+        view.read(cx)
+            .error
+            .as_ref()
+            .is_some_and(|e| e.contains("first failed"))
+    });
+    cx.run_until_parked();
+    cx.update(|w, _| assert_eq!(w.find("session-transfers").label(), Some("更新中...")));
+    second.send(()).unwrap();
+    run_until(&view, cx, Duration::from_secs(4), |_, cx| {
+        view.read(cx).sessions.pending_updates == 0
+    });
+    cx.run_until_parked();
+    cx.update(|w, _| assert_eq!(w.find("session-transfers").label(), Some("0 个任务运行中")));
+    cx.update(|w, cx| {
+        view.update(cx, |ws, cx| {
+            ws.snapshot_task(std::future::pending(), false, w, cx)
+        });
+    });
+    cx.run_until_parked();
+    cx.update(|w, _| assert_eq!(w.find("session-transfers").label(), Some("0 个任务运行中")));
+    std::fs::remove_dir_all(root).unwrap();
+}

@@ -351,7 +351,7 @@ impl Workspace {
             );
             self.reveal_tab(index);
         } else {
-            self.snapshot_task(close, false, w, cx);
+            self.busy_snapshot(close, w, cx);
         }
         cx.notify();
     }
