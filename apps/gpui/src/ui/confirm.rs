@@ -25,6 +25,7 @@ pub struct Confirmation {
 struct Actions {
     ok: SharedString,
     cancel: SharedString,
+    cancel_focus: Option<FocusHandle>,
     variant: ButtonVariant,
     form: bool,
     extra: Option<AnyElement>,
@@ -96,6 +97,10 @@ impl Confirmation {
 
     pub fn ok_text(mut self, label: impl Into<SharedString>) -> Self {
         self.footer.ok = label.into();
+        self
+    }
+    pub(crate) fn cancel_focus(mut self, focus: FocusHandle) -> Self {
+        self.footer.cancel_focus = Some(focus);
         self
     }
     pub fn cancel_text(mut self, label: impl Into<SharedString>) -> Self {
@@ -371,10 +376,12 @@ impl RenderOnce for Actions {
         let narrow = compact(w.viewport_size().width);
         let mut button =
             |id: &'static str, label: SharedString, variant, action: Box<dyn Action>| {
-                let focus = w
-                    .use_keyed_state(id, cx, |_, cx| cx.focus_handle())
-                    .read(cx)
-                    .clone();
+                let initial = self.cancel_focus.as_ref().filter(|_| id == "cancel");
+                let focus = initial.cloned().unwrap_or_else(|| {
+                    w.use_keyed_state(id, cx, |_, cx| cx.focus_handle())
+                        .read(cx)
+                        .clone()
+                });
                 dialog_button(cx, p, id, label, variant)
                     .when(self.submitting && id == "ok", |b| {
                         // reserveLoadingSpace keeps the label in layout under a centered spinner.
@@ -408,6 +415,14 @@ impl RenderOnce for Actions {
                     })
                     .when(narrow, |b| b.w_full())
                     .track_focus(&focus)
+                    .when(initial.is_some() && focus.is_focused(w), |b| {
+                        b.shadow(vec![
+                            BoxShadow::new(unit(0.), unit(0.), p.focus_ring)
+                                .spread_radius(unit(4.)),
+                            BoxShadow::new(unit(0.), unit(0.), p.bg).spread_radius(unit(2.)),
+                        ])
+                        .border_color(p.highlight)
+                    })
                     .capture_key_down(|e, w, _| {
                         if e.is_held && matches!(e.keystroke.key.as_str(), "enter" | "space") {
                             w.prevent_default();
@@ -534,6 +549,7 @@ pub fn action(
         footer: Actions {
             ok: "OK".into(),
             cancel: "Cancel".into(),
+            cancel_focus: None,
             variant: ButtonVariant::Primary,
             form: false,
             extra: None,

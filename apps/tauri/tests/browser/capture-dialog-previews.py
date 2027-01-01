@@ -58,7 +58,7 @@ def viewport_for(case_id):
         return {"width": 1280, "height": 744}
     if case_id.startswith(("workspace-", "version-")):
         return {"width": 1608 if case_id == "workspace-ai" else 1280, "height": 720}
-    if case_id == "file-editor":
+    if case_id.startswith("file-editor"):
         return {"width": 1200, "height": 800}
     if case_id == "ai-composer":
         return {"width": 1200, "height": 700}
@@ -995,8 +995,12 @@ with sync_playwright() as playwright:
                     if case_id.endswith("-hover"):
                         refresh.hover()
                         page.wait_for_timeout(180)
-                elif case_id == "file-editor":
+                elif case_id.startswith("file-editor"):
                     page.locator(".file-editor-modal .monaco-editor").wait_for(state="visible")
+                    if case_id.endswith("-discard"):
+                        page.locator(".confirm-action-dialog").wait_for()
+                    if case_id.endswith("-saving"):
+                        assert page.locator(".file-editor-status-pill").is_disabled()
                     page.wait_for_timeout(250)
                 elif case_id in {"close-confirm-hover", "close-confirm-danger-hover"}:
                     selector = (

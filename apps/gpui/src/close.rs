@@ -286,28 +286,35 @@ mod tests {
                 .unwrap()
         });
         cx.run_until_parked();
+        // Tauri initially focuses Cancel. Reopen after every keyboard dismissal.
         for key in ["enter", "space", "escape"] {
             cx.update(|_, cx| {
                 child
                     .update(cx, |_, w, cx| {
                         w.render_frame(cx);
-                        assert!(w.try_find("confirmation-title").is_some());
+                        w.find("cancel");
                         w.press(key, cx);
                     })
-                    .unwrap()
+                    .unwrap();
+            });
+            cx.run_until_parked();
+            cx.update(|_, cx| {
+                child
+                    .update(cx, |_, w, cx| {
+                        assert!(!w.has_active_dialog(cx), "{key} should cancel");
+                        assert!(
+                            view.read(cx).forms[0]
+                                .document()
+                                .unwrap()
+                                .read(cx)
+                                .dirty(cx)
+                        );
+                        view.update(cx, |ws, cx| ws.close_form(w, cx));
+                    })
+                    .unwrap();
             });
             cx.run_until_parked();
         }
-        cx.update(|_, cx| {
-            child
-                .update(cx, |_, w, cx| {
-                    assert!(!w.has_active_dialog(cx));
-                    assert!(view.read(cx).blocking_form(cx).is_some());
-                    view.update(cx, |ws, cx| ws.close_form(w, cx));
-                })
-                .unwrap()
-        });
-        cx.run_until_parked();
         cx.update(|_, cx| {
             child
                 .update(cx, |_, w, cx| {

@@ -25982,5 +25982,325 @@
       "width": 1200,
       "height": 900
     }
+  },
+  {
+    "id": "file-editor-dirty",
+    "title": "文件编辑器 · 未保存",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".file-editor-window",
+    "x": 0,
+    "y": 0,
+    "width": 1200,
+    "height": 800,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 800
+    }
+  },
+  {
+    "id": "file-editor-discard",
+    "title": "文件编辑器 · 放弃更改确认",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".file-editor-window",
+    "x": 0,
+    "y": 0,
+    "width": 1200,
+    "height": 800,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 800
+    }
+  },
+  {
+    "id": "file-editor-failure",
+    "title": "文件编辑器 · 保存失败",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".file-editor-window",
+    "x": 0,
+    "y": 0,
+    "width": 1200,
+    "height": 800,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 800
+    }
+  },
+  {
+    "id": "file-editor-saving",
+    "title": "文件编辑器 · 保存中",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".file-editor-window",
+    "x": 0,
+    "y": 0,
+    "width": 1200,
+    "height": 800,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 800
+    }
+  },
+  {
+    "id": "file-editor-dirty",
+    "title": "文件编辑器 · 未保存",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".file-editor-window",
+    "x": 0,
+    "y": 0,
+    "width": 1200,
+    "height": 800,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 800
+    }
+  },
+  {
+    "id": "file-editor-discard",
+    "title": "文件编辑器 · 放弃更改确认",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".file-editor-window",
+    "x": 0,
+    "y": 0,
+    "width": 1200,
+    "height": 800,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 800
+    }
+  },
+  {
+    "id": "file-editor-failure",
+    "title": "文件编辑器 · 保存失败",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".file-editor-window",
+    "x": 0,
+    "y": 0,
+    "width": 1200,
+    "height": 800,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 800
+    }
+  },
+  {
+    "id": "file-editor-saving",
+    "title": "文件编辑器 · 保存中",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".file-editor-window",
+    "x": 0,
+    "y": 0,
+    "width": 1200,
+    "height": 800,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 800
+    }
+  },
+  {
+    "id": "file-editor-dirty",
+    "title": "文件编辑器 · 未保存",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".file-editor-window",
+    "x": 0,
+    "y": 0,
+    "width": 1200,
+    "height": 800,
+    "background": "rgb(240, 240, 242)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 800
+    }
+  },
+  {
+    "id": "file-editor-discard",
+    "title": "文件编辑器 · 放弃更改确认",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".file-editor-window",
+    "x": 0,
+    "y": 0,
+    "width": 1200,
+    "height": 800,
+    "background": "rgb(240, 240, 242)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 800
+    }
+  },
+  {
+    "id": "file-editor-failure",
+    "title": "文件编辑器 · 保存失败",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".file-editor-window",
+    "x": 0,
+    "y": 0,
+    "width": 1200,
+    "height": 800,
+    "background": "rgb(240, 240, 242)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 800
+    }
+  },
+  {
+    "id": "file-editor-saving",
+    "title": "文件编辑器 · 保存中",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".file-editor-window",
+    "x": 0,
+    "y": 0,
+    "width": 1200,
+    "height": 800,
+    "background": "rgb(240, 240, 242)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 800
+    }
+  },
+  {
+    "id": "file-editor-dirty",
+    "title": "文件编辑器 · 未保存",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".file-editor-window",
+    "x": 0,
+    "y": 0,
+    "width": 1200,
+    "height": 800,
+    "background": "rgb(240, 240, 242)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 800
+    }
+  },
+  {
+    "id": "file-editor-discard",
+    "title": "文件编辑器 · 放弃更改确认",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".file-editor-window",
+    "x": 0,
+    "y": 0,
+    "width": 1200,
+    "height": 800,
+    "background": "rgb(240, 240, 242)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 800
+    }
+  },
+  {
+    "id": "file-editor-failure",
+    "title": "文件编辑器 · 保存失败",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".file-editor-window",
+    "x": 0,
+    "y": 0,
+    "width": 1200,
+    "height": 800,
+    "background": "rgb(240, 240, 242)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 800
+    }
+  },
+  {
+    "id": "file-editor-saving",
+    "title": "文件编辑器 · 保存中",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".file-editor-window",
+    "x": 0,
+    "y": 0,
+    "width": 1200,
+    "height": 800,
+    "background": "rgb(240, 240, 242)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 800
+    }
   }
 ]

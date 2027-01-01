@@ -94,6 +94,25 @@ fn cursor_search_replace_endings_whitespace_and_menu_shortcuts(cx: &mut gpui_kit
         assert!(w.has_active_dialog(cx));
         w.close_all_dialogs(cx);
         assert!(doc.read(cx).dirty(cx));
+        doc.update(cx, |d, _| d.saving = true);
+        ws.update(cx, |ws, cx| ws.close_form(w, cx));
+        assert!(!w.has_active_dialog(cx));
+        doc.update(cx, |d, cx| {
+            d.finish_saving(w, cx);
+            d.error = Some("save failed".into());
+        });
+    });
+    cx.run_until_parked();
+    child(&ws, cx, |_, w, cx| {
+        assert!(w.has_active_dialog(cx));
+        w.press("enter", cx);
+    });
+    cx.run_until_parked();
+    child(&ws, cx, |doc, w, cx| {
+        assert!(!w.has_active_dialog(cx));
+        assert!(doc.read(cx).dirty(cx));
+        assert!(!doc.read(cx).close_after_save);
+        assert_eq!(doc.read(cx).error.as_deref(), Some("save failed"));
     });
     fs::remove_dir_all(root).unwrap();
 }
@@ -138,7 +157,11 @@ fn selected_chinese_conversion_is_undoable_and_busy_is_read_only(
         });
         ws.update(cx, |ws, cx| ws.close_form(w, cx));
         assert_eq!(ws.read(cx).forms.len(), 1);
+        assert!(doc.read(cx).close_after_save);
+        doc.update(cx, |d, cx| d.finish_saving(w, cx));
     });
+    cx.run_until_parked();
+    cx.update(|_, cx| assert!(ws.read(cx).forms.is_empty()));
     fs::remove_dir_all(root).unwrap();
 }
 
@@ -183,4 +206,81 @@ fn read_error_retry_lock_and_reconnected_tab_reject_obsolete_documents(
         });
     });
     fs::remove_dir_all(root).unwrap();
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn capture_states(
+    app: &mut gpui_kit::HeadlessAppContext,
+    view: &Entity<Workspace>,
+    dir: &std::path::Path,
+) {
+    use gpui_kit::{px, size};
+    let main = app.update(|cx| view.read(cx).main_window);
+    app.update_window(main, |_, w, cx| {
+        cx.set_reduce_motion(true);
+        view.update(cx, |ws, cx| {
+            ws.open_file_editor(
+                None,
+                "app.yaml".into(),
+                Ok("server:\n  host: 0.0.0.0\n  port: 8080\n\nlogging:\n  level: info\n".into()),
+                w,
+                cx,
+            )
+        });
+    })
+    .unwrap();
+    app.run_until_parked();
+    let (handle, doc) = app.update(|cx| {
+        let form = &view.read(cx).forms[0];
+        (form.handle.unwrap(), form.document().unwrap())
+    });
+    app.simulate_window_scale_factor_change(handle, 1.25);
+    app.update_window(handle, |_, w, cx| {
+        w.resize(size(px(1200.), px(800.)));
+        doc.update(cx, |d, cx| {
+            d.baseline = Default::default();
+            cx.notify();
+        });
+    })
+    .unwrap();
+    for state in ["dirty", "saving", "failure", "discard"] {
+        app.update_window(handle, |_, w, cx| {
+            doc.update(cx, |d, cx| {
+                match state {
+                    "saving" => d.saving = true,
+                    "failure" => {
+                        d.saving = false;
+                        d.error = Some("保存失败".into());
+                    }
+                    "discard" => {
+                        d.error = None;
+                        d.close(w, cx);
+                    }
+                    _ => {}
+                }
+                cx.notify();
+            });
+        })
+        .unwrap();
+        app.advance_clock(std::time::Duration::from_millis(350));
+        app.update_window(handle, |_, w, cx| {
+            w.render_frame(cx);
+            assert!(doc.read(cx).dirty(cx));
+            assert_eq!(w.has_active_dialog(cx), state == "discard");
+            let img = w.render_to_image().unwrap();
+            assert_eq!(img.dimensions(), (1500, 1000));
+            img.save(dir.join(format!("file-editor-{state}.png")))
+                .unwrap();
+            if state == "discard" {
+                w.click("cancel", cx);
+            }
+        })
+        .unwrap();
+    }
+    app.run_until_parked();
+    app.update_window(handle, |_, w, cx| {
+        assert!(!w.has_active_dialog(cx));
+        assert!(doc.read(cx).dirty(cx));
+    })
+    .unwrap();
 }

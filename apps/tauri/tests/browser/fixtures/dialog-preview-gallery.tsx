@@ -629,26 +629,41 @@ function renderContent(id, theme) {
     )
   }
   if (id === 'portable-update') return <PortableUpdateDialog onClose={noop} onOpenReleasePage={noop} />
-  if (id === 'file-editor')
+  if (id.startsWith('file-editor')) {
+    const pending = id.endsWith('-saving')
+    const failed = id.endsWith('-failure')
     return (
-      <FileEditorModal
-        errorMessage={null}
-        file={{
-          path: '/srv/config/app.yaml',
-          name: 'app.yaml',
-          source: 'remote',
-          encoding: 'utf-8',
-          content: 'server:\n  host: 0.0.0.0\n  port: 8080\n\nlogging:\n  level: info\n'
-        }}
-        isBusy={false}
-        isDirty={false}
-        isSaving={false}
-        themeMode={theme}
-        onClose={noop}
-        onReloadWithEncoding={noop}
-        onSave={noop}
-      />
+      <>
+        <FileEditorModal
+          standalone={id !== 'file-editor'}
+          errorMessage={failed ? '保存失败' : null}
+          file={{
+            path: '/srv/config/app.yaml',
+            name: 'app.yaml',
+            source: 'remote',
+            encoding: 'utf-8',
+            content: 'server:\n  host: 0.0.0.0\n  port: 8080\n\nlogging:\n  level: info\n'
+          }}
+          isBusy={pending}
+          isDirty={id !== 'file-editor'}
+          isSaving={pending}
+          themeMode={theme}
+          onClose={noop}
+          onReloadWithEncoding={noop}
+          onSave={noop}
+        />
+        {id.endsWith('-discard') && (
+          <ConfirmActionDialog
+            title={t.fileEditorDiscardChangesTitle}
+            description={t.fileEditorDiscardChangesDescription}
+            confirmLabel={t.fileEditorDiscardChanges}
+            onConfirm={noop}
+            onClose={noop}
+          />
+        )}
+      </>
     )
+  }
   const deleteManagerItem = id.endsWith('-deleting')
     ? () => new Promise<never>(noop)
     : id.endsWith('-failure')

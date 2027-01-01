@@ -144,7 +144,7 @@ impl Render for Document {
             .next()
             .unwrap_or(&self.path)
             .to_owned();
-        let center = w.viewport_size().width >= unit(820.);
+        let center = w.viewport_size().width > unit(820.);
         let mut status = div()
             .flex()
             .items_center()
@@ -163,19 +163,31 @@ impl Render for Document {
         if dirty || self.saving {
             status = status.child(
                 p.action_button("file-save")
-                    .ghost()
+                    .custom(
+                        gpui_kit::component::button::ButtonCustomVariant::new(cx)
+                            .foreground(p.highlight)
+                            .hover(p.focus_ring)
+                            .active(p.focus_ring),
+                    )
                     .rounded_full()
                     .h(unit(19.))
                     .px(unit(8.))
-                    .text_size(text(11.))
-                    .font_weight(FontWeight::BOLD)
-                    .bg(p.accent.opacity(0.1))
-                    .text_color(p.accent)
-                    .label(if self.saving {
-                        tr(zh, "保存中…", "Saving…")
-                    } else {
-                        tr(zh, "未保存", "Unsaved")
-                    })
+                    .min_w_0()
+                    .border_0()
+                    .bg(p.accent_muted)
+                    .when(!editable, |b| b.opacity(0.6))
+                    .child(
+                        div()
+                            .text_size(text(11.))
+                            .line_height(text(14.3))
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(p.highlight)
+                            .child(if self.saving {
+                                tr(zh, "保存中", "Saving")
+                            } else {
+                                tr(zh, "未保存", "Unsaved")
+                            }),
+                    )
                     .accessibility_label(tr(zh, "保存", "Save"))
                     .disabled(!editable)
                     .on_click(cx.listener(|doc, _, w, cx| doc.save(w, cx))),
@@ -188,7 +200,7 @@ impl Render for Document {
                     .py(unit(2.))
                     .text_size(text(11.))
                     .font_weight(FontWeight::BOLD)
-                    .bg(p.success.opacity(0.12))
+                    .bg(p.success_surface)
                     .text_color(p.success)
                     .child(tr(zh, "已保存", "Saved")),
             );
@@ -197,7 +209,7 @@ impl Render for Document {
             .size_full()
             .flex()
             .flex_col()
-            .bg(p.sidebar)
+            .bg(p.toolbar)
             .capture_key_down(cx.listener(Self::key))
             .child(
                 div()
@@ -206,8 +218,10 @@ impl Render for Document {
                     .flex_none()
                     .h(unit(42.))
                     .px(unit(12.))
-                    .gap(unit(12.))
-                    .bg(p.sidebar)
+                    .gap(unit(if center { 12. } else { 8. }))
+                    .border_b_1()
+                    .border_color(p.border_default)
+                    .bg(p.toolbar)
                     .child(self.menu_bar(p, zh, cx).when(center, |d| d.flex_1()))
                     .child(status)
                     .child(
@@ -217,14 +231,22 @@ impl Render for Document {
                             .when(center, |d| d.flex_1())
                             .child(
                                 p.close_button("file-close", true)
-                                    .disabled(self.saving)
+                                    .disabled(self.loading || self.saving)
                                     .accessibility_label(tr(zh, "关闭", "Close"))
                                     .on_click(cx.listener(|doc, _, w, cx| doc.close(w, cx))),
                             ),
                     ),
             )
             .when_some(self.error.clone(), |d, error| {
-                d.child(div().px(unit(12.)).text_color(p.danger).child(error))
+                d.child(
+                    crate::interaction::modal_error(p, error)
+                        .mx(unit(10.))
+                        .mb(unit(8.))
+                        .when(p.dark, |d| {
+                            d.border_color(p.danger.opacity(0.28))
+                                .bg(p.danger.opacity(0.08))
+                        }),
+                )
             })
             .child(
                 div()
@@ -234,7 +256,7 @@ impl Render for Document {
                     .mx(unit(12.))
                     .bg(p.editor.background)
                     .border_x_1()
-                    .border_color(p.border)
+                    .border_color(p.border_default)
                     .pt(unit(8.))
                     .pb(unit(8.))
                     .overflow_hidden()
@@ -274,12 +296,14 @@ impl Render for Document {
                     .flex()
                     .flex_none()
                     .min_h(unit(36.))
+                    .border_t_1()
+                    .border_color(p.border_default)
                     .py(unit(4.))
                     .px(unit(12.))
                     .gap(unit(12.))
                     .items_center()
-                    .bg(p.sidebar)
-                    .text_color(p.muted)
+                    .bg(p.toolbar)
+                    .text_color(p.faint)
                     .text_size(text(12.))
                     .child(
                         div()
@@ -291,9 +315,7 @@ impl Render for Document {
                             .overflow_hidden()
                             .child(if self.loading {
                                 tr(zh, "读取中…", "Loading…")
-                            } else if self.saving {
-                                tr(zh, "保存中…", "Saving…")
-                            } else if !editable {
+                            } else if !editable && !self.saving {
                                 tr(zh, "只读", "Read only")
                             } else {
                                 tr(zh, "状态: 可编辑", "Status: Editable")

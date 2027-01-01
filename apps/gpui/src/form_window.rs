@@ -289,6 +289,9 @@ impl Workspace {
             return self.return_to_unlock(cx);
         }
         if self.forms[index].busy(cx) {
+            if let Some(doc) = self.forms[index].document() {
+                doc.update(cx, |d, _| d.close_after_save = true);
+            }
             return;
         }
         if let Some(doc) = self.forms[index].document()
@@ -300,30 +303,43 @@ impl Workspace {
             let zh = self.zh;
             let view = cx.weak_entity();
             let title = tr(zh, "放弃未保存的更改？", "Discard unsaved changes?");
-            crate::ui::confirm::open_without_default(title, w, cx, move |dialog, title, w, cx| {
+            let cancel = cx.focus_handle();
+            let initial = cancel.clone();
+            w.open_alert_dialog(cx, move |dialog, w, cx| {
                 let view = view.clone();
-                crate::ui::confirm::action(dialog, cx, title, None::<Div>)
-                    .ok_variant(ButtonVariant::Danger)
-                    .in_window(w)
-                    .ok_text(tr(zh, "放弃更改", "Discard changes"))
-                    .cancel_text(tr(zh, "取消", "Cancel"))
-                    .on_ok(move |_, w, cx| {
-                        let _ = view.update(cx, |ws, cx| {
-                            if !ws.store.locked
-                                && let Some(i) = ws
-                                    .forms
-                                    .iter()
-                                    .position(|f| f.handle == Some(w.window_handle()))
-                                && !ws.forms[i].busy(cx)
-                            {
-                                ws.forms.remove(i);
-                                w.remove_window();
-                                cx.notify();
-                            }
-                        });
-                        true
-                    })
+                crate::ui::confirm::action(
+                    dialog,
+                    cx,
+                    title,
+                    Some(tr(
+                        zh,
+                        "关闭编辑器将丢失这份文件中尚未保存的修改。",
+                        "Closing the editor will permanently discard unsaved changes to this file.",
+                    )),
+                )
+                .ok_variant(ButtonVariant::Danger)
+                .in_window(w)
+                .cancel_focus(initial.clone())
+                .ok_text(tr(zh, "放弃更改", "Discard Changes"))
+                .cancel_text(tr(zh, "取消", "Cancel"))
+                .on_ok(move |_, w, cx| {
+                    let _ = view.update(cx, |ws, cx| {
+                        if !ws.store.locked
+                            && let Some(i) = ws
+                                .forms
+                                .iter()
+                                .position(|f| f.handle == Some(w.window_handle()))
+                            && !ws.forms[i].busy(cx)
+                        {
+                            ws.forms.remove(i);
+                            w.remove_window();
+                            cx.notify();
+                        }
+                    });
+                    true
+                })
             });
+            cancel.focus(w, cx);
             return;
         }
         if self.forms[index].kind == "settings" {

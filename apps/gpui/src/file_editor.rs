@@ -4,6 +4,8 @@ mod languages;
 mod model;
 #[cfg(test)]
 mod regression;
+#[cfg(all(test, target_os = "macos"))]
+pub(crate) use regression::capture_states;
 mod syntax;
 pub(crate) use syntax::DiffSyntax;
 mod view;
@@ -44,6 +46,7 @@ pub(crate) struct Document {
     saved: Option<Task<()>>,
     error: Option<String>,
     pub saving: bool,
+    pub(crate) close_after_save: bool,
 }
 
 impl Workspace {
@@ -146,6 +149,7 @@ impl Workspace {
                         saved: None,
                         error,
                         saving: false,
+                        close_after_save: false,
                     }
                 });
                 Content::File(doc)
@@ -189,6 +193,14 @@ impl Document {
         w.defer(cx, move |w, cx| {
             let _ = owner.update(cx, |ws, cx| ws.close_form(w, cx));
         });
+    }
+
+    fn finish_saving(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        self.saving = false;
+        // The deferred close rechecks the updated baseline or shows the discard prompt.
+        if std::mem::take(&mut self.close_after_save) && self.source_available(cx) {
+            self.close(w, cx);
+        }
     }
 
     fn save(&mut self, w: &mut Window, cx: &mut Context<Self>) {
@@ -256,8 +268,8 @@ impl Document {
         cx.notify();
         cx.spawn_in(w, async move |doc, cx| {
             let result = job.await.map_err(|e| e.to_string()).and_then(|r| r);
-            let _ = doc.update(cx, |doc, cx| {
-                doc.saving = false;
+            let _ = doc.update_in(cx, |doc, w, cx| {
+                doc.finish_saving(w, cx);
                 if !doc.source_available(cx) {
                     cx.notify();
                     return;

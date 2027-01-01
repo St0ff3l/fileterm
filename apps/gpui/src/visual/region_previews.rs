@@ -354,6 +354,12 @@ fn mac_region_previews_commands() {
     render_regions(Some(terminal::capture_commands));
 }
 
+#[test]
+#[ignore = "renders editor save and discard states with Metal"]
+fn mac_region_previews_file_editor() {
+    render_regions(Some(crate::file_editor::capture_states));
+}
+
 type Capture = fn(&mut HeadlessAppContext, &Entity<Workspace>, &Path);
 fn render_regions(focused: Option<Capture>) {
     for variant in ["dark", "light", "dark-classic", "light-classic"] {
