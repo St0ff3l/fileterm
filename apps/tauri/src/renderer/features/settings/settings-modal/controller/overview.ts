@@ -1,4 +1,5 @@
-import type { OverviewSectionId, UiPreferences } from '@fileterm/core'
+import { useEffect, useRef, useState } from 'react'
+import type { OverviewSectionId, UiPreferences, UiPreferencesInput } from '@fileterm/core'
 import { usePointerSortFallback, type PointerSortTarget } from '../../../../hooks/use-pointer-sort-fallback'
 import { t } from '../../../../i18n'
 import { resolveManagerDropPosition, type ManagerDropPosition } from '../../../common/manager-drag'
@@ -32,6 +33,12 @@ export function useOverviewSettingsController({ state }: { state: SettingsModalS
     suppressOverviewCardClickRef
   } = state
 
+  const revision = useRef(0)
+  const readRequest = useRef(0)
+  const saveRequest = useRef(0)
+  const saving = useRef(false)
+  const [loadError, setLoadError] = useState(false)
+
   const applyOverviewPreferences = (preferences: UiPreferences) => {
     setOverviewShowStats(preferences.overviewShowStats)
     setOverviewShowRecent(preferences.overviewShowRecent)
@@ -44,80 +51,100 @@ export function useOverviewSettingsController({ state }: { state: SettingsModalS
     )
   }
 
-  const setOverviewShowStatsPreference = (nextValue: boolean) => {
-    if (!desktopApi || isSavingOverviewPreference || nextValue === overviewShowStats) {
-      return
+  useEffect(() => {
+    if (!desktopApi) return
+    let active = true
+    const refresh = () => {
+      const request = ++readRequest.current
+      void desktopApi.getUiPreferences().then(
+        (preferences) => {
+          if (active && request === readRequest.current) {
+            applyOverviewPreferences(preferences)
+            setLoadError(false)
+          }
+        },
+        () => {
+          if (active && request === readRequest.current) setLoadError(true)
+        }
+      )
     }
+    const unsubscribe = desktopApi.onUiPreferencesChanged(() => {
+      revision.current += 1
+      refresh()
+    })
+    setIsSavingOverviewPreference(false)
+    refresh()
+    return () => {
+      active = false
+      saveRequest.current += 1
+      saving.current = false
+      unsubscribe()
+    }
+  }, [desktopApi])
 
-    const previousValue = overviewShowStats
-    setOverviewShowStats(nextValue)
+  const savePreference = (input: UiPreferencesInput, optimistic: () => void, rollback: () => void) => {
+    if (!desktopApi || saving.current) return
+    const request = ++saveRequest.current
+    const before = revision.current
+    saving.current = true
+    optimistic()
     setOverviewPreferenceError(null)
     setIsSavingOverviewPreference(true)
     void desktopApi
-      .setUiPreferences({ overviewShowStats: nextValue })
-      .then(applyOverviewPreferences)
+      .setUiPreferences(input)
+      .then((preferences) => {
+        if (saveRequest.current === request && revision.current === before) {
+          readRequest.current += 1
+          applyOverviewPreferences(preferences)
+        }
+      })
       .catch(() => {
-        setOverviewShowStats(previousValue)
+        if (saveRequest.current !== request) return
+        if (revision.current === before) rollback()
         setOverviewPreferenceError(t.overviewPreferenceSaveFailed)
       })
-      .finally(() => setIsSavingOverviewPreference(false))
+      .finally(() => {
+        if (saveRequest.current === request) {
+          saving.current = false
+          setIsSavingOverviewPreference(false)
+        }
+      })
+  }
+
+  const setOverviewShowStatsPreference = (nextValue: boolean) => {
+    if (nextValue === overviewShowStats) return
+    savePreference(
+      { overviewShowStats: nextValue },
+      () => setOverviewShowStats(nextValue),
+      () => setOverviewShowStats(overviewShowStats)
+    )
   }
 
   const setOverviewShowRecentPreference = (nextValue: boolean) => {
-    if (!desktopApi || isSavingOverviewPreference || nextValue === overviewShowRecent) {
-      return
-    }
-
-    const previousValue = overviewShowRecent
-    setOverviewShowRecent(nextValue)
-    setOverviewPreferenceError(null)
-    setIsSavingOverviewPreference(true)
-    void desktopApi
-      .setUiPreferences({ overviewShowRecent: nextValue })
-      .then(applyOverviewPreferences)
-      .catch(() => {
-        setOverviewShowRecent(previousValue)
-        setOverviewPreferenceError(t.overviewPreferenceSaveFailed)
-      })
-      .finally(() => setIsSavingOverviewPreference(false))
+    if (nextValue === overviewShowRecent) return
+    savePreference(
+      { overviewShowRecent: nextValue },
+      () => setOverviewShowRecent(nextValue),
+      () => setOverviewShowRecent(overviewShowRecent)
+    )
   }
 
   const setOverviewShowAllConnectionsPreference = (nextValue: boolean) => {
-    if (!desktopApi || isSavingOverviewPreference || nextValue === overviewShowAllConnections) {
-      return
-    }
-
-    const previousValue = overviewShowAllConnections
-    setOverviewShowAllConnections(nextValue)
-    setOverviewPreferenceError(null)
-    setIsSavingOverviewPreference(true)
-    void desktopApi
-      .setUiPreferences({ overviewShowAllConnections: nextValue })
-      .then(applyOverviewPreferences)
-      .catch(() => {
-        setOverviewShowAllConnections(previousValue)
-        setOverviewPreferenceError(t.overviewPreferenceSaveFailed)
-      })
-      .finally(() => setIsSavingOverviewPreference(false))
+    if (nextValue === overviewShowAllConnections) return
+    savePreference(
+      { overviewShowAllConnections: nextValue },
+      () => setOverviewShowAllConnections(nextValue),
+      () => setOverviewShowAllConnections(overviewShowAllConnections)
+    )
   }
 
   const setOverviewShowQuickActionsPreference = (nextValue: boolean) => {
-    if (!desktopApi || isSavingOverviewPreference || nextValue === overviewShowQuickActions) {
-      return
-    }
-
-    const previousValue = overviewShowQuickActions
-    setOverviewShowQuickActions(nextValue)
-    setOverviewPreferenceError(null)
-    setIsSavingOverviewPreference(true)
-    void desktopApi
-      .setUiPreferences({ overviewShowQuickActions: nextValue })
-      .then(applyOverviewPreferences)
-      .catch(() => {
-        setOverviewShowQuickActions(previousValue)
-        setOverviewPreferenceError(t.overviewPreferenceSaveFailed)
-      })
-      .finally(() => setIsSavingOverviewPreference(false))
+    if (nextValue === overviewShowQuickActions) return
+    savePreference(
+      { overviewShowQuickActions: nextValue },
+      () => setOverviewShowQuickActions(nextValue),
+      () => setOverviewShowQuickActions(overviewShowQuickActions)
+    )
   }
 
   const clearOverviewDragState = () => {
@@ -151,19 +178,11 @@ export function useOverviewSettingsController({ state }: { state: SettingsModalS
   }
 
   const persistOverviewSectionOrder = (nextOrder: OverviewSectionId[], previousOrder: OverviewSectionId[]) => {
-    if (!desktopApi || isSavingOverviewPreference) return
-
-    setOverviewSectionOrder(nextOrder)
-    setOverviewPreferenceError(null)
-    setIsSavingOverviewPreference(true)
-    void desktopApi
-      .setUiPreferences({ overviewSectionOrder: nextOrder })
-      .then(applyOverviewPreferences)
-      .catch(() => {
-        setOverviewSectionOrder(previousOrder)
-        setOverviewPreferenceError(t.overviewPreferenceSaveFailed)
-      })
-      .finally(() => setIsSavingOverviewPreference(false))
+    savePreference(
+      { overviewSectionOrder: nextOrder },
+      () => setOverviewSectionOrder(nextOrder),
+      () => setOverviewSectionOrder(previousOrder)
+    )
   }
 
   const applyOverviewSectionDrop = (
@@ -227,7 +246,7 @@ export function useOverviewSettingsController({ state }: { state: SettingsModalS
     dragOverOverviewSection,
     overviewDragPosition,
     isSavingOverviewPreference,
-    overviewPreferenceError,
+    overviewPreferenceError: overviewPreferenceError ?? (loadError ? t.overviewPreferenceLoadFailed : null),
     suppressOverviewCardClickRef,
     setOverviewShowStatsPreference,
     setOverviewShowRecentPreference,

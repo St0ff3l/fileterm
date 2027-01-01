@@ -2551,6 +2551,7 @@ const zhCN = {
   overviewShowQuickActions: '显示快速操作',
   overviewShowQuickActionsHint: '在概览页显示本地终端、管理器和文档等快捷入口。',
   overviewPreferenceSaveFailed: '无法保存概览内容偏好。',
+  overviewPreferenceLoadFailed: '无法读取最新概览内容偏好。',
   themeSelection: '主题选择',
   themeCustomization: '主题自定义',
   themeCustomizationHint:
@@ -5731,6 +5732,7 @@ const enUS: typeof zhCN = {
   overviewShowQuickActions: 'Show quick actions',
   overviewShowQuickActionsHint: 'Show shortcuts for the local terminal, managers, and documentation.',
   overviewPreferenceSaveFailed: 'Unable to save the overview content preference.',
+  overviewPreferenceLoadFailed: 'Unable to load the latest overview content preference.',
   themeSelection: 'Theme Selection',
   themeCustomization: 'Theme Customization',
   themeCustomizationHint:

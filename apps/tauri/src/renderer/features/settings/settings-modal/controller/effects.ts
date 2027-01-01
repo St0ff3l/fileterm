@@ -138,7 +138,7 @@ export function useSettingsModalEffects({
 
     let canceled = false
     let receivedPreferenceChange = false
-    const applyUiPreferences = (preferences: UiPreferences) => {
+    const applyUiPreferences = (preferences: UiPreferences, includeOverview = true) => {
       if (canceled) return
       setUpdatePreferenceLoadError(null)
       setAutoCheckUpdates(preferences.autoCheckUpdates)
@@ -162,20 +162,22 @@ export function useSettingsModalEffects({
       setMcpAgentPreferences({ ...DEFAULT_MCP_AGENT_PREFERENCES, ...preferences.mcpAgent })
       setConnectionDefaults({ ...DEFAULT_SSH_CONNECTION_DEFAULTS, ...preferences.connectionDefaults })
       setTransferPreferences(readTransferPreferences(preferences))
-      setOverviewShowStats(preferences.overviewShowStats)
-      setOverviewShowRecent(preferences.overviewShowRecent)
-      setOverviewShowAllConnections(preferences.overviewShowAllConnections)
-      setOverviewShowQuickActions(preferences.overviewShowQuickActions)
-      setOverviewSectionOrder((currentOrder) =>
-        sameOverviewSectionOrder(currentOrder, preferences.overviewSectionOrder)
-          ? currentOrder
-          : preferences.overviewSectionOrder
-      )
+      if (includeOverview) {
+        setOverviewShowStats(preferences.overviewShowStats)
+        setOverviewShowRecent(preferences.overviewShowRecent)
+        setOverviewShowAllConnections(preferences.overviewShowAllConnections)
+        setOverviewShowQuickActions(preferences.overviewShowQuickActions)
+        setOverviewSectionOrder((currentOrder) =>
+          sameOverviewSectionOrder(currentOrder, preferences.overviewSectionOrder)
+            ? currentOrder
+            : preferences.overviewSectionOrder
+        )
+      }
     }
 
     const unsubscribe = desktopApi.onUiPreferencesChanged((preferences) => {
       receivedPreferenceChange = true
-      applyUiPreferences(preferences)
+      applyUiPreferences(preferences, false)
     })
 
     if (!uiPreferences) {
