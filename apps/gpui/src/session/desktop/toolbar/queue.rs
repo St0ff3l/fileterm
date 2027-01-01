@@ -76,11 +76,14 @@ impl Workspace {
             .map(Surface::generation);
         cx.notify();
         cx.spawn_in(w, async move |view, cx| {
-            let _turn = next.await;
+            let turn = next.await;
             let _ = view.update_in(cx, |ws, w, cx| {
                 let Some(o) = ws.sessions.desktop_settings.get_mut(&id) else {
                     return;
                 };
+                if !o.owns_action(&turn) {
+                    return;
+                }
                 o.pending.remove(&key);
                 cx.notify();
                 if ws.store.locked || ws.sessions.active.as_ref() != Some(&id) {
@@ -184,6 +187,40 @@ mod tests {
             assert!(o.actions.try_lock().is_ok());
             assert!(!ws.sessions.desktop_fullscreen.expanded);
             assert_eq!(o.rate, 60);
+        });
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[gpui_kit::test]
+    fn queued_fullscreen_does_not_follow_a_reused_tab(cx: &mut gpui_kit::TestAppContext) {
+        let (view, cx, root) = crate::visual::open_workspace(cx);
+        let old = cx.update(|w, cx| {
+            view.update(cx, |ws, cx| {
+                ws.desktop_fixture("rdp", w, cx);
+                let old = ws.sessions.desktop_settings[ID]
+                    .actions
+                    .clone()
+                    .try_lock_owned()
+                    .unwrap();
+                ws.desktop_action(ID, Action::Fullscreen, w, cx);
+                ws.desktop_fixture("vnc", w, cx);
+                let current = ws.sessions.desktop_settings.get_mut(ID).unwrap();
+                current.connection_error = Some("VNC disconnected".into());
+                current.pending.insert(Key::Fullscreen);
+                old
+            })
+        });
+        drop(old);
+        cx.run_until_parked();
+        cx.update(|_, cx| {
+            let ws = view.read(cx);
+            let current = &ws.sessions.desktop_settings[ID];
+            assert!(!ws.sessions.desktop_fullscreen.expanded);
+            assert!(current.pending.contains(&Key::Fullscreen));
+            assert_eq!(
+                current.connection_error.as_deref(),
+                Some("VNC disconnected")
+            );
         });
         std::fs::remove_dir_all(root).unwrap();
     }

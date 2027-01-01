@@ -202,10 +202,7 @@ impl Workspace {
             let job = view
                 .update(cx, |ws, cx| {
                     let o = ws.sessions.desktop_settings.get_mut(&id)?;
-                    if !std::sync::Arc::ptr_eq(
-                        &o.actions,
-                        tokio::sync::OwnedMutexGuard::mutex(&turn),
-                    ) {
+                    if !o.owns_action(&turn) {
                         return None;
                     }
                     let current = ws.sessions.desktop.as_ref().filter(|d| d.id == id);
@@ -256,7 +253,7 @@ impl Workspace {
                 let Some(o) = ws.sessions.desktop_settings.get_mut(&id) else {
                     return;
                 };
-                if !std::sync::Arc::ptr_eq(&o.actions, tokio::sync::OwnedMutexGuard::mutex(&turn)) {
+                if !o.owns_action(&turn) {
                     return;
                 }
                 o.pending.remove(&key);

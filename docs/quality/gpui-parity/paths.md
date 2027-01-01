@@ -54,6 +54,8 @@
 
 第 84 批补查 [2.02 导入 Windows 网卡绑定](editor-drafts.md)。非 Windows 端可清除旧绑定，无绑定时隐藏网卡入口。新增[对比](../region-previews/index.html?client=compare&q=profile-interface-import)，共 498 组。
 
+第 85 批补查 [6.12 共享目录与 6.15、6.27 操作队列](desktop-session.md)。修复 GPUI 旧队列影响新会话及双端过期目录选择，更新[目录选择](../region-previews/index.html?client=compare&q=desktop-rdp-folders-busy)与[重连失败](../region-previews/index.html?client=compare&q=desktop-rdp-status-retry)的交互步骤。
+
 ## 路径计数
 
 [返回原清单](README.md) · 第 60 批。每行是一条可复走的路径，链接指向源码与证据。✓ 表示该列有对应证据，— 表示尚未确认或未单独记录。测试与截图仅覆盖链接内列出的状态。待实机涵盖三端，任何单列都不表示整条路径完成。

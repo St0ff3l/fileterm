@@ -130,10 +130,16 @@ impl Workspace {
         turn: tokio::sync::OwnedMutexGuard<()>,
         cx: &mut Context<Self>,
     ) {
-        if let Some(tab) = &self.sessions.active
-            && let Some(o) = self.sessions.desktop_settings.get_mut(tab)
-            && o.connection_error.take().is_some()
-        {
+        let Some(o) = self
+            .sessions
+            .active
+            .as_ref()
+            .and_then(|tab| self.sessions.desktop_settings.get_mut(tab))
+            .filter(|o| o.owns_action(&turn))
+        else {
+            return;
+        };
+        if o.connection_error.take().is_some() {
             cx.notify();
         }
         match change {
@@ -162,7 +168,14 @@ impl Workspace {
             let _ = view.update(cx, |ws, cx| {
                 ws.sessions.share_task = None;
                 cx.notify();
-                if !ws.can_change_shares(&profile) {
+                if !ws.can_change_shares(&profile)
+                    || !ws
+                        .sessions
+                        .active
+                        .as_ref()
+                        .and_then(|tab| ws.sessions.desktop_settings.get(tab))
+                        .is_some_and(|o| o.owns_action(&turn))
+                {
                     return;
                 }
                 match paths {
@@ -520,6 +533,33 @@ mod tests {
                     .len(),
                 1
             );
+        });
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[gpui_kit::test]
+    fn stale_picker_cannot_add_a_folder_to_a_reopened_session(cx: &mut gpui_kit::TestAppContext) {
+        use super::rdp_shared_folders;
+        let (view, cx, root) = crate::visual::open_workspace(cx);
+        cx.update(|w, cx| {
+            view.update(cx, |ws, cx| {
+                ws.desktop_fixture("rdp", w, cx);
+                ws.pick_share("id0".into(), cx);
+                ws.sessions
+                    .desktop_settings
+                    .insert("terminal-demo".into(), Default::default());
+            })
+        });
+        cx.simulate_path_prompt_response(|_| Some(vec![root.clone()]));
+        cx.run_until_parked();
+        cx.update(|_, cx| {
+            let ws = view.read(cx);
+            assert!(
+                rdp_shared_folders::list_for_profile(&ws.store.app, "id0")
+                    .unwrap()
+                    .is_empty()
+            );
+            assert!(ws.can_change_shares("id0"));
         });
         std::fs::remove_dir_all(root).unwrap();
     }

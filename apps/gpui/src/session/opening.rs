@@ -249,12 +249,11 @@ impl Workspace {
                 .and_then(|r| r.map_err(|e| e.to_string()));
             let _ = this.update_in(cx, |this, w, cx| {
                 if let Action::DesktopConnection(id, turn) = &action {
-                    let options = this.sessions.desktop_settings.get_mut(id).filter(|o| {
-                        std::sync::Arc::ptr_eq(
-                            &o.actions,
-                            tokio::sync::OwnedMutexGuard::mutex(turn),
-                        )
-                    });
+                    let options = this
+                        .sessions
+                        .desktop_settings
+                        .get_mut(id)
+                        .filter(|o| o.owns_action(turn));
                     if let Some(options) = options {
                         options.connection_busy = false;
                         if !this.store.locked {

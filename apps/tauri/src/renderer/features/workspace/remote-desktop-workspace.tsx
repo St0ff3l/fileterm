@@ -637,7 +637,7 @@ export function RemoteDesktopWorkspace({
         onDownloadClipboardFile={clipboardControl.downloadFile}
         onAddSharedFolder={() =>
           void queueAction('shared-folders', async () => {
-            const updated = await addRdpSharedFolder(tab.profileId)
+            const updated = await addRdpSharedFolder(tab.profileId, tab.id)
             setSharedFolders(updated)
           })
         }

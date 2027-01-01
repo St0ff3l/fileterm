@@ -102,3 +102,10 @@ Tao 通过 GDK 读取每屏位置与缩放。GPUI 的 [Wayland 输出](../../../
 [Tauri 的 queueAction](../../../apps/tauri/src/renderer/features/workspace/remote-desktop-workspace.tsx)在任务实际执行时清除错误，失败信息显示在当前桌面工具栏下方。GPUI [连接回调](../../../apps/gpui/src/session/opening.rs)按标签与操作队列归属记录错误，锁屏或队列替换后丢弃旧失败。[桌面面板](../../../apps/gpui/src/session/desktop/mod.rs)保留断线状态卡与独立 alert。重试、全屏、显示设置、剪贴板、共享目录和截图在开始执行时清除旧连接错误。
 
 [连接测试](../../../apps/gpui/src/session/opening/tests.rs)断言失败留在会话内。[全屏队列](../../../apps/gpui/src/session/desktop/toolbar/queue.rs)和[帧率保存](../../../apps/gpui/src/session/desktop/toolbar/display.rs)覆盖重连失败后执行已排队操作。[四种外观](../region-previews/index.html?client=compare&q=desktop-rdp-status-retry)使用模拟拒绝信息。尚未实测真实 RDP/VNC 断线，也未覆盖全部非连接类错误的显示位置。
+
+## 第 85 批 · 旧操作队列和目录选择器返回
+
+- 6.15、6.27。[Tauri 工作区](../../../apps/tauri/src/renderer/features/workspace/remote-desktop-workspace.tsx)的全屏操作由组件队列执行，使用当前 section。GPUI 按标签保存队列，标签移除后[快照同步](../../../apps/gpui/src/session.rs)会删掉设置。复用相同 ID 时，[旧全屏任务](../../../apps/gpui/src/session/desktop/toolbar/queue.rs)曾进入新 VNC 会话。回归测试让 RDP 全屏排队，重建同名标签后释放旧任务，断言新窗口不展开、忙状态和错误仍保留。文本剪贴板任务在检查画面代次前也先核对队列归属。
+- 6.12。[GPUI 共享目录](../../../apps/gpui/src/session/desktop/shares.rs)在排队结束和原生选择器返回时检查操作队列。模拟选择器实验在修复前写入了临时目录映射，修复后映射为空，仍可重新选择。
+- [Tauri 工具栏](../../../apps/tauri/src/renderer/features/workspace/remote-desktop-toolbar.tsx) → 工作区 → [bridge](../../../apps/tauri/src/bridge/tauri-api.ts) → [原生命令](../../../apps/tauri/src-tauri/src/commands/tauri_ipc/desktop_media.rs)。添加目录传入标签与配置 ID，打开前及返回后匹配活动 RDP 标签、配置和安全模式，画面代次变化时丢弃选择。未连接时仍可为下次连接设置目录。桥接测试断言实际 invoke 参数，原生测试覆盖前台、切换、配置替换、VNC 和关闭。原生选择器与远端挂载待实机。
+- 复用[选择目录中](../region-previews/index.html?client=compare&q=desktop-rdp-folders-busy)和[重连失败](../region-previews/index.html?client=compare&q=desktop-rdp-status-retry)的双端截图，卡片下方补充交互验证步骤。截图不证明异步回调结果。

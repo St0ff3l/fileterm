@@ -136,8 +136,8 @@ export const saveDesktopScreenshot = (fileName: string, pngBytes: Uint8Array) =>
 export const listRdpSharedFolders = (profileId: string) =>
   invoke<RdpSharedFolder[]>('app_list_rdp_shared_folders', { profileId })
 
-export const addRdpSharedFolder = (profileId: string) =>
-  invoke<RdpSharedFolder[]>('app_add_rdp_shared_folder', { profileId })
+export const addRdpSharedFolder = (profileId: string, tabId: string) =>
+  invoke<RdpSharedFolder[]>('app_add_rdp_shared_folder', { profileId, tabId })
 
 export const removeRdpSharedFolder = (profileId: string, folderId: string) =>
   invoke<RdpSharedFolder[]>('app_remove_rdp_shared_folder', { profileId, folderId })

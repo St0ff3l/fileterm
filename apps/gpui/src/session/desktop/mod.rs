@@ -40,6 +40,10 @@ pub(super) struct Options {
 }
 
 impl Options {
+    pub(super) fn owns_action(&self, turn: &tokio::sync::OwnedMutexGuard<()>) -> bool {
+        Arc::ptr_eq(&self.actions, tokio::sync::OwnedMutexGuard::mutex(turn))
+    }
+
     // Reserve immediately so a second click in this frame cannot jump ahead.
     fn next_action(&self) -> impl Future<Output = tokio::sync::OwnedMutexGuard<()>> + use<> {
         let queue = self.actions.clone();
