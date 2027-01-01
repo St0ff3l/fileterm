@@ -1,5 +1,11 @@
 # Git 与 SVN 版本控制工具页
 
+## 第 87 批 · 定位期间 SSH 断开与恢复
+
+[Tauri 工作区](../../../apps/tauri/src/renderer/features/version-control/version-control-workspace.tsx)的工作副本定位按连接来源保存代次。旧连接结果和错误不再写入当前界面，新定位在现有任务结束后执行。[任务封装](../../../apps/tauri/src/renderer/features/version-control/use-version-control-task.ts)仍阻止同一时刻重复操作。[GPUI 回调](../../../apps/gpui/src/session/version/mod.rs)在应用结果前检查来源可用性和请求令牌。
+
+[浏览器回归](../../../apps/tauri/tests/browser/svn-workspace.mjs)延迟第一次 SSH 定位，断开并恢复连接后返回错误路径。修复前新请求被跳过，修复后会重新定位正确路径。测试使用模拟 IPC，未连接真实 SSH。[离线状态对照](../region-previews/index.html?client=compare&q=tool-version-offline)保留实际截图并补充交互步骤。
+
 ## 第 78 批工作副本切回与历史重开
 
 [Tauri 工作副本](../../../apps/tauri/src/renderer/features/version-control/working-copy.tsx)退出历史时卸载提交图。[GPUI 日志回调](../../../apps/gpui/src/session/version/response.rs)重新进入时恢复全部分支、显示远程和空查询，同页加载保留筛选。独立 SVN 仓库浏览沿用原流程。

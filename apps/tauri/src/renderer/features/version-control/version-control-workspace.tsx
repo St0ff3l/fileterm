@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { SvnProfile, VersionControlResult, VersionControlTarget } from '@fileterm/core'
 import { VersionControlFileIconScope } from '../../app/file-icon-theme'
 import { Button } from '../../components/common'
@@ -67,6 +67,12 @@ export function VersionControlWorkspace({
   }, [remote])
   const host = remote ? (maskConnectionAddresses || !hostName ? 'SSH' : 'SSH · ' + hostName) : t.vcLocal
   const connected = isConnected && (!remote || (!!remoteTabId && !!expectedSessionRevision))
+  const source = JSON.stringify([connected, remoteTabId, expectedSessionRevision])
+  const sourceRef = useRef({ source, revision: 0 })
+  if (sourceRef.current.source !== source) {
+    sourceRef.current = { source, revision: sourceRef.current.revision + 1 }
+  }
+  const [pendingInitialPath, setPendingInitialPath] = useState<string>()
   const editing = repo && path !== repo.workingCopy
   const target = useCallback(
     (workingCopy: string): VersionControlTarget => {
@@ -80,15 +86,18 @@ export function VersionControlWorkspace({
   const open = useCallback(
     async (directory: string, options?: { silentIfNotRepo?: boolean }) => {
       if (!api || !directory || !connected) return
+      const revision = sourceRef.current.revision
       setPath(directory)
       try {
         const found = await api.versionControl(target(directory), 'detect', { action: 'locate' })
+        if (sourceRef.current.revision !== revision) return
         setRepo(found)
         setPath(found.workingCopy)
         if (!remote) {
           recordRecentLocalRepo(found.workingCopy, found.kind)
         }
       } catch (cause) {
+        if (sourceRef.current.revision !== revision) return
         if (
           options?.silentIfNotRepo &&
           !remote &&
@@ -102,8 +111,13 @@ export function VersionControlWorkspace({
     [api, connected, remote, target]
   )
   useEffect(() => {
-    if (initialPath && connected) void run(() => open(initialPath, { silentIfNotRepo: !remote }))
-  }, [initialPath, connected, remote, open, run])
+    setPendingInitialPath(connected && initialPath ? initialPath : undefined)
+  }, [initialPath, connected, remoteTabId, expectedSessionRevision])
+  useEffect(() => {
+    if (!pendingInitialPath || !connected || busy) return
+    setPendingInitialPath(undefined)
+    void run(() => open(pendingInitialPath, { silentIfNotRepo: !remote }))
+  }, [pendingInitialPath, connected, busy, remote, open, run])
   const choose = () =>
     run(async () => {
       const folder = await api?.selectLocalDirectory(path || undefined)

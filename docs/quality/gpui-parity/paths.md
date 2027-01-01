@@ -58,6 +58,8 @@
 
 第 86 批补查 [3.01、3.07、3.12 剪贴板读取期间切换目标](terminal-paste.md)。修复 Tauri 与 Web 在切换窗格、重连或转焦后继续粘贴和抢焦点的问题，补充[右键预览](../region-previews/index.html?client=compare&q=workspace-pane-menu)操作步骤。
 
+第 87 批补查 [5.01 SSH 定位期间断线恢复](version-tabs.md)，修复旧定位结果覆盖及恢复后请求丢失。更新[离线预览](../region-previews/index.html?client=compare&q=tool-version-offline)交互步骤。
+
 ## 路径计数
 
 [返回原清单](README.md) · 第 60 批。每行是一条可复走的路径，链接指向源码与证据。✓ 表示该列有对应证据，— 表示尚未确认或未单独记录。测试与截图仅覆盖链接内列出的状态。待实机涵盖三端，任何单列都不表示整条路径完成。

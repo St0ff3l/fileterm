@@ -721,6 +721,42 @@ try {
       })
     }
   }
+  // The old SSH locate must not be adopted after disconnect and reconnect.
+  await page.evaluate(() => {
+    window.show('workspace')
+    window.requests = []
+    const original = window.fileterm.versionControl
+    window.originalVersionControl = original
+    window.fileterm.versionControl = async (target, kind, request) => {
+      if (request.action === 'locate' && !window.releaseLocate) {
+        window.requests.push({ target, kind, ...request })
+        return new Promise((resolve) => {
+          window.releaseLocate = resolve
+        })
+      }
+      return original(target, kind, request)
+    }
+    window.show('sshGit')
+  })
+  await page.waitForFunction(() => Boolean(window.releaseLocate))
+  await page.evaluate(() => {
+    window.disconnected = true
+    window.show('sshGit')
+  })
+  await page.getByRole('alert').filter({ hasText: 'SSH 会话已结束' }).waitFor()
+  await page.evaluate(() => {
+    window.disconnected = false
+    window.show('sshGit')
+  })
+  await page.getByRole('alert').filter({ hasText: 'SSH 会话已结束' }).waitFor({ state: 'hidden' })
+  await page.evaluate(() => window.releaseLocate({ workingCopy: '/stale', kind: 'git' }))
+  await page.waitForFunction(() => window.requests.filter((item) => item.action === 'locate').length === 2)
+  await page.waitForFunction(() => document.querySelector('.vc-workspace input')?.value === '/srv/projects/Atlas')
+  assert.ok(!(await page.locator('.vc-workspace').textContent()).includes('/stale'))
+  await page.evaluate(() => {
+    window.fileterm.versionControl = window.originalVersionControl
+    delete window.releaseLocate
+  })
   await page.evaluate(() => {
     window.requests = []
     window.show('localEmpty', 'dark')
