@@ -189,6 +189,15 @@ export function useTerminalView({
   }, [sessionType, tabId, stopPaste])
   const [hasSelection, setHasSelection] = useState(false)
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; selectedText?: string } | null>(null)
+  const pasteGenerationRef = useRef(0)
+  // A clipboard read can outlive a reconnect or a switch away and back to the same pane.
+  useLayoutEffect(() => {
+    if (!isActive) return
+    return () => {
+      pasteGenerationRef.current++
+      setContextMenu(null)
+    }
+  }, [isActive, tabId, sessionRevision, connected, connecting])
   const [findOpen, setFindOpen] = useState(false)
   const findOpenRef = useRef(findOpen)
   useEffect(() => {
@@ -291,6 +300,7 @@ export function useTerminalView({
     isActiveRef,
     hostRef,
     terminalRef,
+    pasteGenerationRef,
     interceptPaste,
     fitAddonRef,
     terminalLogColorizerRef,

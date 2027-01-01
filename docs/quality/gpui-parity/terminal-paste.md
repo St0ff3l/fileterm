@@ -18,3 +18,13 @@
 复录时发现左栏缺少监控数据。[原版工作区](../../../apps/tauri/src/renderer/hooks/use-app-workspace.ts)以当前 SSH 配置的设备模式、连接级覆盖、配置开关、全局默认和会话能力决定可见性。[GPUI 侧栏](../../../apps/gpui/src/session/sidebar/model.rs)额外用会话设备模式隐藏仪表，导致连接仍为服务器而终端使用设备粘贴时左栏空白。已移除额外条件，缺少 SSH 配置时不显示，未配置的默认值跟随共享包的 true。仅影响显示，不开启采集。回归覆盖配置与会话模式不同、覆盖项和能力禁用。
 
 并排图中仍可见等待复选框与说明文字换行不同，错误弹窗高度、终端字重、监控网络图和文件列表列宽仍有偏差。待对照不同缩放下的实机布局。
+
+## 第 86 批 · 剪贴板读取期间切换目标
+
+[键盘入口](../../../apps/tauri/src/renderer/components/terminal-lifecycle-input.ts)、[右键直贴和窗口快捷键](../../../apps/tauri/src/renderer/components/terminal-lifecycle-interactions.ts)与菜单粘贴汇入 [runPaste](../../../apps/tauri/src/renderer/components/terminal-view-actions.ts)。系统和浏览器读取都可能异步返回。旧实现会在切换窗格后再次聚焦、清除选区并调用 xterm 粘贴，拒绝读取时也会重新聚焦。
+
+[TerminalView 生命周期](../../../apps/tauri/src/renderer/components/use-terminal-view.ts)在离开活动窗格、替换会话或连接状态变化时使旧请求失效并关闭旧菜单。[本机单窗格](../../../apps/tauri/src/renderer/features/workspace/local-terminal-workspace.tsx)和分屏一样传递会话修订。读取结束后检查终端实例、标签、活动状态、请求代次和焦点，保留 WebKit 焦点回到页面主体的兼容路径。Docker Web 复用此实现。
+
+GPUI [菜单快照](../../../apps/gpui/src/session/terminal/actions.rs)执行前核对窗格和会话修订，[键盘粘贴](../../../apps/gpui/src/ui/terminal/input.rs)先检查焦点再同步读取。[测试](../../../apps/gpui/src/session/terminal.rs)覆盖分屏、修订、锁定与括号粘贴。
+
+[延迟读取测试](../../../apps/tauri/tests/renderer/terminal-output-scheduling.test.mjs)覆盖成功、拒绝、实例销毁、切换标签及多行拦截。[浏览器测试](../../../apps/tauri/tests/browser/terminal-sidebar-interactions.mjs)用实际 React 和 xterm，模拟 IPC 与活动属性变化。Chromium 和 WebKit 验证会话替换关闭菜单、切出再切回、读取期间更改修订或转焦输入框。[双端右键预览](../region-previews/index.html?client=compare&q=workspace-pane-menu)增加交互步骤。系统剪贴板权限、WebKitGTK 和部署版 Web 待实机。

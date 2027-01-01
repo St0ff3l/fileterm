@@ -7,6 +7,7 @@ import ts from 'typescript'
 const exports = {}
 const chunkSize = 16 * 1024
 const terminalResizes = []
+let clipboardRead
 vm.runInNewContext(
   ts.transpileModule(
     readFileSync(new URL('../../src/renderer/components/terminal-view-actions.ts', import.meta.url), 'utf8').replaceAll(
@@ -27,6 +28,7 @@ vm.runInNewContext(
       }
     },
     require: (name) => {
+      if (name === '../app/app-utils') return { readClipboardText: () => clipboardRead }
       if (name === 'react') return { useCallback: (callback) => callback }
       if (name === '../xterm-adapters/terminal-log-colorizer') return { getTerminalLogColorPalette: (theme) => theme }
       if (name === '../xterm-adapters/terminal-transcript-replay') return { trimTranscript: (value) => value }
@@ -44,7 +46,6 @@ vm.runInNewContext(
       if (
         [
           '@fileterm/core',
-          '../app/app-utils',
           '../xterm-adapters/terminal-log-colorizer',
           '../xterm-adapters/terminal-vim-selection',
           '../xterm-adapters/terminal-render-recovery',
@@ -265,4 +266,42 @@ test('failure while draining rejects all affected batches and leaves the next de
   const next = f.scheduleTerminalWrite('C')
   f.callbacks.shift()()
   await next
+})
+
+test('late clipboard results cannot paste into or refocus a replaced terminal', async () => {
+  for (const change of ['pane', 'tab', 'session', 'disposed', 'denied', 'unchanged', 'intercepted']) {
+    const calls = []
+    const refs = {
+      terminalRef: {
+        current: {
+          focus: () => calls.push('focus'),
+          hasSelection: () => true,
+          clearSelection: () => calls.push('clear'),
+          paste: (text) => calls.push(text)
+        }
+      },
+      isActiveRef: { current: true },
+      tabIdRef: { current: 'a' },
+      pasteGenerationRef: { current: 0 },
+      searchAddonRef: { current: null },
+      interceptPaste: () => {
+        calls.push('check')
+        return change === 'intercepted'
+      }
+    }
+    const read = Promise.withResolvers()
+    clipboardRead = read.promise
+    const pending = exports.useTerminalViewActions(refs).runPaste()
+    assert.deepEqual(calls, ['focus'])
+    if (change === 'pane' || change === 'denied') refs.isActiveRef.current = false
+    if (change === 'tab') refs.tabIdRef.current = 'b'
+    if (change === 'session') refs.pasteGenerationRef.current++
+    if (change === 'disposed') refs.terminalRef.current = null
+    if (change === 'denied') read.reject(new Error('clipboard unavailable'))
+    else read.resolve('fixture')
+    await pending
+    if (change === 'unchanged') assert.deepEqual(calls, ['focus', 'focus', 'clear', 'check', 'fixture', 'focus'])
+    else if (change === 'intercepted') assert.deepEqual(calls, ['focus', 'focus', 'clear', 'check'])
+    else assert.deepEqual(calls, ['focus'], change)
+  }
 })

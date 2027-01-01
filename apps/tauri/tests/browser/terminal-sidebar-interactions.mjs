@@ -44,6 +44,10 @@ window.mountSettings = () => {
 }
 function Fixture() {
   const [connected, setConnected] = useState(false)
+  const [active, setActive] = useState(true)
+  const [session, setSession] = useState('original')
+  window.switchPane = (active) => flushSync(() => setActive(active))
+  window.replaceSession = () => flushSync(() => setSession((id) => id + '-next'))
   const [collapsed, setCollapsed] = useState(false)
   const [width, setWidth] = useState(214)
   const [revision, setRevision] = useState(0)
@@ -69,7 +73,7 @@ function Fixture() {
     </div>
     <div style={{flex:1,minWidth:0}}>
       <TerminalView profileId="profile" tabId="tab" sessionType="ssh" deviceMode="network-device" connected={connected}
-        connecting={!connected} bootText={connected ? 'fixture shell\\r\\n$ ' : ''}
+        isActive={active} sessionRevision={session} connecting={!connected} bootText={connected ? 'fixture shell\\r\\n$ ' : ''}
         onActivate={() => {}} onStatus={() => {}}/>
     </div>
   </div>
@@ -279,6 +283,35 @@ try {
   await page.keyboard.press('Escape')
   await page.locator('.confirm-action-dialog').waitFor({ state: 'detached' })
   assert.equal(await page.evaluate(() => window.writes.some((text) => text.includes('first'))), false)
+  await host.click({ button: 'right', modifiers: ['Shift'], position: { x: 100, y: 80 } })
+  await page.locator('.terminal-context-menu').waitFor()
+  await page.evaluate(() => window.replaceSession())
+  await page.locator('.terminal-context-menu').waitFor({ state: 'detached', timeout: 2000 })
+  for (const change of ['pane', 'session', 'focus']) {
+    await page.evaluate(() => {
+      window.fileterm.readClipboardText = () =>
+        new Promise((resolve) => {
+          window.finishRead = resolve
+        })
+    })
+    await host.click({ button: 'right', position: { x: 100, y: 80 } })
+    await page.waitForFunction(() => Boolean(window.finishRead))
+    await page.evaluate(async (change) => {
+      if (change === 'pane') {
+        window.switchPane(false)
+        window.switchPane(true)
+      } else if (change === 'session') window.replaceSession()
+      const input = document.body.appendChild(document.createElement('input'))
+      input.id = 'next-target'
+      input.focus()
+      window.finishRead('stale-paste')
+      window.finishRead = null
+      await new Promise((resolve) => window.requestAnimationFrame(resolve))
+    }, change)
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'next-target')
+    assert.equal(await page.evaluate(() => window.writes.some((text) => text.includes('stale-paste'))), false)
+    await page.locator('#next-target').evaluate((node) => node.remove())
+  }
   await page.evaluate(() => {
     window.fileterm.platform = 'win32'
     document.documentElement.dataset.platform = 'win32'
@@ -298,7 +331,7 @@ try {
   assert.equal(await reset.innerText(), 'Ctrl+0')
   assert.deepEqual(errors, [])
   console.log(
-    'PASS: connect then immediately right-click without paste, production React, 40 real xterm pastes, 360 open-menu parent updates, 40 sidebar cycles, live scrollback, selection copy, right-click paste, Shift menu and multiline confirmation'
+    'PASS: connect then immediately right-click without paste, production React, 40 real xterm pastes, 360 open-menu parent updates, 40 sidebar cycles, live scrollback, selection copy, right-click paste, Shift menu, multiline confirmation and stale clipboard reads'
   )
 } finally {
   await browser?.close()
