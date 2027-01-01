@@ -112,6 +112,14 @@ impl State {
 
 impl Workspace {
     pub(crate) fn install_native_menus(&mut self, cx: &mut Context<Self>) {
+        // The main window already routes these through tab_shortcut, including
+        // keyboard capture, IME and repeat guards. Child windows have no tab bar.
+        cx.bind_keys([
+            KeyBinding::new("cmd-w", Native::Run(Command::Close), Some("FileTermChild")),
+            KeyBinding::new("cmd-q", Native::Run(Command::Quit), Some("FileTermChild")),
+            #[cfg(debug_assertions)]
+            KeyBinding::new("f12", Native::Run(Command::Inspect), Some("FileTermChild")),
+        ]);
         let mut state = State::read(self);
         cx.set_menus(state.menus());
         cx.observe_self(move |ws, cx| {
@@ -130,6 +138,8 @@ impl Workspace {
             let focused = cx.active_window().unwrap_or(main);
             let target = match action {
                 Native::Run(Command::Close | Command::Minimize) => focused,
+                #[cfg(debug_assertions)]
+                Native::Run(Command::Inspect) => focused,
                 _ => main,
             };
             // Menu actions can be dispatched while the focused window is borrowed.
@@ -217,6 +227,47 @@ mod tests {
             let ws = view.read(cx);
             assert!(!ws.sessions.host_tools_open);
             assert!(ws.sessions.active.is_some());
+        });
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[cfg(target_os = "macos")]
+    #[gpui_kit::test]
+    fn child_shortcut_closes_only_the_focused_manager(cx: &mut gpui_kit::TestAppContext) {
+        let (view, cx, root) = crate::visual::open_workspace(cx);
+        cx.update(|w, cx| {
+            view.update(cx, |ws, cx| {
+                ws.install_native_menus(cx);
+                ws.open_manager_window(crate::Page::Connections, w, cx);
+            })
+        });
+        cx.run_until_parked();
+        cx.update(|_, cx| {
+            let context = gpui_kit::KeyContext::parse("FileTermChild").unwrap();
+            for (key, cmd) in [("cmd-w", Command::Close), ("cmd-q", Command::Quit)] {
+                let input = [gpui_kit::Keystroke::parse(key).unwrap()];
+                let (bindings, _) = cx
+                    .key_bindings()
+                    .borrow()
+                    .bindings_for_input(&input, std::slice::from_ref(&context));
+                assert_eq!(
+                    bindings[0].action().as_any().downcast_ref::<Native>(),
+                    Some(&Native::Run(cmd))
+                );
+            }
+            let child = view.read(cx).forms[0].handle.unwrap();
+            child
+                .update(cx, |_, w, cx| {
+                    w.activate_window();
+                    assert_eq!(cx.active_window(), Some(child));
+                })
+                .unwrap();
+        });
+        cx.dispatch_action(Native::Run(Command::Close));
+        cx.run_until_parked();
+        cx.update(|_, cx| {
+            assert!(view.read(cx).forms.is_empty());
+            assert_eq!(cx.windows(), vec![view.read(cx).main_window]);
         });
         std::fs::remove_dir_all(root).unwrap();
     }

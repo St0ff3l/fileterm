@@ -634,3 +634,5 @@ cargo test --locked --manifest-path apps/tauri/src-tauri/Cargo.toml --no-fail-fa
 - **C9**　`aliases_match_name_or_resolved_host_without_losing_original_index`。
 - **C22**　`locking_retires_a_scan_and_unlock_resumes_only_the_open_picker`、`serial_event_supersedes_pending_scan_without_rebinding_an_existing_draft`、`serial_picker_keyboard_selection_and_manual_path_update_the_identity_hint`、`serial_snapshot_rejects_ambiguous_paths_and_invalid_usb_metadata`。
 - **M17**　`only_twenty_four_recent_session_module_snapshots_are_kept`。
+
+第 39 批核对 [macOS 子窗口快捷键与退出置前](../../quality/gpui-parity/lock-screen.md#子窗口快捷键)，三端实机仍待补齐。

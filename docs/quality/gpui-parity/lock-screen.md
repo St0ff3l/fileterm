@@ -11,3 +11,9 @@
 8.03 从 [Tauri 托盘与菜单](../../../apps/tauri/src-tauri/src/lib/menu.rs) 追到 [运行时分发](../../../apps/tauri/src-tauri/src/lib/runtime.rs)、[焦点窗口](../../../apps/tauri/src-tauri/src/lib/platform.rs) 和 [工作区](../../../apps/tauri/src/renderer/features/layout/app-main-workspace.tsx)。显示、管理器、退出确认和直接退出对照 [GPUI 托盘](../../../apps/gpui/src/tray.rs)，锁屏时不打开管理器。
 
 [macOS 原生菜单](../../../apps/gpui/src/chrome/menubar/native.rs) 之前对主窗口直接请求关闭整窗。现在和[快捷键](../../../apps/gpui/src/tabs.rs)共用关闭路径。主机工具打开时先收起，忙时不关闭标签，有分屏先关当前分屏。子窗口继续走编辑器或表单关闭保护。Windows/Linux 的 [自绘菜单](../../../apps/tauri/src/renderer/features/layout/window-menubar.tsx) 显式请求关闭窗口，保留 Alt+F4 提示。测试覆盖主窗口新建再关闭标签、主机工具优先、子窗口关闭和锁屏禁用。未验证桌面环境抢占快捷键、Wayland 激活与托盘原生截图。
+
+## 子窗口快捷键
+
+第 39 批，基准 321d4f8f。[菜单](../../../apps/tauri/src-tauri/src/lib/menu.rs) → [事件](../../../apps/tauri/src-tauri/src/lib/runtime.rs) → [按焦点关窗或还原主窗口](../../../apps/tauri/src-tauri/src/lib/platform.rs)。[GPUI 工作区](../../../apps/gpui/src/main.rs)的标签快捷键不处理子窗口，原先[原生菜单](../../../apps/gpui/src/chrome/menubar/native.rs)也没有为子窗口绑定 ⌘W、⌘Q。补上子窗口按键上下文，关闭走当前窗口，退出经[主窗口](../../../apps/gpui/src/close.rs)置前后确认。调试版 F12 指向当前窗口，检查器内容未验证。
+
+macOS 隔离数据实测，修复前连接编辑器和管理器无法用 ⌘W 关闭，从管理器点退出时主窗口确认框被遮挡。修复后新建连接和连接管理器分别按 ⌘W 只关闭子窗口，命令管理器按 ⌘Q 主窗口置前，Escape 撤销退出且管理器保留。主窗口连续新建两次后按 ⌘W、再点关闭窗口，标签依次为 3、2、1。[退出确认预览](../region-previews/index.html?client=compare&q=close-confirm)只覆盖弹窗，系统菜单和窗口堆叠没有截图。含未保存内容、锁定和最小化组合待实机。

@@ -1094,3 +1094,5 @@ Page::Transfers 提供两侧独立目录、来源选择、路径输入、筛选�
 - Tauri 的命令注册、IPC 通道、窗口与退出确认留在应用中。Web 的路由、登录和文件响应仍位于 `apps/tauri/src-tauri/src/web`。共享库保留按功能开关编译的原生平台集成。图标、启动器模板及更新公钥仍引用现有应用资源。
 - 三份 Cargo.lock 随版本同步。共享库独立执行测试覆盖原服务层，应用端执行 CLI、IPC 合约与 Web 测试。代码回退需同时恢复路径、Cargo 清单及锁、测试入口、CI 与 Docker 构建上下文。持久化格式未变。
 - 2026-12-30 回归覆盖 Windows GPUI、WSL Ubuntu 下的 GPUI（含 Xvfb 帧测试）、Linux Tauri 全目标编译检查和 Web 服务及合约测试。Web 下载测试曾超时一次，保持原断言和超时值连续复测通过。Docker 镜像、macOS、真实远程会话及用户数据库仍待实测。
+
+第 39 批核对 [macOS 子窗口快捷键与退出置前](../../quality/gpui-parity/lock-screen.md#子窗口快捷键)，三端实机仍待补齐。

@@ -668,6 +668,10 @@ impl Render for Workspace {
                 MouseButton::Left,
                 cx.listener(|ws, _, w, cx| ws.finish_workspace_resize(w, cx)),
             );
+        #[cfg(target_os = "macos")]
+        if window.window_handle() != self.main_window {
+            root = root.key_context("FileTermChild");
+        }
         if let Some(index) = self
             .forms
             .iter()

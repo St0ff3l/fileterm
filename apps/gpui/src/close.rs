@@ -16,6 +16,10 @@ impl Workspace {
     }
 
     pub(crate) fn request_close(&self, quit: bool, w: &mut Window, cx: &mut Context<Self>) {
+        #[cfg(target_os = "macos")]
+        if quit && !w.is_window_active() {
+            crate::tray::restore(w, cx);
+        }
         #[cfg(any(windows, target_os = "linux"))]
         crate::tray::prepare_close(w, quit, cx);
         self.save_geometry(w);
