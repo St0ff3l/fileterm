@@ -26,22 +26,16 @@ impl Workspace {
             cx.hide();
             return;
         }
-        let zh = self.zh;
         // Once offered, Review must never become Exit under the pointer.
         let review = std::cell::Cell::new(self.blocking_form(cx).is_some());
         let owner = cx.weak_entity();
-        let warning = tr(
-            zh,
-            "当前有正在运行的远程连接，退出或关闭窗口可能会中断这些连接。",
-            "There are active remote connections running. Exiting or closing the window may disconnect them.",
-        );
         // A redraw on mouse-down must not count as accepting a newly appeared warning.
         let acknowledged = std::rc::Rc::new(std::cell::Cell::new(self.has_live_connections()));
         ui::confirm::open_without_default(
-            tr(zh, "退出确认", "Confirm Exit"),
+            ("退出确认", "Confirm Exit"),
             w,
             cx,
-            move |dialog, title, w, cx| {
+            move |dialog, title, zh, w, cx| {
                 #[cfg(windows)]
                 let can_hide = cx.has_global::<crate::tray::Tray>();
                 #[cfg(target_os = "linux")]
@@ -64,6 +58,11 @@ impl Workspace {
                 let blocked = review.get() || pending;
                 review.set(blocked);
                 if warned {
+                    let warning = tr(
+                        zh,
+                        "当前有正在运行的远程连接，退出或关闭窗口可能会中断这些连接。",
+                        "There are active remote connections running. Exiting or closing the window may disconnect them.",
+                    );
                     body = body.child(
                         div()
                             .id("exit-connections")
@@ -197,6 +196,41 @@ mod tests {
             });
             cx.run_until_parked();
         }
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[gpui_kit::test]
+    fn open_exit_tracks_language_and_theme_without_accepting_enter(
+        cx: &mut gpui_kit::TestAppContext,
+    ) {
+        let (view, cx, root) = crate::visual::open_workspace(cx);
+        cx.update(|w, cx| {
+            view.update(cx, |ws, cx| ws.request_close(true, w, cx));
+            w.render_frame(cx);
+            assert_eq!(w.find("confirmation-title").label(), Some("退出确认"));
+            for (locale, theme, title, dark) in [
+                ("enUS", "fileterm-light", "Confirm Exit", false),
+                ("zhCN", "fileterm-dark", "退出确认", true),
+            ] {
+                view.update(cx, |ws, cx| {
+                    ws.set_preference(
+                        serde_json::json!({
+                            "locale": locale, "theme": theme, "followSystemTheme": false
+                        }),
+                        w,
+                        cx,
+                    )
+                });
+                w.render_frame(cx);
+                assert_eq!(view.read(cx).palette.dark, dark);
+                assert_eq!(w.find("confirmation-title").label(), Some(title));
+                w.press("enter", cx);
+                assert!(w.has_active_dialog(cx));
+            }
+            w.press("escape", cx);
+        });
+        cx.run_until_parked();
+        cx.update(|w, cx| assert!(!w.has_active_dialog(cx)));
         std::fs::remove_dir_all(root).unwrap();
     }
 

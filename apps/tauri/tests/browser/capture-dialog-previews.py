@@ -45,6 +45,8 @@ wide_cases = {
 
 
 def viewport_for(case_id):
+    if case_id == "dropdown-last-visible":
+        return {"width": 360, "height": 440}
     if case_id.startswith("security-lock-"):
         return {"width": 1280, "height": 820}
     if case_id.startswith("ssh-login"):
@@ -535,7 +537,15 @@ with sync_playwright() as playwright:
                 page.evaluate("async () => { await document.fonts.ready; return true; }")
                 page.wait_for_timeout(100)
 
-                if case_id.startswith("security-lock-"):
+                if case_id == "dropdown-last-visible":
+                    page.locator("#long-menu").click()
+                    page.locator(".dropdown-select-menu button:first-child:focus").wait_for()
+                    page.mouse.move(0, 0)
+                    page.keyboard.press("End")
+                    page.locator(".dropdown-select-menu button:last-child:focus").wait_for()
+                    assert page.locator("#long-menu").inner_text().strip() == "Option 1"
+                    page.wait_for_timeout(200)
+                elif case_id.startswith("security-lock-"):
                     field = page.locator("#session-lock-password")
                     assert field.evaluate("el => document.activeElement === el")
                     if case_id.endswith("invalid"):

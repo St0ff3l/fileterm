@@ -238,7 +238,6 @@ impl Workspace {
         if !target.current(self) {
             return true;
         }
-        let zh = self.zh;
         let owner = cx.weak_entity();
         let Some(term) = self.active_terminal_mut() else {
             return true;
@@ -251,11 +250,11 @@ impl Workspace {
         let text = Rc::new(normalize(text));
         let count = text.split_inclusive('\r').count();
         let title = if serial {
-            tr(zh, "粘贴到串口", "Paste to serial port")
+            ("粘贴到串口", "Paste to serial port")
         } else {
-            tr(zh, "粘贴到网络设备", "Paste to network device")
+            ("粘贴到网络设备", "Paste to network device")
         };
-        ui::confirm::open_without_default(title, w, cx, move |dialog, title, w, cx| {
+        ui::confirm::open_without_default(title, w, cx, move |dialog, title, zh, w, cx| {
             let check = wait.clone();
 
             let body = div()

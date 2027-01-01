@@ -300,12 +300,12 @@ impl Workspace {
             if w.has_active_dialog(cx) {
                 return;
             }
-            let zh = self.zh;
             let view = cx.weak_entity();
-            let title = tr(zh, "放弃未保存的更改？", "Discard unsaved changes?");
             let cancel = cx.focus_handle();
             let initial = cancel.clone();
             w.open_alert_dialog(cx, move |dialog, w, cx| {
+                let zh = cx.global::<crate::ui::Palette>().zh;
+                let title = tr(zh, "放弃未保存的更改？", "Discard unsaved changes?");
                 let view = view.clone();
                 crate::ui::confirm::action(
                     dialog,

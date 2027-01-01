@@ -314,6 +314,29 @@ fn mac_region_previews_close_shortcut() {
                 w.press("enter", cx);
                 assert!(w.has_active_dialog(cx));
                 capture(dir, &format!("workspace-close-{state}"), w, cx);
+                if state == "active" {
+                    view.update(cx, |ws, cx| {
+                        let prefs = &ws.store.preferences;
+                        let patch = serde_json::json!({
+                            "locale": "enUS",
+                            "theme": prefs["theme"],
+                            "followSystemTheme": false,
+                            "pillButtons": prefs["pillButtons"]
+                        });
+                        let dark = ws.palette.dark;
+                        ws.set_preference(patch.clone(), w, cx);
+                        assert_eq!(ws.palette.dark, dark);
+                        assert_eq!(ws.store.preferences["pillButtons"], patch["pillButtons"]);
+                    });
+                    w.render_frame(cx);
+                    assert_eq!(
+                        w.find("confirmation-title").label(),
+                        Some("Close Active Connection")
+                    );
+                    w.press("enter", cx);
+                    assert!(w.has_active_dialog(cx));
+                    capture(dir, "workspace-close-active-en", w, cx);
+                }
                 w.press("escape", cx);
             })
             .unwrap();

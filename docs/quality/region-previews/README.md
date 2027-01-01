@@ -24,7 +24,7 @@ try {
 
 ## 对照范围
 
-- Tauri 的 408 组场景各有深浅色与胶囊、经典圆角四种组合，共 1632 张。
+- Tauri 的 410 组场景各有深浅色与胶囊、经典圆角四种组合，共 1640 张。
 - [连接身份与凭据](index.html?client=compare&q=auth-)共 43 组。两端用[合成连接](../../../apps/gpui/src/visual/auth_regions.json)展示 SSH 重新验证、窄窗、清除中、清除后、SFTP 草稿、密码与 OTP、RDP 证书与安全模式、VNC 剪贴板、Telnet 和串口密码。SSH 写入等待与完成使用固定状态，显示密码只填入公开示例文本。持久化另见[临时库测试](../gpui-parity/editor-trust.md)。
 - [SSH 运行时隧道](index.html?client=compare&q=session-tunnel-delete-)对比删除确认、提交中和失败。
 - [代理与隧道](index.html?client=compare&q=home-proxy-)共 18 组。含独立隧道停止请求、停止中、操作失败、启动错误、右键菜单、搜索、空结果、关联复核、返回选择与删除失败。
@@ -45,14 +45,15 @@ try {
 - [文件编辑器](index.html?client=compare&q=file-editor-)对照读取失败、编码列表、重试中、未保存、保存中、失败和放弃修改的二次确认。
 - [命令模板参数栏](index.html?client=compare&q=session-command-param-)对照空值、输入、清空和多参数溢出。
 - [终端查找](index.html?client=compare&q=workspace-find-)与[分屏](index.html?client=compare&q=workspace-pane-)覆盖右键、匹配、无结果、分隔线与窗格内查找。
-- [快捷键关闭标签](index.html?client=compare&q=workspace-close-)对照连接中、活跃连接和最后一个连接。两端保留各自的实际弹窗高度。
+- [长下拉菜单末项](index.html?client=compare&q=dropdown-last-visible)使用 40 项合成选项。Tauri 强制使用自绘菜单，GPUI 打开后切换到 125% 显示缩放。按 End 后底部仍显示原选项，按 Enter 才提交。
+- [快捷键关闭标签](index.html?client=compare&q=workspace-close-)对照连接中、活跃连接和最后一个连接。英文场景中 GPUI 在弹窗打开后切换语言，Tauri 直接渲染对应英文状态。两端保留各自的实际弹窗高度。
 - [网络设备多行粘贴](index.html?client=compare&q=workspace-paste-)对照默认等待、取消等待、未识别提示符和写入失败。只使用合成文本，未写入设备。
 - [SSH 文件菜单](index.html?client=compare&q=workspace-file-)使用合成会话，悬停展开[压缩下载](index.html?client=compare&q=workspace-file-archive)和[打包上传](index.html?client=compare&q=workspace-file-upload)，不会传输文件。菜单截图保留底部 24 个逻辑像素的传输栏，避免裁掉最后一项。
 - [AI 设置八组对比](index.html?client=compare&q=settings-ai)使用本地样例 Local，覆盖自动识别、手动预算与图片输入、模型列表、已保存密钥、清除与撤销、HTTP 警告、测试中、删除确认及提交中。测试和删除请求均由模拟接口接管。
 - [MCP / CLI 八组对比](index.html?client=compare&q=settings-agent)覆盖审批策略、完全访问警告、空列表和指定连接授权、MCP 客户端、注册配置、CLI 调用与复制反馈。两端读取[同一份模拟检测结果](../../../apps/gpui/src/visual/agent_regions.json)，不启动客户端。
 - [连接反馈对比](index.html?client=compare&q=连接%20·)覆盖底栏保存成功和测试失败气泡。使用合成主机与错误，不连接服务器。
 - 在[左右对比](index.html?client=compare)中筛选“SSH 底部区域”，可查看文件、命令预览、临时编辑和隧道。两端共用[合成会话](../../../apps/gpui/src/session/fixture.json)，截取工具栏和面板内容。[列表样本](../../../apps/gpui/src/visual/session_regions.json)覆盖命令分类、选中预览、运行中和已停止的隧道，另有命令库、临时历史及隧道为空时的截图。截图等待切页遮罩消失。两端录制范围为 1048 × 427 逻辑像素，Windows 125% 缩放时原图为 1310 × 534 像素。
-- GPUI 有 407 组直接对应截图，共 1628 张截图。另一个入口为控件圆角合集。GPUI 与对比模式用代理表单作入口，点击可查看 6 类共 41 组控件与交互状态，含编辑器未保存、保存失败和放弃确认。Tauri 模式保留可交互的 HTML 示例。
+- GPUI 有 409 组直接对应截图，共 1636 张截图。另一个入口为控件圆角合集。GPUI 与对比模式用代理表单作入口，点击可查看 6 类共 41 组控件与交互状态，含编辑器未保存、保存失败和放弃确认。Tauri 模式保留可交互的 HTML 示例。
 - 本轮补录备份密码、单项和多项敏感输入、sudo 密码、同名文件处理与错误详情。备份密码采用当前的本机保存流程，保存后手动重试同步。敏感输入多行 JSON 为兼容预览，当前 MCP 请求逐字段提交。错误详情由工作区错误通知打开，重新加载只请求工作区快照。文件冲突使用文件面板已加载的同名文件，保留默认跳过策略和整批确认。
 - 场景计数仅表示有预览。两端的示例数据、语言、焦点、设置条目和滚动位置可能不同。GPUI 的 AI 对话区截取原生侧栏。Tauri 的模板为独立画布。真实协议交互和系统窗口外框需另测。
 - 独立设置窗口和内嵌设置页共用合成的 Windows Shell 检测结果与安全配置标记。MCP 审批预览用模拟请求勾选风险提示，未提交审批。
@@ -102,7 +103,7 @@ try {
 
 ## 原索引之外的窗口
 
-从 GPUI 的弹窗调用处反查，以下场景也需要单独的双端基准。它们没有计入上面的 408 组。
+从 GPUI 的弹窗调用处反查，以下场景也需要单独的双端基准。它们没有计入上面的 410 组。
 
 | 入口                                                                                                                     | 待录场景                                             |
 | ------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------- |
@@ -117,7 +118,7 @@ try {
 
 [桌面工具栏](index.html?client=compare&q=desktop-)展示共享目录、剪贴板、只读和重连，未接入真实远端。原版移除共享目录不弹确认。[锁屏](index.html?client=compare&q=security-lock-)展示聚焦和错误重试。
 
-左右对比按两张截图的逻辑宽高共同缩放。当前 Tauri 基准按 100% 录制，GPUI 按 125% 录制。下方 macOS 命令覆盖的 326 组 GPUI 截图使用 Metal 离屏渲染，其余使用 Windows。重录时如更换显示缩放，需同步更新 [preview.js](preview.js) 中的换算比例。AI 独立画布和侧栏的范围不同，仍各自完整展示。
+左右对比按两张截图的逻辑宽高共同缩放。当前 Tauri 基准按 100% 录制，GPUI 按 125% 录制。下方 macOS 命令覆盖的 328 组 GPUI 截图使用 Metal 离屏渲染，其余使用 Windows。重录时如更换显示缩放，需同步更新 [preview.js](preview.js) 中的换算比例。AI 独立画布和侧栏的范围不同，仍各自完整展示。
 
 核对表单时，在 [GPUI 输入框](../../../apps/gpui/src/ui.rs) 和 [下拉框](../../../apps/gpui/src/ui/select.rs) 检查 36 逻辑像素的高度、10 像素的水平内边距、4 像素圆角和主题焦点色。使用 SSH 登录的认证方式和用户名检查两种控件的左右边缘，使用 SMB 共享选择和 MFA 验证码检查焦点。运行时隧道的类型下拉框占一列，名称占两列。工具栏和紧凑选择器保留独立尺寸。
 
@@ -186,7 +187,7 @@ node apps/tauri/tests/browser/capture-dialog-previews.mjs --only session-files s
 
 ## 重录 GPUI 截图
 
-macOS 上可重录下面 326 组场景。预览脚本先设置场景对应的平台，再应用主题字体。核对默认字体时使用同一台 Mac，保留应用的默认字体设置。两条命令分别录制 Tauri 和 GPUI。核对后将 `apps/gpui/target/dialog-previews/<variant>/` 下同名的 326 张截图复制到 `gpui/<variant>/`，四种组合均需更新。
+macOS 上可重录下面 328 组场景。预览脚本先设置场景对应的平台，再应用主题字体。核对默认字体时使用同一台 Mac，保留应用的默认字体设置。两条命令分别录制 Tauri 和 GPUI。核对后将 `apps/gpui/target/dialog-previews/<variant>/` 下同名的 328 张截图复制到 `gpui/<variant>/`，四种组合均需更新。
 
 ```bash
 node apps/tauri/tests/browser/capture-dialog-previews.mjs --only home-overview home-card-hover home-quick-hover home-quick-focus \
@@ -241,7 +242,7 @@ node apps/tauri/tests/browser/capture-dialog-previews.mjs --only home-overview h
   settings-file-icons-vcs-open settings-file-icons-swapped workspace-file-archive \
   file-editor-dirty file-editor-saving file-editor-failure file-editor-discard file-editor-read-error file-editor-read-options file-editor-read-busy \
   session-command-param-empty session-command-param-focus session-command-param-clear session-command-param-many \
-  workspace-close-connecting workspace-close-active workspace-close-last \
+  dropdown-last-visible workspace-close-connecting workspace-close-active workspace-close-active-en workspace-close-last \
   workspace-find-menu workspace-find-empty workspace-find-hit workspace-find-regex workspace-find-miss workspace-pane-divider workspace-pane-hover workspace-pane-menu workspace-pane-search \
   workspace-paste-prompt workspace-paste-timed workspace-paste-error workspace-paste-write-failed \
   workspace-file-upload workspace-file-menu connection-saved connection-test-error \

@@ -471,15 +471,17 @@ impl RenderOnce for Actions {
 
 // Focus the heading so Enter cannot toggle an option or submit before the user chooses an action.
 pub(crate) fn open_without_default(
-    title: &'static str,
+    titles: (&'static str, &'static str),
     w: &mut Window,
     cx: &mut App,
-    build: impl Fn(AlertDialog, AnyElement, &mut Window, &mut App) -> AlertDialog + 'static,
+    build: impl Fn(AlertDialog, AnyElement, bool, &mut Window, &mut App) -> AlertDialog + 'static,
 ) {
     use gpui_kit::component::WindowExt;
     let focus = cx.focus_handle();
     let heading = focus.clone();
     w.open_alert_dialog(cx, move |dialog, w, cx| {
+        let zh = cx.global::<Palette>().zh;
+        let title = super::tr(zh, titles.0, titles.1);
         let title = div()
             .id("confirmation-title")
             .role(Role::Heading)
@@ -494,7 +496,7 @@ pub(crate) fn open_without_default(
                 }
             })
             .child(title);
-        build(dialog, title.into_any_element(), w, cx)
+        build(dialog, title.into_any_element(), zh, w, cx)
     });
     focus.focus(w, cx);
 }

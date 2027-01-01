@@ -411,48 +411,40 @@ impl Workspace {
         let zh = self.zh;
         let view = cx.weak_entity();
         let revisions = std::rc::Rc::new(close_revisions(&self.sessions, &id));
-        let name = session_title(tab, zh);
-        let (title, description) = if status == Some("connecting") {
-            (
-                tr(zh, "连接尚未完成", "Connection Still Starting"),
-                if zh {
-                    format!("“{name}” 仍在连接中。现在关闭会中断这次连接，确定继续吗？")
-                } else {
-                    format!(
-                        r#""{name}" is still connecting. Closing it now will interrupt that connection. Continue?"#
-                    )
-                },
-            )
+        let name = session_title(tab, zh).to_owned();
+        let starting = status == Some("connecting");
+        let title = if starting {
+            ("连接尚未完成", "Connection Still Starting")
         } else if last_shortcut {
-            (
-                tr(zh, "关闭当前连接", "Close Current Connection"),
-                if zh {
-                    format!(
-                        "“{name}” 是当前最后一个活跃连接。关闭后会先退回首页新标签页，确定继续吗？"
-                    )
-                } else {
-                    format!(
-                        r#""{name}" is the last active connection. Closing it will return you to a new home tab first. Continue?"#
-                    )
-                },
-            )
+            ("关闭当前连接", "Close Current Connection")
         } else {
-            (
-                tr(zh, "关闭活跃连接", "Close Active Connection"),
-                if zh {
-                    format!("“{name}” 当前仍处于活跃状态。现在关闭会中断这次连接，确定继续吗？")
-                } else {
-                    format!(
-                        r#""{name}" is still active. Closing it now will interrupt that connection. Continue?"#
-                    )
-                },
-            )
+            ("关闭活跃连接", "Close Active Connection")
         };
-        crate::ui::confirm::open_without_default(title, w, cx, move |dialog, title, w, cx| {
+        crate::ui::confirm::open_without_default(title, w, cx, move |dialog, title, zh, w, cx| {
+            let description = match (starting, last_shortcut, zh) {
+                (true, _, true) => {
+                    format!("“{name}” 仍在连接中。现在关闭会中断这次连接，确定继续吗？")
+                }
+                (true, _, false) => format!(
+                    r#""{name}" is still connecting. Closing it now will interrupt that connection. Continue?"#
+                ),
+                (_, true, true) => format!(
+                    "“{name}” 是当前最后一个活跃连接。关闭后会先退回首页新标签页，确定继续吗？"
+                ),
+                (_, true, false) => format!(
+                    r#""{name}" is the last active connection. Closing it will return you to a new home tab first. Continue?"#
+                ),
+                (_, false, true) => {
+                    format!("“{name}” 当前仍处于活跃状态。现在关闭会中断这次连接，确定继续吗？")
+                }
+                (_, false, false) => format!(
+                    r#""{name}" is still active. Closing it now will interrupt that connection. Continue?"#
+                ),
+            };
             let view = view.clone();
             let id = id.clone();
             let revisions = revisions.clone();
-            crate::ui::confirm::action(dialog, cx, title, Some(description.clone()))
+            crate::ui::confirm::action(dialog, cx, title, Some(description))
                 .in_window(w)
                 .ok_text(tr(zh, "关闭标签页", "Close Tab"))
                 .cancel_text(tr(zh, "取消", "Cancel"))

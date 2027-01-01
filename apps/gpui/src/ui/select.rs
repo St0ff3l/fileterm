@@ -180,6 +180,8 @@ fn field(state: &Entity<Picker>, p: Palette) -> Select<MenuItems> {
 
 type Change = Rc<dyn Fn(Value, &mut Window, &mut App)>;
 struct Model {
+    trigger: FocusHandle,
+    dpr: f32,
     picker: Entity<Picker>,
     disabled: bool,
     header: Option<String>,
@@ -371,6 +373,8 @@ impl RenderOnce for Dropdown {
             )
             .detach();
             Model {
+                trigger: picker.read(cx).focus_handle(cx),
+                dpr: super::control_dpr(w.scale_factor()),
                 picker,
                 disabled: self.disabled,
                 header: self.header.as_ref().map(|(name, _)| name.clone()),
@@ -381,6 +385,8 @@ impl RenderOnce for Dropdown {
             }
         });
         let picker = model.update(cx, |model, cx| {
+            let dpr = super::control_dpr(w.scale_factor());
+            let rescaled = std::mem::replace(&mut model.dpr, dpr) != dpr;
             model.change = self.change;
             model.disabled = self.disabled;
             let header = self.header.as_ref().map(|(name, _)| name);
@@ -404,6 +410,29 @@ impl RenderOnce for Dropdown {
                 model.font = font;
                 model.items = self.options.clone();
                 model.unavailable = self.unavailable.clone();
+            } else if rescaled
+                && !self.disabled
+                && model.picker.read(cx).focus_handle(cx) != model.trigger
+            {
+                // Remeasuring rows changes the scroll extent. Keep End pinned
+                // without committing a value or moving a mid-list highlight.
+                let picker = model.picker.clone();
+                let last = model
+                    .items
+                    .iter()
+                    .rposition(|(v, _)| !model.unavailable.contains(v))
+                    .map(MenuItems::index);
+                let focus = picker.read(cx).focus_handle(cx);
+                if last.is_some() && picker.read(cx).selected_index(cx) == last {
+                    w.defer(cx, move |w, cx| {
+                        if focus.contains_focused(w, cx)
+                            && picker.read(cx).selected_index(cx) == last
+                            && picker.read(cx).focus_handle(cx) == focus
+                        {
+                            focus.dispatch_action(&gpui_kit::base::actions::SelectLast, w, cx);
+                        }
+                    });
+                }
             }
             model.picker.clone()
         });

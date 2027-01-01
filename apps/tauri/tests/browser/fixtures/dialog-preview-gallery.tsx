@@ -1,4 +1,5 @@
 import React from 'react'
+import { DropdownSelect } from '../../../src/renderer/components/common/dropdown-select/dropdown-select'
 import { DesktopPreview } from './desktop-preview'
 import { version } from '../../../../../package.json'
 import { HomeWorkspace } from '../../../src/renderer/features/workspace/home-workspace'
@@ -244,6 +245,22 @@ function ProfilePreview() {
 }
 
 function renderContent(id, theme) {
+  if (id === 'dropdown-last-visible') {
+    return (
+      <div className="dropdown-preview" style={{ position: 'fixed', inset: 0, background: 'var(--bg-main)' }}>
+        <div style={{ position: 'absolute', bottom: 12, right: 12, width: 180 }}>
+          <DropdownSelect
+            id="long-menu"
+            value="1"
+            forceCustomMenu
+            menuPlacement="auto"
+            options={Array.from({ length: 40 }, (_, i) => ({ value: String(i), label: 'Option ' + i }))}
+            onChange={() => {}}
+          />
+        </div>
+      </div>
+    )
+  }
   if (id.startsWith('desktop-')) return <DesktopPreview key={id} id={id} />
   if (authRegions.scenes.includes(id)) return <AuthPreview id={id} />
   if (editorRegions.scenes.includes(id)) return <ProfilePreview />
@@ -897,7 +914,7 @@ function ThrowPreviewError() {
 window.renderPreview = (id, mode, shape) => {
   const theme = mode === 'light' ? 'fileterm-light' : 'fileterm-dark'
   document.documentElement.dataset.buttonShape = shape === 'classic' ? 'classic' : 'pill'
-  setLocale('zhCN')
+  setLocale(id === 'workspace-close-active-en' ? 'enUS' : 'zhCN')
   window.__previewBookmarks = id === 'bookmarks-saved' ? bookmarks : undefined
   previewFileterm.listSshTunnels = async () =>
     id === 'session-tunnel-list' || id.startsWith('session-tunnel-delete-') ? sessionRegions.tunnels : []

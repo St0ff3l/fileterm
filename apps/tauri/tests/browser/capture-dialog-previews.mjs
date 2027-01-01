@@ -269,6 +269,7 @@ const captureTargets = {
   'desktop-rdp-clipboard': '.remote-desktop',
   'desktop-vnc-readonly': '.remote-desktop',
   'desktop-rdp-reconnecting': '.remote-desktop',
+  'dropdown-last-visible': '.dropdown-preview',
   'security-lock-focused': '.session-lock-screen',
   'security-lock-invalid': '.session-lock-screen',
   'settings-ai-auto': '.settings-modal',

@@ -251,7 +251,7 @@ pub struct Palette {
     pub dark: bool,
     pill_buttons: bool,
     pub(crate) jetbrains_icons: bool,
-    zh: bool,
+    pub(crate) zh: bool,
     secondary_button: Option<[Hsla; 4]>,
     secondary_border: Option<Hsla>,
     pub tab_active: Hsla,
