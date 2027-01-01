@@ -445,6 +445,7 @@ impl Sessions {
         self.serial.retain(|id, panel| {
             let session = &snapshot["sessions"][id];
             if session["connected"] != true {
+                panel.picker = None;
                 panel.stop_quick();
             }
             !session.is_null() && panel.revision == session["aiSessionRevision"]

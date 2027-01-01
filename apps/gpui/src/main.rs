@@ -487,6 +487,7 @@ impl Workspace {
             }
         }
         self.store.lock();
+        self.stop_hidden_serial_activity();
         // A checkpoint may finish after unlock. Retire only the UI continuation.
         #[cfg(windows)]
         {
@@ -607,7 +608,7 @@ impl Render for Workspace {
                     }
                 }
             }
-            self.stop_hidden_serial_writes();
+            self.stop_hidden_serial_activity();
             self.sync_tools(window);
             let viewport =
                 crate::ui::design(window.viewport_size().width) - self.tools_reserved_width();

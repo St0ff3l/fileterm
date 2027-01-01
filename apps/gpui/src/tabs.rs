@@ -114,6 +114,7 @@ impl Sessions {
         }
         self.line_paste = None;
         self.active = None;
+        self.retire_hidden_serial_pickers();
         self.inspector = None;
         previous
     }

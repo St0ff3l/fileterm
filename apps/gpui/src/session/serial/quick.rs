@@ -102,22 +102,22 @@ impl Quick {
 
 impl Workspace {
     // A return to the tab before the next timer tick must not restart a loop.
-    pub(crate) fn stop_hidden_serial_writes(&mut self) {
+    pub(crate) fn stop_hidden_serial_activity(&mut self) {
+        let can_navigate = self.can_navigate();
         let sessions = &mut self.sessions;
         for (id, p) in &mut sessions.serial {
-            if p.quick.as_ref().is_none_or(|q| q.task.is_none()) {
-                continue;
+            let hidden = !sessions.active.as_ref().is_some_and(|root| {
+                root == id
+                    || sessions.snapshot["tabs"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .any(|t| t["id"] == id.as_str() && t["paneRootTabId"] == root.as_str())
+            });
+            if !can_navigate || hidden {
+                p.picker = None;
             }
-            if self.store.locked
-                || !sessions.active.as_ref().is_some_and(|root| {
-                    root == id
-                        || sessions.snapshot["tabs"]
-                            .as_array()
-                            .into_iter()
-                            .flatten()
-                            .any(|t| t["id"] == id.as_str() && t["paneRootTabId"] == root.as_str())
-                })
-            {
+            if self.store.locked || hidden {
                 p.stop_quick();
             }
         }

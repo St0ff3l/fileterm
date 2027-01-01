@@ -1,6 +1,8 @@
 use crate::ui::PanelButton as _;
 mod lines;
 mod notice;
+#[cfg(test)]
+mod picker_tests;
 mod quick;
 use super::{Sessions, Workspace, commands, tr};
 use crate::ui::{selection::SelectionControl, unit};
@@ -27,6 +29,7 @@ pub(super) struct Panel {
     progress: Value,
     message: String,
     generation: Rc<()>,
+    pub(super) picker: Option<Rc<()>>,
 }
 
 impl Panel {
@@ -46,6 +49,7 @@ impl Panel {
             progress: Value::Null,
             message: String::new(),
             generation: Rc::new(()),
+            picker: None,
         }
     }
     pub(super) fn stop_quick(&mut self) {
@@ -62,6 +66,18 @@ impl Panel {
 }
 
 impl Sessions {
+    pub(crate) fn retire_hidden_serial_pickers(&mut self) {
+        let hidden: Vec<_> = self
+            .serial
+            .keys()
+            .filter(|id| !self.visible_pane(id))
+            .cloned()
+            .collect();
+        for id in hidden {
+            self.serial.get_mut(&id).unwrap().picker = None;
+        }
+    }
+
     pub(super) fn serial_busy(&self, id: &str) -> bool {
         self.serial.get(id).is_some_and(Panel::busy)
     }
@@ -128,6 +144,7 @@ impl Workspace {
         match a {
             Action::Toggle => {
                 p.open = !p.open;
+                p.picker = None;
                 if p.open && p.name.is_none() {
                     p.name =
                         Some(cx.new(|cx| InputState::new(w, cx).default_value("received.bin")));
@@ -165,9 +182,19 @@ impl Workspace {
                 .detach();
             }
             _ if p.busy() || p.lines.changing || !connected => return,
-            Action::Mode(mode) => p.mode = mode,
+            Action::Mode(mode) => {
+                if p.mode != mode {
+                    p.picker = None;
+                    p.mode = mode;
+                }
+            }
             Action::Folder | Action::Send => {
+                if p.picker.is_some() {
+                    return;
+                }
                 let send = matches!(a, Action::Send);
+                let request = Rc::new(());
+                p.picker = Some(request.clone());
                 let generation = p.generation.clone();
                 let mode = p.mode;
                 let picker = cx.prompt_for_paths(PathPromptOptions {
@@ -179,6 +206,17 @@ impl Workspace {
                 cx.spawn(async move |view, cx| {
                     let selected = picker.await;
                     let _ = view.update(cx, |ws, cx| {
+                        let Some(p) = ws.sessions.serial.get_mut(&id) else {
+                            return;
+                        };
+                        if !p
+                            .picker
+                            .as_ref()
+                            .is_some_and(|picker| Rc::ptr_eq(picker, &request))
+                        {
+                            return;
+                        }
+                        p.picker = None;
                         if !ws.can_navigate()
                             || !ws.sessions.visible_pane(&id)
                             || !ws.sessions.serial_connected(&id)

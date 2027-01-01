@@ -193,6 +193,7 @@ impl super::super::Sessions {
     }
 
     pub(crate) fn stop_stale_paste(&mut self) {
+        self.retire_hidden_serial_pickers();
         if self
             .line_paste
             .as_ref()
