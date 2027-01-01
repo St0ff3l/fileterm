@@ -1,6 +1,6 @@
 use fileterm_lib::{AppError, commands};
 use gpui_kit::{
-    ClipboardItem, Context, Window,
+    Context, Window,
     component::{WindowExt, button::ButtonVariant},
 };
 
@@ -23,7 +23,6 @@ pub(super) enum Action {
     DeleteTunnel,
     EditRoute,
     TestProxy,
-    CopyFingerprint,
     EditNote,
     DeleteKey,
     Details,
@@ -62,8 +61,7 @@ impl Action {
             DeleteTunnel => (tr(zh, "删除隧道", "Delete tunnel"), "app-trash"),
             TestProxy => (tr(zh, "测试", "Test"), "app-terminal"),
             EditRoute => (tr(zh, "编辑", "Edit"), "app-edit"),
-            CopyFingerprint => (tr(zh, "复制指纹", "Copy fingerprint"), "app-copy"),
-            EditNote => (tr(zh, "编辑备注", "Edit note"), "app-edit"),
+            EditNote => (tr(zh, "修改备注", "Edit note"), "app-edit"),
             Details => (tr(zh, "查看详情", "View details"), "app-eye"),
         }
     }
@@ -116,6 +114,12 @@ impl Workspace {
                 "name"
             },
         );
+        if action == Action::DeleteKey {
+            if self.can_delete_key(id) {
+                self.confirm_key_delete(id.to_owned(), name.to_owned(), w, cx);
+            }
+            return;
+        }
         let label = action.info(zh).0;
         let description = if action == Action::Close {
             if zh {
@@ -184,18 +188,11 @@ impl Workspace {
                     self.change_library(commands::app_delete_tunnel_profile(app, id), cx)
                 }
             }
-            DeleteKey => self.change_library(async move { super::keys::delete(app, id) }, cx),
+            DeleteKey => unreachable!("key deletion owns its confirmation and retry"),
             TestProxy => self.test_saved_proxy(&id, cx),
             EditRoute => {
                 if let Some(item) = entry().cloned() {
                     self.edit_route(!item["host"].is_string(), &item, w, cx);
-                }
-            }
-            CopyFingerprint => {
-                if let Some(item) = entry() {
-                    cx.write_to_clipboard(ClipboardItem::new_string(
-                        field(item, "fingerprint").into(),
-                    ));
                 }
             }
             EditNote => self.key_dialog(Some(&id), w, cx),

@@ -8,6 +8,7 @@ import { VersionPreview, versionApi, svnProfile } from './version-preview'
 import { WorkspacePreview, fileMenuScenes, workspaceApi } from './workspace-preview'
 import { withParentRow } from '../../../src/renderer/app/app-utils'
 import { FileManager } from '../../../src/renderer/features/files/file-manager'
+import keyRegions from '../../../../gpui/src/visual/key_regions.json'
 import backgroundRegions from '../../../../gpui/src/visual/background_regions.json'
 import approvalRegions from '../../../../gpui/src/visual/approval_regions.json'
 import importPlan from '../../../../gpui/src/visual/import_regions.json'
@@ -928,6 +929,16 @@ window.renderPreview = (id, mode, shape) => {
       ...serverApi,
       platform: 'darwin',
       appVersion: version,
+      ...(id.startsWith('home-keys-')
+        ? {
+            listSshKeys: async () => keyRegions.keys,
+            deleteSshKey: async () => {
+              throw new Error(t.keyStillReferenced)
+            },
+            onSshKeysChanged: () => noop,
+            getUiStateItem: async (key) => (key === 'ssh-key-manager-ui' ? JSON.stringify(keyRegions.state) : null)
+          }
+        : {}),
       readMcpCallLog: async () => ({ items: callEntries, total: callEntries.length, hasMore: false, nextCursor: null }),
       getUpdateStatus: async () => ({ state: 'idle' })
     }

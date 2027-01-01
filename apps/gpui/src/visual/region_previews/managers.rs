@@ -60,7 +60,7 @@ pub(super) fn managers(app: &mut HeadlessAppContext, view: &Entity<Workspace>, d
     }
 }
 
-fn menu_action(w: &mut Window, cx: &mut App, label: &str) {
+pub(super) fn menu_action(w: &mut Window, cx: &mut App, label: &str) {
     let origin = w.find("popup-menu").bounds().origin;
     let position = w
         .within("popup-menu")

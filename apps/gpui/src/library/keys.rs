@@ -75,7 +75,7 @@ pub(super) fn list(app: AppHandle) -> Result<super::Loaded, AppError> {
     Ok(super::Loaded::Keys(keys, state))
 }
 
-pub(super) fn delete(app: AppHandle, id: String) -> Result<(), AppError> {
+fn delete(app: AppHandle, id: String) -> Result<(), AppError> {
     commands::app_delete_ssh_key(app.clone(), id.clone())?;
     assign(app, &id, "")
 }
@@ -557,6 +557,130 @@ impl Render for KeyDialog {
 }
 
 impl Workspace {
+    pub(super) fn confirm_key_delete(
+        &self,
+        id: String,
+        name: String,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        use std::{cell::RefCell, rc::Rc};
+        #[derive(Default)]
+        struct Request {
+            busy: bool,
+            error: Option<String>,
+        }
+        let state = Rc::new(RefCell::new(Request::default()));
+        let owner = cx.weak_entity();
+        let zh = self.zh;
+        let label = tr(zh, "删除", "Delete");
+        let message = if zh {
+            format!("确定删除 {name} 吗？此操作不会删除原始文件。")
+        } else {
+            format!("Delete {name}? This does not delete the original file.")
+        };
+        let referenced_error = tr(
+            zh,
+            "该密钥仍被连接引用，无法删除",
+            "This key is still referenced by a connection and cannot be deleted",
+        );
+        let changed_error = tr(
+            zh,
+            "密钥已变化，请刷新后重试。",
+            "The key changed. Refresh and try again.",
+        );
+        w.open_alert_dialog(cx, move |dialog, w, cx| {
+            let busy = state.borrow().busy;
+            let error = state.borrow().error.clone();
+            let cancel = state.clone();
+            let request = state.clone();
+            let owner = owner.clone();
+            let id = id.clone();
+            let name = name.clone();
+            crate::ui::confirm::action(dialog, cx, label, Some(message.clone()))
+                .in_window(w)
+                .ok_text(label)
+                .cancel_text(tr(zh, "取消", "Cancel"))
+                .ok_variant(gpui_kit::component::button::ButtonVariant::Danger)
+                .submitting(busy)
+                .when_some(error, |d, error| {
+                    d.child(crate::interaction::modal_error(
+                        *cx.global::<Palette>(),
+                        error,
+                    ))
+                })
+                .on_cancel(move |_, _, _| !cancel.borrow().busy)
+                .on_ok(move |_, w, cx| {
+                    let Some(dialog) = w.active_dialog(cx) else {
+                        return false;
+                    };
+                    if request.borrow().busy {
+                        return false;
+                    }
+                    let state = request.clone();
+                    let id = id.clone();
+                    let _ = owner.update(cx, |ws, cx| {
+                        if ws.store.locked || ws.page != Page::Keys {
+                            return;
+                        }
+                        if !ws.can_delete_key(&id)
+                            || !ws
+                                .library
+                                .items
+                                .iter()
+                                .any(|k| k["id"] == id && k["name"] == name)
+                        {
+                            let referenced = ws.library.items.iter().any(|k| {
+                                k["id"] == id && k["usageCount"].as_u64().unwrap_or_default() > 0
+                            });
+                            state.borrow_mut().error = Some(
+                                if referenced {
+                                    referenced_error
+                                } else {
+                                    changed_error
+                                }
+                                .into(),
+                            );
+                            w.refresh();
+                            return;
+                        }
+                        *state.borrow_mut() = Request {
+                            busy: true,
+                            error: None,
+                        };
+                        w.refresh();
+                        let app = ws.store.app.clone();
+                        let job = ws.store.runtime.spawn_blocking(move || delete(app, id));
+                        cx.spawn_in(w, async move |view, cx| {
+                            let result = job
+                                .await
+                                .map_err(|e| e.to_string())
+                                .and_then(|r| r.map_err(|e| e.to_string()));
+                            let _ = view.update_in(cx, |ws, w, cx| {
+                                if !ws.store.locked && ws.page == Page::Keys {
+                                    ws.load_library(cx);
+                                }
+                                match result {
+                                    Ok(()) => {
+                                        w.close_dialog_by_id(dialog, cx);
+                                    }
+                                    Err(error) => {
+                                        *state.borrow_mut() = Request {
+                                            busy: false,
+                                            error: Some(error),
+                                        };
+                                        w.refresh();
+                                    }
+                                }
+                            });
+                        })
+                        .detach();
+                    });
+                    false
+                })
+        });
+    }
+
     pub(super) fn key_dialog(
         &mut self,
         key_id: Option<&str>,

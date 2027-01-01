@@ -382,6 +382,78 @@ fn mac_region_previews() {
             .join("target/dialog-previews")
             .join(variant);
         std::fs::create_dir_all(&dir).unwrap();
+        app.update_window(main.into(), |_, w, cx| {
+            cx.set_reduce_motion(true);
+            view.update(cx, |ws, cx| {
+                ws.preview_key_manager();
+                cx.notify();
+            });
+            w.render_frame(cx);
+        })
+        .unwrap();
+        app.simulate_window_scale_factor_change(main.into(), 1.25);
+        for state in [
+            "list", "used", "menu", "delete", "failure", "folder", "rename",
+        ] {
+            app.update_window(main.into(), |_, w, cx| {
+                w.render_frame(cx);
+                match state {
+                    "used" => w.right_click("key-row-1", cx),
+                    "menu" => {
+                        w.press("escape", cx);
+                        w.render_frame(cx);
+                        w.right_click("key-row-0", cx);
+                    }
+                    "delete" => managers::menu_action(w, cx, "删除密钥"),
+                    "failure" => {
+                        view.update(cx, |ws, cx| {
+                            let mut data: Value =
+                                serde_json::from_str(include_str!("key_regions.json")).unwrap();
+                            data["keys"][0]["usageCount"] = 1.into();
+                            ws.key_library_changed(&data["keys"], cx);
+                        });
+                        w.click("ok", cx);
+                    }
+                    "folder" => {
+                        w.press("escape", cx);
+                        view.update(cx, |ws, cx| {
+                            ws.preview_key_manager();
+                            cx.notify();
+                        });
+                        w.render_frame(cx);
+                        w.right_click("key-folder-demo", cx);
+                    }
+                    "rename" => managers::menu_action(w, cx, "重命名文件夹"),
+                    _ => {}
+                }
+            })
+            .unwrap();
+            app.advance_clock(Duration::from_millis(350));
+            app.update_window(main.into(), |_, w, cx| {
+                park_mouse(w, cx);
+                w.render_frame(cx);
+                assert_eq!(
+                    w.has_active_dialog(cx),
+                    matches!(state, "delete" | "failure"),
+                    "{state}"
+                );
+                assert_eq!(
+                    w.try_find("popup-menu").is_some(),
+                    matches!(state, "used" | "menu" | "folder"),
+                    "{state}"
+                );
+                capture(&dir, &format!("home-keys-{state}"), w, cx);
+            })
+            .unwrap();
+        }
+        app.update_window(main.into(), |_, w, cx| {
+            w.press("escape", cx);
+            view.update(cx, |ws, cx| {
+                ws.page = crate::Page::Overview;
+                cx.notify();
+            });
+        })
+        .unwrap();
         crate::interaction::previews::capture(&mut app, &view, |name, w, cx| {
             capture(&dir, name, w, cx)
         });

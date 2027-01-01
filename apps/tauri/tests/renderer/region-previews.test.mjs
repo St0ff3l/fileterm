@@ -12,7 +12,8 @@ test('the region gallery indexes both clients in every theme and button shape', 
   for (const [prefix, fixture] of [
     ['profile-', 'editor'],
     ['auth-', 'auth'],
-    ['ssh-login', 'login']
+    ['ssh-login', 'login'],
+    ['home-keys-', 'key']
   ]) {
     const url = new URL(`../../../gpui/src/visual/${fixture}_regions.json`, import.meta.url)
     assert.deepEqual(

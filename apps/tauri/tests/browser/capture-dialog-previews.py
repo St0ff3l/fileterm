@@ -605,6 +605,28 @@ with sync_playwright() as playwright:
                 elif case_id.startswith("home-approval-"):
                     page.locator(".external-operation-confirmation").wait_for()
                     page.wait_for_timeout(320)
+                elif case_id.startswith("home-keys-"):
+                    page.get_by_text("密钥管理器", exact=True).first.click()
+                    page.locator(".ssh-key-manager-row").nth(1).wait_for()
+                    state = case_id.split("-")[-1]
+                    page.wait_for_timeout(350)
+                    if state != "list":
+                        target = "demo" if state in ("folder", "rename") else "k1" if state == "used" else "k0"
+                        page.locator(f'.manager-row[data-fileterm-sort-id="{target}"]').click(button="right")
+                        menu = page.get_by_role("menuitem")
+                        menu.first.wait_for()
+                        if state in ("delete", "failure"):
+                            menu.last.click()
+                            dialog = page.locator(".confirm-action-dialog")
+                            dialog.wait_for()
+                            if state == "failure":
+                                dialog.locator("button").last.click()
+                                dialog.locator('[role="alert"]').wait_for()
+                        elif state == "rename":
+                            menu.first.click()
+                            page.locator(".manager-row input").first.wait_for()
+                    page.mouse.move(0, 0)
+                    page.wait_for_timeout(320)
                 elif case_id.startswith("home-call-"):
                     page.get_by_text("调用记录", exact=True).first.click()
                     rows = page.locator(".mcp-call-log-row")

@@ -47,6 +47,15 @@ impl Workspace {
         }
         cx.notify();
     }
+    #[cfg(target_os = "macos")]
+    pub(crate) fn preview_key_manager(&mut self) {
+        self.set_library_fixture(Page::Keys);
+        let mut fixture: serde_json::Value =
+            serde_json::from_str(include_str!("../visual/key_regions.json")).unwrap();
+        self.library.items = serde_json::from_value(fixture["keys"].take()).unwrap();
+        self.library.apply_key_tree(fixture["state"].take());
+    }
+
     pub(crate) fn set_library_fixture(&mut self, page: Page) {
         self.page = page;
         self.sessions.active = None;

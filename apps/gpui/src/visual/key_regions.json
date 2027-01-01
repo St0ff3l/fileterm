@@ -1,0 +1,59 @@
+{
+  "scenes": [
+    "home-keys-list",
+    "home-keys-menu",
+    "home-keys-used",
+    "home-keys-delete",
+    "home-keys-folder",
+    "home-keys-rename",
+    "home-keys-failure"
+  ],
+  "keys": [
+    {
+      "id": "k0",
+      "name": "id_ed25519",
+      "note": "开发环境",
+      "algorithm": "ssh-ed25519",
+      "fingerprint": "SHA256:DemoOnly0123456789abcdefghijklmnopqrstuvwxy0",
+      "encrypted": false,
+      "importedAt": 1797905400000,
+      "usageCount": 0
+    },
+    {
+      "id": "k1",
+      "name": "pasted-key",
+      "note": "演示主机",
+      "algorithm": "ssh-ed25519",
+      "fingerprint": "SHA256:DemoOnly0123456789abcdefghijklmnopqrstuvwxy1",
+      "encrypted": true,
+      "importedAt": 1797905340000,
+      "usageCount": 1
+    },
+    {
+      "id": "k2",
+      "name": "test-key",
+      "note": "",
+      "algorithm": "ssh-ed25519",
+      "fingerprint": "SHA256:DemoOnly0123456789abcdefghijklmnopqrstuvwxy2",
+      "encrypted": false,
+      "importedAt": 1797905280000,
+      "usageCount": 1
+    }
+  ],
+  "state": {
+    "folders": [
+      {
+        "id": "demo",
+        "name": "测试"
+      }
+    ],
+    "assignments": {
+      "k2": "demo"
+    },
+    "itemOrder": {
+      "demo": 1000,
+      "k0": 2000,
+      "k1": 3000
+    }
+  }
+}

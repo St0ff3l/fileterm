@@ -292,6 +292,7 @@ impl Workspace {
         if self.store.locked {
             return;
         }
+        self.refresh_key_manager(rows, cx);
         let keys: Vec<_> = rows.iter().map(metadata).collect();
         if let Some(e) = self.editor.as_mut() {
             e.keys.clone_from(&keys);

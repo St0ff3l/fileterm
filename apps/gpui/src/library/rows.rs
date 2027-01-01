@@ -236,15 +236,11 @@ impl Workspace {
                     .filter(|text| !text.is_empty())
                     .collect::<Vec<_>>()
                     .join(" · ");
-                actions.extend([CopyFingerprint, EditNote]);
+                actions.push(EditNote);
                 if usage == 0 {
                     actions.push(DeleteKey);
                 }
-                let icon = if data["encrypted"] == true {
-                    "app-shield-check"
-                } else {
-                    "app-key"
-                };
+                let icon = "app-key";
                 (
                     [
                         full_name,
@@ -392,7 +388,13 @@ impl Workspace {
                 return div()
                     .flex_none()
                     .w_full()
-                    .child(self.managed_row(index, row, cx))
+                    .child(
+                        div()
+                            .id(format!("key-row-{index}"))
+                            .w_full()
+                            .child(self.managed_row(index, row, cx))
+                            .test_support(),
+                    )
                     .context_menu(menu)
                     .into_any_element();
             }

@@ -154,8 +154,6 @@ impl Workspace {
                         .to_string()
                 })
                 .unwrap_or_else(|| "—".into());
-            let id = row.id.clone();
-            let copy = tr(zh, "复制指纹", "Copy fingerprint");
             let fp = field(data, "fingerprint").to_owned();
             let stack = |i| cell(true, i).flex().flex_col().gap(unit(3.));
             let sub = || {
@@ -175,12 +173,6 @@ impl Workspace {
                 )
                 .child(
                     stack(1)
-                        .id(format!("library-{idx}-CopyFingerprint"))
-                        .role(Role::Button)
-                        .aria_label(copy)
-                        .tab_index(0)
-                        .cursor_pointer()
-                        .focus_visible(|s| s.bg(p.hover))
                         .child(
                             div()
                                 .truncate()
@@ -188,12 +180,8 @@ impl Workspace {
                                 .child(field(data, "algorithm").to_owned()),
                         )
                         .child(sub().font(crate::ui::mono(cx)).child(fingerprint(&fp)))
-                        .tooltip(move |w, cx| {
-                            crate::ui::compact_tip(format!("{copy}\n{fp}"), w, cx)
-                        })
-                        .on_click(cx.listener(move |ws, _, w, cx| {
-                            ws.library_action(Action::CopyFingerprint, &id, w, cx)
-                        }))
+                        .id(format!("library-{idx}-fingerprint"))
+                        .tooltip(move |w, cx| crate::ui::compact_tip(fp.clone(), w, cx))
                         .test_support(),
                 )
                 .child(
@@ -265,20 +253,25 @@ impl Workspace {
         if keys && !buttons.contains(&Action::DeleteKey) {
             buttons.push(Action::DeleteKey)
         }
-        for action in buttons
-            .into_iter()
-            .filter(|a| *a != Action::CopyFingerprint)
-        {
+        for action in buttons {
             if action == Action::TestProxy {
                 actions = actions.child(self.proxy_test_button(idx, &row.id, cx));
                 continue;
             }
             let (label, symbol) = action.info(zh);
             let id = row.id.clone();
-            let disabled = (action == Action::DeleteKey
-                && data["usageCount"].as_u64().unwrap_or_default() > 0)
+            let disabled = (action == Action::DeleteKey && !self.can_delete_key(&id))
                 || (matches!(action, Action::EditRoute | Action::DeleteTunnel)
                     && super::route_menu::active(data));
+            let tip = if disabled && action == Action::DeleteKey {
+                tr(
+                    zh,
+                    "该密钥仍被连接引用，无法删除",
+                    "This key is still referenced by a connection and cannot be deleted",
+                )
+            } else {
+                label
+            };
             let glyph = match symbol {
                 "app-trash" => "manager-app-trash",
                 "app-edit" => "manager-app-edit",
@@ -301,6 +294,10 @@ impl Workspace {
                     .rounded(unit(6.))
                     .border_1()
                     .border_color(p.border)
+                    .when(keys && disabled, |d| {
+                        d.cursor_not_allowed()
+                            .a11y_synthetic_children(|b| b.parent_node().set_disabled())
+                    })
                     .when(standalone && disabled, |d| {
                         d.opacity(0.35).cursor_not_allowed()
                     })
@@ -313,7 +310,7 @@ impl Workspace {
                     .child(icon(glyph, 14., p.faint).when(!disabled, |i| {
                         i.group_hover("library-action", |s| s.text_color(color))
                     }))
-                    .tooltip(move |w, cx| crate::ui::compact_tip(label, w, cx))
+                    .tooltip(move |w, cx| crate::ui::compact_tip(tip, w, cx))
                     .when(!disabled, |d| {
                         d.tab_index(0)
                             .cursor_pointer()

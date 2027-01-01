@@ -142,6 +142,31 @@ impl super::Library {
 }
 
 impl Workspace {
+    pub(super) fn can_delete_key(&self, id: &str) -> bool {
+        self.page == Page::Keys
+            && !self.store.locked
+            && !self.library.loading
+            && self
+                .library
+                .items
+                .iter()
+                .any(|k| k["id"] == id && k["usageCount"] == 0)
+    }
+
+    pub(crate) fn refresh_key_manager(&mut self, rows: &[Value], cx: &mut Context<Self>) {
+        if self.page != Page::Keys || self.store.locked {
+            return;
+        }
+        if self.library.loading {
+            // Invalidate an older read without losing its pending folder metadata.
+            self.load_library(cx);
+        } else {
+            self.library.items = rows.to_vec();
+            self.library
+                .apply_key_tree(self.library.key_tree.state.clone());
+        }
+    }
+
     fn save_key_tree(&mut self, next: Value, cx: &mut Context<Self>) -> bool {
         if self.store.locked || self.page != Page::Keys || self.library.loading {
             return false;
@@ -249,34 +274,29 @@ impl Workspace {
         };
         w.open_alert_dialog(cx, move |d, w, cx| {
             let (owner, id, name) = (owner.clone(), id.clone(), name.clone());
-            crate::ui::confirm::action(
-                d,
-                cx,
-                tr(zh, "删除文件夹", "Delete folder"),
-                Some(note.clone()),
-            )
-            .in_window(w)
-            .ok_text(tr(zh, "删除", "Delete"))
-            .cancel_text(tr(zh, "取消", "Cancel"))
-            .ok_variant(ButtonVariant::Danger)
-            .on_ok(move |_, _, cx| {
-                let _ = owner.update(cx, |ws, cx| {
-                    if !ws.library.groups.iter().any(|g| g.0 == id && g.1 == name) {
-                        return;
-                    }
-                    match ws
-                        .library
-                        .key_tree
-                        .changed(&id, None, &ws.library.items, zh)
-                    {
-                        Ok(next) => {
-                            ws.save_key_tree(next, cx);
+            crate::ui::confirm::action(d, cx, tr(zh, "删除", "Delete"), Some(note.clone()))
+                .in_window(w)
+                .ok_text(tr(zh, "删除", "Delete"))
+                .cancel_text(tr(zh, "取消", "Cancel"))
+                .ok_variant(ButtonVariant::Danger)
+                .on_ok(move |_, _, cx| {
+                    let _ = owner.update(cx, |ws, cx| {
+                        if !ws.library.groups.iter().any(|g| g.0 == id && g.1 == name) {
+                            return;
                         }
-                        Err(e) => ws.show_error(e.into(), cx),
-                    }
-                });
-                true
-            })
+                        match ws
+                            .library
+                            .key_tree
+                            .changed(&id, None, &ws.library.items, zh)
+                        {
+                            Ok(next) => {
+                                ws.save_key_tree(next, cx);
+                            }
+                            Err(e) => ws.show_error(e.into(), cx),
+                        }
+                    });
+                    true
+                })
         });
     }
 
@@ -289,51 +309,49 @@ impl Workspace {
         let owner = cx.weak_entity();
         let zh = self.zh;
         let id = id.to_owned();
-        let can_delete = folder
-            || self
-                .library
-                .items
-                .iter()
-                .any(|t| t["id"] == id && t["usageCount"] == 0);
+        let can_delete = folder || self.can_delete_key(&id);
         move |menu, _, _| {
             let item = |title, delete: bool| {
                 let id = id.clone();
                 let owner = owner.clone();
-                crate::ui::menu_action(title, false)
-                    .disabled(delete && !can_delete)
-                    .on_click(move |_, w, cx| {
-                        let _ = owner.update(cx, |ws, cx| {
-                            if ws.store.locked || ws.page != Page::Keys || ws.library.loading {
+                if delete && !can_delete {
+                    gpui_kit::component::menu::PopupMenuItem::new(title).disabled(true)
+                } else {
+                    crate::ui::menu_action(title, delete)
+                }
+                .on_click(move |_, w, cx| {
+                    let _ = owner.update(cx, |ws, cx| {
+                        if ws.store.locked || ws.page != Page::Keys || ws.library.loading {
+                            return;
+                        }
+                        if folder {
+                            let Some((_, name)) = ws.library.groups.iter().find(|g| g.0 == id)
+                            else {
                                 return;
+                            };
+                            if delete {
+                                ws.remove_key_folder(id.clone(), name.clone(), w, cx);
+                            } else {
+                                ws.edit_key_folder(Some(id.clone()), w, cx);
                             }
-                            if folder {
-                                let Some((_, name)) = ws.library.groups.iter().find(|g| g.0 == id)
-                                else {
-                                    return;
-                                };
-                                if delete {
-                                    ws.remove_key_folder(id.clone(), name.clone(), w, cx);
-                                } else {
-                                    ws.edit_key_folder(Some(id.clone()), w, cx);
+                        } else if let Some(key) =
+                            ws.library.items.iter().find(|key| key["id"] == id)
+                        {
+                            if delete {
+                                if can_delete && key["usageCount"] == 0 {
+                                    ws.library_action(
+                                        super::actions::Action::DeleteKey,
+                                        &id,
+                                        w,
+                                        cx,
+                                    );
                                 }
-                            } else if let Some(key) =
-                                ws.library.items.iter().find(|key| key["id"] == id)
-                            {
-                                if delete {
-                                    if can_delete && key["usageCount"] == 0 {
-                                        ws.library_action(
-                                            super::actions::Action::DeleteKey,
-                                            &id,
-                                            w,
-                                            cx,
-                                        );
-                                    }
-                                } else {
-                                    ws.key_dialog(Some(&id), w, cx);
-                                }
+                            } else {
+                                ws.key_dialog(Some(&id), w, cx);
                             }
-                        });
-                    })
+                        }
+                    });
+                })
             };
             let (edit, delete) = if folder {
                 (
@@ -342,11 +360,12 @@ impl Workspace {
                 )
             } else {
                 (
-                    tr(zh, "编辑备注", "Edit note"),
+                    tr(zh, "修改备注", "Edit note"),
                     tr(zh, "删除密钥", "Delete key"),
                 )
             };
-            menu.item(item(edit, false))
+            menu.min_w(unit(144.))
+                .item(item(edit, false))
                 .separator()
                 .item(item(delete, true))
         }
@@ -493,7 +512,7 @@ impl Workspace {
                 table::cell(true, 0).child(label)
             })
             .when(!compact, |d| {
-                d.children((1..5).map(|i| table::cell(true, i).child("--")))
+                d.children((1..5).map(|i| table::cell(true, i).child("—")))
             })
             .child(
                 table::cell(true, 5)
@@ -501,6 +520,8 @@ impl Workspace {
                     .items_center()
                     .justify_end()
                     .gap(unit(4.))
+                    .opacity(0.)
+                    .group_hover("key-folder", |s| s.opacity(1.))
                     .child(
                         p.icon_button(format!("folder-rename-{id}"))
                             .ghost()
@@ -628,6 +649,34 @@ mod tests {
             let state = keys::read_state(view.read(cx).store.app.clone()).unwrap();
             assert_eq!(state["folders"][0]["name"], "Example");
             assert_eq!(state["assignments"]["k0"], "a");
+        });
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[gpui_kit::test]
+    fn reference_events_update_keys_without_losing_folders(cx: &mut gpui_kit::TestAppContext) {
+        use crate::{Page, library::actions::Action};
+        use gpui_kit::component::WindowExt;
+        let (view, cx, root) = crate::visual::open_workspace(cx);
+        cx.update(|w, cx| {
+            view.update(cx, |ws, cx| {
+                ws.set_library_fixture(Page::Keys);
+                ws.library.apply_key_tree(
+                json!({"folders":[{"id":"folder","name":"Team"}],"assignments":{"k0":"folder"}}),
+            );
+                assert!(ws.can_delete_key("k0"));
+                ws.key_library_changed(&json!([{"id":"k0","name":"test","usageCount":2}]), cx);
+                assert_eq!(ws.library.items[0]["folderName"], "Team");
+                assert!(!ws.can_delete_key("k0"));
+                ws.library_action(Action::DeleteKey, "k0", w, cx);
+                assert!(!w.has_active_dialog(cx));
+                ws.key_library_changed(&json!([{"id":"k0","name":"test"}]), cx);
+                assert!(!ws.can_delete_key("k0"));
+                ws.key_library_changed(&json!([{"id":"k0","name":"test","usageCount":0}]), cx);
+                assert!(ws.can_delete_key("k0"));
+                ws.key_library_changed(&json!([]), cx);
+                assert!(!ws.can_delete_key("k0"));
+            });
         });
         std::fs::remove_dir_all(root).unwrap();
     }

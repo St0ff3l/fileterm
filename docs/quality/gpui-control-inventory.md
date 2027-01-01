@@ -14,7 +14,7 @@
 
 - 违规 0 处
 - 复核 1137 处
-- 正常 1825 处
+- 正常 1826 处
 
 ## 按模块统计
 
@@ -28,7 +28,7 @@
 | file_editor |        5 |        2 |          0 |       28 |
 | form_window |        4 |        0 |          0 |       10 |
 | interaction |        5 |        0 |          0 |       50 |
-| library     |       41 |        0 |          0 |      213 |
+| library     |       42 |        0 |          0 |      213 |
 | lock_screen |        2 |        1 |          0 |       17 |
 | main        |        0 |        0 |          0 |        2 |
 | manager     |       30 |        7 |          0 |      217 |
@@ -43,7 +43,7 @@
 | ui          |        3 |        1 |         15 |       39 |
 | updates     |        1 |        0 |          0 |        6 |
 | visual      |        0 |        0 |          0 |        2 |
-| 总计        |      408 |       50 |         15 |     2489 |
+| 总计        |      409 |       50 |         15 |     2489 |
 
 ## 按符号统计
 
@@ -68,7 +68,7 @@
 | `Tree::new`              |        0 |        5 |          0 |        0 |
 | `action_button`          |      138 |        0 |          2 |        0 |
 | `close_button`           |       15 |        0 |          2 |        0 |
-| `confirm::action`        |       32 |        0 |          0 |        0 |
+| `confirm::action`        |       33 |        0 |          0 |        0 |
 | `confirm::dialog_button` |        9 |        0 |          0 |        0 |
 | `form_input`             |       31 |        0 |          1 |        0 |
 | `gap`                    |        0 |        0 |          0 |      625 |
