@@ -30,3 +30,9 @@
 [Tauri 行操作](../../../apps/tauri/src/renderer/features/workspace/ssh-tunnel-panel.tsx)仅为运行时规则提供删除。取消后保留列表错误，重新打开清空弹窗错误。[GPUI 状态](../../../apps/gpui/src/session/files/tunnels/mod.rs)保留原有遮罩和会话校验。[确认框](../../../apps/gpui/src/session/files/tunnels/dialog.rs)初始聚焦取消，提交中显示加载指示并阻止 Escape，失败保留对话框和列表提示。新建规则的校验错误补充警报语义。
 
 [回归](../../../apps/gpui/src/session/files/tunnels/tests.rs)覆盖取消、重开、重试、失去能力、断开及锁定。[删除预览](../region-previews/index.html?client=compare&q=session-tunnel-delete-)使用同名本地转发。确认与等待状态两端逻辑高度分别为 178 和 176，失败为 246 和 240.8。宽度均为 540。高度与字重仍有差异。GPUI 对完整快照的变更仍按会话串行，Tauri 按行禁用。真实转发启动、监听释放和跨端恢复尚未实测。
+
+## 代理与隧道表单的加载和生命周期
+
+Tauri/Web 的[代理](../../../apps/tauri/src/renderer/features/proxies/proxy-form-host.tsx)与[隧道](../../../apps/tauri/src/renderer/features/tunnels/tunnel-form-host.tsx)编辑入口等待列表加载，失败可重试；初始目标缺失时显示错误，不再转成新建。取得目标后固定原始数据，后续列表刷新或目标删除不会清除草稿；共享服务仍按原 ID 拒绝更新已删除的配置。GPUI 打开编辑器时已持有源配置，并复用相同的共享服务。代理测试和保存会阻止重复提交，端口必须是整数。
+
+两个表单成功后只关闭一次，Web 保存和代理测试期间阻止 Escape 关闭所属弹层。[浏览器回归](../../../apps/tauri/tests/browser/route-form-lifecycle.mjs)使用合成配置覆盖加载失败重试、目标缺失和删除、保存失败重试、重复提交、测试及关闭；未连接代理或启动隧道。新加载/缺失状态和实际桌面窗口尚缺双端截图及实机验证。两端同时编辑同一现存配置时，共享服务仍可能让后写覆盖先写，见[后续计划](../../plans/active/route-form-lifecycle.md)。

@@ -1,6 +1,6 @@
 import { InlineNotice } from '../../components/common/inline-notice/inline-notice'
 import { AlignedLabel } from '../../components/common/icon-label/icon-label'
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
 import type {
   CreateProxyProfileInput,
@@ -46,6 +46,7 @@ export function ProxyEditDialog({
   const [showPassword, setShowPassword] = useState(false)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [isTesting, setIsTesting] = useState(false)
+  const pendingRef = useRef(false)
   const [testResult, setTestResult] = useState<{ success: boolean; latencyMs?: number; error?: string } | null>(null)
 
   useEffect(() => {
@@ -67,6 +68,7 @@ export function ProxyEditDialog({
   if (!isOpen) return null
 
   const handleTest = async () => {
+    if (isSubmitting || pendingRef.current) return
     const trimmedHost = host.trim()
     const numericPort = Number(port)
     if (!trimmedHost) {
@@ -74,12 +76,13 @@ export function ProxyEditDialog({
       setActiveSection('general')
       return
     }
-    if (!numericPort || numericPort < 1 || numericPort > 65535) {
+    if (!Number.isInteger(numericPort) || numericPort < 1 || numericPort > 65535) {
       setErrorMessage(`${t.proxyPort} 无效 (1-65535)`)
       setActiveSection('general')
       return
     }
 
+    pendingRef.current = true
     setIsTesting(true)
     setTestResult(null)
     setErrorMessage(null)
@@ -107,12 +110,14 @@ export function ProxyEditDialog({
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : String(err))
     } finally {
+      pendingRef.current = false
       setIsTesting(false)
     }
   }
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault()
+    if (isSubmitting || pendingRef.current) return
     const trimmedName = name.trim()
     const trimmedHost = host.trim()
     const numericPort = Number(port)
@@ -127,12 +132,13 @@ export function ProxyEditDialog({
       setActiveSection('general')
       return
     }
-    if (!numericPort || numericPort < 1 || numericPort > 65535) {
+    if (!Number.isInteger(numericPort) || numericPort < 1 || numericPort > 65535) {
       setErrorMessage(`${t.proxyPort} 无效 (1-65535)`)
       setActiveSection('general')
       return
     }
 
+    pendingRef.current = true
     setErrorMessage(null)
     try {
       if (isEdit && initialProxy) {
@@ -158,6 +164,8 @@ export function ProxyEditDialog({
       onClose()
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : String(err))
+    } finally {
+      pendingRef.current = false
     }
   }
 

@@ -287,6 +287,7 @@ export function AppStandaloneWindows({ model }: { model: AppViewModel }) {
         title={formWindowMode === 'edit' ? t.editProxy : t.newProxy}
       >
         <ProxyFormHost
+          key={`${formWindowMode}:${formWindowProfileId ?? ''}`}
           mode={formWindowMode}
           proxyId={formWindowProfileId}
           initialType={formWindowProxyType}
@@ -307,6 +308,7 @@ export function AppStandaloneWindows({ model }: { model: AppViewModel }) {
         }
       >
         <TunnelFormHost
+          key={`${formWindowMode}:${formWindowProfileId ?? ''}`}
           mode={formWindowMode}
           tunnelId={formWindowProfileId}
           initialType={formWindowTunnelType}

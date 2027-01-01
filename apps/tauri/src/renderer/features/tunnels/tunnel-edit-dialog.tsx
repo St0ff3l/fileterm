@@ -1,5 +1,5 @@
 import { AlignedLabel } from '../../components/common/icon-label/icon-label'
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
 import type {
   ConnectionProfile,
@@ -74,6 +74,7 @@ export function TunnelEditDialog({
   const [showToken, setShowToken] = useState(false)
   const [clearToken, setClearToken] = useState(false)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
+  const pendingRef = useRef(false)
 
   const sshConnectionOptions = (connectionProfiles ?? [])
     .filter((profile) => profile.type === 'ssh')
@@ -156,6 +157,7 @@ export function TunnelEditDialog({
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault()
+    if (isSubmitting || pendingRef.current) return
     const validationError = validate()
     if (validationError) {
       setErrorMessage(validationError)
@@ -163,6 +165,7 @@ export function TunnelEditDialog({
       return
     }
 
+    pendingRef.current = true
     setErrorMessage(null)
     const input = {
       name: name.trim(),
@@ -198,6 +201,8 @@ export function TunnelEditDialog({
       onClose()
     } catch (cause) {
       setErrorMessage(cause instanceof Error ? cause.message : String(cause))
+    } finally {
+      pendingRef.current = false
     }
   }
 

@@ -160,6 +160,18 @@ function WebOverlayContent({
     handleDeleteProfile
   } = data
 
+  useEffect(
+    () => () => {
+      busyEntries.current.delete(entryId)
+    },
+    [busyEntries, entryId]
+  )
+
+  const setEntryBusy = (busy: boolean) => {
+    if (busy) busyEntries.current.add(entryId)
+    else busyEntries.current.delete(entryId)
+  }
+
   if (request.kind === 'connection-manager') {
     return (
       <>
@@ -259,10 +271,12 @@ function WebOverlayContent({
   if (request.kind === 'proxy-form') {
     return (
       <ProxyFormHost
+        key={`${request.mode}:${request.profileId ?? ''}`}
         mode={request.mode}
         proxyId={request.profileId ?? null}
         initialType={request.proxyType ?? 'socks5'}
         standalone
+        onBusyChange={setEntryBusy}
         onClose={onClose}
       />
     )
@@ -271,10 +285,12 @@ function WebOverlayContent({
   if (request.kind === 'tunnel-form') {
     return (
       <TunnelFormHost
+        key={`${request.mode}:${request.profileId ?? ''}`}
         mode={request.mode}
         tunnelId={request.profileId ?? null}
         initialType={request.tunnelType ?? 'ssh'}
         standalone
+        onBusyChange={setEntryBusy}
         onClose={onClose}
       />
     )

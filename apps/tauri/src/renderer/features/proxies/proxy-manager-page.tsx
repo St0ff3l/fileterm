@@ -552,8 +552,6 @@ export function ProxyManagerPage({
           setIsSubmitting(true)
           try {
             await saveProxy(input)
-            setIsProxyModalOpen(false)
-            setEditingProxy(null)
           } finally {
             setIsSubmitting(false)
           }
@@ -573,8 +571,6 @@ export function ProxyManagerPage({
           setIsSubmitting(true)
           try {
             await saveTunnel(input)
-            setIsTunnelModalOpen(false)
-            setEditingTunnel(null)
           } finally {
             setIsSubmitting(false)
           }
