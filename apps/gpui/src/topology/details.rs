@@ -38,6 +38,36 @@ impl Workspace {
         }
     }
     pub(super) fn topology_details(&self, w: &Window, cx: &Context<Self>) -> Div {
+        let notice = |id: &'static str, message: &'static str| {
+            div()
+                .id(id)
+                .test_support()
+                .text_color(self.palette.danger)
+                .text_size(crate::ui::text(12.))
+                .line_height(crate::ui::text(18.))
+                .aria_label(message)
+                .child(message)
+        };
+        self.topology_selection(w, cx)
+            .when(self.topology.save_failed, |panel| {
+                panel.child(notice("topology-save-error", save_error(self.zh)))
+            })
+            .when(
+                self.topology.show_routes && self.topology.proxy_failed,
+                |panel| {
+                    panel.child(notice(
+                        "topology-proxy-error",
+                        tr(
+                            self.zh,
+                            "无法读取代理配置。",
+                            "Could not load proxy configurations.",
+                        ),
+                    ))
+                },
+            )
+    }
+
+    fn topology_selection(&self, w: &Window, cx: &Context<Self>) -> Div {
         let zh = self.zh;
         let p = self.palette;
         let state = &self.topology;
@@ -342,6 +372,9 @@ impl Workspace {
             let Some(node) = board.nodes.iter().find(|n| n["id"] == id) else {
                 return;
             };
+            if let Some(handle) = self.topology.focus.get(&id) {
+                handle.focus(w, cx);
+            }
             let name = self.topology_title(node);
             if zh {
                 format!("从画板移除「{name}」及其连线。已保存的连接会保留。")
@@ -351,20 +384,20 @@ impl Workspace {
                 )
             }
         };
-        let failed = std::rc::Rc::new(std::cell::Cell::new(false));
         w.open_alert_dialog(cx, move |d, w, cx| {
-            let failed = failed.clone();
+            let failed = view
+                .upgrade()
+                .is_some_and(|ws| ws.read(cx).topology.save_failed);
             let view = view.clone();
             let id = id.clone();
             let target = target.clone();
             let stored = stored.clone();
             crate::ui::confirm::action(d, cx, title, Some(text.clone()))
                 .in_window(w)
-                .when(failed.get(), |dialog| {
+                .when(failed, |dialog| {
                     dialog.child(crate::interaction::modal_error(
                         *cx.global::<crate::Palette>(),
-                        tr(zh, "无法保存画板更改。", "Could not save the board change.")
-                            .to_string(),
+                        save_error(zh).to_owned(),
                     ))
                 })
                 .ok_text(title)
@@ -390,7 +423,6 @@ impl Workspace {
                             board.remove(&id);
                         }
                         if !ws.save_board(board, cx) {
-                            failed.set(true);
                             w.refresh();
                             return false;
                         }
@@ -403,4 +435,8 @@ impl Workspace {
                 })
         });
     }
+}
+
+fn save_error(zh: bool) -> &'static str {
+    tr(zh, "无法保存画板更改。", "Could not save the board change.")
 }

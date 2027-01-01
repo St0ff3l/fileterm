@@ -36,6 +36,10 @@ fn provider_defaults_and_explicit_plaintext_options_only() {
     dav["url"] = "https://dav.invalid".into();
     dav["remotePath"] = "dir/../test".into();
     assert!(validate(false, &dav, false).is_err());
+    let summary = json!({"replaced":7,"updated":2,"sshKeysUpdated":3});
+    let overwrite = feedback(Operation::ReplaceLocal, &summary, false);
+    assert!(overwrite.contains("replaced 7") && overwrite.contains("updated 3"));
+    assert!(feedback(Operation::MergeLocal, &summary, true).contains("更新 2"));
     let state = SyncState::default();
     assert_eq!(state.mode(false), Operation::ReplaceCloud);
     assert_eq!(state.mode(true), Operation::MergeLocal);
@@ -279,7 +283,145 @@ fn mac_backup_required_preview() {
             w.render_frame(cx);
             assert!(w.find("backupPassword").bounds().bottom() <= w.viewport_size().height);
             crate::visual::region_previews::capture(dir, "settings-sync-password", w, cx);
+            view.update(cx, |ws, cx| {
+                ws.settings.select("sync");
+                ws.settings.sync.saved = json!({"enabled":true,"url":"https://dav.example.invalid","remotePath":"fileterm-connections.json"});
+                ws.settings.draft = ws.settings.sync.saved.clone();
+                ws.start_sync(Operation::Test,w,cx);
+            });
+            w.render_frame(cx);
+            w.click("S3",cx);
+            view.update(cx,|ws,cx|{
+                assert!(ws.settings.sync.s3);
+                ws.settings.sync.saved = json!({"provider":"custom","enabled":false,"remotePath":"fileterm-connections.json"});
+                ws.settings.draft = ws.settings.sync.saved.clone();
+                cx.notify();
+            });
+        }).unwrap();
+        app.run_until_parked();
+        app.advance_clock(std::time::Duration::from_millis(500));
+        app.update_window(child, |_, w, cx| {
+            crate::visual::region_previews::park_mouse(w, cx);
+            crate::visual::region_previews::capture(dir, "settings-sync-s3-busy", w, cx);
+            view.update(cx, |ws, cx| {
+                let test = ws.settings.pending["sync"];
+                ws.sync_reply(test, false, Operation::Test, Ok(json!({})), w, cx);
+                assert!(ws.settings.feedback.is_none());
+            });
         })
         .unwrap();
+        for (name, provider) in [
+            ("custom", "custom"),
+            ("r2", "cloudflare-r2"),
+            ("bitiful", "bitiful-s4"),
+        ] {
+            app.update_window(child, |_, w, cx| {
+                w.render_frame(cx);
+                view.update(cx, |ws, cx| {
+                    if provider != "custom" {
+                        ws.choose_s3_provider(provider, cx);
+                    } else {
+                        ws.settings.draft["allowInvalidCertificates"] = true.into();
+                        cx.notify();
+                    }
+                });
+                crate::visual::region_previews::park_mouse(w, cx);
+                w.render_frame(cx);
+            })
+            .unwrap();
+            app.run_until_parked();
+            app.advance_clock(std::time::Duration::from_millis(500));
+            app.update_window(child, |_, w, cx| {
+                w.render_frame(cx);
+                assert_eq!(
+                    w.find("region").bounds().top(),
+                    w.find("bucket").bounds().top()
+                );
+                assert_eq!(
+                    w.find("object-path").bounds().top(),
+                    w.find("accessKeyId").bounds().top()
+                );
+                assert_eq!(
+                    view.read(cx).settings.draft["allowInvalidCertificates"],
+                    provider == "custom"
+                );
+                crate::visual::region_previews::capture(
+                    dir,
+                    &format!("settings-sync-s3-{name}"),
+                    w,
+                    cx,
+                );
+            })
+            .unwrap();
+        }
     }));
+}
+
+#[gpui_kit::test]
+fn pending_operations_follow_provider_across_switches(cx: &mut gpui_kit::TestAppContext) {
+    let (view, cx, root) = open_workspace(cx);
+    cx.simulate_resize(gpui_kit::size(gpui_kit::px(1040.), gpui_kit::px(680.)));
+    cx.update(|w, cx| {
+        view.update(cx, |ws, cx| {
+            ws.page = Page::Settings;
+            ws.settings.select("sync");
+            ws.settings.sync.saved =
+                json!({"enabled":true,"url":"https://dav.invalid","remotePath":"a.json"});
+            ws.settings.draft = ws.settings.sync.saved.clone();
+            ws.settings.sync.upload_merge = true;
+            ws.settings.sync.download_overwrite = true;
+            ws.start_sync(Operation::MergeCloud, w, cx);
+            assert_eq!(ws.settings.sync_pending_action(), Some("merge-cloud"));
+        });
+        w.render_frame(cx);
+        w.click("S3", cx);
+        w.render_frame(cx);
+        view.update(cx, |ws, cx| {
+            assert!(ws.settings.sync.s3 && ws.settings.pending());
+            assert!(ws.settings.sync_pending_action().is_none());
+            assert!(ws.settings.feedback.is_none());
+            let ticket = ws.settings.pending["sync"];
+            let original = ws.settings.draft.clone();
+            ws.sync_reply(
+                ticket,
+                false,
+                Operation::MergeCloud,
+                Err("412 ETag".into()),
+                w,
+                cx,
+            );
+            assert_eq!(ws.settings.draft, original);
+            assert!(ws.settings.feedback.is_none());
+            assert_eq!(ws.settings.sync.mode(true), Operation::ReplaceLocal);
+            assert_eq!(ws.settings.sync.mode(false), Operation::MergeCloud);
+            ws.settings.fields["secretAccessKey"].update(cx, |s, cx| s.set_value("unsaved", w, cx));
+        });
+        w.render_frame(cx);
+        w.click("WebDAV", cx);
+        w.render_frame(cx);
+        view.update(cx, |ws, cx| {
+            assert!(ws.settings.feedback.as_deref().unwrap().contains("ETag"));
+            assert!(ws.sync_input(cx).get("secretAccessKey").is_none());
+            ws.start_sync(Operation::Save, w, cx);
+        });
+        w.render_frame(cx);
+        w.click("S3", cx);
+        w.render_frame(cx);
+        view.update(cx, |ws, cx| {
+            let save = ws.settings.pending["sync"];
+            ws.sync_reply(
+                save,
+                false,
+                Operation::Save,
+                Ok(json!({"enabled":true,"url":"https://dav.invalid","remotePath":"b.json"})),
+                w,
+                cx,
+            );
+            assert_eq!(ws.sync_input(cx)["secretAccessKey"], "unsaved");
+            ws.settings.switch_sync(false);
+            assert_eq!(ws.sync_input(cx)["remotePath"], "b.json");
+        });
+    });
+    cx.run_until_parked();
+    crate::settings::tests::cleanup(root);
 }

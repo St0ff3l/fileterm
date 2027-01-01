@@ -116,7 +116,7 @@ fn topology_persists_without_overwriting_external_updates(cx: &mut gpui_kit::Tes
             let other = r#"{"nodes":[],"links":[]}"#;
             app_set_ui_state_item(ws.store.app.clone(), KEY.into(), other.into()).unwrap();
             ws.update_node("a", |n| n["memo"] = json!("lost"), cx);
-            assert!(ws.error.is_some());
+            assert!(ws.topology.save_failed && ws.error.is_none());
             assert_eq!(ws.topology.board.nodes[0]["memo"], "audit");
             assert_eq!(
                 app_get_ui_state_item(ws.store.app.clone(), KEY.into())
@@ -200,9 +200,43 @@ fn host_and_topology_context_menus_separate_profile_deletion_from_node_removal(
     cx.update(|w, cx| {
         w.render_frame(cx);
         assert!(w.has_active_dialog(cx));
-        w.close_all_dialogs(cx);
+        view.update(cx, |ws, cx| {
+            ws.store.profiles[1]["jumpProfileIds"] = json!(["a"]);
+            ws.refresh_routes(cx);
+            assert!(!ws.topology_removable("a"));
+        });
+    });
+    cx.run_until_parked();
+    cx.executor()
+        .advance_clock(std::time::Duration::from_millis(500));
+    cx.update(|w, cx| {
+        w.render_frame(cx);
+        w.click("ok", cx);
+    });
+    cx.run_until_parked();
+    cx.executor()
+        .advance_clock(std::time::Duration::from_millis(500));
+    cx.update(|w, cx| {
+        w.render_frame(cx);
+        assert!(!w.has_active_dialog(cx));
         assert_eq!(view.read(cx).topology.board.nodes.len(), 2);
         assert_eq!(view.read(cx).store.profiles.len(), 2);
+        assert!(view.read(cx).topology.focus["a"].is_focused(w));
+        view.update(cx, |ws, cx| {
+            ws.apply_routes(ws.topology.revision, None, cx);
+            cx.notify();
+        });
+        w.render_frame(cx);
+        assert!(w.try_find("topology-proxy-error").is_some());
+        w.click("topology-routes", cx);
+        w.render_frame(cx);
+        assert!(w.try_find("topology-proxy-error").is_none());
+        view.update(cx, |ws, cx| ws.select_topology_node("a".into(), w, cx));
+        w.render_frame(cx);
+        w.click("topology-routes", cx);
+        w.render_frame(cx);
+        assert!(view.read(cx).topology.selected.is_empty());
+        assert!(w.try_find("topology-proxy-error").is_some());
     });
     cx.run_until_parked();
     fileterm_lib::services::logging::flush();
@@ -498,6 +532,7 @@ fn removal_retries_storage_conflict_and_preserves_the_link_picker(
         assert!(w.has_active_dialog(cx));
         let ws = view.read(cx);
         assert_eq!(ws.topology.board.links.len(), 1);
+        assert!(ws.topology.save_failed && ws.error.is_none());
         app_set_ui_state_item(
             ws.store.app.clone(),
             KEY.into(),
@@ -514,6 +549,7 @@ fn removal_retries_storage_conflict_and_preserves_the_link_picker(
         assert!(!w.has_active_dialog(cx));
         view.update(cx, |ws, cx| {
             assert!(ws.topology.board.links.is_empty());
+            assert!(!ws.topology.save_failed);
             assert_eq!(ws.topology.target, "b");
             ws.confirm_topology_removal(false, w, cx);
         });
@@ -555,6 +591,23 @@ fn mac_topology_removal_previews() {
                 ws.store.profiles = data["profiles"].as_array().unwrap().clone();
                 ws.navigate(Page::Topology, cx);
                 ws.preview_board(&data["board"], cx);
+                ws.topology.select(String::new(), w, cx);
+                ws.apply_routes(ws.topology.revision, None, cx);
+            });
+        })
+        .unwrap();
+        app.run_until_parked();
+        app.advance_clock(std::time::Duration::from_millis(500));
+        app.update_window(main, |_, w, cx| {
+            w.render_frame(cx);
+            assert!(w.try_find("topology-proxy-error").is_some());
+            let img = w.render_to_image().unwrap();
+            image::imageops::crop_imm(&img, 0, 45, 1600, 945)
+                .to_image()
+                .save(dir.join("server-topology-proxy-error.png"))
+                .unwrap();
+            view.update(cx, |ws, cx| {
+                ws.apply_routes(ws.topology.revision, Some(Vec::new()), cx);
                 ws.select_topology_node("host0".into(), w, cx);
             });
         })
@@ -593,7 +646,7 @@ fn mac_topology_removal_previews() {
                     w.click("ok", cx);
                     w.render_frame(cx);
                     assert!(w.has_active_dialog(cx));
-                    assert!(view.read(cx).error.is_some());
+                    assert!(view.read(cx).topology.save_failed && view.read(cx).error.is_none());
                     shot("server-topology-link-failed", w);
                 }
                 w.press("escape", cx);
@@ -603,4 +656,26 @@ fn mac_topology_removal_previews() {
             app.run_until_parked();
         }
     }));
+}
+
+#[gpui_kit::test]
+fn proxy_refresh_retains_display_routes_until_a_current_success(cx: &mut gpui_kit::TestAppContext) {
+    let (view, cx, root) = open_workspace(cx);
+    cx.update(|_,cx|view.update(cx,|ws,cx|{
+        ws.store.profiles=vec![json!({"id":"a","type":"ssh","proxyProfileId":"edge"})];
+        ws.page=Page::Topology;
+        ws.load_topology(cx);
+        let revision=ws.topology.revision;
+        let proxy=json!({"id":"edge","host":"proxy.invalid","port":9000,"type":"http","password":"fixture"});
+        ws.apply_routes(revision,Some(vec![proxy]),cx);
+        assert!(ws.topology.routes.ids.contains("a"));
+        assert!(ws.topology.route_proxies[0].get("password").is_none());
+        ws.apply_routes(revision,None,cx);
+        assert!(ws.topology.proxy_failed && ws.topology.routes.ids.contains("a"));
+        ws.apply_routes(revision-1,Some(vec![]),cx);
+        assert!(ws.topology.proxy_failed && ws.topology.routes.ids.contains("a"));
+        ws.apply_routes(revision,Some(vec![]),cx);
+        assert!(!ws.topology.proxy_failed && ws.topology.routes.ids.is_empty());
+    }));
+    std::fs::remove_dir_all(root).unwrap();
 }

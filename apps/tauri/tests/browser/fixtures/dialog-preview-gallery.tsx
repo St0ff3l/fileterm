@@ -775,7 +775,7 @@ function renderContent(id, theme) {
   if (id === 'settings' || id.startsWith('settings-file-icons')) return settings(theme, 'interface')
   if (id === 'settings-local-terminal') return settings(theme, 'local-terminal')
   if (id.startsWith('settings-security')) return settings(theme, 'security')
-  if (id === 'settings-sync' || id === 'settings-sync-password') return settings(theme, 'sync')
+  if (id.startsWith('settings-sync')) return settings(theme, 'sync')
   if (id === 'settings-updates') return settings(theme, 'updates')
   if (id.startsWith('settings-agent')) {
     const mcpAgent =
@@ -924,7 +924,8 @@ window.renderPreview = (id, mode, shape) => {
     id.startsWith('settings-agent') ||
     id.startsWith('settings-file-icons') ||
     id.startsWith('settings-security') ||
-    ['settings-local-terminal', 'settings-updates', 'settings-sync', 'settings-sync-password'].includes(id)
+    id.startsWith('settings-sync') ||
+    ['settings-local-terminal', 'settings-updates'].includes(id)
       ? {
           ...previewFileterm,
           ...serverApi,
@@ -962,6 +963,7 @@ window.renderPreview = (id, mode, shape) => {
                 : [],
             folders: []
           }),
+          ...(id === 'settings-sync-s3-busy' ? { testWebDavSync: () => new Promise<never>(() => {}) } : {}),
           getWebDavSyncConfig: async () => ({
             enabled: true,
             url: 'https://dav.example.invalid',
@@ -1212,6 +1214,14 @@ window.renderPreview = (id, mode, shape) => {
   // Set the platform before resolving fonts, even when reusing the previous scene's document.
   if (id.startsWith('tool-') || id.startsWith('tasks-')) document.documentElement.dataset.runtime = 'tauri'
   else delete document.documentElement.dataset.runtime
+  if (id === 'server-topology-proxy-error') {
+    window.fileterm = {
+      ...window.fileterm,
+      listProxyProfiles: async () => {
+        throw new Error('Synthetic proxy library failure')
+      }
+    }
+  }
   if (id === 'settings-sync-password') {
     window.fileterm = {
       ...window.fileterm,

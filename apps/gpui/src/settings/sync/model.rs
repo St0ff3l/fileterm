@@ -6,19 +6,32 @@ pub(in crate::settings) struct SyncState {
     pub(super) saved: Value,
     pub(super) upload_merge: bool,
     pub(super) download_overwrite: bool,
+    pub(super) pending_s3: bool,
+    other_feedback: Option<String>,
     other: Value,
     other_saved: Value,
 }
 
 impl SyncState {
+    pub(in crate::settings) fn has_saved_secret(&self) -> bool {
+        let s3 = if self.s3 {
+            &self.saved
+        } else {
+            &self.other_saved
+        };
+        s3["hasSavedSecret"] == true
+    }
+
     pub(in crate::settings) fn clear(&mut self) {
+        self.other_feedback = None;
         self.other = Value::Null;
         self.saved = Value::Null;
         self.other_saved = Value::Null;
     }
 
-    pub(super) fn switch(&mut self, draft: &mut Value, s3: bool) {
+    pub(super) fn switch(&mut self, draft: &mut Value, feedback: &mut Option<String>, s3: bool) {
         if self.s3 != s3 {
+            std::mem::swap(&mut self.other_feedback, feedback);
             std::mem::swap(&mut self.other, draft);
             std::mem::swap(&mut self.saved, &mut self.other_saved);
             self.s3 = s3;
@@ -215,21 +228,27 @@ pub(super) fn validate(s3: bool, v: &Value, zh: bool) -> Result<(), &'static str
 
 pub(super) fn feedback(op: Operation, data: &Value, zh: bool) -> String {
     if op.download() {
-        let [new, updates, keys, replaced, skipped] = [
+        let overwrite = op == Operation::ReplaceLocal;
+        let [new, changed, keys, key_updates, skipped] = [
             "imported",
-            "updated",
+            if overwrite { "replaced" } else { "updated" },
             "sshKeysImported",
             "sshKeysUpdated",
             "skipped",
         ]
         .map(|k| data[k].as_u64().unwrap_or_default());
+        let change = if overwrite {
+            tr(zh, "替换", "replaced")
+        } else {
+            tr(zh, "更新", "updated")
+        };
         let mut text = if zh {
             format!(
-                "连接新增 {new}、更新 {updates}，SSH 密钥新增 {keys}、更新 {replaced}，跳过 {skipped}。"
+                "连接新增 {new}、{change} {changed}，SSH 密钥新增 {keys}、更新 {key_updates}，跳过 {skipped}。"
             )
         } else {
             format!(
-                "Connections added {new}, updated {updates}. SSH keys added {keys}, updated {replaced}. Skipped {skipped}."
+                "Connections added {new}, {change} {changed}. SSH keys added {keys}, updated {key_updates}. Skipped {skipped}."
             )
         };
         if data["legacyPlaintext"] == true {

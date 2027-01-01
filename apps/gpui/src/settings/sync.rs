@@ -10,6 +10,19 @@ mod model;
 mod tests;
 mod view;
 
+impl Settings {
+    fn switch_sync(&mut self, s3: bool) {
+        self.sync.switch(&mut self.draft, &mut self.feedback, s3);
+    }
+
+    fn sync_pending_action(&self) -> Option<&'static str> {
+        self.pending
+            .get("sync")
+            .filter(|t| t.generation == self.generation && self.sync.pending_s3 == self.sync.s3)
+            .map(|t| t.action)
+    }
+}
+
 impl Workspace {
     fn sync_input(&self, cx: &App) -> Value {
         input(self.settings.sync.s3, &self.settings.draft, |key| {
@@ -111,6 +124,7 @@ impl Workspace {
         let Some(ticket) = self.settings.begin(op.key()) else {
             return;
         };
+        self.settings.sync.pending_s3 = s3;
         self.settings.feedback = Some(tr(self.zh, "请求处理中…", "Working…").into());
         cx.notify();
         if cfg!(test) {
@@ -180,21 +194,37 @@ impl Workspace {
             return;
         }
         let reload_failed = op.download() && result.is_ok() && self.store.reload().is_err();
-        if !current || !self.sync_active(ticket.generation, s3) {
-            if self.settings.tab == "sync"
-                && self.settings.sync.s3 == s3
-                && result.is_ok()
-                && op != Operation::Test
-            {
+        if !current || !self.settings_current(ticket.generation) {
+            if self.settings.tab == "sync" && result.is_ok() && op != Operation::Test {
+                let visible = self.settings.sync.s3;
+                self.settings.switch_sync(s3);
                 self.settings.draft = Value::Null;
-                self.settings.fields.clear();
+                self.forget_sync_inputs();
+                self.settings.switch_sync(visible);
             }
             return;
         }
+        if result
+            .as_ref()
+            .is_err_and(|e| e.contains("SECURITY_BACKUP_PASSWORD_REQUIRED"))
+        {
+            self.open_backup_security(w, cx);
+            return;
+        }
+        // A provider switch keeps the operation alive and its response on its own tab.
+        let visible = self.settings.sync.s3;
+        self.settings.switch_sync(s3);
+        self.apply_sync_result(op, result, reload_failed);
+        self.settings.switch_sync(visible);
+    }
+
+    fn apply_sync_result(
+        &mut self,
+        op: Operation,
+        result: Result<Value, String>,
+        reload_failed: bool,
+    ) {
         match result {
-            Err(e) if e.contains("SECURITY_BACKUP_PASSWORD_REQUIRED") => {
-                self.open_backup_security(w, cx);
-            }
             Err(e) => self.settings.feedback = Some(failure(&e, self.zh).into()),
             Ok(data) => {
                 let mut text = feedback(op, &data, self.zh);

@@ -37582,5 +37582,405 @@
       "width": 1440,
       "height": 760
     }
+  },
+  {
+    "id": "settings-sync-s3-bitiful",
+    "title": "设置：S3 缤纷云只读地址",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".settings-modal",
+    "x": 200,
+    "y": 40,
+    "width": 1040,
+    "height": 680,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1440,
+      "height": 760
+    }
+  },
+  {
+    "id": "settings-sync-s3-custom",
+    "title": "设置：S3 自定义与证书风险提示",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".settings-modal",
+    "x": 200,
+    "y": 40,
+    "width": 1040,
+    "height": 680,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1440,
+      "height": 760
+    }
+  },
+  {
+    "id": "settings-sync-s3-r2",
+    "title": "设置：S3 Cloudflare R2 固定区域",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".settings-modal",
+    "x": 200,
+    "y": 40,
+    "width": 1040,
+    "height": 680,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1440,
+      "height": 760
+    }
+  },
+  {
+    "id": "settings-sync-s3-bitiful",
+    "title": "设置：S3 缤纷云只读地址",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".settings-modal",
+    "x": 200,
+    "y": 40,
+    "width": 1040,
+    "height": 680,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1440,
+      "height": 760
+    }
+  },
+  {
+    "id": "settings-sync-s3-custom",
+    "title": "设置：S3 自定义与证书风险提示",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".settings-modal",
+    "x": 200,
+    "y": 40,
+    "width": 1040,
+    "height": 680,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1440,
+      "height": 760
+    }
+  },
+  {
+    "id": "settings-sync-s3-r2",
+    "title": "设置：S3 Cloudflare R2 固定区域",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".settings-modal",
+    "x": 200,
+    "y": 40,
+    "width": 1040,
+    "height": 680,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1440,
+      "height": 760
+    }
+  },
+  {
+    "id": "settings-sync-s3-bitiful",
+    "title": "设置：S3 缤纷云只读地址",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".settings-modal",
+    "x": 200,
+    "y": 40,
+    "width": 1040,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 1440,
+      "height": 760
+    }
+  },
+  {
+    "id": "settings-sync-s3-custom",
+    "title": "设置：S3 自定义与证书风险提示",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".settings-modal",
+    "x": 200,
+    "y": 40,
+    "width": 1040,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 1440,
+      "height": 760
+    }
+  },
+  {
+    "id": "settings-sync-s3-r2",
+    "title": "设置：S3 Cloudflare R2 固定区域",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".settings-modal",
+    "x": 200,
+    "y": 40,
+    "width": 1040,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 1440,
+      "height": 760
+    }
+  },
+  {
+    "id": "settings-sync-s3-bitiful",
+    "title": "设置：S3 缤纷云只读地址",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".settings-modal",
+    "x": 200,
+    "y": 40,
+    "width": 1040,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 1440,
+      "height": 760
+    }
+  },
+  {
+    "id": "settings-sync-s3-custom",
+    "title": "设置：S3 自定义与证书风险提示",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".settings-modal",
+    "x": 200,
+    "y": 40,
+    "width": 1040,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 1440,
+      "height": 760
+    }
+  },
+  {
+    "id": "settings-sync-s3-r2",
+    "title": "设置：S3 Cloudflare R2 固定区域",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".settings-modal",
+    "x": 200,
+    "y": 40,
+    "width": 1040,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 1440,
+      "height": 760
+    }
+  },
+  {
+    "id": "settings-sync-s3-busy",
+    "title": "设置：WebDAV 测试中切换到 S3",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".settings-modal",
+    "x": 200,
+    "y": 40,
+    "width": 1040,
+    "height": 680,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1440,
+      "height": 760
+    }
+  },
+  {
+    "id": "settings-sync-s3-busy",
+    "title": "设置：WebDAV 测试中切换到 S3",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".settings-modal",
+    "x": 200,
+    "y": 40,
+    "width": 1040,
+    "height": 680,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1440,
+      "height": 760
+    }
+  },
+  {
+    "id": "settings-sync-s3-busy",
+    "title": "设置：WebDAV 测试中切换到 S3",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".settings-modal",
+    "x": 200,
+    "y": 40,
+    "width": 1040,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 1440,
+      "height": 760
+    }
+  },
+  {
+    "id": "settings-sync-s3-busy",
+    "title": "设置：WebDAV 测试中切换到 S3",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".settings-modal",
+    "x": 200,
+    "y": 40,
+    "width": 1040,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 1440,
+      "height": 760
+    }
+  },
+  {
+    "id": "server-topology-proxy-error",
+    "title": "拓扑画板 · 代理配置读取失败",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 756,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 756
+    }
+  },
+  {
+    "id": "server-topology-proxy-error",
+    "title": "拓扑画板 · 代理配置读取失败",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 756,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 756
+    }
+  },
+  {
+    "id": "server-topology-proxy-error",
+    "title": "拓扑画板 · 代理配置读取失败",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 756,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 756
+    }
+  },
+  {
+    "id": "server-topology-proxy-error",
+    "title": "拓扑画板 · 代理配置读取失败",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 756,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 756
+    }
   }
 ]

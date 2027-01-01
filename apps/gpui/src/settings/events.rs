@@ -138,7 +138,9 @@ impl Workspace {
                 input.set_placeholder(tr(zh, "筛选设置...", "Filter settings..."), w, cx)
             });
             for (&key, field) in &self.settings.fields {
-                if let Some(text) = controls::field_placeholder(key, zh, &self.settings.ai) {
+                if let Some(text) =
+                    controls::field_placeholder(key, zh, &self.settings.ai, &self.settings.sync)
+                {
                     field.update(cx, |input, cx| input.set_placeholder(text, w, cx));
                 }
             }

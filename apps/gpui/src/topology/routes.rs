@@ -148,15 +148,7 @@ impl Workspace {
         let revision = self.topology.revision;
         let app = self.store.app.clone();
         if cfg!(test) {
-            let t = &mut self.topology;
-            t.routes = Routes::build(
-                &self.store.profiles,
-                &[],
-                self.store.preferences["maskConnectionAddresses"] == true,
-            );
-            t.routes.place(&mut t.board, t.scale);
-            t.sync_focus(cx);
-            cx.notify();
+            self.apply_routes(revision, Some(Vec::new()), cx);
             return;
         }
         let task = self
@@ -164,33 +156,37 @@ impl Workspace {
             .runtime
             .spawn(fileterm_lib::commands::app_list_proxy_profiles(app));
         cx.spawn(async move |view, cx| {
-            let result = task
-                .await
-                .map_err(|e| e.to_string())
-                .and_then(|r| r.map_err(|e| e.to_string()));
-            let _ = view.update(cx, |ws, cx| {
-                if ws.store.locked
-                    || ws.page != crate::Page::Topology
-                    || ws.topology.revision != revision
-                {
-                    return;
-                }
-                let proxies = result.unwrap_or_else(|error| {
-                    ws.show_error(error, cx);
-                    vec![]
-                });
-                let t = &mut ws.topology;
-                t.routes = Routes::build(
-                    &ws.store.profiles,
-                    &proxies,
-                    ws.store.preferences["maskConnectionAddresses"] == true,
-                );
-                t.routes.place(&mut t.board, t.scale);
-                t.sync_focus(cx);
-                cx.notify();
-            });
+            let result = task.await.ok().and_then(Result::ok);
+            let _ = view.update(cx, |ws, cx| ws.apply_routes(revision, result, cx));
         })
         .detach();
+    }
+
+    pub(super) fn apply_routes(
+        &mut self,
+        revision: u64,
+        proxies: Option<Vec<Value>>,
+        cx: &mut Context<Self>,
+    ) {
+        let t = &mut self.topology;
+        if self.store.locked || self.page != crate::Page::Topology || t.revision != revision {
+            return;
+        }
+        t.proxy_failed = proxies.is_none();
+        if let Some(proxies) = proxies {
+            // Retain only display fields for a failed refresh. Never cache proxy credentials.
+            t.route_proxies=proxies.into_iter().map(|p|json!({
+                "id":p["id"],"type":p["type"],"name":p["name"],"host":p["host"],"port":p["port"]
+            })).collect();
+        }
+        t.routes = Routes::build(
+            &self.store.profiles,
+            &t.route_proxies,
+            self.store.preferences["maskConnectionAddresses"] == true,
+        );
+        t.routes.place(&mut t.board, t.scale);
+        t.sync_focus(cx);
+        cx.notify();
     }
 }
 #[cfg(test)]

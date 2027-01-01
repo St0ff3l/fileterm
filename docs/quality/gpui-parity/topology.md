@@ -9,3 +9,7 @@
 [回归](../../../apps/gpui/src/topology/tests.rs)模拟外部写入冲突，确认连线未删、弹窗保留，恢复后原地重试并检查目标仍在。节点移除按 Escape 后仍在画板。路由只读保护沿用已有测试。[并排预览](../region-previews/index.html?client=compare&q=server-topology)包含节点移除、连线删除和保存失败。6.29 待核右键打开后切换路线、并发更新与焦点返回。画板网格、详情栏滚动位置、工具栏、节点字重和确认按钮焦点样式留在 9.03。
 
 [保存失败对照](../region-previews/index.html?client=compare&q=server-topology-link-failed)分别注入 localStorage 写入异常与存储版本冲突。两端弹窗均显示无法保存画板更改。背景中 Tauri 在详情下方显示错误，GPUI 仍有全局黄色提示，6.29 需统一错误位置与成功重试后的清理。
+
+## 6.29 右键移除与代理刷新
+
+对照 Tauri 的 server-topology-page.tsx、use-proxy-library.ts 与 GPUI topology/{canvas_view,details,routes,tests}.rs。右键节点 → End → Enter → 确认前该节点成为跳板 → 拒绝移除并恢复节点焦点。切换路线时清空选择，代理刷新失败保留上次用于展示的路线，忽略过期返回。保存冲突在弹窗与详情中提示，重试成功清除。22 项拓扑测试通过，含 Metal [错误与删除预览](../region-previews/index.html?client=compare&q=server-topology-)。仍待真实代理环境及不同平台键盘复核。

@@ -38,3 +38,7 @@
 - 历史搜索无结果补齐图标、标题、说明、聚焦样式和清除按钮。复用输入状态。打开记录保留筛选和未发送草稿，读取失败先退出列表，回车不再直接打开首项。新建时清空两者。[测试](../../../apps/gpui/src/session/copilot/tests.rs)及[并排图](../region-previews/index.html?client=compare&q=copilot-history-empty)。
 - 生成中禁止进入历史。历史页没有发送区，GPUI 提交函数还会拒绝历史页请求。常规点击无法构造上一批的并发删除假设，未放开后台删除。快速异步竞态和同步删除耗时仍待实机。
 - [审批回归](../../../apps/gpui/src/session/copilot/tests/review.rs)验证取消事件即使携带可重试标记也不显示失败或重试，拒绝等待中的已配对审批，忽略后到断流及执行。过期、目标变更和未配对审批不能执行。保留 GPUI 发送前单次快照确认，Tauri 启用上下文后自动附加。未以真实终端发送数据。Tauri 工具结果返回时另读模式，GPUI 记录结果后的状态刷新拆到 7.14。
+
+## 7.14 工具执行后的模式
+
+对照 ai/ai-copilot-stream.ts 与 GPUI session/copilot/{stream,mode}.rs。收到工具结果后核对请求、会话、面板和票据，读取当前窗口的运行时模式。上下文失效时停止旧流并退出审批等待，重读已存对话。tool_result_refreshes_only_the_live_windows_mode 通过，未连接真实模型，未单独截图。

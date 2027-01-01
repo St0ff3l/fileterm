@@ -30,6 +30,11 @@ wide_cases = {
     "settings-local-terminal",
     "settings-security",
     "settings-sync",
+    "settings-sync-s3-custom",
+    "settings-sync-s3-busy",
+    "settings-sync-s3-r2",
+    "settings-sync-s3-bitiful",
+
     "settings-sync-password",
     "settings-agent",
     "settings-updates",
@@ -931,6 +936,25 @@ with sync_playwright() as playwright:
                         page.get_by_text("常驻 CLI JSONL 命令已复制", exact=True).scroll_into_view_if_needed()
                     page.mouse.move(0,0)
                     page.wait_for_timeout(320)
+                elif case_id == "settings-sync-s3-busy":
+                    page.get_by_role("button", name="测试连接", exact=True).click()
+                    page.locator("#settings-sync-tab-s3").click()
+                    page.locator("#settings-sync-panel-s3 fieldset[inert]").wait_for()
+                    page.mouse.move(0, 0)
+                    page.wait_for_timeout(450)
+                elif case_id.startswith("settings-sync-s3-"):
+                    page.locator("#settings-sync-tab-s3").click()
+                    form = page.locator("#settings-sync-panel-s3 .webdav-sync-form")
+                    form.wait_for()
+                    if case_id.endswith("-custom"):
+                        form.locator(".webdav-checkbox").last.click()
+                        form.locator(".settings-tools-hint").wait_for()
+                    else:
+                        form.locator(".dropdown-select-trigger").first.click()
+                        page.get_by_role("menuitem", name="Cloudflare R2" if case_id.endswith("-r2") else "缤纷云 Bitiful S4").click()
+                    page.locator("#settings-sync-panel-s3 h3").click()
+                    page.mouse.move(0, 0)
+                    page.wait_for_timeout(450)
                 elif case_id == "settings-sync-password":
                     page.locator(".sync-security-link").first.click()
                     page.locator(".security-settings-panel input[autocomplete=new-password]:focus").wait_for()
@@ -962,6 +986,8 @@ with sync_playwright() as playwright:
                                 dialog.get_by_role("alert").wait_for()
                             finally:
                                 page.evaluate("() => { Storage.prototype.setItem = window.restoreBoardWrite; delete window.restoreBoardWrite }")
+                    elif case_id == "server-topology-proxy-error":
+                        page.get_by_text("无法读取代理配置。", exact=True).wait_for()
                     elif case_id.startswith("server-topology"):
                         page.locator(".server-topology__node").first.click()
                         page.locator(".server-topology__identity").wait_for()

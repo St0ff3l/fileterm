@@ -48,6 +48,9 @@ pub(crate) struct Topology {
     stored: Option<String>,
     legacy: Option<String>,
     loaded: bool,
+    save_failed: bool,
+    proxy_failed: bool,
+    route_proxies: Vec<Value>,
     candidate: String,
     selected: String,
     focus: std::collections::HashMap<String, FocusHandle>,
@@ -130,6 +133,9 @@ impl Topology {
             stored: None,
             legacy: None,
             loaded: false,
+            save_failed: false,
+            proxy_failed: false,
+            route_proxies: Vec::new(),
             candidate: String::new(),
             selected: String::new(),
             focus: Default::default(),
@@ -247,6 +253,7 @@ impl Workspace {
                 self.topology.stored = v2;
                 self.topology.legacy = legacy;
                 self.topology.loaded = true;
+                self.topology.save_failed = false;
                 self.topology.services.expanded =
                     read(services::SERVICES).ok().flatten().as_deref() == Some("true");
                 self.topology.display_expanded =
@@ -262,39 +269,16 @@ impl Workspace {
             return false;
         }
         let data = board.encode();
-        if Board::decode(&data, self.topology.scale).is_none() {
-            self.show_error(
-                tr(
-                    self.zh,
-                    "画板数据无效，未保存。",
-                    "Invalid board. Changes were not saved.",
-                )
-                .into(),
-                cx,
-            );
-            return false;
-        }
-        let result = app_get_ui_state_item(self.store.app.clone(), KEY.into())
-            .map_err(|e| e.to_string())
-            .and_then(|raw| {
-                if raw != self.topology.stored
-                    || (raw.is_none()
-                        && app_get_ui_state_item(self.store.app.clone(), LEGACY.into())
-                            .map_err(|e| e.to_string())?
-                            != self.topology.legacy)
-                {
-                    return Err(tr(
-                        self.zh,
-                        "画板已在其他窗口修改，未覆盖。",
-                        "Another window changed the board. Changes were not saved.",
-                    )
-                    .into());
-                }
-                app_set_ui_state_item(self.store.app.clone(), KEY.into(), data.clone())
-                    .map_err(|e| e.to_string())
-            });
-        if let Err(e) = result {
-            self.show_error(e, cx);
+        let app = &self.store.app;
+        let unchanged = |key: &str, expected: &Option<String>| {
+            app_get_ui_state_item(app.clone(), key.into()).is_ok_and(|raw| &raw == expected)
+        };
+        self.topology.save_failed = Board::decode(&data, self.topology.scale).is_none()
+            || !unchanged(KEY, &self.topology.stored)
+            || (self.topology.stored.is_none() && !unchanged(LEGACY, &self.topology.legacy))
+            || app_set_ui_state_item(app.clone(), KEY.into(), data.clone()).is_err();
+        if self.topology.save_failed {
+            cx.notify();
             return false;
         }
         self.topology.stored = Some(data);
@@ -380,9 +364,7 @@ impl Workspace {
                     .on_click(cx.listener(|ws, _, w, cx| {
                         let state = &mut ws.topology;
                         state.show_routes = !state.show_routes;
-                        if !state.show_routes {
-                            state.select(String::new(), w, cx);
-                        }
+                        state.select(String::new(), w, cx);
                         cx.notify();
                     })),
             )

@@ -479,3 +479,56 @@ fn cancelled_stream_rejects_waiting_review_and_ignores_late_callbacks(cx: &mut T
     cx.run_until_parked();
     cleanup(root);
 }
+
+#[gpui_kit::test]
+fn tool_result_refreshes_only_the_live_windows_mode(cx: &mut TestAppContext) {
+    use fileterm_lib::{
+        commands as api,
+        services::ai::{SetAiCopilotModeInput, SetAiDangerousCommandRestrictionsInput},
+    };
+    let (ws, cx, root) = crate::visual::open_workspace(cx);
+    cx.update(|w, cx| {
+        let chat = streaming(&ws, w, cx);
+        call(&chat, proposal("first", "test", "read-only"), cx);
+        chat.update(cx, |chat, cx| {
+            let ticket = chat.generation;
+            assert!(chat.restricted);
+            api::app_set_ai_dangerous_command_restrictions(
+                chat.window_label.clone(),
+                SetAiDangerousCommandRestrictionsInput { enabled: false },
+            )
+            .unwrap();
+            assert!(!chat.consume(ticket, "stale", result("first", "executed"), cx));
+            assert!(chat.restricted);
+            assert!(chat.consume(ticket, "stream", result("first", "executed"), cx));
+            assert!(!chat.restricted && chat.mode_current());
+        });
+        call(&chat, proposal("second", "test", "read-only"), cx);
+        call(&chat, proposal("pending", "other", "read-only"), cx);
+        assert!(publish(&ws, &approval("pending", "other"), cx));
+        chat.update(cx, |chat, cx| {
+            let ticket = chat.generation;
+            api::app_set_ai_copilot_mode(
+                chat.window_label.clone(),
+                SetAiCopilotModeInput {
+                    mode: AiCopilotMode::PureConversation,
+                    confirmed: false,
+                },
+            )
+            .unwrap();
+            assert!(!chat.consume(ticket, "stream", result("second", "executed"), cx));
+            assert_eq!(chat.mode, AiCopilotMode::PureConversation);
+            assert!(chat.pending.is_none() && chat.error.is_some());
+            assert_eq!(chat.cancelled, ["stream"]);
+            assert_eq!(
+                chat.decisions,
+                [(String::from("pending"), Decision::Reject)]
+            );
+            chat.new_conversation(&Default::default(), w, cx);
+            assert!(!chat.consume(ticket, "stream", result("pending", "executed"), cx));
+            assert!(chat.error.is_none() && chat.conversation.is_none());
+        });
+    });
+    cx.run_until_parked();
+    cleanup(root);
+}

@@ -143,6 +143,7 @@ impl Chat {
         };
         let transcript = &mut turn.transcript;
         let mut handed_off = false;
+        let tool_result = matches!(event, AiStreamEvent::ToolResult { .. });
         let terminal = matches!(
             event,
             AiStreamEvent::Completed { .. } | AiStreamEvent::Error { .. }
@@ -211,6 +212,9 @@ impl Chat {
                 self.report.retryable = Some(retryable && !self.report.stopped);
                 self.error = (!self.report.stopped).then_some(message);
             }
+        }
+        if tool_result && !self.refresh_after_tool(cx) {
+            return false;
         }
         if handed_off {
             self.handoff_feedback(true, cx);

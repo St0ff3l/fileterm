@@ -56,7 +56,12 @@ pub(super) fn radio_options<T: Copy + PartialEq + 'static, const N: usize>(
 pub(super) fn panel() -> Div {
     div().flex().flex_col().gap(unit(20.)).w_full().min_w_0()
 }
-pub(super) fn field_placeholder(key: &str, zh: bool, ai: &providers::Form) -> Option<&'static str> {
+pub(super) fn field_placeholder(
+    key: &str,
+    zh: bool,
+    ai: &providers::Form,
+    sync: &sync::SyncState,
+) -> Option<&'static str> {
     match key {
         "apiKey" => Some(ai.key_placeholder(zh)),
         "name" => Some(tr(
@@ -90,6 +95,13 @@ pub(super) fn field_placeholder(key: &str, zh: bool, ai: &providers::Form) -> Op
         )),
         "url" => Some("https://dav.example.com/remote.php/dav/files/me"),
         "remotePath" => Some("fileterm-connections.json"),
+        "secretAccessKey" if sync.has_saved_secret() => Some(tr(
+            zh,
+            "留空以保留已保存密钥",
+            "Leave blank to keep the saved key",
+        )),
+        "endpoint" => Some("https://<account-id>.r2.cloudflarestorage.com"),
+        "region" => Some("auto"),
         "object-path" => Some("fileterm/connections.json"),
         "password" => Some(tr(
             zh,
@@ -281,7 +293,9 @@ impl Workspace {
                 if key == "theme-name" {
                     input = input.validate(|s, _| s.encode_utf16().count() <= 128);
                 }
-                if let Some(text) = field_placeholder(key, self.zh, &self.settings.ai) {
+                if let Some(text) =
+                    field_placeholder(key, self.zh, &self.settings.ai, &self.settings.sync)
+                {
                     input = input.placeholder(text);
                 }
                 input
@@ -323,6 +337,7 @@ impl Workspace {
                 .when(budget || key == "mcp-filter", |field| {
                     Styled::h(field, height).text_size(crate::ui::text(12.))
                 })
+                .readonly(key == "endpoint" && self.settings.draft["provider"] == "bitiful-s4")
                 .disabled(disabled)
                 .aria_label(title)
                 .id(key)
