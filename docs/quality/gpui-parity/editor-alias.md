@@ -14,3 +14,7 @@
 [并排预览](../region-previews/index.html?client=compare&q=profile-alias)使用合成配置，区分未选、手填、选中和认证区域。调试测试使用合成列表和临时工作区，不读取本机 SSH 配置。
 
 [交互与状态测试](../../../apps/gpui/src/editor/fields/alias/tests.rs)在 macOS 使用已激活的 GPUI 测试窗口运行，两种平台分支共 5 项通过。断言覆盖配置顺序、输入与选择器同排、失焦去空白、保留自定义名称、侧栏切换后重读、迟到结果、隐藏地址、方向键回绕、Esc、回车、按目标筛选和点击选项。深色中文的未选和选中截图已人工比对，文字粗细与选中后焦点框仍有渲染差异。原生 Windows 和 Linux、输入法组合键、长列表翻转与滚动、真实配置和 SSH 连接尚未验证。
+
+## 第 61 批条件分支
+
+[GPUI 回归测试](../../../apps/gpui/src/editor/fields/alias/tests.rs)覆盖以下路径。ssh-config-host-field.tsx 的 choose → setAlias 对应 pick_endpoint → Editor::change。选择候选会更新自动名称，手写名称在扫描失败或迟到后保留。键盘测试覆盖按解析地址过滤、循环选择和退出建议。

@@ -19,3 +19,7 @@ Tauri 基准为 `321d4f8f`。从新建连接的「其他协议 → 串口」或�
 [并排预览](../region-previews/index.html?client=compare&q=auth-serial)使用合成串口配置，包含软件流控、校验限制、半双工和硬件冲突。[交互测试](../../../apps/gpui/src/editor/terminal/rs485/tests.rs)覆盖选项顺序和禁用、草稿保留、两列布局与中英文换行。[表单测试](../../../apps/gpui/src/editor/draft/tests.rs#L379)另查平台分支和数字输入。
 
 三项串口常规页交互测试在 macOS 上通过。中英文测试窗口覆盖 660 和 860 逻辑像素宽度，按 1、1.25、1.5、2 倍缩放交叉检查 16 种组合，断言字段同排、列边缘对齐、提示与输入框互不覆盖。已比对深色半双工、校验限制与浅色硬件冲突截图。在 860 × 680 深色半双工图中，Tauri 的发送前、发送后延迟输入框上沿为 218、283 逻辑像素，GPUI 折算为 220、284.8。GPUI 的部分中文延迟标签、校验说明与 Tauri 仍有断行和字重差异。尚未在原生 Windows、Linux 或实际串口驱动和外部收发器上验证。
+
+## 第 61 批条件分支
+
+[GPUI 回归测试](../../../apps/gpui/src/editor/terminal/rs485/tests.rs)覆盖以下路径。connection-ssh-general-section.tsx 按平台限制校验位和半双工选项。GPUI 测试切换数据位、停止位、流控和半双工，检查不支持的校验位仍可见、隐藏后保留 RTS 和延时。平台条件只执行本机分支。

@@ -13,3 +13,7 @@
 [双端并排预览](../region-previews/index.html?client=compare&q=auth-serial)使用模拟设备列表和错误。[选择器测试](../../../apps/gpui/src/editor/picker/tests.rs) 覆盖草稿变化、输入、键盘选择与事件时序。自动化期间不枚举主机真实设备。尚未验证三平台真实 USB 热插拔、权限失败、系统读屏、跨屏缩放和中英文实机字体。Tauri 数字排序使用系统 localeCompare，GPUI 使用自然序比较，重音字母或混合大小写的设备名顺序仍可能不同。
 
 本轮 macOS 上的 `editor::picker::tests` 共 8 项通过，包含 7 项串口测试和 1 项 SSH 别名回归。已对照深色手输、扫描中、失败、有序列号及浅色无序列号预览。GPUI 栅格化后的字体仍略重，长文本折行和滚动到底后的纵向位置有少量差异。浅色刷新按钮改用透明边框，已在绑定 USB 身份的双端截图中核对。
+
+## 第 61 批条件分支
+
+[GPUI 回归测试](../../../apps/gpui/src/editor/picker/tests.rs)覆盖以下路径。connection-modal.tsx 的 refreshSerialPorts 和 onSerialPortsChanged 对应 list_endpoints 和 serial_ports_changed。测试注入设备事件，验证迟到扫描不会覆盖新列表，拔出不改写草稿，键盘选择和手写路径更新身份提示。未接实体串口。

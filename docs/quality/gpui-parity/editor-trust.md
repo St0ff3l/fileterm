@@ -27,3 +27,7 @@
 - Tauri 主机信任与桌面协议两个 renderer 测试文件共 44 项通过。[GPUI 指纹测试](../../../apps/gpui/src/editor/trust/tests.rs)使用临时连接库与模拟交互，覆盖立即清除、取消、重新接受、换端点、复制、并发换钥、失败重试与锁屏。另有[行内密码持久化测试](../../../apps/gpui/src/editor/draft/tests.rs)。9 项指纹模型测试及行内密码持久化回归通过。显式空跳板列表会绕过旧单跳，已验证此时指纹失效。
 
 并排预览入口包括 [SSH](../region-previews/index.html?client=compare&q=auth-ssh)、[SFTP](../region-previews/index.html?client=compare&q=auth-sftp) 与 [RDP](../region-previews/index.html?client=compare&q=auth-rdp)。静态预览不验证持久化结果。
+
+## 第 61 批条件分支
+
+[GPUI 回归测试](../../../apps/gpui/src/editor/trust/tests.rs)覆盖以下路径。独立窗口与 connection-form-host.tsx 都清空表单字段，use-app-data-operations.ts 的 handleClearHostFingerprint 仅对 SSH 调用持久化。clear_editor_pin 测试区分 SSH 立即写入与 SFTP 本地清空，并覆盖排队期间锁屏、磁盘记录改变、失败后重试。

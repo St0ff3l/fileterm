@@ -13,3 +13,7 @@
 [分组与提示样式](../../../apps/tauri/src/renderer/styles/features/modals.css#L370)和[指纹框](../../../apps/tauri/src/renderer/styles/features/modal-components.css#L154)沿用原版层级。[Tauri 下拉控件](../../../apps/tauri/src/renderer/components/common/dropdown-select/dropdown-select.tsx)在 macOS 使用系统 select，在 Windows 和 Linux 使用自绘菜单。GPUI 沿用项目下拉控件，原生菜单外观、开合动画和焦点效果仍需实机比对。对应[并排预览](../region-previews/index.html?client=compare&q=auth-rdp)由[合成连接](../../../apps/gpui/src/editor/profile_previews/auth.rs)驱动。
 
 [GPUI 测试](../../../apps/gpui/src/editor/options/tests.rs)在 macOS 测试窗口通过 4 项，覆盖模式优先级、禁用点击、方向键跳过禁用项和回绕、Home / End、Esc 退出菜单、清除草稿后切换五种模式、常规页显隐和旧数据冲突。已对照 macOS 中文深色与浅色证书图、深色清除后和传统模式图，传统模式说明换行与原版相同。在 860 × 680 的深色中文预览中，将 GPUI 的 1.25 倍截图折回逻辑像素后，证书组和指纹框上边缘分别为 208 和 228，与 Tauri 一致。「重新验证」按钮上边缘为 327.2，Tauri 为 328。仍有字重和像素取整差异。尚未连接真实 RDP 服务器验证协商、证书更换、远端登录或剪贴板。Windows、Linux、缩放组合与中英文全量视觉对照仍待验证。
+
+## 第 61 批条件分支
+
+[GPUI 回归测试](../../../apps/gpui/src/editor/options/tests.rs)覆盖以下路径。connection-desktop-section.tsx 禁用已有指纹时的标准模式。GPUI 下拉测试覆盖鼠标选择、键盘在两端跳过禁用项和旧配置冲突。[保存测试](../../../apps/gpui/src/editor/trust/tests.rs)另查取消、确认后保存前不写盘、拒绝覆盖已变化的证书。
