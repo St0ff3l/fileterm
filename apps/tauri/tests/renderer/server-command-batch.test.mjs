@@ -36,12 +36,25 @@ test('batch selection binds one eligible SSH session per profile to its current 
   }
 
   assert.deepEqual(
-    [...getCommandBatchTargets(tabs, sessions).values()],
+    [
+      ...getCommandBatchTargets(
+        tabs,
+        sessions,
+        'abcdefg'.split('').map((id) => ({ id, type: 'ssh' }))
+      ).values()
+    ],
     [
       { profileId: 'a', tabId: 'visible', sessionRevision: '11' },
       { profileId: 'b', tabId: 'overview-background', sessionRevision: '13' }
     ]
   )
+  assert.equal(getCommandBatchTargets([tab('visible', 'a')], sessions, [{ id: 'a', type: 'ftp' }]).size, 0)
+  assert.equal(
+    getCommandBatchTargets([tab('visible', 'a')], sessions, [{ id: 'a', type: 'ssh', deviceMode: 'network-device' }])
+      .size,
+    0
+  )
+  assert.equal(getCommandBatchTargets([tab('visible', 'a')], sessions, []).size, 0)
 })
 
 test('the shared command list keeps saved ordering and respects the selected folder', () => {
