@@ -30,6 +30,15 @@ fn nested_row_controls_do_not_open_parent_menus_or_toggle_expansion(
         w.double_click("row-ops", cx);
         w.render_frame(cx);
         w.find("row-restart");
+        w.press("space", cx);
+        w.render_frame(cx);
+        w.find("row-restart");
+        for expanded in [false, true] {
+            for down in [true, false] {
+                crate::visual::key_phase(w, cx, "enter", down);
+                assert_eq!(w.try_find("row-restart").is_some(), expanded, "down={down}");
+            }
+        }
     });
     reveal_actions(cx, "row-restart");
     cx.update(|w, cx| {
@@ -57,6 +66,37 @@ fn nested_row_controls_do_not_open_parent_menus_or_toggle_expansion(
         w.render_frame(cx);
         assert!(w.try_find("manager-folder-editor").is_none());
         w.find("row-restart");
+        w.click("row-restart", cx);
+        w.render_frame(cx);
+        assert!(view.read(cx).forms.is_empty());
+        w.focus_next(cx);
+        w.render_frame(cx);
+        crate::visual::key_phase(w, cx, "enter", true);
+        assert!(view.read(cx).forms.is_empty(), "nested button owns Enter");
+        crate::visual::key_phase(w, cx, "enter", false);
+        assert_eq!(view.read(cx).forms[0].kind, "command-form");
+    });
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[gpui_kit::test]
+fn command_row_opens_on_press(cx: &mut gpui_kit::TestAppContext) {
+    let (view, cx, root) = open_workspace(cx);
+    cx.update(|w, cx| {
+        view.update(cx, |ws, cx| {
+            ws.navigate(Page::Commands, cx);
+            ws.commands.templates =
+                vec![serde_json::json!({"id":"sample", "name":"Sample", "command":"echo hello"})];
+            cx.notify();
+        });
+        w.render_frame(cx);
+        w.click("row-sample", cx);
+        w.render_frame(cx);
+        assert!(view.read(cx).forms.is_empty());
+        crate::visual::key_phase(w, cx, "enter", true);
+        assert_eq!(view.read(cx).forms[0].kind, "command-form");
+        crate::visual::key_phase(w, cx, "enter", false);
+        assert_eq!(view.read(cx).forms.len(), 1);
     });
     std::fs::remove_dir_all(root).unwrap();
 }

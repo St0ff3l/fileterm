@@ -12,7 +12,7 @@ use drag::SortableRow;
 
 use gpui_kit::{
     AnyElement, AnyWindowHandle, App, BoxShadow, ClickEvent, Context, Div, DragMoveEvent,
-    FontWeight, KeyboardButton, MouseButton, RenderOnce, Role, SharedString, TestSupportExt,
+    FontWeight, KeyDownEvent, MouseButton, RenderOnce, Role, SharedString, TestSupportExt,
     Transformation, Window, base::transition, component::menu::ContextMenuExt, div, percentage,
     prelude::*,
 };
@@ -393,10 +393,10 @@ impl Workspace {
     pub(super) fn connection_row(
         &self,
         page: Page,
-        window: &Window,
+        window: &mut Window,
         node: Node,
         depth: usize,
-        cx: &Context<Self>,
+        cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let p = self.palette;
         let handle = window.window_handle();
@@ -422,10 +422,33 @@ impl Workspace {
         let menu_id = SharedString::from(format!("menu-row-{id}"));
         let target = id.clone();
         let source = id.clone();
+        let focus = window
+            .use_keyed_state(format!("manager-row-focus-{id}"), cx, |_, cx| {
+                cx.focus_handle().tab_stop(true)
+            })
+            .read(cx)
+            .clone();
+        let activate = move |view: &mut Self, window: &mut Window, cx: &mut Context<Self>| {
+            if cx.has_active_drag() {
+                return;
+            }
+            if folder {
+                let expanded = &mut view.manager_at_mut(page, handle).expanded;
+                if !expanded.remove(&id) {
+                    expanded.insert(id.clone());
+                }
+                cx.notify();
+            } else if commands {
+                view.edit_command(Some(&id), window, cx);
+            } else {
+                view.open_profile(id.clone(), window, cx);
+            }
+        };
+        let keyboard = activate.clone();
         let row = cells
             .row(Some(node.id), editor, cx)
-            .id(SharedString::from(format!("row-{id}")))
-            .tab_index(0)
+            .id(SharedString::from(format!("row-{}", node.id)))
+            .track_focus(&focus)
             .role(Role::Button)
             .aria_label(format!("{} {}", cells.name, cells.host))
             .focus_visible(|s| {
@@ -436,25 +459,16 @@ impl Workspace {
                 ])
             })
             .cursor_pointer()
-            .on_click(cx.listener(move |view, e: &ClickEvent, window, cx| {
-                // The row uses Enter only. Its nested action buttons also accept Space.
-                if cx.has_active_drag()
-                    || matches!(e, ClickEvent::Keyboard(key) if key.button != KeyboardButton::Enter)
-                {
-                    return;
+            .capture_key_down(cx.listener(move |view, event: &KeyDownEvent, w, cx| {
+                if event.keystroke.key == "enter" && focus.is_focused(w) {
+                    w.prevent_default();
+                    cx.stop_propagation();
+                    keyboard(view, w, cx);
                 }
-                if folder && e.click_count() == 1 {
-                    let expanded = &mut view.manager_at_mut(page, handle).expanded;
-                    if !expanded.remove(&id) {
-                        expanded.insert(id.clone());
-                    }
-                    cx.notify();
-                } else if !folder && (e.click_count() == 2 || e.is_keyboard()) {
-                    if commands {
-                        view.edit_command(Some(&id), window, cx);
-                    } else {
-                        view.open_profile(id.clone(), window, cx);
-                    }
+            }))
+            .on_click(cx.listener(move |view, e: &ClickEvent, window, cx| {
+                if !e.is_keyboard() && e.click_count() == if folder { 1 } else { 2 } {
+                    activate(view, window, cx);
                 }
             }))
             .when(manager.sort.manual(), |row| {

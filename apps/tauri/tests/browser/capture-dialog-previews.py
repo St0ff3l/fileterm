@@ -374,6 +374,15 @@ def show_manager_case(page, case_id):
     if state in {"expanded", "hover", "menu", "delete", "deleting", "failure", "sort", "sorted"}:
         folder.click()
         row.wait_for()
+    if state == "expanded":
+        folder.focus()
+        page.keyboard.press("Space")
+        assert row.is_visible()
+        for expanded in (False, True):
+            page.keyboard.down("Enter")
+            row.wait_for(state="visible" if expanded else "hidden")
+            page.keyboard.up("Enter")
+            assert row.is_visible() == expanded
     if state == "hover":
         row.locator('button[title="编辑"]').hover()
     elif state in {"menu", "delete", "deleting", "failure", "folder", "rename"}:

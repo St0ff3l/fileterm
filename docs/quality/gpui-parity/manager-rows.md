@@ -2,6 +2,12 @@
 
 以 `origin/main` 的 `321d4f8f` 为基准。入口是首页侧栏或独立窗口的[连接管理器](../../../apps/tauri/src/renderer/features/connections/connection-manager-modal.tsx)与[命令管理器](../../../apps/tauri/src/renderer/features/commands/command-manager-modal.tsx)。两端分别从 `renderNode` 和 [GPUI 管理器](../../../apps/gpui/src/manager.rs)进入可见行。[树、筛选和顺序](manager-tree.md)及[菜单、确认和恢复](manager-actions.md)另有清单。
 
+## 第 82 批按键按下与松开
+
+两种管理器的 renderNode 都在 onKeyDown 拦截 Enter，嵌套控件除外。[GPUI 行](../../../apps/gpui/src/manager/rows.rs)之前等默认键盘点击，按住 Enter 时仍保持原状态。现在仅焦点在行本身时处理按下，阻止松键重复点击，鼠标仍单击分组、双击普通行。命令进入编辑器，连接沿用 open_profile。
+
+[窗口测试](../../../apps/gpui/src/manager/rows/tests.rs)修复前在按下阶段复现，修复后验证空格不切换、连续收起展开、按下时打开命令编辑器，以及 Tab 移到行内编辑按钮后按键不被父行接管。[Metal 独立窗口](../../../apps/gpui/src/visual/region_previews/managers.rs)和[浏览器](../../../apps/tauri/tests/browser/capture-dialog-previews.py)分别检查按下及松开后的子行可见性，覆盖[连接](../region-previews/index.html?client=compare&q=manage-connection-expanded)和[命令](../region-previews/index.html?client=compare&q=manage-command-expanded)。未连接实际服务器，未在三平台物理键盘上验证。
+
 ## 入口与分支
 
 | 路径                                 | 对照与修改                                                                                                                                                                                                                                                                                                                                                                                                               | 并排预览                                                                                                                                                                                             |

@@ -48,6 +48,8 @@
 
 第 81 批补查 [7.04 调用记录遮罩](call-records.md)。补齐 Tauri 首页传入的地址遮罩，核对 MCP 成功与 CLI 失败记录的列表、详情及复制内容。新增[脱敏对比](../region-previews/index.html?client=compare&q=home-call-masked)，共 495 组。
 
+第 82 批补查 [1.03 行键盘操作](manager-rows.md) 与 [8.01 独立管理器](manager-windows.md)。连接和命令管理器按下 Enter 时立即响应，松键不重复。更新[连接分组](../region-previews/index.html?client=compare&q=manage-connection-expanded)和[命令分组](../region-previews/index.html?client=compare&q=manage-command-expanded)预览。
+
 ## 路径计数
 
 [返回原清单](README.md) · 第 60 批。每行是一条可复走的路径，链接指向源码与证据。✓ 表示该列有对应证据，— 表示尚未确认或未单独记录。测试与截图仅覆盖链接内列出的状态。待实机涵盖三端，任何单列都不表示整条路径完成。
@@ -81,6 +83,8 @@
 4. 细微视觉偏差汇总如下，所有待对照路径查完后集中复核。若偏差影响可用性，立即提升优先级。
 
 ### 最终视觉验收清单
+
+- [ ] 两种独立管理器键盘展开分组后的行高亮，见 manage-connection-expanded 与 manage-command-expanded。
 
 - [ ] RDP 奇数宽第二屏末列裁切，统计面板焦点环、阴影、触发器高亮和文字行高。
 

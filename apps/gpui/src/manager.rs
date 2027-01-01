@@ -408,7 +408,13 @@ impl Workspace {
             )
     }
 
-    fn manager_content(&self, page: Page, width: f32, window: &Window, cx: &Context<Self>) -> Div {
+    fn manager_content(
+        &self,
+        page: Page,
+        width: f32,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let standalone = window.window_handle() != self.main_window;
         let viewport_width = crate::ui::design(window.viewport_size().width);
         let zh = self.zh;

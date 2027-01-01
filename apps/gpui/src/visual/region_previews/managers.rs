@@ -123,6 +123,13 @@ fn capture_states(
                     w.press("escape", cx);
                     w.render_frame(cx);
                     w.click(group, cx);
+                    w.render_frame(cx);
+                    for expanded in [false, true] {
+                        for down in [true, false] {
+                            crate::visual::key_phase(w, cx, "enter", down);
+                            assert_eq!(w.try_find(row).is_some(), expanded, "{group} down={down}");
+                        }
+                    }
                 }
                 "hover" => w.hover(edit, cx),
                 "menu" => w.right_click(row, cx),
