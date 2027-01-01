@@ -217,7 +217,7 @@ impl<const N: usize> Segments<N> {
             (width, height, inset, gap, shape),
             (icons, None),
             cx,
-            change,
+            move |owner, index, _, cx| change(owner, index, cx),
         )
     }
     pub fn counted_control(
@@ -235,17 +235,17 @@ impl<const N: usize> Segments<N> {
             (Some(width), 28., 3., 4., SegmentShape::Control),
             (None, Some(counts)),
             cx,
-            change,
+            move |owner, index, _, cx| change(owner, index, cx),
         )
     }
-    fn decorated_control(
+    pub(crate) fn decorated_control<T: 'static>(
         self,
         title: &'static str,
         ids: [&'static str; N],
         (width, height, inset, gap, shape): (Option<f32>, f32, f32, f32, SegmentShape),
         (icons, counts): SegmentDecorations<N>,
-        cx: &Context<Workspace>,
-        change: impl Fn(&mut Workspace, usize, &mut Context<Workspace>) + 'static,
+        cx: &Context<T>,
+        change: impl Fn(&mut T, usize, &mut Window, &mut Context<T>) + 'static,
     ) -> Stateful<Div> {
         let (outer, radius) = shape.radii();
         let disabled = self.disabled;
@@ -311,9 +311,9 @@ impl<const N: usize> Segments<N> {
                                 if neutral { s } else { s.bg(p.section) }
                             })
                         })
-                        .on_click(cx.listener(move |ws, _, _, cx| {
+                        .on_click(cx.listener(move |ws, _, w, cx| {
                             if !selected {
-                                change(ws, i, cx)
+                                change(ws, i, w, cx)
                             }
                         }))
                 })
@@ -331,7 +331,7 @@ impl<const N: usize> Segments<N> {
             ids,
             disabled,
             selected: current,
-            select: Box::new(cx.listener(move |ws, i: &usize, _, cx| keyboard(ws, *i, cx))),
+            select: Box::new(cx.listener(move |ws, i: &usize, w, cx| keyboard(ws, *i, w, cx))),
         };
         group.child(options).child(Indicator {
             radius,

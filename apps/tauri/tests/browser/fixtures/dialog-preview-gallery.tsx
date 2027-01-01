@@ -932,6 +932,11 @@ window.renderPreview = (id, mode, shape) => {
       ...(id.startsWith('home-keys-')
         ? {
             listSshKeys: async () => keyRegions.keys,
+            selectSshKeyFile: async () => ({
+              sourcePath: '/fixture/id_ed25519',
+              fileName: 'id_ed25519',
+              existingKey: keyRegions.keys[0]
+            }),
             deleteSshKey: async () => {
               throw new Error(t.keyStillReferenced)
             },

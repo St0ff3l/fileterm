@@ -1,6 +1,6 @@
-# 密钥管理器右键和删除确认
+# 密钥管理器右键、删除确认与导入
 
-基准为 Tauri `321d4f8f`。从[密钥行](../../../apps/tauri/src/renderer/features/ssh-keys/ssh-key-row.tsx)和[文件夹行](../../../apps/tauri/src/renderer/features/ssh-keys/ssh-key-manager-main.tsx)追到[菜单与确认回调](../../../apps/tauri/src/renderer/features/ssh-keys/ssh-key-manager-page.tsx)。[七组预览](../region-previews/index.html?client=compare&q=home-keys-)共用脱敏样本。
+基准为 Tauri `321d4f8f`。从[密钥行](../../../apps/tauri/src/renderer/features/ssh-keys/ssh-key-row.tsx)和[文件夹行](../../../apps/tauri/src/renderer/features/ssh-keys/ssh-key-manager-main.tsx)追到[菜单与确认回调](../../../apps/tauri/src/renderer/features/ssh-keys/ssh-key-manager-page.tsx)。[11 组预览](../region-previews/index.html?client=compare&q=home-keys-)共用脱敏样本。
 
 | 操作                            | GPUI 对应位置与改动                                                                                                                                                                                                            |
 | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -15,4 +15,15 @@
 ## 尚未对齐的分支
 
 - 删除时引用数变化，Tauri 在确认框和底层列表同时报错，GPUI 仅在确认框提示。两端在失败预览中均保留了当前确认框。
-- 右键修改备注进入的表单，Tauri 使用“修改密钥备注”和“保存备注”，GPUI 仍使用“编辑备注”和“保存”。切换导入来源、选择文件取消、重复密钥和保存归属失败仍需分别验证。
+
+## 修改备注与导入
+
+从[右键菜单和新建抽屉](../../../apps/tauri/src/renderer/features/ssh-keys/ssh-key-manager-page.tsx)进入[备注弹窗](../../../apps/tauri/src/renderer/features/ssh-keys/ssh-key-note-dialog.tsx)，再沿[导入回调](../../../apps/tauri/src/renderer/hooks/use-ssh-key-library.ts)追到[指纹比对](../../../crates/fileterm-runtime/src/services/ssh_keys/mod.rs)。GPUI [管理器弹窗](../../../apps/gpui/src/library/keys.rs)复用[连接编辑器的文件控件](../../../apps/gpui/src/editor/key_import/dialog.rs)。
+
+- 密钥右键 → 修改备注。区分“修改密钥备注 / 保存备注”和“导入 SSH 私钥 / 保存”，有文件夹时显示分类及说明。编辑模式隐藏来源选择。按[通用确认框](../../../apps/tauri/src/renderer/components/common/confirm-action-dialog/confirm-action-dialog.tsx)默认将取消作为首选操作，备注输入框的回车和底部保存按钮共用提交条件。
+- 新建密钥 → 选择文件 → 重新选择。原先仅保留路径，保存时将重复结果当成错误。现在选取后调用同一检查服务，显示已有备注。取消不覆盖前次选择，切换到文本时清除路径和重复提示。保存使用后端返回的已有 ID 更新归属，不覆盖已有备注。
+- 新建密钥 → 填写文本。恢复标题、占位、说明和 176 像素编辑区。GPUI 保留非空文本默认遮罩和显隐操作，与原版可见文本有差异。切回文件时丢弃文本。
+
+四个新场景使用合成元数据。已有的[独立导入窗](../region-previews/index.html?client=compare&q=key-import)和[独立备注窗](../region-previews/index.html?client=compare&q=key-note)同步使用 Tauri 的文件名、分类和备注。隔离回归测试使用临时目录和测试用 Ed25519 文件，验证目标文件夹已删除时首次归属失败、重试后仅一条密钥、原备注保留、重新归类和移回根目录。另一项测试覆盖取消重选、切换来源及文本清空。来源切换复用 [GPUI 分段控件](../../../apps/gpui/src/ui/segmented.rs)，确认框内可滚动。
+
+未实测系统文件选择器、窄窗、跨平台焦点和磁盘权限失败。默认遮罩、文本区拖动缩放、控件边框和字体仍有差异。独立弹窗中 Tauri 取消按钮有焦点环，GPUI 截图未呈现相同焦点环。未实测备注框按回车提交的完整链路。

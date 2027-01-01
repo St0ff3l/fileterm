@@ -6,7 +6,11 @@
     "home-keys-delete",
     "home-keys-folder",
     "home-keys-rename",
-    "home-keys-failure"
+    "home-keys-failure",
+    "home-keys-note",
+    "home-keys-import",
+    "home-keys-duplicate",
+    "home-keys-text"
   ],
   "keys": [
     {

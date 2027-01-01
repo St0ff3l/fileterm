@@ -40,8 +40,11 @@ fn capture(dir: &Path, name: &str, w: &mut Window, cx: &mut App) {
         (scaled(viewport.width), scaled(viewport.height)),
         "{name}"
     );
-    if name == "home-approval-checked" {
-        let card = w.find("approval-card").bounds();
+    let isolated = matches!(name, "key-note" | "key-import");
+    if isolated || name == "home-approval-checked" {
+        let card = w
+            .find(if isolated { "surface" } else { "approval-card" })
+            .bounds();
         let (left, top) = (scaled(card.left()), scaled(card.top()));
         image::imageops::crop_imm(
             &img,
@@ -51,8 +54,15 @@ fn capture(dir: &Path, name: &str, w: &mut Window, cx: &mut App) {
             scaled(card.bottom()) - top,
         )
         .to_image()
-        .save(dir.join("mcp-approval.png"))
+        .save(dir.join(if isolated {
+            format!("{name}.png")
+        } else {
+            "mcp-approval.png".into()
+        }))
         .unwrap();
+        if isolated {
+            return;
+        }
     }
     img.save(dir.join(format!("{name}.png"))).unwrap();
 }
@@ -393,7 +403,17 @@ fn mac_region_previews() {
         .unwrap();
         app.simulate_window_scale_factor_change(main.into(), 1.25);
         for state in [
-            "list", "used", "menu", "delete", "failure", "folder", "rename",
+            "list",
+            "used",
+            "menu",
+            "delete",
+            "failure",
+            "folder",
+            "rename",
+            "note",
+            "import",
+            "duplicate",
+            "text",
         ] {
             app.update_window(main.into(), |_, w, cx| {
                 w.render_frame(cx);
@@ -424,6 +444,16 @@ fn mac_region_previews() {
                         w.right_click("key-folder-demo", cx);
                     }
                     "rename" => managers::menu_action(w, cx, "重命名文件夹"),
+                    "note" | "import" | "duplicate" | "text" => {
+                        w.press("escape", cx);
+                        w.render_frame(cx);
+                        assert!(!w.has_active_dialog(cx));
+                        view.update(cx, |ws, cx| ws.preview_key_form(state, w, cx));
+                        w.render_frame(cx);
+                        if state == "text" {
+                            w.click("key-text-mode", cx);
+                        }
+                    }
                     _ => {}
                 }
             })
@@ -434,7 +464,10 @@ fn mac_region_previews() {
                 w.render_frame(cx);
                 assert_eq!(
                     w.has_active_dialog(cx),
-                    matches!(state, "delete" | "failure"),
+                    matches!(
+                        state,
+                        "delete" | "failure" | "note" | "import" | "duplicate" | "text"
+                    ),
                     "{state}"
                 );
                 assert_eq!(
@@ -442,9 +475,26 @@ fn mac_region_previews() {
                     matches!(state, "used" | "menu" | "folder"),
                     "{state}"
                 );
+                if matches!(state, "import" | "duplicate" | "text" | "note") {
+                    assert_eq!(
+                        w.try_find("key-choose-file").is_some(),
+                        matches!(state, "import" | "duplicate")
+                    );
+                }
                 capture(&dir, &format!("home-keys-{state}"), w, cx);
             })
             .unwrap();
+        }
+        for name in ["key-note", "key-import"] {
+            app.update_window(main.into(), |_, w, cx| {
+                w.press("escape", cx);
+                w.render_frame(cx);
+                view.update(cx, |ws, cx| ws.preview_library_dialog(name, w, cx));
+            })
+            .unwrap();
+            app.advance_clock(Duration::from_millis(350));
+            app.update_window(main.into(), |_, w, cx| capture(&dir, name, w, cx))
+                .unwrap();
         }
         app.update_window(main.into(), |_, w, cx| {
             w.press("escape", cx);

@@ -25,7 +25,7 @@ impl Workspace {
         self.library.accept_records(entries, None, total, false);
     }
 
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     pub(crate) fn preview_library_dialog(
         &mut self,
         name: &str,
@@ -37,13 +37,7 @@ impl Workspace {
             self.open_record_detail(&self.library.items[1], w, cx);
         } else {
             self.set_library_fixture(Page::Keys);
-            fileterm_lib::commands::app_set_ui_state_item(
-                self.store.app.clone(),
-                super::keys::UI_KEY.into(),
-                json!({"folders":[{"id":"demo","name":"测试"}],"assignments":{}}).to_string(),
-            )
-            .unwrap();
-            self.key_dialog((name == "key-note").then_some("k0"), w, cx);
+            self.preview_isolated_key_form(name, w, cx);
         }
         cx.notify();
     }

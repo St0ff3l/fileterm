@@ -360,46 +360,6 @@
     }
   },
   {
-    "id": "key-import",
-    "title": "导入 SSH 密钥",
-    "variant": "dark",
-    "shape": "pill",
-    "target": ".ssh-key-import-dialog",
-    "x": 330,
-    "y": 215.25,
-    "width": 540,
-    "height": 469.5,
-    "background": "rgb(30, 30, 30)",
-    "borderRadius": "18px",
-    "headerBackground": "rgba(0, 0, 0, 0)",
-    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
-    "titleColor": "rgb(231, 231, 231)",
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
-    "id": "key-note",
-    "title": "编辑 SSH 密钥备注",
-    "variant": "dark",
-    "shape": "pill",
-    "target": ".ssh-key-import-dialog",
-    "x": 330,
-    "y": 290,
-    "width": 540,
-    "height": 320,
-    "background": "rgb(30, 30, 30)",
-    "borderRadius": "18px",
-    "headerBackground": "rgba(0, 0, 0, 0)",
-    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
-    "titleColor": "rgb(231, 231, 231)",
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
     "id": "key-passphrase",
     "title": "私钥口令",
     "variant": "dark",
@@ -1140,46 +1100,6 @@
     }
   },
   {
-    "id": "key-import",
-    "title": "导入 SSH 密钥",
-    "variant": "dark",
-    "shape": "classic",
-    "target": ".ssh-key-import-dialog",
-    "x": 330,
-    "y": 215.25,
-    "width": 540,
-    "height": 469.5,
-    "background": "rgb(30, 30, 30)",
-    "borderRadius": "18px",
-    "headerBackground": "rgba(0, 0, 0, 0)",
-    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
-    "titleColor": "rgb(231, 231, 231)",
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
-    "id": "key-note",
-    "title": "编辑 SSH 密钥备注",
-    "variant": "dark",
-    "shape": "classic",
-    "target": ".ssh-key-import-dialog",
-    "x": 330,
-    "y": 290,
-    "width": 540,
-    "height": 320,
-    "background": "rgb(30, 30, 30)",
-    "borderRadius": "18px",
-    "headerBackground": "rgba(0, 0, 0, 0)",
-    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
-    "titleColor": "rgb(231, 231, 231)",
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
     "id": "key-passphrase",
     "title": "私钥口令",
     "variant": "dark",
@@ -1920,46 +1840,6 @@
     }
   },
   {
-    "id": "key-import",
-    "title": "导入 SSH 密钥",
-    "variant": "light",
-    "shape": "pill",
-    "target": ".ssh-key-import-dialog",
-    "x": 330,
-    "y": 215.25,
-    "width": 540,
-    "height": 469.5,
-    "background": "rgb(255, 255, 255)",
-    "borderRadius": "18px",
-    "headerBackground": "rgba(0, 0, 0, 0)",
-    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
-    "titleColor": "rgb(24, 24, 27)",
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
-    "id": "key-note",
-    "title": "编辑 SSH 密钥备注",
-    "variant": "light",
-    "shape": "pill",
-    "target": ".ssh-key-import-dialog",
-    "x": 330,
-    "y": 290,
-    "width": 540,
-    "height": 320,
-    "background": "rgb(255, 255, 255)",
-    "borderRadius": "18px",
-    "headerBackground": "rgba(0, 0, 0, 0)",
-    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
-    "titleColor": "rgb(24, 24, 27)",
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
     "id": "key-passphrase",
     "title": "私钥口令",
     "variant": "light",
@@ -2692,46 +2572,6 @@
     "background": "rgb(255, 255, 255)",
     "borderRadius": "16px",
     "headerBackground": "rgb(255, 255, 255)",
-    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
-    "titleColor": "rgb(24, 24, 27)",
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
-    "id": "key-import",
-    "title": "导入 SSH 密钥",
-    "variant": "light",
-    "shape": "classic",
-    "target": ".ssh-key-import-dialog",
-    "x": 330,
-    "y": 215.25,
-    "width": 540,
-    "height": 469.5,
-    "background": "rgb(255, 255, 255)",
-    "borderRadius": "18px",
-    "headerBackground": "rgba(0, 0, 0, 0)",
-    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
-    "titleColor": "rgb(24, 24, 27)",
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
-    "id": "key-note",
-    "title": "编辑 SSH 密钥备注",
-    "variant": "light",
-    "shape": "classic",
-    "target": ".ssh-key-import-dialog",
-    "x": 330,
-    "y": 290,
-    "width": 540,
-    "height": 320,
-    "background": "rgb(255, 255, 255)",
-    "borderRadius": "18px",
-    "headerBackground": "rgba(0, 0, 0, 0)",
     "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
     "titleColor": "rgb(24, 24, 27)",
     "viewport": {
@@ -22781,6 +22621,486 @@
     "viewport": {
       "width": 1280,
       "height": 820
+    }
+  },
+  {
+    "id": "home-keys-duplicate",
+    "title": "密钥管理器 · 重复文件提示",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".home-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "24px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "home-keys-import",
+    "title": "密钥管理器 · 选择私钥文件",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".home-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "24px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "home-keys-note",
+    "title": "密钥管理器 · 修改密钥备注",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".home-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "24px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "home-keys-text",
+    "title": "密钥管理器 · 填写私钥文本",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".home-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "24px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "home-keys-duplicate",
+    "title": "密钥管理器 · 重复文件提示",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".home-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "24px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "home-keys-import",
+    "title": "密钥管理器 · 选择私钥文件",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".home-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "24px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "home-keys-note",
+    "title": "密钥管理器 · 修改密钥备注",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".home-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "24px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "home-keys-text",
+    "title": "密钥管理器 · 填写私钥文本",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".home-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "24px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "home-keys-duplicate",
+    "title": "密钥管理器 · 重复文件提示",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".home-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "24px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "home-keys-import",
+    "title": "密钥管理器 · 选择私钥文件",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".home-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "24px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "home-keys-note",
+    "title": "密钥管理器 · 修改密钥备注",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".home-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "24px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "home-keys-text",
+    "title": "密钥管理器 · 填写私钥文本",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".home-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "24px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "home-keys-duplicate",
+    "title": "密钥管理器 · 重复文件提示",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".home-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "24px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "home-keys-import",
+    "title": "密钥管理器 · 选择私钥文件",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".home-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "24px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "home-keys-note",
+    "title": "密钥管理器 · 修改密钥备注",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".home-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "24px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "home-keys-text",
+    "title": "密钥管理器 · 填写私钥文本",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".home-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "24px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "key-import",
+    "title": "导入 SSH 密钥",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".ssh-key-import-dialog",
+    "x": 330,
+    "y": 217.25,
+    "width": 540,
+    "height": 465.5,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "18px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "key-note",
+    "title": "编辑 SSH 密钥备注",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".ssh-key-import-dialog",
+    "x": 330,
+    "y": 292,
+    "width": 540,
+    "height": 316,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "18px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "key-import",
+    "title": "导入 SSH 密钥",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".ssh-key-import-dialog",
+    "x": 330,
+    "y": 217.25,
+    "width": 540,
+    "height": 465.5,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "18px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "key-note",
+    "title": "编辑 SSH 密钥备注",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".ssh-key-import-dialog",
+    "x": 330,
+    "y": 292,
+    "width": 540,
+    "height": 316,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "18px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "key-import",
+    "title": "导入 SSH 密钥",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".ssh-key-import-dialog",
+    "x": 330,
+    "y": 217.25,
+    "width": 540,
+    "height": 465.5,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "18px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "key-note",
+    "title": "编辑 SSH 密钥备注",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".ssh-key-import-dialog",
+    "x": 330,
+    "y": 292,
+    "width": 540,
+    "height": 316,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "18px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "key-import",
+    "title": "导入 SSH 密钥",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".ssh-key-import-dialog",
+    "x": 330,
+    "y": 217.25,
+    "width": 540,
+    "height": 465.5,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "18px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "key-note",
+    "title": "编辑 SSH 密钥备注",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".ssh-key-import-dialog",
+    "x": 330,
+    "y": 292,
+    "width": 540,
+    "height": 316,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "18px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 1200,
+      "height": 900
     }
   }
 ]

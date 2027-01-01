@@ -91,7 +91,29 @@ enum Change {
     Note(String, String),
 }
 
+fn save_change(app: AppHandle, change: Change, folder: Option<&str>) -> Result<(), AppError> {
+    let id = match change {
+        Change::Note(id, note) => {
+            commands::app_update_ssh_key_note(app.clone(), id.clone(), note)?;
+            id
+        }
+        Change::Import(input) => {
+            let Some(data) = commands::app_import_ssh_key(app.clone(), Some(input))? else {
+                return Ok(());
+            };
+            field(&data["key"], "id").to_owned()
+        }
+    };
+    if let Some(folder) = folder {
+        assign(app, &id, folder)?;
+    }
+    Ok(())
+}
+
 struct KeyDialog {
+    app: AppHandle,
+    runtime: tokio::runtime::Handle,
+    existing: Option<String>,
     zh: bool,
     palette: Palette,
     note: Entity<InputState>,
@@ -119,7 +141,7 @@ impl KeyDialog {
                 .placeholder(tr(
                     zh,
                     "例如：生产服务器部署密钥",
-                    "Example: Production deployment key",
+                    "e.g. Production deployment key",
                 ))
                 .validate(|text, _| text.encode_utf16().count() <= 120)
         });
@@ -129,7 +151,7 @@ impl KeyDialog {
             }
         })
         .detach();
-        let mut choices = vec![Choice(String::new(), tr(zh, "全部密钥", "All keys").into())];
+        let mut choices = vec![Choice(String::new(), tr(zh, "全部密钥", "All Keys").into())];
         choices.extend(folders(state).map(|(id, name)| Choice(id.into(), name.into())));
         let group = key
             .map(|k| field(&state["assignments"], field(k, "id")))
@@ -154,6 +176,9 @@ impl KeyDialog {
         };
         Self {
             zh,
+            app: ws.store.app.clone(),
+            runtime: ws.store.runtime.handle().clone(),
+            existing: None,
             palette: ws.palette,
             note,
             folder,
@@ -174,13 +199,14 @@ impl KeyDialog {
             return;
         }
         self.error = None;
+        self.existing = None;
         self.reveal = false;
         self.source = if to_text {
             let editor = cx.new(|cx| {
                 TextareaState::new(w, cx).rows(5).placeholder(tr(
                     self.zh,
-                    "粘贴完整的 SSH 私钥",
-                    "Paste the complete SSH private key",
+                    "粘贴 -----BEGIN OPENSSH PRIVATE KEY----- …",
+                    "Paste -----BEGIN OPENSSH PRIVATE KEY----- …",
                 ))
             });
             cx.subscribe_in(&editor, w, |form, _, event: &InputEvent, w, cx| {
@@ -202,11 +228,12 @@ impl KeyDialog {
     }
 
     fn choose_file(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        if self.choosing || self.saving {
+        if self.choosing || self.saving || !matches!(self.source, Source::File(_)) {
             return;
         }
         self.error = None;
         self.choosing = true;
+        w.refresh();
         cx.notify();
         let paths = cx.prompt_for_paths(PathPromptOptions {
             files: true,
@@ -215,19 +242,45 @@ impl KeyDialog {
             prompt: None,
         });
         cx.spawn_in(w, async move |form, cx| {
-            let result = paths.await;
-            let _ = form.update_in(cx, |dialog, w, cx| {
-                w.refresh();
-                dialog.choosing = false;
-                match result {
-                    Ok(Ok(Some(files))) => dialog.source = Source::File(files.into_iter().next()),
-                    Ok(Err(e)) => dialog.error = Some(e.to_string()),
-                    _ => {}
+            let result = match paths.await {
+                Ok(Ok(Some(mut files))) if !files.is_empty() => {
+                    let path = files.remove(0);
+                    let Ok(job) = form.update(cx, |dialog, _| {
+                        let app = dialog.app.clone();
+                        dialog.runtime.spawn_blocking(move || {
+                            fileterm_lib::services::ssh_keys::inspect_file_for_selection(&app, path)
+                        })
+                    }) else {
+                        return;
+                    };
+                    job.await
+                        .map_err(|e| e.to_string())
+                        .and_then(|r| r.map(Some).map_err(|e| e.to_string()))
                 }
+                Ok(Err(e)) => Err(e.to_string()),
+                _ => Ok(None),
+            };
+            let _ = form.update_in(cx, |dialog, w, cx| {
+                dialog.finish_file(result);
+                w.refresh();
                 cx.notify();
             });
         })
         .detach();
+    }
+
+    fn finish_file(&mut self, result: Result<Option<Value>, String>) {
+        self.choosing = false;
+        match result {
+            Ok(Some(file)) => {
+                if let Some((path, note)) = crate::editor::key_import::selected_file(&file) {
+                    self.source = Source::File(Some(path));
+                    self.existing = note;
+                }
+            }
+            Ok(None) => {}
+            Err(error) => self.error = Some(error),
+        }
     }
 
     fn change(&self, cx: &App) -> Result<Change, &'static str> {
@@ -261,6 +314,17 @@ impl KeyDialog {
         }))
     }
 
+    fn submit_disabled(&self, cx: &App) -> bool {
+        self.saving
+            || self.choosing
+            || self.note.read(cx).value().trim().is_empty()
+            || match &self.source {
+                Source::File(path) => path.is_none(),
+                Source::Text(input) => input.read(cx).value().trim().is_empty(),
+                Source::Edit(_) => false,
+            }
+    }
+
     fn submit(
         &mut self,
         ws: &Workspace,
@@ -268,7 +332,7 @@ impl KeyDialog {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.choosing || self.saving || ws.store.locked || ws.page != Page::Keys {
+        if self.submit_disabled(cx) || ws.store.locked || ws.page != Page::Keys {
             return;
         }
         let change = match self.change(cx) {
@@ -287,30 +351,10 @@ impl KeyDialog {
         self.saving = true;
         cx.notify();
         let app = ws.store.app.clone();
-        let zh = self.zh;
-        let job = ws.store.runtime.spawn_blocking(move || {
-            let id = match change {
-                Change::Note(id, note) => {
-                    commands::app_update_ssh_key_note(app.clone(), id.clone(), note)?;
-                    id
-                }
-                Change::Import(input) => {
-                    let Some(data) = commands::app_import_ssh_key(app.clone(), Some(input))? else {
-                        return Ok(());
-                    };
-                    if data["duplicate"] == true {
-                        return Err(AppError::Command(
-                            tr(zh, "该密钥已存在。", "This key already exists.").into(),
-                        ));
-                    }
-                    field(&data["key"], "id").to_owned()
-                }
-            };
-            if let Some(folder) = folder {
-                assign(app, &id, &folder)?;
-            }
-            Ok(())
-        });
+        let job = ws
+            .store
+            .runtime
+            .spawn_blocking(move || save_change(app, change, folder.as_deref()));
         let dialog = w.active_dialog(cx);
         cx.spawn_in(w, async move |form, cx| {
             let result = job
@@ -345,11 +389,13 @@ impl Render for KeyDialog {
         let zh = self.zh;
         let busy = self.saving || self.choosing;
         let note = tr(zh, "备注信息", "Note");
-        let folder = tr(zh, "文件夹", "Folder");
+        let folder = tr(zh, "分类文件夹", "Folder");
         let mut body = div()
+            .py(unit(8.))
+            .line_height(font_size(19.5))
             .flex()
             .flex_col()
-            .gap(unit(8.))
+            .gap(unit(6.))
             .text_size(crate::ui::text(13.))
             .w_full()
             .child(
@@ -369,132 +415,101 @@ impl Render for KeyDialog {
                     .text_color(p.muted)
                     .child(tr(
                         zh,
-                        "备注用于在连接菜单中优先识别密钥，不能为空。",
-                        "A note is required to identify this key in the connection menu.",
+                        "备注用于在连接表单中优先识别密钥，不能为空。",
+                        "The note helps identify this key in connection forms and cannot be empty.",
                     )),
             )
             .when_some(self.folder.as_ref(), |body, choice| {
-                body.child(folder).child(crate::ui::select::form_field(
+                body.child(
+                    div()
+                        .mt(unit(8.))
+                        .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                        .child(folder),
+                )
+                .child(crate::ui::select::form_field(
                     choice,
                     self.palette,
                     folder,
                     "",
                     busy,
                 ))
-            });
-        if !matches!(self.source, Source::Edit(_)) {
-            let text = matches!(self.source, Source::Text(_));
-            let mode = |id: &'static str, label: &'static str, glyph, to_text| {
-                p.flat_button(id, cx)
-                    .rounded(unit(4.))
-                    .h(unit(28.))
-                    .px(unit(10.))
-                    .gap(unit(6.))
-                    .when(text == to_text, |b| b.bg(p.sidebar))
-                    .accessibility_label(label)
-                    .child(crate::icon(glyph, 14., p.text))
-                    .child(div().text_size(font_size(12.)).child(label))
-                    .disabled(busy)
-                    .on_click(cx.listener(move |form, _, w, cx| form.switch(to_text, w, cx)))
-            };
-            body = body.child(
-                div().flex().mt(unit(6.)).child(
-                    div()
-                        .flex()
-                        .p(unit(3.))
-                        .bg(p.bg)
-                        .border_1()
-                        .border_color(p.border)
-                        .rounded(unit(4.))
-                        .child(mode(
-                            "key-file-mode",
-                            tr(zh, "选择文件", "Choose file"),
-                            "manager-app-folder",
-                            false,
-                        ))
-                        .child(mode(
-                            "key-text-mode",
-                            tr(zh, "填写文本", "Enter text"),
-                            "app-edit",
-                            true,
-                        )),
-                ),
-            );
-        }
-        body = match &self.source {
-            Source::Edit(_) => body,
-            Source::File(selected) => {
-                let file = selected
-                    .as_ref()
-                    .and_then(|p| p.file_name())
-                    .map(|n| n.to_string_lossy().into_owned())
-                    .unwrap_or_else(|| {
-                        tr(zh, "尚未选择私钥文件", "No private key selected").to_owned()
-                    });
-                body.child(
-                    div()
-                        .mt(unit(6.))
-                        .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                        .child(tr(zh, "选择密钥文件", "Private key file")),
-                )
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(unit(8.))
-                        .child(
-                            div()
-                                .min_w_0()
-                                .flex_1()
-                                .flex()
-                                .items_center()
-                                .gap(unit(8.))
-                                .h(unit(36.))
-                                .bg(p.input)
-                                .rounded(unit(8.))
-                                .border_1()
-                                .border_color(p.border)
-                                .px(unit(10.))
-                                .when(selected.is_none(), |d| d.text_color(p.muted))
-                                .child(crate::icon("app-file", 18., p.muted))
-                                .child(div().min_w_0().truncate().child(file)),
-                        )
-                        .child(
-                            p.action_button("key-choose-file")
-                                .h(unit(36.))
-                                .min_w(unit(112.))
-                                .child(crate::icon("manager-app-folder", 16., p.muted))
-                                .regular_label(tr(zh, "选择文件", "Choose file"))
-                                .disabled(busy)
-                                .on_click(cx.listener(|form, _, w, cx| form.choose_file(w, cx))),
-                        ),
-                )
                 .child(
                     div()
                         .text_size(font_size(12.))
                         .text_color(p.muted)
                         .child(tr(
                             zh,
-                            "支持所有文件；保存时会校验是否为有效的 SSH 私钥。",
-                            "Any file type is accepted. The SSH key is validated when saved.",
+                            "可将密钥归入文件夹，也可以保留在全部密钥中。",
+                            "Put the key in a folder or leave it in All Keys.",
                         )),
                 )
+            });
+        if !matches!(self.source, Source::Edit(_)) {
+            let text = matches!(self.source, Source::Text(_));
+            use crate::ui::segmented::{SegmentShape, Segments};
+            let modes = Segments {
+                neutral: true,
+                key: "key-manager-source",
+                selected: usize::from(text),
+                font: 12.,
+                titles: [
+                    tr(zh, "选择文件", "Choose file"),
+                    tr(zh, "填写文本", "Enter text"),
+                ],
+                palette: p,
+                disabled: [busy; 2],
             }
+            .decorated_control(
+                tr(zh, "私钥来源", "Private key source"),
+                ["key-file-mode", "key-text-mode"],
+                (
+                    Some(if zh { 196. } else { 222. }),
+                    28.,
+                    3.,
+                    4.,
+                    SegmentShape::Control,
+                ),
+                (Some(["app-folder", "app-edit"]), None),
+                cx,
+                |form, index, w, cx| form.switch(index == 1, w, cx),
+            );
+            body = body.child(div().flex().mt(unit(8.)).child(modes));
+        }
+        body = match &self.source {
+            Source::Edit(_) => body,
+            Source::File(selected) => body.child(
+                div().mt(unit(8.)).child(
+                    crate::editor::key_import::FileField {
+                        path: selected.as_deref(),
+                        existing: self.existing.as_deref(),
+                        busy: self.saving,
+                        choosing: self.choosing,
+                        id: "key-choose-file",
+                    }
+                    .render(
+                        p,
+                        zh,
+                        w,
+                        cx.listener(|form, _, w, cx| form.choose_file(w, cx)),
+                    ),
+                ),
+            ),
             Source::Text(state) => {
                 // GPUI's password mask collapses line breaks. Keep the real editor
                 // multiline and cover its contents until the user opts to see them.
                 let filled = !state.read(cx).value().is_empty();
-                let hidden = !self.reveal;
-                body.child(
+                let hidden = filled && !self.reveal;
+                body.child(div().mt(unit(8.)).font_weight(gpui_kit::FontWeight::SEMIBOLD).child(tr(zh,"私钥文本","Private key text"))).child(
                     div()
                         .relative()
+                        .font(crate::ui::mono(cx))
                         .w_full()
-                        .h(unit(134.))
+                        .h(unit(176.))
                         .child(
                             div().size_full().when(hidden, |d| d.opacity(0.)).child(
                                 crate::ui::form_textarea(state, p, w, cx)
                                     .rounded(unit(4.))
-                                    .h(unit(134.))
+                                    .h(unit(176.))
                                     .disabled(busy)
                                     .aria_label(tr(zh, "私钥文本", "Private key text")),
                             ),
@@ -509,15 +524,7 @@ impl Render for KeyDialog {
                                     .rounded(unit(4.))
                                     .p(unit(10.))
                                     .text_color(self.palette.muted)
-                                    .child(if filled {
-                                        "••••••••••••"
-                                    } else {
-                                        tr(
-                                            zh,
-                                            "粘贴完整的 SSH 私钥",
-                                            "Paste the complete SSH private key",
-                                        )
-                                    }),
+                                    .child("••••••••••••"),
                             )
                         }),
                 )
@@ -544,14 +551,14 @@ impl Render for KeyDialog {
                         .text_size(crate::ui::text(12.))
                         .child(tr(
                             zh,
-                            "不超过 1 MB，切换到文件会清空文本。",
-                            "Up to 1 MB. Switching to a file clears the text.",
+                            "支持 OpenSSH、PEM 或兼容格式；内容只会短暂用于导入，不会写入连接配置。",
+                            "OpenSSH, PEM, and compatible formats are supported; the text is only used during import and is not saved in the connection profile.",
                         )),
                 )
             }
         };
         body.when_some(self.error.clone(), |d, e| {
-            d.child(div().text_color(self.palette.danger).child(e))
+            d.child(crate::interaction::modal_error(p, e))
         })
     }
 }
@@ -690,7 +697,6 @@ impl Workspace {
         if self.store.locked || self.page != Page::Keys {
             return;
         }
-        let zh = self.zh;
         let state = match read_state(self.store.app.clone()) {
             Ok(state) => state,
             Err(e) => {
@@ -698,42 +704,74 @@ impl Workspace {
                 return;
             }
         };
+        self.open_key_form(key_id, &state, w, cx);
+    }
+
+    fn open_key_form(
+        &self,
+        key_id: Option<&str>,
+        state: &Value,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<Entity<KeyDialog>> {
+        let zh = self.zh;
         let key = key_id.and_then(|id| self.library.items.iter().find(|item| item["id"] == id));
         if key_id.is_some() && key.is_none() {
-            return;
+            return None;
         }
         let title = if key.is_some() {
-            tr(zh, "编辑备注", "Edit note")
+            tr(zh, "修改密钥备注", "Edit Key Note")
         } else {
-            tr(zh, "导入 SSH 私钥", "Import SSH private key")
+            tr(zh, "导入 SSH 私钥", "Import SSH Private Key")
         };
-        let form = cx.new(|cx| KeyDialog::new(self, key, &state, w, cx));
+        let form = cx.new(|cx| KeyDialog::new(self, key, state, w, cx));
+        let handle = form.clone();
         let view = cx.weak_entity();
+        let weak_form = form.downgrade();
+        cx.subscribe_in(
+            &form.read(cx).note.clone(),
+            w,
+            move |ws, _, event: &InputEvent, w, cx| {
+                if matches!(event, InputEvent::PressEnter { .. }) {
+                    let owner = cx.weak_entity();
+                    let _ = weak_form.update(cx, |draft, cx| draft.submit(ws, owner, w, cx));
+                }
+            },
+        )
+        .detach();
         w.open_alert_dialog(cx, move |dialog, w, cx| {
             let (form, view) = (form.clone(), view.clone());
             let cancel = form.clone();
             let draft = form.read(cx);
-            let disabled = draft.saving
-                || draft.choosing
-                || draft.note.read(cx).value().trim().is_empty()
-                || match &draft.source {
-                    Source::File(path) => path.is_none(),
-                    Source::Text(input) => input.read(cx).value().trim().is_empty(),
-                    Source::Edit(_) => false,
-                };
-            crate::ui::confirm::form(
+            crate::ui::confirm::form_with_header(
                 dialog,
                 w,
                 cx,
-                title,
-                Some("app-key"),
-                540.,
-                draft.saving || draft.choosing,
+                crate::ui::confirm::heading(*cx.global::<Palette>(), title, Some("app-key")),
+                if crate::ui::design(w.viewport_size().width) <= 640. {
+                    360.
+                } else {
+                    540.
+                },
+                draft.saving,
             )
             .confirmation_corners(w)
-            .ok_disabled(disabled)
-            .child(form.clone())
-            .ok_text(tr(zh, "保存", "Save"))
+            .submitting(draft.saving)
+            .ok_disabled(draft.submit_disabled(cx))
+            .child({
+                use gpui_kit::component::scroll::ScrollableElement;
+                div()
+                    .min_h_0()
+                    .max_h((w.viewport_size().height - unit(164.)).max(unit(80.)))
+                    .child(form.clone())
+                    .overflow_y_scrollbar()
+                    .id("key-dialog-scroll")
+            })
+            .ok_text(if matches!(draft.source, Source::Edit(_)) {
+                tr(zh, "保存备注", "Save Note")
+            } else {
+                tr(zh, "保存", "Save")
+            })
             .cancel_text(tr(zh, "取消", "Cancel"))
             .on_cancel(move |_, _, cx| !cancel.read(cx).saving)
             .on_ok(move |_, w, cx| {
@@ -744,6 +782,50 @@ impl Workspace {
                 false
             })
         });
+        Some(handle)
+    }
+
+    #[cfg(all(test, any(windows, target_os = "macos")))]
+    pub(super) fn preview_isolated_key_form(
+        &mut self,
+        name: &str,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let state =
+            json!({"folders":[{"id":"servers","name":"Servers"}],"assignments":{"k0":"servers"}});
+        self.library.items = vec![json!({"id":"k0","note":"production-api"})];
+        self.library.active = "servers".into();
+        let form = self
+            .open_key_form((name == "key-note").then_some("k0"), &state, w, cx)
+            .unwrap();
+        if name == "key-import" {
+            form.update(cx, |form, cx| {
+                form.note
+                    .update(cx, |input, cx| input.set_value("production-api", w, cx));
+                form.finish_file(Ok(Some(
+                    json!({"sourcePath":"/Users/demo/.ssh/id_ed25519"}),
+                )));
+                cx.notify();
+            });
+        }
+    }
+
+    #[cfg(all(test, target_os = "macos"))]
+    pub(crate) fn preview_key_form(&self, state: &str, w: &mut Window, cx: &mut Context<Self>) {
+        let fixture: Value =
+            serde_json::from_str(include_str!("../visual/key_regions.json")).unwrap();
+        let form = self
+            .open_key_form((state == "note").then_some("k0"), &fixture["state"], w, cx)
+            .unwrap();
+        if state == "duplicate" {
+            form.update(cx, |form, cx| {
+                form.finish_file(Ok(Some(
+                    json!({"sourcePath":"/fixture/id_ed25519","existingKey":fixture["keys"][0]}),
+                )));
+                cx.notify();
+            });
+        }
     }
 }
 
@@ -751,6 +833,46 @@ impl Workspace {
 mod tests {
     use super::*;
     use gpui_kit::test::TestWindowExt;
+
+    #[test]
+    fn duplicate_file_reuses_original_note_and_retries_a_failed_folder_assignment() {
+        use ssh_key::{LineEnding, PrivateKey, private::Ed25519Keypair};
+        let (store, root) = crate::visual::fixture();
+        let app = store.app.clone();
+        let file = root.join("demo-test-key");
+        let key = PrivateKey::new(Ed25519Keypair::from_seed(&[42; 32]).into(), "fixture").unwrap();
+        std::fs::write(&file, key.to_openssh(LineEnding::LF).unwrap().as_bytes()).unwrap();
+        let import = |note: &str| {
+            Change::Import(commands::ImportSshKeyInput {
+                note: Some(note.into()),
+                source_path: Some(file.to_string_lossy().into_owned()),
+                content: None,
+            })
+        };
+        assert!(save_change(app.clone(), import("original"), Some("removed")).is_err());
+        let inspected =
+            fileterm_lib::services::ssh_keys::inspect_file_for_selection(&app, file.clone())
+                .unwrap();
+        let (path, note) = crate::editor::key_import::selected_file(&inspected).unwrap();
+        assert_eq!(path, file);
+        assert_eq!(note.as_deref(), Some("original"));
+        commands::app_set_ui_state_item(
+            app.clone(),
+            UI_KEY.into(),
+            json!({"folders":[{"id":"demo","name":"example"}],"assignments":{}}).to_string(),
+        )
+        .unwrap();
+        save_change(app.clone(), import("second"), Some("demo")).unwrap();
+        let keys = commands::app_list_ssh_keys(app.clone()).unwrap();
+        assert_eq!(keys.len(), 1);
+        assert_eq!(keys[0]["note"], "original");
+        let id = field(&keys[0], "id");
+        assert_eq!(read_state(app.clone()).unwrap()["assignments"][id], "demo");
+        save_change(app.clone(), import("third"), Some("")).unwrap();
+        assert!(read_state(app).unwrap()["assignments"][id].is_null());
+        drop(store);
+        std::fs::remove_dir_all(root).unwrap();
+    }
 
     #[gpui_kit::test]
     fn import_source_is_exclusive_and_text_is_ephemeral(cx: &mut gpui_kit::TestAppContext) {
@@ -767,7 +889,14 @@ mod tests {
                 form.note
                     .update(cx, |input, cx| input.set_value("Example", w, cx));
                 assert!(form.change(cx).is_err());
+                form.finish_file(Ok(Some(
+                    json!({"sourcePath":"/fixture/demo","existingKey":{"note":"Demo"}}),
+                )));
+                form.finish_file(Ok(None));
+                assert_eq!(form.existing.as_deref(), Some("Demo"));
+                assert!(form.change(cx).is_ok());
                 form.switch(true, w, cx);
+                assert!(form.existing.is_none());
                 let Source::Text(input) = &form.source else {
                     panic!("text field expected");
                 };

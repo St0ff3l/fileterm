@@ -38,12 +38,22 @@ fn hint(p: Palette, title: impl Into<String>) -> Div {
         .child(title.into())
 }
 
-impl KeyImport {
-    fn file_field(&self, p: Palette, zh: bool, w: &Window, cx: &mut Context<Workspace>) -> Div {
-        let Source::File(path) = &self.source else {
-            return div();
-        };
-        let selected = path.as_ref().map(|path| path.to_string_lossy());
+pub(crate) struct FileField<'a> {
+    pub path: Option<&'a std::path::Path>,
+    pub existing: Option<&'a str>,
+    pub busy: bool,
+    pub choosing: bool,
+    pub id: &'static str,
+}
+impl FileField<'_> {
+    pub(crate) fn render(
+        self,
+        p: Palette,
+        zh: bool,
+        w: &Window,
+        on_click: impl Fn(&gpui_kit::ClickEvent, &mut Window, &mut gpui_kit::App) + 'static,
+    ) -> Div {
+        let selected = self.path.map(|path| path.to_string_lossy());
         let name = selected
             .as_deref()
             .map(|s| {
@@ -61,7 +71,6 @@ impl KeyImport {
         } else {
             tr(zh, "选择文件", "Choose File")
         };
-        let id = self.id.clone();
         let stacked = ui::design(w.viewport_size().width) <= 760.;
         let color = if selected.is_some() { p.text } else { p.muted };
         let file = div()
@@ -87,7 +96,7 @@ impl KeyImport {
             .child(icon("material-description", 18., color))
             .child(div().min_w_0().truncate().child(name));
         let button = p
-            .action_button("editor-key-file")
+            .action_button(self.id)
             .flex_none()
             .min_w(unit(112.))
             .h(unit(36.))
@@ -98,7 +107,7 @@ impl KeyImport {
             .regular_label(choose)
             .disabled(self.busy || self.choosing)
             .loading(self.choosing)
-            .on_click(cx.listener(move |ws, _, _, cx| ws.choose_key_file(&id, cx)));
+            .on_click(on_click);
         let row = div()
             .flex()
             .items_center()
@@ -106,7 +115,7 @@ impl KeyImport {
             .when(stacked, |row| row.flex_col())
             .child(file)
             .child(button);
-        let notice=self.existing.as_ref().map(|note|{
+        let notice=self.existing.map(|note|{
             let title=tr(zh,"该私钥已经导入","This private key is already imported");
             let body=tr(zh,"当前备注“{note}”，保存后将直接使用已有密钥，不会重复创建。","The current note is “{note}”. Saving will use the existing key without creating a duplicate.").replace("{note}",note);
             div().flex().items_start().px(unit(12.)).py(unit(10.)).gap(unit(10.)).rounded(unit(8.)).border_1().border_color(p.border).bg(p.hover)
@@ -127,6 +136,28 @@ impl KeyImport {
             .child(row)
             .children(notice)
             .child(hint(p, help))
+    }
+}
+
+impl KeyImport {
+    fn file_field(&self, p: Palette, zh: bool, w: &Window, cx: &mut Context<Workspace>) -> Div {
+        let Source::File(path) = &self.source else {
+            return div();
+        };
+        let id = self.id.clone();
+        FileField {
+            path: path.as_deref(),
+            existing: self.existing.as_deref(),
+            busy: self.busy,
+            choosing: self.choosing,
+            id: "editor-key-file",
+        }
+        .render(
+            p,
+            zh,
+            w,
+            cx.listener(move |ws, _, _, cx| ws.choose_key_file(&id, cx)),
+        )
     }
 
     fn text_field(&self, p: Palette, zh: bool, w: &Window, cx: &mut Context<Workspace>) -> Div {

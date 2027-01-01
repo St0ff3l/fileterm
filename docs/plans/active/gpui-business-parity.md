@@ -4,7 +4,7 @@
 
 [覆盖清单](../../quality/gpui-parity/README.md)按实际操作路径记录本轮对照。主线基准为 `321d4f8f`。历史交接批次的测试数只代表当时的范围。
 
-- [密钥管理器右键与引用状态](../../quality/gpui-parity/key-menu.md)核对列表、引用中禁删、删除前再次检查、文件夹重命名和取消。[七组对照](../../quality/region-previews/index.html?client=compare&q=home-keys-)。真实删除、失败重试及跨窗口拖放待验。
+- [密钥管理器右键与引用状态](../../quality/gpui-parity/key-menu.md)核对列表、引用中禁删、删除前再次检查、文件夹重命名和取消、备注编辑与重复私钥导入。[11 组对照](../../quality/region-previews/index.html?client=compare&q=home-keys-)。真实删除、失败重试及跨窗口拖放待验。
 - [SSH 登录](../../quality/gpui-parity/ssh-login-password.md)追到[多连接排队、提交和取消](../../quality/gpui-parity/ssh-login-response.md)，从登录和连接编辑器分别进入[私钥导入子窗](../../quality/gpui-parity/ssh-key-import.md)。[登录预览](../../quality/region-previews/index.html?client=compare&q=ssh-login)使用合成凭据。实机认证与原生文件选择仍待验。
 - [串口设备选择](../../quality/gpui-parity/editor-serial-picker.md)继续追到[半双工与冲突提示](../../quality/gpui-parity/editor-serial-mode.md)、[输入与保存](../../quality/gpui-parity/editor-serial-data.md)、[终端与重连上限](../../quality/gpui-parity/editor-serial-terminal.md)。[串口 16 组并排预览](../../quality/region-previews/index.html?client=compare&q=auth-serial)含原密码场景及 15 个新增状态。设备来自合成样本，实际热插拔和驱动适配待验。
 - [编辑连接](../../quality/gpui-parity/editor-general.md#编辑连接的身份与凭据)分开核对了[SSH 与 SFTP 重新验证](../../quality/gpui-parity/editor-trust.md)、[RDP 高级设置](../../quality/gpui-parity/editor-rdp-security.md)与[密码和 OTP](../../quality/gpui-parity/editor-secrets.md)。补入[24 组双端预览](../../quality/region-previews/index.html?client=compare&q=auth-)。临时库测试覆盖取消、保存与旧指纹保护。实际换钥、登录挑战、串口设备和桌面协议协商待验。

@@ -610,7 +610,17 @@ with sync_playwright() as playwright:
                     page.locator(".ssh-key-manager-row").nth(1).wait_for()
                     state = case_id.split("-")[-1]
                     page.wait_for_timeout(350)
-                    if state != "list":
+                    if state in ("import", "duplicate", "text"):
+                        page.locator(".ssh-key-manager-main .drawer-trigger-btn, .connection-manager-floating-drawer .drawer-trigger-btn").first.click()
+                        page.locator(".drawer-option-btn.primary-btn").first.click()
+                        page.locator(".ssh-key-import-dialog").wait_for()
+                        if state == "duplicate":
+                            page.locator(".ssh-key-import-dialog__file-button").click()
+                            page.locator(".ssh-key-import-dialog__duplicate-notice").wait_for()
+                        elif state == "text":
+                            page.get_by_text("填写文本", exact=True).click()
+                            page.locator(".ssh-key-import-dialog textarea").wait_for()
+                    elif state != "list":
                         target = "demo" if state in ("folder", "rename") else "k1" if state == "used" else "k0"
                         page.locator(f'.manager-row[data-fileterm-sort-id="{target}"]').click(button="right")
                         menu = page.get_by_role("menuitem")
@@ -622,6 +632,9 @@ with sync_playwright() as playwright:
                             if state == "failure":
                                 dialog.locator("button").last.click()
                                 dialog.locator('[role="alert"]').wait_for()
+                        elif state == "note":
+                            menu.first.click()
+                            page.locator(".ssh-key-import-dialog").wait_for()
                         elif state == "rename":
                             menu.first.click()
                             page.locator(".manager-row input").first.wait_for()

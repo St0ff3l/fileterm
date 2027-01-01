@@ -1,6 +1,8 @@
 //! Both the connection editor and the SSH challenge own a transient dialog.
 //! A unique dialog ID gates every async completion, never just the active window.
 mod dialog;
+pub(crate) use dialog::FileField;
+
 mod field;
 #[cfg(test)]
 mod tests;
@@ -38,6 +40,20 @@ pub(crate) struct KeyImport {
 // Match JS String.trim, including byte-order marks in pasted labels.
 fn trimmed(text: &str) -> &str {
     text.trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}')
+}
+
+pub(crate) fn selected_file(file: &Value) -> Option<(PathBuf, Option<String>)> {
+    let path = file["sourcePath"]
+        .as_str()
+        .filter(|path| !path.is_empty())?;
+    let note = file["existingKey"].as_object().map(|_| {
+        file["existingKey"]["note"]
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .unwrap_or("—")
+            .to_owned()
+    });
+    Some((path.into(), note))
 }
 
 impl KeyImport {
@@ -172,15 +188,9 @@ impl KeyImport {
         self.error = None;
         match result {
             Ok(Some(file)) => {
-                if let Some(path) = file["sourcePath"].as_str().filter(|path| !path.is_empty()) {
-                    self.source = Source::File(Some(path.into()));
-                    self.existing = file["existingKey"].as_object().map(|_| {
-                        file["existingKey"]["note"]
-                            .as_str()
-                            .filter(|v| !v.is_empty())
-                            .unwrap_or("—")
-                            .to_owned()
-                    });
+                if let Some((path, note)) = crate::editor::key_import::selected_file(&file) {
+                    self.source = Source::File(Some(path));
+                    self.existing = note;
                 }
             }
             Ok(None) => {}
