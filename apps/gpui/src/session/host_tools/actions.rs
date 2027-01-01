@@ -140,37 +140,90 @@ impl Tools {
                     .disabled(busy)
                     .compact_label(title)
                     .on_click(move |_, w, cx| {
-                        let id = id.clone();
-                        let tools = tools.clone();
-                        w.open_alert_dialog(cx, move |dialog, _, cx| {
-                            let id = id.clone();
-                            let tools = tools.clone();
-                            crate::ui::confirm::action(
-                                dialog,
-                                cx,
-                                title,
-                                Some(tr(
-                                    zh,
-                                    "在当前 SSH 终端中附加到此 tmux 会话？",
-                                    "Attach to this tmux session in the current SSH terminal?",
-                                )),
-                            )
-                            .ok_text(title)
-                            .cancel_text(tr(zh, "取消", "Cancel"))
-                            .on_ok(move |_, _, cx| {
-                                let _ = tools.update(cx, |t, cx| {
-                                    t.read_detail(&id, DetailAction::Attach, cx)
-                                });
-                                true
-                            })
-                        });
+                        if let Some(entity) = tools.upgrade() {
+                            Self::confirm_attach(&entity, id.clone(), zh, w, cx);
+                        }
                     }),
             );
         }
-        if let Some(e) = self.detail.error {
+        if self.module == Module::Containers
+            && let Some(e) = self.detail.error
+        {
             panel = panel.child(div().text_color(p.danger).child(e.message(zh)));
         }
         panel
+    }
+    pub(super) fn confirm_attach(
+        entity: &Entity<Self>,
+        id: String,
+        zh: bool,
+        w: &mut Window,
+        cx: &mut App,
+    ) {
+        if !entity.update(cx, |tools, cx| {
+            if !tools.current(cx)
+                || tools.module != Module::Tmux
+                || !query::valid_tmux(&id)
+                || tools.selected.as_deref() != Some(&id)
+                || tools.detail.pending.is_some()
+            {
+                return false;
+            }
+            tools.detail.error = None;
+            true
+        }) {
+            return;
+        }
+        let tools = entity.downgrade();
+        let cancel = cx.focus_handle();
+        let initial = cancel.clone();
+        w.open_alert_dialog(cx, move |dialog, w, cx| {
+            let title = tr(zh, "接入 tmux", "Attach to tmux");
+            let owner = tools.upgrade();
+            let state = owner.as_ref().map(|t| t.read(cx));
+            let valid = state.is_some_and(|t| {
+                t.current(cx) && t.module == Module::Tmux && t.selected.as_deref() == Some(&id)
+            });
+            let busy = valid && state.is_some_and(|t| t.detail.pending.is_some());
+            let error = state.and_then(|t| t.detail.error);
+            let tools = tools.clone();
+            let id = id.clone();
+            let message = tr(
+                zh,
+                "接入前请确认当前 SSH 终端在空白的 Shell 提示符处。",
+                "Make sure the current SSH terminal is at an empty shell prompt before attaching.",
+            );
+            confirm::action(dialog, cx, title, Some(message))
+                .in_window(w)
+                .cancel_focus(initial.clone())
+                .ok_variant(gpui_kit::component::button::ButtonVariant::Danger)
+                .submitting(busy)
+                .ok_disabled(!valid)
+                .when_some(error, |d, e| {
+                    d.child(crate::interaction::modal_error(
+                        *cx.global::<Palette>(),
+                        e.message(zh).into(),
+                    ))
+                })
+                .ok_text(title)
+                .cancel_text(tr(zh, "取消", "Cancel"))
+                .on_cancel(move |_, _, _| !busy)
+                .on_ok(move |_, w, cx| {
+                    if let Some(dialog) = w.active_dialog(cx) {
+                        let _ = tools.update(cx, |t, cx| {
+                            if t.detail.pending.is_none() {
+                                t.read_detail(&id, DetailAction::Attach, cx);
+                                if t.detail.pending.is_some() {
+                                    t.detail.dialog = Some((w.window_handle(), dialog));
+                                    w.refresh();
+                                }
+                            }
+                        });
+                    }
+                    false
+                })
+        });
+        cancel.focus(w, cx);
     }
 }
 

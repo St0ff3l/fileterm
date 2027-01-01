@@ -28302,5 +28302,245 @@
       "width": 1120,
       "height": 720
     }
+  },
+  {
+    "id": "tools-tmux-attach",
+    "title": "主机工具 · tmux 接入 · 确认",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "tools-tmux-attach-busy",
+    "title": "主机工具 · tmux 接入 · 提交中",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "tools-tmux-attach-error",
+    "title": "主机工具 · tmux 接入 · 失败重试",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "tools-tmux-attach",
+    "title": "主机工具 · tmux 接入 · 确认",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "tools-tmux-attach-busy",
+    "title": "主机工具 · tmux 接入 · 提交中",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "tools-tmux-attach-error",
+    "title": "主机工具 · tmux 接入 · 失败重试",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "tools-tmux-attach",
+    "title": "主机工具 · tmux 接入 · 确认",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "tools-tmux-attach-busy",
+    "title": "主机工具 · tmux 接入 · 提交中",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "tools-tmux-attach-error",
+    "title": "主机工具 · tmux 接入 · 失败重试",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "tools-tmux-attach",
+    "title": "主机工具 · tmux 接入 · 确认",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "tools-tmux-attach-busy",
+    "title": "主机工具 · tmux 接入 · 提交中",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "tools-tmux-attach-error",
+    "title": "主机工具 · tmux 接入 · 失败重试",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
   }
 ]

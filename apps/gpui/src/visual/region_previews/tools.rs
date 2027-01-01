@@ -177,3 +177,89 @@ pub(super) fn capture_copy(app: &mut HeadlessAppContext, view: &Entity<Workspace
         .unwrap();
     }
 }
+
+struct HostRegion(Entity<Workspace>, bool);
+impl Render for HostRegion {
+    fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.0.update(cx, |ws, cx| {
+            if std::mem::take(&mut self.1) {
+                Workspace::fail_preview_attach(w, cx);
+            }
+            div()
+                .size_full()
+                .flex()
+                .justify_end()
+                .bg(ws.palette.bg)
+                .font(crate::ui::ui_font(&ws.store.preferences))
+                .text_size(crate::ui::text(13.))
+                .line_height(crate::ui::text(20.))
+                .text_color(ws.palette.text)
+                .child(div().w(crate::ui::unit(320.)).h_full().child(ws.host_tools(
+                    "terminal-demo",
+                    w,
+                    cx,
+                )))
+        })
+    }
+}
+pub(super) fn capture_tmux(app: &mut HeadlessAppContext, view: &Entity<Workspace>, dir: &Path) {
+    let main = app.update(|cx| view.read(cx).main_window);
+    let _ = app.update_window(main, |_, w, _| w.remove_window());
+    app.run_until_parked();
+    let mut host = None;
+    let region = app
+        .open_window(size(px(1120.), px(720.)), |w, cx| {
+            view.update(cx, |ws, cx| {
+                let mut snapshot: Value =
+                    serde_json::from_str(include_str!("../../session/fixture.json")).unwrap();
+                let s = &mut snapshot["sessions"]["terminal-demo"];
+                s["aiSessionRevision"] = "region-preview".into();
+                s["connected"] = true.into();
+                s["capabilities"]["shellIntegration"] = true.into();
+                ws.sessions.apply(snapshot, cx);
+                ws.sessions.active = Some("terminal-demo".into());
+                ws.sessions.host_tools_open = true;
+                ws.store.preferences["compactTabBar"] = true.into();
+            });
+            let scene = cx.new(|_| HostRegion(view.clone(), false));
+            host = Some(scene.clone());
+            cx.new(|cx| gpui_kit::base::Root::new(scene, w, cx))
+        })
+        .unwrap();
+    app.simulate_window_scale_factor_change(region.into(), 1.25);
+    app.run_until_parked();
+    app.update_window(region.into(), |_, w, cx| {
+        w.render_frame(cx);
+        w.click(("host-module", 3usize), cx);
+        w.render_frame(cx);
+        w.click(("host-tool-row", 0usize), cx);
+        w.render_frame(cx);
+        w.click("host-attach", cx);
+        park_mouse(w, cx);
+    })
+    .unwrap();
+    app.run_until_parked();
+    app.update_window(region.into(), |_, w, cx| {
+        assert!(w.has_active_dialog(cx));
+        capture(dir, "tools-tmux-attach", w, cx);
+        w.click("ok", cx);
+        park_mouse(w, cx);
+    })
+    .unwrap();
+    app.update_window(region.into(), |_, w, cx| {
+        capture(dir, "tools-tmux-attach-busy", w, cx);
+        host.unwrap().update(cx, |h, cx| {
+            h.1 = true;
+            cx.notify()
+        });
+        w.render_frame(cx);
+    })
+    .unwrap();
+    app.run_until_parked();
+    app.update_window(region.into(), |_, w, cx| {
+        assert!(w.has_active_dialog(cx));
+        capture(dir, "tools-tmux-attach-error", w, cx);
+        w.remove_window();
+    })
+    .unwrap();
+}

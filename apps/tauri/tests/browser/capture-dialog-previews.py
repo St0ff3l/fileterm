@@ -64,6 +64,8 @@ def viewport_for(case_id):
         return {"width": 1200, "height": 700}
     if case_id in wide_cases or case_id.startswith("settings-agent-"):
         return {"width": 1440, "height": 760}
+    if case_id.startswith("tools-tmux-attach"):
+        return {"width": 1120, "height": 720}
     if case_id.startswith(("process-", "sockets-")):
         return {"width": 560 if case_id.endswith("-narrow") else 1120, "height": 720}
     if case_id in {"network-toolbar", "network-toolbar-hover"}:
@@ -851,6 +853,17 @@ with sync_playwright() as playwright:
                     page.mouse.move(800, 0)
                     rows = page.locator(".host-tools-row-trigger")
                     rows.nth(1).wait_for()
+                    if case_id.startswith("tools-tmux-attach"):
+                        rows.first.click()
+                        page.locator(".host-tools-detail button").click()
+                        dialog = page.locator(".confirm-action-dialog")
+                        dialog.wait_for()
+                        if case_id.endswith(("-busy", "-error")):
+                            dialog.locator("button").last.click()
+                            if case_id.endswith("-busy"):
+                                dialog.locator("button:disabled").first.wait_for()
+                            else:
+                                dialog.get_by_role("alert").wait_for()
                     if case_id.endswith(("-detail", "-logs")):
                         rows.first.click()
                         page.locator(".host-tools-detail").wait_for()

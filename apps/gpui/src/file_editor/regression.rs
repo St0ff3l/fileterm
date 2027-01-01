@@ -292,6 +292,31 @@ pub(crate) fn capture_states(
             assert_eq!(w.viewport_size(), size(px(1200.), px(800.)));
             let img = w.render_to_image().unwrap();
             assert_eq!(img.dimensions(), (1500, 1000));
+            if matches!(state, "failure" | "discard") {
+                let reference = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join("../../docs/quality/region-previews")
+                    .join(dir.file_name().unwrap())
+                    .join(format!("file-editor-{state}.png"));
+                let original = image::open(reference).unwrap().to_rgba8();
+                // Sample flat fills away from glyphs. Metal and Chromium round alpha differently.
+                let points = if state == "failure" {
+                    [(612, 20), (200, 70)] // Unsaved badge and error banner
+                } else {
+                    [(700, 410), (700, 448)] // Dialog and focused Cancel
+                };
+                for (x, y) in points {
+                    let expected = original.get_pixel(x, y);
+                    let actual = img.get_pixel(x * 5 / 4, y * 5 / 4);
+                    assert!(
+                        expected
+                            .0
+                            .iter()
+                            .zip(actual.0)
+                            .all(|(a, b)| a.abs_diff(b) <= 1),
+                        "{dir:?} {state} ({x},{y}) Tauri {expected:?}, GPUI {actual:?}"
+                    );
+                }
+            }
             img.save(dir.join(format!("file-editor-{state}.png")))
                 .unwrap();
             if state == "discard" {

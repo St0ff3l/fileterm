@@ -120,6 +120,22 @@ export function WorkspacePreview({ id }) {
   const child = (id) => ({ ...current, terminalTranscript: 'demo@dev-server:' + id + '$ ', aiSessionRevision: id })
   const panes = { [tab.id]: current, right: child('right'), bottom: child('bottom') }
   const common = { className: 'workspace-preview-region is-compact-tabbar' }
+  if (id.startsWith('tools-tmux-attach'))
+    return (
+      <div
+        {...common}
+        style={{
+          '--window-tabbar-height': '36px',
+          display: 'flex',
+          justifyContent: 'flex-end',
+          background: 'var(--surface-canvas)',
+          width: '100vw',
+          height: '100vh'
+        }}
+      >
+        <Tools />
+      </div>
+    )
   if (id.startsWith('tools-'))
     return (
       <div {...common} style={{ '--window-tabbar-height': '36px', display: 'flex', width: 320, height: 808 }}>

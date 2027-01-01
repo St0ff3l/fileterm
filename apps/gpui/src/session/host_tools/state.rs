@@ -30,6 +30,10 @@ impl Cache {
 #[derive(Default)]
 pub(super) struct Detail {
     pub mode: Option<DetailAction>,
+    pub dialog: Option<(
+        gpui_kit::AnyWindowHandle,
+        gpui_kit::component::dialog::DialogId,
+    )>,
     pub pending: Option<u64>,
     pub output: DetailOutput,
     pub error: Option<Failure>,
@@ -290,6 +294,18 @@ impl Tools {
             return;
         }
         self.detail.pending = None;
+        if let Some((handle, dialog)) = self.detail.dialog.take() {
+            let success = result.is_ok();
+            cx.defer(move |cx| {
+                use gpui_kit::component::WindowExt;
+                let _ = handle.update(cx, |_, w, cx| {
+                    if success {
+                        w.close_dialog_by_id(dialog, cx);
+                    }
+                    w.refresh();
+                });
+            });
+        }
         match result {
             Ok(output) => self.detail.output = output,
             Err(error) => self.detail.error = Some(error),

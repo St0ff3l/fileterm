@@ -175,3 +175,86 @@ pub(super) fn preview_services() -> List {
         ..Default::default()
     }
 }
+
+#[gpui_kit::test]
+fn tmux_keeps_confirmation_until_success_and_rejects_stale_sessions(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    let (owner, cx, root) = open_workspace(cx);
+    let tools = cx.update(|w, cx| {
+        let tools = synthetic(&owner, w, cx);
+        tools.update(cx, |t, cx| {
+            t.change(Module::Tmux, w, cx);
+            t.lists[Module::Tmux as usize] = Some(rows("$2"));
+            t.toggle_row("$2", cx);
+        });
+        tools
+    });
+    cx.run_until_parked();
+    cx.update(|w, cx| {
+        Tools::confirm_attach(&tools, "$2".into(), true, w, cx);
+        w.render_frame(cx);
+        assert!(tools.read(cx).current(cx));
+        assert!(w.has_active_dialog(cx));
+    });
+    cx.run_until_parked();
+    cx.update(|w, cx| {
+        w.click("ok", cx);
+    });
+    cx.run_until_parked();
+    cx.update(|w, cx| {
+        w.render_frame(cx);
+        let ticket = tools.read(cx).detail.pending.unwrap();
+        w.press("escape", cx);
+        w.render_frame(cx);
+        assert!(w.has_active_dialog(cx));
+        assert_eq!(tools.read(cx).detail.pending, Some(ticket));
+        tools.update(cx, |t, cx| t.finish_detail(ticket, Err(Failure::Query), cx));
+    });
+    cx.run_until_parked();
+    cx.update(|w, cx| {
+        w.render_frame(cx);
+        assert!(w.has_active_dialog(cx));
+        assert!(tools.read(cx).detail.error.is_some());
+        w.click("ok", cx);
+    });
+    cx.run_until_parked();
+    cx.update(|_, cx| {
+        let ticket = tools.read(cx).detail.pending.unwrap();
+        assert!(tools.read(cx).detail.error.is_none());
+        tools.update(cx, |t, cx| {
+            t.finish_detail(ticket, Ok(DetailOutput::default()), cx)
+        });
+    });
+    cx.run_until_parked();
+    cx.update(|w, cx| {
+        assert!(!w.has_active_dialog(cx));
+        Tools::confirm_attach(&tools, "$2".into(), true, w, cx);
+        w.render_frame(cx);
+        owner.update(cx, |ws, _| {
+            ws.sessions.snapshot["sessions"]["terminal-demo"]["aiSessionRevision"] =
+                "replaced".into()
+        });
+        w.click("ok", cx);
+        assert!(tools.read(cx).detail.pending.is_none());
+        w.press("escape", cx);
+    });
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[cfg(target_os = "macos")]
+impl Workspace {
+    pub(crate) fn fail_preview_attach(w: &mut Window, cx: &mut gpui_kit::Context<Self>) {
+        let tools: Entity<Tools> = w.use_keyed_state(
+            "host-tools-terminal-demo-region-preview".to_owned(),
+            cx,
+            |_, _| panic!("missing tmux panel"),
+        );
+        cx.defer(move |cx| {
+            tools.update(cx, |t, cx| {
+                let ticket = t.detail.pending.expect("tmux attach pending");
+                t.finish_detail(ticket, Err(Failure::Query), cx);
+            })
+        });
+    }
+}

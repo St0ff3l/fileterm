@@ -84,6 +84,10 @@ pub(crate) fn modal_error(p: crate::Palette, message: String) -> gpui_kit::State
         .bg(p.danger_surface)
         .border_1()
         .border_color(p.danger)
+        .when(p.dark, |d| {
+            d.border_color(p.danger.opacity(0.28))
+                .bg(p.danger.opacity(0.08))
+        })
         .rounded(unit(4.))
         .text_color(p.danger)
         .text_size(crate::ui::text(13.))

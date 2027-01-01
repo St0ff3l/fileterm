@@ -1006,6 +1006,15 @@ window.renderPreview = (id, mode, shape) => {
       }
     }
   }
+  if (id.startsWith('tools-tmux-attach'))
+    window.fileterm = {
+      ...previewFileterm,
+      ...workspaceApi,
+      writeTerminal: async () => {
+        if (id.endsWith('-error')) throw '主机工具查询失败'
+        return new Promise(noop)
+      }
+    }
   if (id.startsWith('ssh-login')) window.fileterm = { ...previewFileterm, ...loginApi(id) }
   if (id.startsWith('version-')) window.fileterm = { ...previewFileterm, ...versionApi(id) }
 

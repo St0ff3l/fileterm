@@ -44,3 +44,5 @@
 ## 4.10 本地外部改写
 
 [Tauri 保存](../../../apps/tauri/src/renderer/hooks/use-file-editor.ts)调用[共享本地写入](../../../crates/fileterm-runtime/src/sessions/local_files/file_operations.rs)，未传旧内容。[GPUI 保存](../../../apps/gpui/src/file_editor.rs)额外先按当前编码读取并比较原文，内容不同拒绝写入，保留草稿和错误。保留保护，未标一致。比较和写入之间仍有竞态。临时文件测试 local_save_preserves_marker_and_refuses_changed_content 验证 BOM、换行与冲突后磁盘内容。冲突后的手工恢复和远程并发写入待验。
+
+第 27 批直接加载[并排预览](../region-previews/index.html?client=compare&q=file-editor-)复核。深色错误背景与边框统一由 [modal_error](../../../apps/gpui/src/interaction.rs) 按 8% 和 28% 合成。Metal 录制时对照 Tauri 原图检查未保存标签、失败条、放弃确认框与取消按钮的纯色位置，每通道最大差值 1。此检查不覆盖字形、整个焦点圈或动画。

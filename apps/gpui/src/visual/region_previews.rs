@@ -373,6 +373,12 @@ fn mac_region_previews_process() {
     render_regions(Some(processes::capture_processes));
 }
 
+#[test]
+#[ignore = "renders tmux confirmation with Metal"]
+fn mac_region_previews_tmux() {
+    render_regions(Some(tools::capture_tmux));
+}
+
 type Capture = fn(&mut HeadlessAppContext, &Entity<Workspace>, &Path);
 fn render_regions(focused: Option<Capture>) {
     for variant in ["dark", "light", "dark-classic", "light-classic"] {
@@ -772,6 +778,7 @@ fn render_regions(focused: Option<Capture>) {
         managers::managers(&mut app, &view, &dir);
         tools::capture_tools(&mut app, &view, &dir);
         processes::capture_processes(&mut app, &view, &dir);
+        tools::capture_tmux(&mut app, &view, &dir);
         drop(app);
         fileterm_lib::services::logging::flush();
         std::fs::remove_dir_all(root).unwrap();

@@ -245,11 +245,7 @@ impl Render for Document {
                     crate::interaction::modal_error(p, error)
                         .mx(unit(10.))
                         .mb(unit(8.))
-                        .when(!self.loaded, |d| d.child(self.retry_encoding(p, zh, cx)))
-                        .when(p.dark, |d| {
-                            d.border_color(p.danger.opacity(0.28))
-                                .bg(p.danger.opacity(0.08))
-                        }),
+                        .when(!self.loaded, |d| d.child(self.retry_encoding(p, zh, cx))),
                 )
             });
         if !self.loaded {
