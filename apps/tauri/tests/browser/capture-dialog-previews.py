@@ -1129,7 +1129,7 @@ with sync_playwright() as playwright:
                         page.locator(".host-tools-content [role=status]", has_text="输出已截断").wait_for()
                         rows.first.click()
                     if case_id.endswith("-filter"):
-                        query = {"services": "OpenSSH", "containers": "18 MiB", "processes": "root"}[module]
+                        query = {"services": "OpenSSH  server", "containers": "18 MiB", "processes": "root"}[module]
                         search = page.locator(".host-tools-controls input")
                         search.fill(query)
                         search.blur()

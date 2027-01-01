@@ -276,7 +276,12 @@ pub(super) fn capture_tmux(app: &mut HeadlessAppContext, view: &Entity<Workspace
         .unwrap();
     app.simulate_window_scale_factor_change(region.into(), 1.25);
     for (module, query, row, name) in [
-        (0usize, "OpenSSH", Some(1usize), "tools-services-filter"),
+        (
+            0usize,
+            "OpenSSH  server",
+            Some(1usize),
+            "tools-services-filter",
+        ),
         (1, "18 MiB", None, "tools-containers-filter"),
         (2, "root", Some(2), "tools-processes-filter"),
     ] {

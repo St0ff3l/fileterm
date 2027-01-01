@@ -44,24 +44,26 @@ impl Row {
 }
 
 fn parse_row(module: Module, line: &str) -> Option<Row> {
-    let mut parts = line.split_whitespace();
     match module {
         Module::Services => {
-            let id = parts.next()?.to_owned();
-            if !id.ends_with(".service") {
+            let mut rest = line.trim();
+            let mut field = || {
+                let (value, tail) = rest.split_once(char::is_whitespace).unwrap_or((rest, ""));
+                rest = tail.trim_start();
+                (!value.is_empty()).then_some(value)
+            };
+            let id = field()?.to_owned();
+            if id == ".service" || !id.ends_with(".service") {
                 return None;
             }
-            let load = parts.next()?;
-            let active = parts.next()?;
-            let sub = parts.next()?;
+            let load = field()?;
+            let active = field()?;
+            let sub = field()?;
             Some(Row {
                 name: id.clone(),
                 id,
                 summary: format!("{active} · {sub}"),
-                fields: vec![
-                    ("load", load.into()),
-                    ("description", parts.collect::<Vec<_>>().join(" ")),
-                ],
+                fields: vec![("load", load.into()), ("description", rest.into())],
                 ..Row::default()
             })
         }
@@ -81,6 +83,7 @@ fn parse_row(module: Module, line: &str) -> Option<Row> {
             })
         }
         Module::Tmux => {
+            let mut parts = line.splitn(4, ' ');
             let id = parts.next()?;
             if !valid_tmux(id) {
                 return None;
@@ -89,7 +92,7 @@ fn parse_row(module: Module, line: &str) -> Option<Row> {
             let clients = parts.next()?.parse::<u32>().ok()?;
             Some(Row {
                 id: id.into(),
-                name: parts.collect::<Vec<_>>().join(" "),
+                name: parts.next()?.into(),
                 summary: id.into(),
                 fields: vec![
                     ("windows", windows.to_string()),
@@ -99,6 +102,7 @@ fn parse_row(module: Module, line: &str) -> Option<Row> {
             })
         }
         Module::Processes => {
+            let mut parts = line.split_whitespace();
             let id = parts.next()?;
             if !id.bytes().all(|b| b.is_ascii_digit()) {
                 return None;
@@ -378,7 +382,7 @@ pub(super) fn preview_list(module: Module) -> List {
 
 #[cfg(test)]
 mod tests {
-    use super::{Failure, Module, checked_output, parse_row};
+    use super::{Failure, Module, checked_output, parse_list, parse_row};
     use serde_json::json;
 
     #[test]
@@ -419,6 +423,30 @@ mod tests {
             .name,
             "web"
         );
+    }
+
+    #[test]
+    fn host_filters_preserve_display_spacing_without_changing_attach_targets() {
+        let services = parse_list(Module::Services, &json!({
+            "exitCode":0, "output":"  demo.service   loaded active  running  OpenSSH  server daemon  \r\n"
+        })).unwrap();
+        assert!(services.rows[0].matches("openssh  server"));
+        assert_eq!(services.rows[0].fields[1].1, "OpenSSH  server daemon");
+        let sessions = parse_list(
+            Module::Tmux,
+            &json!({
+                "exitCode":0, "output":"$12 2 1 build  worker\n$13 2 1 build worker\n$14 1 0\n"
+            }),
+        )
+        .unwrap();
+        assert_eq!(sessions.rows.len(), 2);
+        let matches: Vec<_> = sessions
+            .rows
+            .iter()
+            .filter(|row| row.matches("build  worker"))
+            .collect();
+        assert_eq!(matches.len(), 1);
+        assert_eq!(matches[0].id, "$12");
     }
 
     #[test]

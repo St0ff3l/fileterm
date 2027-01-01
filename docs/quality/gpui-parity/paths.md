@@ -42,6 +42,8 @@
 
 第 78 批补查 [5.01、5.03](version-tabs.md)。工作副本重新激活时刷新差异，重新打开历史时重置筛选。[双端预览](../region-previews/index.html?client=compare&q=version-git-history)沿用原卡片。
 
+第 79 批补查 [6.03、6.05](host-tools.md)。服务描述和 tmux 名称保留连续空格，验证本机独立 tmux 按编号附加。更新[服务筛选预览](../region-previews/index.html?client=compare&q=tools-services-filter)。
+
 ## 路径计数
 
 [返回原清单](README.md) · 第 60 批。每行是一条可复走的路径，链接指向源码与证据。✓ 表示该列有对应证据，— 表示尚未确认或未单独记录。测试与截图仅覆盖链接内列出的状态。待实机涵盖三端，任何单列都不表示整条路径完成。
