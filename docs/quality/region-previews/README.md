@@ -24,11 +24,11 @@ try {
 
 ## 对照范围
 
-- Tauri 的 479 组场景各有深浅色与胶囊、经典圆角四种组合，共 1916 张。
+- Tauri 的 480 组场景各有深浅色与胶囊、经典圆角四种组合，共 1920 张。
 - [连接身份与凭据](index.html?client=compare&q=auth-)共 43 组。两端用[合成连接](../../../apps/gpui/src/visual/auth_regions.json)展示 SSH 重新验证、窄窗、清除中、清除后、SFTP 草稿、密码与 OTP、RDP 证书与安全模式、VNC 剪贴板、Telnet 和串口密码。SSH 写入等待与完成使用固定状态，显示密码只填入公开示例文本。持久化另见[临时库测试](../gpui-parity/editor-trust.md)。
 - [SSH 运行时隧道](index.html?client=compare&q=session-tunnel-delete-)对比删除确认、提交中和失败。
 - [代理与隧道](index.html?client=compare&q=home-proxy-)共 18 组。含独立隧道停止请求、停止中、操作失败、启动错误、右键菜单、搜索、空结果、关联复核、返回选择与删除失败。
-- [密钥管理器](index.html?client=compare&q=home-keys-)共 17 组。对照列表、可删除与引用中两种菜单、删除确认和失败反馈、文件夹右键、行内重命名、展开、空目录、新建、重名、删除与冲突、修改备注、文件导入、重复文件提示和文本导入。只用[合成元数据](../../../apps/gpui/src/visual/key_regions.json)，不执行真实删除。另外两组独立弹窗 [key-import](index.html?client=compare&q=key-import) 和 [key-note](index.html?client=compare&q=key-note) 使用相同的 Servers 分类和 production-api 备注。
+- [密钥管理器](index.html?client=compare&q=home-keys-)共 18 组。对照列表、可删除与引用中两种菜单、删除确认、引用变化与关闭后保留错误、文件夹右键、行内重命名、展开、空目录、新建、重名、删除与冲突、修改备注、文件导入、重复文件提示和文本导入。只用[合成元数据](../../../apps/gpui/src/visual/key_regions.json)，不执行真实删除。另外两组独立弹窗 [key-import](index.html?client=compare&q=key-import) 和 [key-note](index.html?client=compare&q=key-note) 使用相同的 Servers 分类和 production-api 备注。
 - [SSH 登录](index.html?client=compare&q=ssh-login)共 23 组，覆盖受限登录、密码显隐、认证错误、私钥选择与二级导入弹窗。另见[连接编辑器的旧路径迁移](index.html?client=compare&q=auth-ssh-migrate)。文件和导入结果来自[合成样本](../../../apps/gpui/src/visual/login_regions.json)。
 - [串口连接与终端](index.html?client=compare&q=auth-serial)是以上场景中的 16 组，包含设备枚举、失败与身份变化、平台限制、半双工、线路状态、节流、文件上限与三种重连模式。两端使用同一份合成设备列表。未操作系统设备。
 - [传输详情与会话底栏](index.html?client=compare&q=tasks-)包含文件夹、未知大小、暂停与终止、继续与丢弃、历史筛选与清理、清理失败后的强制确认、校验与收尾，以及 MCP 跳板和 CLI 连接中的底栏。双端使用[相同任务](../../../apps/gpui/src/visual/transfer_regions.json)，在命令发出前保持忙碌状态。会话底栏按组件边界截取，宽 1060、高 24 个逻辑像素。
@@ -53,7 +53,7 @@ try {
 - [MCP / CLI 八组对比](index.html?client=compare&q=settings-agent)覆盖审批策略、完全访问警告、空列表和指定连接授权、MCP 客户端、注册配置、CLI 调用与复制反馈。两端读取[同一份模拟检测结果](../../../apps/gpui/src/visual/agent_regions.json)，不启动客户端。
 - [连接反馈对比](index.html?client=compare&q=连接%20·)覆盖底栏保存成功和测试失败气泡。使用合成主机与错误，不连接服务器。
 - 在[左右对比](index.html?client=compare)中筛选“SSH 底部区域”，可查看文件、命令预览、临时编辑和隧道。两端共用[合成会话](../../../apps/gpui/src/session/fixture.json)，截取工具栏和面板内容。[列表样本](../../../apps/gpui/src/visual/session_regions.json)覆盖命令分类、选中预览、运行中和已停止的隧道，另有命令库、临时历史及隧道为空时的截图。截图等待切页遮罩消失。两端录制范围为 1048 × 427 逻辑像素，Windows 125% 缩放时原图为 1310 × 534 像素。
-- GPUI 有 478 组直接对应截图，共 1912 张截图。另一个入口为控件圆角合集。GPUI 与对比模式用代理表单作入口，点击可查看 6 类共 41 组控件与交互状态，含编辑器未保存、保存失败和放弃确认。Tauri 模式保留可交互的 HTML 示例。
+- GPUI 有 479 组直接对应截图，共 1916 张截图。另一个入口为控件圆角合集。GPUI 与对比模式用代理表单作入口，点击可查看 6 类共 41 组控件与交互状态，含编辑器未保存、保存失败和放弃确认。Tauri 模式保留可交互的 HTML 示例。
 - 本轮补录备份密码、单项和多项敏感输入、sudo 密码、同名文件处理与错误详情。备份密码采用当前的本机保存流程，保存后手动重试同步。敏感输入多行 JSON 为兼容预览，当前 MCP 请求逐字段提交。错误详情由工作区错误通知打开，重新加载只请求工作区快照。文件冲突使用文件面板已加载的同名文件，保留默认跳过策略和整批确认。
 - 场景计数仅表示有预览。两端的示例数据、语言、焦点、设置条目和滚动位置可能不同。GPUI 的 AI 对话区截取原生侧栏。Tauri 的模板为独立画布。真实协议交互和系统窗口外框需另测。
 - 独立设置窗口和内嵌设置页共用合成的 Windows Shell 检测结果与安全配置标记。MCP 审批预览用模拟请求勾选风险提示，未提交审批。
@@ -105,14 +105,13 @@ try {
 
 ## 原索引之外的窗口
 
-从 GPUI 的弹窗调用处反查，以下场景也需要单独的双端基准。它们没有计入上面的 479 组。
+从 GPUI 的弹窗调用处反查，以下场景也需要单独的双端基准。它们没有计入上面的 480 组。
 
 | 入口                                                                                                                     | 待录场景                                                                               |
 | ------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------- |
 | [AI 助手](../../../apps/gpui/src/session/copilot/messages.rs)                                                            | 模型流式中断、工具执行审批、上下文授权、孤立会话历史                                   |
 | [主机工具](../../../apps/gpui/src/session/host_tools/actions.rs)                                                         | 主机操作确认。容器提权已收录为 `container-sudo`                                        |
 | [终端粘贴](../../../apps/gpui/src/session/terminal/paste.rs)与[串口控制](../../../apps/gpui/src/session/serial/lines.rs) | 逐行粘贴。串口清空与复位确认已收录                                                     |
-| [密钥管理](../../../apps/gpui/src/library/key_folders.rs)与[拓扑](../../../apps/gpui/src/topology/details.rs)            | 密钥文件夹行内编辑。拓扑删除确认与保存失败已收录                                       |
 | [会话安全](../../../apps/gpui/src/settings/security.rs)                                                                  | 锁屏后迟到响应。需使用隔离数据                                                         |
 | [文件复制](../../../apps/gpui/src/session/files/transfer/copy.rs)                                                        | 逐文件冲突策略。整批确认已收录在 tool-transfer-copy-skip 与 tool-transfer-copy-replace |
 
@@ -229,7 +228,7 @@ node apps/tauri/tests/browser/capture-dialog-previews.mjs --only home-overview h
   auth-serial-conflict auth-serial-terminal auth-serial-lines auth-serial-pacing \
   auth-serial-retry auth-serial-enter auth-serial-auto \
   session-tunnel-delete-confirm session-tunnel-delete-busy session-tunnel-delete-failure home-proxy-pending home-proxy-rejected home-proxy-stopping home-proxy-failed home-proxy-list home-proxy-menu home-proxy-active home-proxy-assign home-proxy-search home-proxy-empty home-proxy-review home-proxy-custom home-proxy-back home-proxy-delete home-proxy-tunnel home-proxy-failure home-proxy-saved home-proxy-stale \
-  home-keys-list home-keys-menu home-keys-used home-keys-delete home-keys-folder home-keys-rename home-keys-failure home-keys-note home-keys-import home-keys-duplicate home-keys-text home-keys-expanded home-keys-empty home-keys-create home-keys-collision home-keys-remove home-keys-conflict key-import key-note \
+  home-keys-list home-keys-menu home-keys-used home-keys-delete home-keys-folder home-keys-rename home-keys-failure home-keys-retained home-keys-note home-keys-import home-keys-duplicate home-keys-text home-keys-expanded home-keys-empty home-keys-create home-keys-collision home-keys-remove home-keys-conflict key-import key-note \
   ssh-login ssh-login-jump ssh-login-jump-import ssh-login-target ssh-login-only ssh-login-kubernetes ssh-login-masked \
   ssh-login-reveal ssh-login-busy ssh-login-missing-user ssh-login-missing-password \
   ssh-login-narrow ssh-login-private ssh-login-selected ssh-login-missing-key \

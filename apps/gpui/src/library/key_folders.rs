@@ -22,6 +22,7 @@ pub(super) struct Tree {
     state: Value,
     expanded: HashSet<String>,
     error: Option<String>,
+    pub(super) delete_error: Option<String>,
     edit: Option<(String, Entity<InputState>)>,
 }
 
@@ -159,6 +160,7 @@ impl Workspace {
         if self.page != Page::Keys || self.store.locked {
             return;
         }
+        self.library.key_tree.delete_error = None;
         if self.library.loading {
             // Invalidate an older read without losing its pending folder metadata.
             self.load_library(cx);
@@ -276,9 +278,16 @@ impl Workspace {
         cx.notify();
     }
 
-    fn remove_key_folder(&self, id: String, name: String, w: &mut Window, cx: &mut Context<Self>) {
+    fn remove_key_folder(
+        &mut self,
+        id: String,
+        name: String,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let zh = self.zh;
         let owner = cx.weak_entity();
+        self.library.key_tree.delete_error = None;
         let note = if zh {
             format!("删除文件夹「{name}」？其中的密钥将移回全部密钥。")
         } else {
@@ -416,7 +425,12 @@ impl Workspace {
     ) -> Vec<AnyElement> {
         let mut rendered = vec![];
         let lib = &self.library;
-        if let Some(message) = &lib.key_tree.error {
+        if let Some(message) = lib
+            .key_tree
+            .delete_error
+            .as_ref()
+            .or(lib.key_tree.error.as_ref())
+        {
             rendered.push(
                 crate::interaction::modal_error(self.palette, message.clone())
                     .mx(unit(14.))
@@ -777,6 +791,43 @@ mod tests {
             let state = keys::read_state(view.read(cx).store.app.clone()).unwrap();
             assert_eq!(state["folders"][0]["name"], "Example");
             assert_eq!(state["assignments"]["k0"], "a");
+        });
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[gpui_kit::test]
+    fn delete_feedback_survives_cancel_until_keys_change(cx: &mut gpui_kit::TestAppContext) {
+        use crate::{Page, library::actions::Action};
+        use gpui_kit::{component::WindowExt, test::TestWindowExt};
+        let (view, cx, root) = crate::visual::open_workspace(cx);
+        cx.update(|w, cx| {
+            cx.set_reduce_motion(true);
+            view.update(cx, |ws, cx| {
+                ws.set_library_fixture(Page::Keys);
+                ws.library_action(Action::DeleteKey, "k0", w, cx);
+                ws.key_library_changed(
+                    &json!([{"id":"k0","name":"id_ed25519","usageCount":1}]),
+                    cx,
+                );
+            });
+        });
+        cx.run_until_parked();
+        cx.update(|w, cx| {
+            w.click("ok", cx);
+            assert!(w.has_active_dialog(cx));
+            w.press("escape", cx);
+            w.render_frame(cx);
+            assert!(!w.has_active_dialog(cx));
+            view.update(cx, |ws, cx| {
+                assert!(ws.library.key_tree.delete_error.is_some());
+                assert!(!ws.can_delete_key("k0"));
+                ws.key_library_changed(
+                    &json!([{"id":"k0","name":"id_ed25519","usageCount":0}]),
+                    cx,
+                );
+                assert!(ws.library.key_tree.delete_error.is_none());
+                assert!(ws.can_delete_key("k0"));
+            });
         });
         std::fs::remove_dir_all(root).unwrap();
     }

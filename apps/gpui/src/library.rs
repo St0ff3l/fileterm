@@ -320,6 +320,7 @@ impl Workspace {
             return;
         }
         self.library.records_error = None;
+        self.library.key_tree.delete_error = None;
         self.library.deferred = None;
         if self.library.page != Some(page) {
             self.library.reset(page);

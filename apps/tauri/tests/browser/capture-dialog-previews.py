@@ -732,9 +732,22 @@ with sync_playwright() as playwright:
                     page.mouse.move(0,0)
                     page.wait_for_timeout(350)
                 elif case_id.startswith("home-keys-"):
+                    state = case_id.split("-")[-1]
+                    if state in ("failure", "retained"):
+                        page.evaluate("""() => {
+                            const api = window.fileterm
+                            const rejectDelete = api.deleteSshKey
+                            api.onSshKeysChanged = listener => {
+                                api.deleteSshKey = async id => {
+                                    const keys = await api.listSshKeys()
+                                    listener(keys.map(key => key.id === id ? {...key, usageCount: 1} : key))
+                                    return rejectDelete(id)
+                                }
+                                return () => { api.deleteSshKey = rejectDelete }
+                            }
+                        }""")
                     page.get_by_text("密钥管理器", exact=True).first.click()
                     page.locator(".ssh-key-manager-row").nth(1).wait_for()
-                    state = case_id.split("-")[-1]
                     page.wait_for_timeout(350)
                     if state in ("expanded", "empty"):
                         page.locator('.manager-row[data-fileterm-sort-id="demo"]').click()
@@ -763,13 +776,17 @@ with sync_playwright() as playwright:
                         page.locator(f'.manager-row[data-fileterm-sort-id="{target}"]').click(button="right")
                         menu = page.get_by_role("menuitem")
                         menu.first.wait_for()
-                        if state in ("delete", "failure", "remove", "conflict"):
+                        if state in ("delete", "failure", "retained", "remove", "conflict"):
                             menu.last.click()
                             dialog = page.locator(".confirm-action-dialog")
                             dialog.wait_for()
-                            if state in ("failure", "conflict"):
+                            if state in ("failure", "retained", "conflict"):
                                 dialog.locator("button").last.click()
                                 dialog.locator('[role="alert"]').wait_for()
+                                if state == "retained":
+                                    page.keyboard.press("Escape")
+                                    dialog.wait_for(state="hidden")
+                                    page.locator(".ssh-key-manager-error").wait_for()
                         elif state == "note":
                             menu.first.click()
                             page.locator(".ssh-key-import-dialog").wait_for()

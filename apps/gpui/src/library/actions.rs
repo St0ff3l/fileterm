@@ -125,6 +125,7 @@ impl Workspace {
         }
         if action == Action::DeleteKey {
             if self.can_delete_key(id) {
+                self.library.key_tree.delete_error = None;
                 self.confirm_library_delete(action, id.into(), name.into(), 0, w, cx);
             }
             return;
@@ -296,14 +297,16 @@ impl Workspace {
                             })
                             || (key && !ws.can_delete_key(&id))
                         {
-                            state.borrow_mut().error = Some(
-                                if referenced {
-                                    referenced_error
-                                } else {
-                                    changed_error
-                                }
-                                .into(),
-                            );
+                            let error = if referenced {
+                                referenced_error
+                            } else {
+                                changed_error
+                            };
+                            if key {
+                                ws.library.key_tree.delete_error = Some(error.into());
+                                cx.notify();
+                            }
+                            state.borrow_mut().error = Some(error.into());
                             w.refresh();
                             return;
                         }
@@ -334,6 +337,9 @@ impl Workspace {
                             let _ = view.update_in(cx, |ws, w, cx| {
                                 if !ws.store.locked && ws.page == page {
                                     ws.load_library(cx);
+                                    if key && let Err(error) = &result {
+                                        ws.library.key_tree.delete_error = Some(error.clone());
+                                    }
                                 }
                                 match result {
                                     Ok(()) => {

@@ -65,6 +65,7 @@ const captureTargets = {
   'home-keys-used': '.home-workspace',
   'home-keys-delete': '.home-workspace',
   'home-keys-failure': '.home-workspace',
+  'home-keys-retained': '.home-workspace',
   'home-keys-note': '.home-workspace',
   'home-keys-import': '.home-workspace',
   'home-keys-duplicate': '.home-workspace',

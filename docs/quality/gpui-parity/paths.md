@@ -18,6 +18,8 @@
 
 第 66 批补查 [7.04 调用详情复制失败重试与代码区键盘滚动](call-records.md)。双端新增[复制失败对比](../region-previews/index.html?client=compare&q=home-call-copy-failed)，共 479 组入口。系统剪贴板和原生 WebView 的平台差异仍待实机验证。
 
+第 67 批补查 [2.14 密钥删除失败后取消与列表刷新](key-menu.md)。新增[关闭后保留错误](../region-previews/index.html?client=compare&q=home-keys-retained)，共 480 组入口。用合成事件覆盖引用变化，不操作真实密钥库。
+
 ## 路径计数
 
 [返回原清单](README.md) · 第 60 批。每行是一条可复走的路径，链接指向源码与证据。✓ 表示该列有对应证据，— 表示尚未确认或未单独记录。测试与截图仅覆盖链接内列出的状态。待实机涵盖三端，任何单列都不表示整条路径完成。

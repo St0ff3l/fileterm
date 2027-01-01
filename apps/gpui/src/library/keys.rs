@@ -580,6 +580,7 @@ impl Workspace {
                 return;
             }
         };
+        self.library.key_tree.delete_error = None;
         self.open_key_form(key_id, &state, w, cx);
     }
 

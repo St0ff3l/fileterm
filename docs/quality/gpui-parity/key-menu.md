@@ -12,9 +12,11 @@
 
 仍需核对系统日期格式、字体、菜单定位、嵌套按钮上的右键拦截、窄窗、拖放、读屏和跨系统鼠标行为。[删除确认](../../../apps/gpui/src/library/actions.rs)提交中禁止重复确认和取消，成功后关闭，失败在原位显示并允许重试。预览通过在确认前改变引用数触发保护，未实测磁盘写入失败。真实密钥库和多窗口并发未实测。
 
-## 尚未对齐的分支
+## 第 67 批 · 删除失败后的列表反馈
 
-- 删除时引用数变化，Tauri 在确认框和底层列表同时报错，GPUI 仅在确认框提示。两端在失败预览中均保留了当前确认框。
+[管理器](../../../apps/tauri/src/renderer/features/ssh-keys/ssh-key-manager-page.tsx)发起删除，失败时 [useSshKeyLibrary](../../../apps/tauri/src/renderer/hooks/use-ssh-key-library.ts) 保留列表错误，确认框关闭只清空本次确认的错误。GPUI 现在把引用变化和异步删除失败同时反馈给确认框与密钥列表。关闭弹窗保留列表提示，收到密钥变更、刷新或开始新操作时清除。文件夹元数据写入错误单独保留。异步删除后仍重新读取列表，以处理删除已完成但清理文件夹归属失败的情况。
+
+[双端预览](../region-previews/index.html?client=compare&q=home-keys-retained)从未被引用的密钥开始。Tauri 夹具在删除请求中推送引用数为 1 的事件并返回失败，GPUI 在提交前收到同一引用变化并阻止删除。两端按 Escape 后列表仍显示原因。GPUI 测试 `delete_feedback_survives_cancel_until_keys_change` 继续模拟解除引用，检查提示消失并恢复删除资格。未调用真实删除服务。
 
 ## 修改备注与导入
 
@@ -34,4 +36,4 @@
 
 对照[连接与命令管理器](manager-actions.md)，两者共用行编辑和后端回调，密钥单独写 UI 状态。删除时若磁盘快照变化，先载入新状态，在原弹窗报错，重试前复核目录 ID 和名称。临时库用例覆盖重名取消、冲突重试、保留扩展字段与移除归属。实际双窗口竞争、拖动边界仍待验证。保留明确的移回根目录说明。冲突时 GPUI 仅在弹窗中显示错误，Tauri 背后列表也有提示。
 
-[17 组并排预览](../region-previews/index.html?client=compare&q=home-keys-)含展开、空目录、新建、重名、删除及冲突。
+[18 组并排预览](../region-previews/index.html?client=compare&q=home-keys-)含展开、空目录、新建、重名、删除及冲突。

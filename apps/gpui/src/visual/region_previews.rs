@@ -275,6 +275,155 @@ fn mac_region_previews() {
     render_regions(None);
 }
 
+#[test]
+#[ignore = "renders key manager states with Metal"]
+fn mac_region_previews_keys() {
+    render_regions(Some(capture_keys));
+}
+
+fn capture_keys(app: &mut HeadlessAppContext, view: &Entity<Workspace>, dir: &Path) {
+    let main = app.update(|cx| view.read(cx).main_window);
+    app.update_window(main, |_, w, cx| {
+        cx.set_reduce_motion(true);
+        view.update(cx, |ws, cx| {
+            ws.preview_key_manager();
+            cx.notify();
+        });
+        w.render_frame(cx);
+    })
+    .unwrap();
+    app.simulate_window_scale_factor_change(main, 1.25);
+    for state in [
+        "list",
+        "used",
+        "menu",
+        "delete",
+        "failure",
+        "retained",
+        "folder",
+        "rename",
+        "expanded",
+        "empty",
+        "create",
+        "collision",
+        "remove",
+        "conflict",
+        "note",
+        "import",
+        "duplicate",
+        "text",
+    ] {
+        app.update_window(main, |_, w, cx| {
+            w.render_frame(cx);
+            match state {
+                "used" => w.right_click("key-row-1", cx),
+                "menu" => {
+                    w.press("escape", cx);
+                    w.render_frame(cx);
+                    w.right_click("key-row-0", cx);
+                }
+                "delete" => managers::menu_action(w, cx, "删除密钥"),
+                "failure" => {
+                    view.update(cx, |ws, cx| {
+                        let mut data: Value =
+                            serde_json::from_str(include_str!("key_regions.json")).unwrap();
+                        data["keys"][0]["usageCount"] = 1.into();
+                        ws.key_library_changed(&data["keys"], cx);
+                    });
+                    w.click("ok", cx);
+                }
+                "retained" => w.press("escape", cx),
+                "folder" => {
+                    view.update(cx, |ws, cx| {
+                        ws.preview_key_manager();
+                        cx.notify();
+                    });
+                    w.render_frame(cx);
+                    w.right_click("key-folder-demo", cx);
+                }
+                "rename" => managers::menu_action(w, cx, "重命名文件夹"),
+                "expanded" | "empty" | "create" | "remove" => {
+                    w.press("escape", cx);
+                    view.update(cx, |ws, cx| {
+                        ws.preview_key_folders(state == "empty", state == "remove");
+                        cx.notify();
+                    });
+                    w.render_frame(cx);
+                    match state {
+                        "create" => {
+                            w.click("manager-actions", cx);
+                            w.render_frame(cx);
+                            w.click("新建文件夹", cx);
+                        }
+                        "remove" => {
+                            w.click("folder-delete-demo", cx);
+                        }
+                        _ => w.click("key-folder-demo", cx),
+                    }
+                }
+                "collision" => {
+                    w.input("测试", cx);
+                    w.press("enter", cx);
+                }
+                "conflict" => w.click("ok", cx),
+                "note" | "import" | "duplicate" | "text" => {
+                    w.press("escape", cx);
+                    w.render_frame(cx);
+                    assert!(!w.has_active_dialog(cx));
+                    view.update(cx, |ws, cx| {
+                        if state == "note" {
+                            ws.preview_key_manager();
+                        }
+                        ws.preview_key_form(state, w, cx)
+                    });
+                    w.render_frame(cx);
+                    if state == "text" {
+                        w.click("key-text-mode", cx);
+                    }
+                }
+                _ => {}
+            }
+        })
+        .unwrap();
+        app.advance_clock(Duration::from_millis(350));
+        app.update_window(main, |_, w, cx| {
+            park_mouse(w, cx);
+            w.render_frame(cx);
+            assert_eq!(
+                w.has_active_dialog(cx),
+                matches!(
+                    state,
+                    "delete"
+                        | "failure"
+                        | "note"
+                        | "import"
+                        | "duplicate"
+                        | "text"
+                        | "remove"
+                        | "conflict"
+                ),
+                "{state}"
+            );
+            assert_eq!(
+                w.try_find("popup-menu").is_some(),
+                matches!(state, "used" | "menu" | "folder"),
+                "{state}"
+            );
+            if matches!(state, "import" | "duplicate" | "text" | "note") {
+                assert_eq!(
+                    w.try_find("key-choose-file").is_some(),
+                    matches!(state, "import" | "duplicate")
+                );
+            }
+            if state == "conflict" {
+                assert!(w.try_find("ok").is_some());
+            }
+            capture(dir, &format!("home-keys-{state}"), w, cx);
+        })
+        .unwrap();
+    }
+}
+
 fn capture_call_records(app: &mut HeadlessAppContext, view: &Entity<Workspace>, dir: &Path) {
     let main = app.update(|cx| view.read(cx).main_window);
     app.simulate_window_scale_factor_change(main, 1.25);
@@ -578,144 +727,7 @@ pub(crate) fn render_regions(focused: Option<Capture>) {
             std::fs::remove_dir_all(root).unwrap();
             continue;
         }
-        app.update_window(main.into(), |_, w, cx| {
-            cx.set_reduce_motion(true);
-            view.update(cx, |ws, cx| {
-                ws.preview_key_manager();
-                cx.notify();
-            });
-            w.render_frame(cx);
-        })
-        .unwrap();
-        app.simulate_window_scale_factor_change(main.into(), 1.25);
-        for state in [
-            "list",
-            "used",
-            "menu",
-            "delete",
-            "failure",
-            "folder",
-            "rename",
-            "expanded",
-            "empty",
-            "create",
-            "collision",
-            "remove",
-            "conflict",
-            "note",
-            "import",
-            "duplicate",
-            "text",
-        ] {
-            app.update_window(main.into(), |_, w, cx| {
-                w.render_frame(cx);
-                match state {
-                    "used" => w.right_click("key-row-1", cx),
-                    "menu" => {
-                        w.press("escape", cx);
-                        w.render_frame(cx);
-                        w.right_click("key-row-0", cx);
-                    }
-                    "delete" => managers::menu_action(w, cx, "删除密钥"),
-                    "failure" => {
-                        view.update(cx, |ws, cx| {
-                            let mut data: Value =
-                                serde_json::from_str(include_str!("key_regions.json")).unwrap();
-                            data["keys"][0]["usageCount"] = 1.into();
-                            ws.key_library_changed(&data["keys"], cx);
-                        });
-                        w.click("ok", cx);
-                    }
-                    "folder" => {
-                        w.press("escape", cx);
-                        view.update(cx, |ws, cx| {
-                            ws.preview_key_manager();
-                            cx.notify();
-                        });
-                        w.render_frame(cx);
-                        w.right_click("key-folder-demo", cx);
-                    }
-                    "rename" => managers::menu_action(w, cx, "重命名文件夹"),
-                    "expanded" | "empty" | "create" | "remove" => {
-                        w.press("escape", cx);
-                        view.update(cx, |ws, cx| {
-                            ws.preview_key_folders(state == "empty", state == "remove");
-                            cx.notify();
-                        });
-                        w.render_frame(cx);
-                        match state {
-                            "create" => {
-                                w.click("manager-actions", cx);
-                                w.render_frame(cx);
-                                w.click("新建文件夹", cx);
-                            }
-                            "remove" => {
-                                w.click("folder-delete-demo", cx);
-                            }
-                            _ => w.click("key-folder-demo", cx),
-                        }
-                    }
-                    "collision" => {
-                        w.input("测试", cx);
-                        w.press("enter", cx);
-                    }
-                    "conflict" => w.click("ok", cx),
-                    "note" | "import" | "duplicate" | "text" => {
-                        w.press("escape", cx);
-                        w.render_frame(cx);
-                        assert!(!w.has_active_dialog(cx));
-                        view.update(cx, |ws, cx| {
-                            if state == "note" {
-                                ws.preview_key_manager();
-                            }
-                            ws.preview_key_form(state, w, cx)
-                        });
-                        w.render_frame(cx);
-                        if state == "text" {
-                            w.click("key-text-mode", cx);
-                        }
-                    }
-                    _ => {}
-                }
-            })
-            .unwrap();
-            app.advance_clock(Duration::from_millis(350));
-            app.update_window(main.into(), |_, w, cx| {
-                park_mouse(w, cx);
-                w.render_frame(cx);
-                assert_eq!(
-                    w.has_active_dialog(cx),
-                    matches!(
-                        state,
-                        "delete"
-                            | "failure"
-                            | "note"
-                            | "import"
-                            | "duplicate"
-                            | "text"
-                            | "remove"
-                            | "conflict"
-                    ),
-                    "{state}"
-                );
-                assert_eq!(
-                    w.try_find("popup-menu").is_some(),
-                    matches!(state, "used" | "menu" | "folder"),
-                    "{state}"
-                );
-                if matches!(state, "import" | "duplicate" | "text" | "note") {
-                    assert_eq!(
-                        w.try_find("key-choose-file").is_some(),
-                        matches!(state, "import" | "duplicate")
-                    );
-                }
-                if state == "conflict" {
-                    assert!(w.try_find("ok").is_some());
-                }
-                capture(&dir, &format!("home-keys-{state}"), w, cx);
-            })
-            .unwrap();
-        }
+        capture_keys(&mut app, &view, &dir);
         proxies::capture_routes(&mut app, &view, &dir);
         for name in ["key-note", "key-import"] {
             app.update_window(main.into(), |_, w, cx| {
