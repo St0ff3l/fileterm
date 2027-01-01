@@ -59,6 +59,11 @@ pub(super) fn from_saved(saved: Option<&AiProviderSummary>, first: bool) -> (Val
         None => &CATALOG["defaults"][draft["kind"].as_str().unwrap_or_default()],
     };
     let configured = strings(&draft["models"]);
+    if draft["model"].as_str().is_none_or(str::is_empty)
+        && let Some(first) = configured.first()
+    {
+        draft["model"] = json!(first);
+    }
     let choices = unique(
         configured
             .iter()

@@ -17,6 +17,10 @@
 
 流处理中禁止载入另一段对话。半自动审批关联请求和提议，危险操作需确认，处理中防重入。切换目标、锁屏或关闭会使旧决定失效。未配对事件不能授权，取消流时由[共享后端](../../../crates/fileterm-runtime/src/services/ai/chat_runtime.rs)结束待审批请求。保留 GPUI 对目标、命令和会话修订的严格匹配。[七项测试](../../../apps/gpui/src/session/copilot/tests/review.rs)覆盖乱序、风险确认、失败重试、转交终端、切换与重放等条件。没有执行真实远程命令，未截图验证审批卡片。
 
-## 7.07 待继续
+## 7.07 设置 → AI → 当前模型 → 能力声明
 
-[模型能力编辑器](../../../apps/tauri/src/renderer/features/settings/settings-modal/panels/ai-model-capability-editor.tsx)与[推理配置](../../../apps/gpui/src/settings/providers/reasoning.rs)已发现自动识别提示、手动声明和预算编辑反馈差异。需继续核对各协议的参数映射、档位切换、数值边界、图片输入和多模型保存回读，并单独补图。
+[模型能力编辑器](../../../apps/tauri/src/renderer/features/settings/settings-modal/panels/ai-model-capability-editor.tsx)、[控制器](../../../apps/tauri/src/renderer/features/settings/settings-modal/controller/ai.ts)与[推理参数](../../../apps/tauri/src/renderer/features/ai/ai-reasoning.ts)对应 GPUI [能力编辑](../../../apps/gpui/src/settings/providers/reasoning.rs)、[数据转换](../../../apps/gpui/src/settings/providers/capabilities.rs)和[会话推理](../../../apps/gpui/src/session/copilot/reasoning.rs)。
+
+- 内置服务商恢复自动识别提示。手动声明提供图片输入开关、模式和参数选择器。关闭推理时禁用参数，按强度、思考开关和预算模式分别设置默认参数。七档可多选，预算仅对已选且非 none 的档位开放。主模型为空时回退到保存列表首项。
+- [回归](../../../apps/gpui/src/settings/providers/tests.rs)验证本地保存读回、清空、上下界、非数字与主模型回退。Metal 点击切换图片输入、档位和两个模型，验证低档 64.9 取整为 64。见[自动](../region-previews/index.html?client=compare&q=settings-ai-auto)和[预算](../region-previews/index.html?client=compare&q=settings-ai-budget)。
+- 仍需验证真实服务商请求和窄窗口键盘操作。Tauri 边输入边更新数值，GPUI 在切换和提交时检查文本，非法值会提示并阻止操作。

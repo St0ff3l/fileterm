@@ -22,6 +22,98 @@ const samples = [
   ['close-confirm-danger-hover', '危险操作悬停']
 ]
 
+// Crop coordinates use the Tauri logical viewport, shared by the 125% GPUI captures.
+const radiusGroups = [
+  [
+    '提示与反馈',
+    [
+      ['auth-vnc-proxy', '网络与代理 · 信息提示条 · 8px', [860, 205, 54, 638, 58]],
+      ['file-editor-failure', '文件编辑器 · 保存失败 · 4px', [1200, 0, 44, 1200, 66]],
+      ['ssh-login-missing-password', 'SSH 登录 · 密码必填 · 4px', [704, 45, 600, 614, 70]]
+    ]
+  ],
+  [
+    '连接与传输反馈',
+    [
+      ['connection-test-error', '连接测试 · 错误气泡 · 8px'],
+      ['connection-saved', '连接配置 · 保存成功'],
+      ['ssh-login-duplicate', '私钥导入 · 重复文件提示 · 8px'],
+      ['tasks-warning', '传输任务 · 警告']
+    ]
+  ],
+  [
+    '弹窗与二级确认',
+    [
+      ['file-editor-discard', '放弃未保存的更改 · 取消按钮焦点环'],
+      ['ssh-login-only', 'SSH 登录 · 密码输入'],
+      ['ssh-login-import-error', '私钥导入子窗 · 错误提示'],
+      ['session-tunnel-delete-failure', '隧道删除 · 确认失败'],
+      ['file-conflict', '文件冲突']
+    ]
+  ],
+  [
+    '菜单与浮层',
+    [
+      ['workspace-file-menu', '文件右键菜单'],
+      ['home-keys-menu', '密钥右键菜单'],
+      ['settings-file-icons-open', '文件图标下拉菜单'],
+      ['workspace-process-tip', '进程悬停详情']
+    ]
+  ],
+  [
+    '状态标记与交互',
+    [
+      ['file-editor-dirty', '文件编辑器 · 未保存标记'],
+      ['manage-connection-hover', '连接列表 · 行悬停'],
+      ['home-approval-checked', '操作审批 · 勾选'],
+      ['ssh-login-busy', 'SSH 登录 · 禁用与加载'],
+      ['version-git-conflict', 'Git · 冲突状态']
+    ]
+  ]
+]
+
+function updateRadiusExamples(url) {
+  const root = document.querySelector('#radius-examples')
+  if (!root) return
+  radiusGroups.forEach(([group, entries], index) => {
+    let details = root.querySelectorAll('details')[index]
+    if (!details) {
+      details = document.createElement('details')
+      details.open = index === 0
+      const summary = document.createElement('summary')
+      summary.textContent = group + ' · ' + entries.length
+      details.append(summary)
+      root.append(details)
+    }
+    entries.forEach(([id, title, crop], i) => {
+      let article = details.querySelectorAll('article')[i]
+      if (!article) {
+        article = document.createElement('article')
+        const heading = document.createElement('h2')
+        heading.textContent = title
+        article.append(heading)
+        if (crop) {
+          const [source, x, y, width, height] = crop
+          article.className = 'detail'
+          article.style.setProperty('--crop', width + ' / ' + height)
+          article.style.setProperty('--zoom', (source / width) * 100 + '%')
+          article.style.setProperty('--x', (-x / width) * 100 + '%')
+          article.style.setProperty('--y', (-y / height) * 100 + '%')
+        }
+        details.append(article)
+      }
+      showImages(article, id, title, url)
+      if (crop) {
+        article.querySelectorAll('a > img').forEach((img) => {
+          const frame = document.createElement('span')
+          img.replaceWith(frame)
+          frame.append(img)
+        })
+      }
+    })
+  })
+}
+
 // The Tauri captures are at 100%, the GPUI captures at 125%.
 function fitPair(container) {
   const images = [...container.querySelectorAll('a img')]
@@ -87,6 +179,7 @@ function updatePreview() {
     })
   }
   if (controls) {
+    updateRadiusExamples(url)
     const native = state.client !== 'tauri'
     document.querySelectorAll('main > section').forEach((section) => {
       section.hidden = native

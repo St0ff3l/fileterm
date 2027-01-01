@@ -179,6 +179,18 @@ fn save_validation_targets_the_offending_section_and_svn_excludes_transport_data
         view.update(cx, |ws, cx| {
             ws.edit_profile(None, false, w, cx);
             let e = ws.editor.as_mut().unwrap();
+            for kind in ["vnc", "rdp"] {
+                e.change("protocol", kind.into());
+                e.change("proxyMode", "custom".into());
+                e.form["proxyPassword"] = "fixture".into();
+                e.change("desktopSshProfileId", "jump".into());
+                assert!(e.form["proxyPassword"].is_null());
+                assert!(e.form["proxyProfileId"].is_null());
+                assert_eq!(e.form["proxy"]["type"], "none");
+                e.change("desktopSshProfileId", "".into());
+                assert!(e.form["desktopSshProfileId"].is_null());
+                assert!(e.form["proxyPassword"].is_null());
+            }
             e.change("protocol", "ftp".into());
             e.change("securityMode", "implicit".into());
             e.change("proxyMode", "custom".into());
@@ -670,4 +682,28 @@ fn serial_test_errors_translate_dynamic_paths_and_respect_address_masking() {
             assert!(!test_failure(message, zh, true).contains("fixture"));
         }
     }
+}
+
+#[test]
+fn legacy_protocol_defaults_preserve_explicit_terminal_and_tls_choices() {
+    let restore = |profile| saved_form(&profile, &json!({}));
+    let telnet = restore(json!({"type":"telnet","deviceRole":"database"}));
+    assert_eq!(telnet["deviceRole"], "database");
+    assert_eq!(telnet["newlineMode"], "crlf");
+    assert_eq!(telnet["terminalType"], "xterm-256color");
+    assert_eq!(telnet["crNul"], true);
+    let custom = restore(
+        json!({"type":"telnet","newlineMode":"none","crNul":false,"terminalType":"vt220","loginScript":"show version"}),
+    );
+    assert_eq!(custom["newlineMode"], "none");
+    assert_eq!(custom["crNul"], false);
+    assert_eq!(custom["terminalType"], "vt220");
+    assert_eq!(custom["loginScript"], "show version");
+    let ftp = restore(json!({"type":"ftp","secure":true,"port":2121}));
+    assert_eq!(ftp["securityMode"], "explicit");
+    assert_eq!(ftp["transferMode"], "passive");
+    assert_eq!(ftp["port"], 2121);
+    let vnc = restore(json!({"type":"vnc"}));
+    assert_eq!(vnc["port"], 5900);
+    assert!(vnc["terminalType"].is_null());
 }

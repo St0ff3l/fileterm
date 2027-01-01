@@ -310,10 +310,17 @@ impl Workspace {
             .detach();
             input
         });
-        let height = unit(if key == "mcp-filter" { 32. } else { 36. });
+        let budget = key.starts_with("budget-");
+        let height = unit(if budget {
+            30.
+        } else if key == "mcp-filter" {
+            32.
+        } else {
+            36.
+        });
         div().min_w_0().h(height).child(
             crate::ui::form_input(input, self.palette, w, cx)
-                .when(key == "mcp-filter", |field| {
+                .when(budget || key == "mcp-filter", |field| {
                     Styled::h(field, height).text_size(crate::ui::text(12.))
                 })
                 .disabled(disabled)

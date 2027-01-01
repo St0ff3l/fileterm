@@ -184,7 +184,12 @@ function settings(theme, initialTab, inline = false, preferences = {}) {
 
 function AuthPreview({ id }) {
   const type = id.split('-')[1]
-  const profile = { ...authRegions.base, ...authRegions[type], ...authRegions.overrides[id.split('-')[2]], type }
+  const profile = {
+    ...authRegions.base,
+    ...authRegions[type],
+    ...authRegions.overrides[id === 'auth-vnc-forward' ? 'proxy' : id.split('-')[2]],
+    type
+  }
   const [form, setForm] = React.useState(() => profileToForm(profile))
   const [busy, setBusy] = React.useState(false)
   return (
@@ -192,7 +197,7 @@ function AuthPreview({ id }) {
       standalone
       mode="edit"
       groupOptions={[t.defaultGroup]}
-      profiles={[profile]}
+      profiles={id.startsWith('auth-vnc-') ? [profile, authRegions.jump] : [profile]}
       editingProfileId={profile.id}
       form={form}
       setForm={setForm}
@@ -1064,10 +1069,34 @@ window.renderPreview = (id, mode, shape) => {
     }
   }
   if (id.startsWith('settings-ai')) {
+    const capability =
+      id === 'settings-ai-budget'
+        ? {
+            first: {
+              inputModalities: ['text', 'image'],
+              reasoning: {
+                mode: 'budget',
+                parameter: 'thinking-budget',
+                efforts: ['low', 'high'],
+                budgets: { low: 512, high: 4096 }
+              }
+            }
+          }
+        : {}
+    const preset =
+      id === 'settings-ai-auto'
+        ? { name: 'OpenAI Responses', kind: 'openai-responses', baseUrl: 'https://api.openai.com/v1' }
+        : {}
     window.fileterm = {
       ...window.fileterm,
       platform: 'darwin',
-      listAiProviders: async () => (await workspaceApi.listAiProviders()).map((p) => ({ ...p, hasApiKey: true })),
+      listAiProviders: async () =>
+        (await workspaceApi.listAiProviders()).map((p) => ({
+          ...p,
+          ...preset,
+          modelCapabilities: capability,
+          hasApiKey: true
+        })),
       testAiProvider: () => new Promise(() => {}),
       deleteAiProvider: () => new Promise(() => {})
     }

@@ -34,6 +34,8 @@ wide_cases = {
     "settings-updates",
     "settings-ai",
     "settings-ai-actions",
+    "settings-ai-auto",
+    "settings-ai-budget",
     "settings-ai-clear",
     "settings-ai-testing",
     "settings-ai-delete",
@@ -165,6 +167,14 @@ def show_auth_case(page, case_id):
     page.locator(".connection-protocol").wait_for()
     state = case_id.split("-")[-1]
     nav = page.locator(".ssh-modal-nav button")
+    if state in ("proxy", "forward"):
+        nav.nth(1).click()
+        forward = page.locator('select:has(option[value="example-jump"])')
+        forward.wait_for(state="attached")
+        if state == "forward":
+            forward.select_option("example-jump", force=True)
+            assert forward.input_value() == "example-jump"
+        return
     advanced = case_id.startswith("auth-rdp-") and state not in ("general", "clear")
     if advanced:
         nav.nth(1).click()
@@ -839,7 +849,15 @@ with sync_playwright() as playwright:
                         page.locator(".ai-settings-toggle-row", has_text="允许 HTTP 连接").click()
                         page.locator(".ai-settings-warning").wait_for()
                         assert page.locator('.ai-settings-form input[type=password]').is_disabled()
-                    if case_id != "settings-ai":
+                    if case_id in {"settings-ai-auto","settings-ai-budget"}:
+                        editor = page.locator(".ai-model-capability-editor" if case_id.endswith("budget") else ".ai-settings-model-capability-auto-hint")
+                        editor.wait_for()
+                        editor.evaluate("el => el.scrollIntoView({block:'center'})")
+                        if case_id.endswith("budget"):
+                            assert editor.locator("input[type=number]").first.input_value() == "512"
+                            assert editor.locator("input[type=number]").last.input_value() == "4096"
+                            assert editor.locator("input[type=checkbox]").is_checked()
+                    elif case_id != "settings-ai":
                         delete.evaluate("""el => {
                             let pane = el.parentElement
                             while (pane && !(pane.scrollHeight > pane.clientHeight && /auto|scroll/.test(getComputedStyle(pane).overflowY))) pane = pane.parentElement

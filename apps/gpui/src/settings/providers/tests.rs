@@ -106,6 +106,9 @@ fn ordered_models_and_capability_budget_survive_a_local_provider_roundtrip() {
     assert_eq!(rows.len(), 1);
     assert!(rows[0].usable && !rows[0].has_api_key && rows[0].is_default);
     assert_eq!(rows[0].models, ["unknown", "vision-test"]);
+    let mut legacy = rows[0].clone();
+    legacy.model.clear();
+    assert_eq!(from_saved(Some(&legacy), false).0["model"], "unknown");
     assert!(payload(d, "".into(), false, &rows, Action::Save, false).is_err());
     let (mut draft, mut form) = from_saved(rows.first(), false);
     assert_eq!(
@@ -296,9 +299,9 @@ fn mac_region_previews_providers() {
         app.run_until_parked();
         app.update_window(child, |_, w, cx| {
             w.render_frame(cx);
-            view.update(cx, |ws, cx| {
+            let local=view.update(cx, |ws, cx| {
                 let ticket = ws.settings.pending["ai"];
-                let provider = AiProviderSummary {
+                let mut provider = AiProviderSummary {
                     id: "test".into(),
                     name: "Local".into(),
                     kind: AiProviderKind::OpenaiCompatibleChat,
@@ -313,12 +316,51 @@ fn mac_region_previews_providers() {
                     allow_insecure_http: false,
                     model_capabilities: Default::default(),
                 };
-                ws.provider_reply(
-                    ticket,
-                    Action::Load,
-                    Ok(Reply::Providers(vec![provider], None)),
-                    cx,
-                );
+                let local = provider.clone();
+                provider.name="OpenAI Responses".into();
+                provider.kind=AiProviderKind::OpenaiResponses;
+                provider.base_url="https://api.openai.com/v1".into();
+                ws.provider_reply(ticket,Action::Load,Ok(Reply::Providers(vec![provider],None)),cx);
+                local
+            });
+            park_mouse(w,cx);
+            w.render_frame(cx);
+            let center=|w:&mut gpui_kit::Window,cx:&mut gpui_kit::App,id:&'static str|{
+                let rect=w.find(id).bounds();
+                scroll(w,cx,px(340.)-rect.center().y);
+            };
+            center(w,cx,"model-auto");
+            assert!(w.try_find("model-manual").is_none());
+            capture(dir,"settings-ai-auto",w,cx);
+            view.update(cx,|ws,cx|{
+                ws.settings.providers=Some(vec![local]);
+                ws.select_provider(Some("test"),cx);
+                ws.settings.draft["modelCapabilities"]["first"]=json!({"inputModalities":["text","image"],"reasoning":{"mode":"budget","parameter":"thinking-budget","efforts":["low","high"],"budgets":{"low":512,"high":4096}}});
+            });
+            w.render_frame(cx);
+            center(w,cx,"model-manual");
+            capture(dir,"settings-ai-budget",w,cx);
+            assert_eq!(view.read(cx).settings.text("budget-high",cx),"4096");
+            view.update(cx,|ws,cx|{
+                ws.settings.fields["budget-low"].update(cx,|s,cx|s.set_value("64.9",w,cx));
+            });
+            w.render_frame(cx);
+            w.click("model-image",cx);
+            w.render_frame(cx);
+            assert_eq!(view.read(cx).settings.draft["modelCapabilities"]["first"]["inputModalities"],json!(["text"]));
+            w.click(("model-effort",4usize),cx);
+            w.render_frame(cx);
+            assert!(!view.read(cx).settings.fields.contains_key("budget-high"));
+            w.click("provider-model-second",cx);
+            w.render_frame(cx);
+            assert_eq!(view.read(cx).settings.draft["model"],"second");
+            assert!(!view.read(cx).settings.fields.contains_key("budget-low"));
+            w.click("provider-model-first",cx);
+            w.render_frame(cx);
+            assert_eq!(view.read(cx).settings.text("budget-low",cx),"64");
+            scroll(w,cx,px(4000.));
+            view.update(cx,|ws,cx|{
+                ws.select_provider(Some("test"),cx);
             });
             park_mouse(w, cx);
             w.render_frame(cx);

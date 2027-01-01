@@ -201,7 +201,7 @@ impl Form<'_, '_> {
         }
         options.push(Choice(
             "custom".into(),
-            tr(zh, "自定义代理", "Custom proxy").into(),
+            tr(zh, "自定义代理 (单次配置)", "Custom Proxy (One-off)").into(),
         ));
         let body = self
             .network_group(tr(zh, "代理服务器", "Proxy Server"))
@@ -218,19 +218,65 @@ impl Form<'_, '_> {
                 )
             });
         }
-        body.child(self.select(
+        let p = self.palette;
+        let cell = |label: &'static str, control: Div| {
+            div()
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_w_0()
+                .gap(unit(5.))
+                .child(
+                    div()
+                        .text_size(text(12.))
+                        .line_height(text(14.))
+                        .font_weight(gpui_kit::FontWeight::MEDIUM)
+                        .text_color(p.muted)
+                        .child(label),
+                )
+                .child(control)
+        };
+        let pair = |a, b| row().gap(unit(14.)).child(a).child(b);
+        let protocol = self.select(
             "proxyType",
-            tr(zh, "代理类型", "Protocol"),
-            &[("socks5", "SOCKS5"), ("http", "HTTP")],
-        ))
-        .child(self.input("proxyHost", tr(zh, "代理主机", "Proxy host"), ""))
-        .child(self.input("proxyPort", tr(zh, "代理端口", "Proxy port"), ""))
-        .child(self.input("proxyUsername", tr(zh, "用户名", "Username"), ""))
-        .child(self.input(
-            "proxyPassword",
-            tr(zh, "代理密码", "Password"),
-            tr(zh, "留空保留", "Keep if blank"),
-        ))
+            "",
+            &[
+                ("socks5", tr(zh, "SOCKS5 代理", "SOCKS5 Proxy")),
+                ("http", tr(zh, "HTTP CONNECT 代理", "HTTP CONNECT Proxy")),
+            ],
+        );
+        body.child(
+            div()
+                .flex()
+                .flex_col()
+                .flex_none()
+                .mt(unit(4.))
+                .gap(unit(10.))
+                .px(unit(14.))
+                .py(unit(12.))
+                .rounded(unit(6.))
+                .border_1()
+                .border_color(p.border)
+                .bg(p.bg.opacity(0.5))
+                .child(pair(
+                    cell(tr(zh, "代理协议", "Protocol"), protocol),
+                    cell(tr(zh, "主机", "Host"), self.input("proxyHost", "", "")),
+                ))
+                .child(pair(
+                    cell(tr(zh, "端口", "Port"), self.input("proxyPort", "", "")),
+                    cell(
+                        tr(zh, "用户名", "Username"),
+                        self.input("proxyUsername", "", ""),
+                    ),
+                ))
+                .child(pair(
+                    cell(
+                        tr(zh, "密码", "Password"),
+                        self.input("proxyPassword", "", ""),
+                    ),
+                    div().flex_1(),
+                )),
+        )
     }
 }
 

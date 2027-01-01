@@ -302,6 +302,53 @@
         color: inherit;
         margin-left: auto;
       }
+      #radius-examples details {
+        border-bottom: 1px solid var(--border-subtle);
+        padding: 16px 0;
+      }
+      #radius-examples summary {
+        cursor: pointer;
+        font-weight: 600;
+      }
+      #radius-examples h2 {
+        font-size: 14px;
+        color: var(--text-secondary);
+        margin: 18px 0 8px;
+      }
+      #radius-examples a {
+        display: block;
+        color: inherit;
+        text-decoration: none;
+        min-width: 0;
+      }
+      #radius-examples img {
+        display: block;
+        width: 100%;
+        height: auto;
+        max-height: 55vh;
+        object-fit: contain;
+      }
+      .comparing #radius-examples a::before {
+        display: block;
+      }
+      .comparing #radius-examples article {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0 12px;
+      }
+      #radius-examples .detail span {
+        display: block;
+        overflow: hidden;
+        position: relative;
+        aspect-ratio: var(--crop);
+      }
+      #radius-examples .detail img {
+        position: absolute;
+        max-height: none;
+        width: var(--zoom);
+        left: var(--x);
+        top: var(--y);
+      }
       #native-controls img {
         max-width: 100%;
         height: auto;
@@ -343,6 +390,11 @@
           4px（--radius-sm）；公共按钮跟随设置中的按钮圆角开关，在胶囊形与经典小圆角之间切换。
         </p>
       </header>
+      <div id="radius-examples" aria-label="提示、弹窗和交互状态">
+        <p class="description">
+          下方为实际界面截图，点击可看原图。标注为两端共用的逻辑圆角值。提示条和气泡的圆角不随按钮形状切换。
+        </p>
+      </div>
       <div id="native-controls" hidden aria-label="客户端控件截图"></div>
       <section class="controls-grid" aria-label="基础表单控件">
         <div class="field">

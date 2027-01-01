@@ -205,6 +205,8 @@ impl Workspace {
         let connected = self.sessions.snapshot["sessions"][id]["connected"] == true;
         let ready = connected && d.is_some_and(|d| d.id == id && d.size.0 > 0);
         let settings = self.sessions.desktop_settings.get(id);
+        let connecting =
+            tab["status"] == "connecting" || settings.is_some_and(|o| o.connection_busy);
         let read_only = settings.is_some_and(|o| o.read_only);
         let capture = settings.is_some_and(|o| o.capture);
 
@@ -595,10 +597,11 @@ impl Workspace {
                     "app-rotate-ccw",
                     tr(zh, "重新连接", "Reconnect"),
                 )
+                .disabled(connecting)
                 .on_click(cx.listener(move |ws, _, w, cx| {
-                    ws.snapshot_task(
+                    ws.desktop_connection_task(
+                        &reconnect,
                         commands::app_reconnect_tab(ws.store.app.clone(), reconnect.clone()),
-                        false,
                         w,
                         cx,
                     )
@@ -611,10 +614,11 @@ impl Workspace {
                         "power",
                         tr(zh, "断开连接", "Disconnect"),
                     )
+                    .disabled(connecting)
                     .on_click(cx.listener(move |ws, _, w, cx| {
-                        ws.snapshot_task(
+                        ws.desktop_connection_task(
+                            &disconnect,
                             commands::app_disconnect_tab(ws.store.app.clone(), disconnect.clone()),
-                            false,
                             w,
                             cx,
                         )

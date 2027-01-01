@@ -31662,5 +31662,325 @@
       "width": 1440,
       "height": 760
     }
+  },
+  {
+    "id": "settings-ai-auto",
+    "title": "设置：AI 自动识别模型能力",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".settings-modal",
+    "x": 200,
+    "y": 40,
+    "width": 1040,
+    "height": 680,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1440,
+      "height": 760
+    }
+  },
+  {
+    "id": "settings-ai-budget",
+    "title": "设置：AI 思考预算与图片输入",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".settings-modal",
+    "x": 200,
+    "y": 40,
+    "width": 1040,
+    "height": 680,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1440,
+      "height": 760
+    }
+  },
+  {
+    "id": "settings-ai-auto",
+    "title": "设置：AI 自动识别模型能力",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".settings-modal",
+    "x": 200,
+    "y": 40,
+    "width": 1040,
+    "height": 680,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1440,
+      "height": 760
+    }
+  },
+  {
+    "id": "settings-ai-budget",
+    "title": "设置：AI 思考预算与图片输入",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".settings-modal",
+    "x": 200,
+    "y": 40,
+    "width": 1040,
+    "height": 680,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1440,
+      "height": 760
+    }
+  },
+  {
+    "id": "settings-ai-auto",
+    "title": "设置：AI 自动识别模型能力",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".settings-modal",
+    "x": 200,
+    "y": 40,
+    "width": 1040,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 1440,
+      "height": 760
+    }
+  },
+  {
+    "id": "settings-ai-budget",
+    "title": "设置：AI 思考预算与图片输入",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".settings-modal",
+    "x": 200,
+    "y": 40,
+    "width": 1040,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 1440,
+      "height": 760
+    }
+  },
+  {
+    "id": "settings-ai-auto",
+    "title": "设置：AI 自动识别模型能力",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".settings-modal",
+    "x": 200,
+    "y": 40,
+    "width": 1040,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 1440,
+      "height": 760
+    }
+  },
+  {
+    "id": "settings-ai-budget",
+    "title": "设置：AI 思考预算与图片输入",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".settings-modal",
+    "x": 200,
+    "y": 40,
+    "width": 1040,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 1440,
+      "height": 760
+    }
+  },
+  {
+    "id": "auth-vnc-forward",
+    "title": "VNC 网络 · 切换到 SSH 转发",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "auth-vnc-proxy",
+    "title": "VNC 网络 · 使用代理",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "auth-vnc-forward",
+    "title": "VNC 网络 · 切换到 SSH 转发",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "auth-vnc-proxy",
+    "title": "VNC 网络 · 使用代理",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "auth-vnc-forward",
+    "title": "VNC 网络 · 切换到 SSH 转发",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "auth-vnc-proxy",
+    "title": "VNC 网络 · 使用代理",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "auth-vnc-forward",
+    "title": "VNC 网络 · 切换到 SSH 转发",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "auth-vnc-proxy",
+    "title": "VNC 网络 · 使用代理",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
   }
 ]

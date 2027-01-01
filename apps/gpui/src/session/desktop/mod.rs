@@ -24,6 +24,7 @@ pub(super) struct Options {
     view_mode: String,
     map_cmd: bool,
     display_busy: bool,
+    pub(super) connection_busy: bool,
     scale_pending: Option<u32>,
     live_dual: Option<(u32, bool)>,
     retina: bool,

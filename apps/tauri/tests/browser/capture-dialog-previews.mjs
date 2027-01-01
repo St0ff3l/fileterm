@@ -263,6 +263,8 @@ const captureTargets = {
   'settings-ai-testing': '.settings-modal',
   'settings-ai-delete': '.settings-modal',
   'settings-ai-deleting': '.settings-modal',
+  'settings-ai-auto': '.settings-modal',
+  'settings-ai-budget': '.settings-modal',
   'settings-security-actions': '.settings-modal',
   'error-dialog': '.error-boundary-dialog',
   'sockets-listeners': '.network-connections-workspace',

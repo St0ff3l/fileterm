@@ -237,3 +237,58 @@ fn failed_activation_restores_the_previous_selection_unless_superseded(
     }
     std::fs::remove_dir_all(root).unwrap();
 }
+
+#[gpui_kit::test]
+fn desktop_connection_blocks_reentry_until_error(cx: &mut gpui_kit::TestAppContext) {
+    let (view, cx, root) = open_workspace(cx);
+    let (finish, pending) = tokio::sync::oneshot::channel::<()>();
+    let id = "terminal-demo";
+    cx.update(|w, cx| {
+        crate::visual::connected_workspace(&view, w, cx);
+        view.update(cx, |ws, cx| {
+            let index = ws.sessions.tabs.iter().position(|t| t["id"] == id).unwrap();
+            ws.sessions.tabs[index]["sessionType"] = "vnc".into();
+            ws.sessions.desktop_settings.entry(id.into()).or_default();
+            ws.sessions.tabs[index]["status"] = "connecting".into();
+            ws.desktop_connection_task(id, std::future::pending(), w, cx);
+            assert!(!ws.sessions.desktop_settings[id].connection_busy);
+            ws.sessions.tabs[index]["status"] = "connected".into();
+            ws.desktop_connection_task(
+                id,
+                async move {
+                    pending.await.unwrap();
+                    Err(AppError::Command("connection failed".into()))
+                },
+                w,
+                cx,
+            );
+            assert!(ws.sessions.desktop_settings[id].connection_busy);
+            let (send, recv) = tokio::sync::oneshot::channel::<()>();
+            ws.desktop_connection_task(
+                id,
+                async move {
+                    let _ = recv.await;
+                    Err(AppError::Command("duplicate".into()))
+                },
+                w,
+                cx,
+            );
+            assert!(send.is_closed());
+            assert_eq!(ws.sessions.pending_opens, 0);
+        })
+    });
+    finish.send(()).unwrap();
+    run_until(&view, cx, Duration::from_secs(4), |_, cx| {
+        !view.read(cx).sessions.desktop_settings[id].connection_busy
+    });
+    cx.update(|_, cx| {
+        assert!(
+            view.read(cx)
+                .error
+                .as_ref()
+                .unwrap()
+                .contains("connection failed")
+        )
+    });
+    std::fs::remove_dir_all(root).unwrap();
+}

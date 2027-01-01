@@ -104,6 +104,14 @@ impl Editor {
             "adapterId" => self
                 .interfaces
                 .select(&mut self.form, value.as_str().unwrap_or_default()),
+            "desktopSshProfileId" => {
+                if value.as_str().is_some_and(|id| !id.is_empty()) {
+                    self.choose_proxy("none");
+                    self.form[key] = value.clone();
+                } else {
+                    self.form[key] = Value::Null;
+                }
+            }
             "proxyMode" => self.choose_proxy(value.as_str().unwrap_or("none")),
             "routeMode" => {
                 self.set_mode(value.as_str().unwrap_or("inherit"));
@@ -333,7 +341,7 @@ impl Form<'_, '_> {
             && form["desktopSshProfileId"]
                 .as_str()
                 .is_some_and(|id| !id.is_empty());
-        if desktop && proxy_mode(form) == "none" {
+        if desktop {
             let mut paths = vec![Choice(
                 String::new(),
                 tr(zh, "直连或代理", "Direct or proxy").into(),

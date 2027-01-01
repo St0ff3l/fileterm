@@ -13,8 +13,8 @@
 ## 按等级统计
 
 - 违规 0 处
-- 复核 1166 处
-- 正常 1852 处
+- 复核 1176 处
+- 正常 1868 处
 
 ## 按模块统计
 
@@ -24,7 +24,7 @@
 | chrome      |        2 |        6 |          0 |       42 |
 | close       |        2 |        0 |          0 |        0 |
 | commands    |       17 |        4 |          0 |       95 |
-| editor      |       37 |        4 |          0 |      298 |
+| editor      |       37 |        4 |          0 |      306 |
 | file_editor |        6 |        2 |          0 |       27 |
 | form_window |        4 |        0 |          0 |       10 |
 | interaction |        5 |        0 |          0 |       50 |
@@ -35,7 +35,7 @@
 | overview    |        0 |        0 |          0 |       30 |
 | prompts     |        2 |        1 |          0 |       17 |
 | session     |      148 |       21 |          0 |      945 |
-| settings    |       79 |        3 |          0 |      411 |
+| settings    |       79 |        3 |          0 |      429 |
 | status      |        1 |        0 |          0 |        6 |
 | tabs        |        3 |        0 |          0 |        0 |
 | topology    |       25 |        0 |          0 |       63 |
@@ -43,7 +43,7 @@
 | ui          |        3 |        1 |         15 |       39 |
 | updates     |        1 |        0 |          0 |        6 |
 | visual      |        0 |        0 |          0 |        7 |
-| 总计        |      412 |       51 |         15 |     2540 |
+| 总计        |      412 |       51 |         15 |     2566 |
 
 ## 按符号统计
 
@@ -61,30 +61,30 @@
 | `Radio::new`             |        0 |        2 |          1 |        0 |
 | `Segments`               |       13 |        0 |          0 |        0 |
 | `Select::new`            |        0 |        0 |          1 |        0 |
-| `SelectionControl::new`  |       37 |        0 |          0 |        0 |
+| `SelectionControl::new`  |       36 |        0 |          0 |        0 |
 | `Slider::new`            |        0 |        1 |          0 |        0 |
 | `Textarea::new`          |        0 |        4 |          1 |        0 |
 | `Toggle`                 |        6 |        0 |          0 |        0 |
 | `Tree::new`              |        0 |        5 |          0 |        0 |
-| `action_button`          |      137 |        0 |          2 |        0 |
+| `action_button`          |      138 |        0 |          2 |        0 |
 | `close_button`           |       16 |        0 |          2 |        0 |
 | `confirm::action`        |       34 |        0 |          0 |        0 |
 | `confirm::dialog_button` |        9 |        0 |          0 |        0 |
 | `form_input`             |       30 |        0 |          1 |        0 |
-| `gap`                    |        0 |        0 |          0 |      632 |
+| `gap`                    |        0 |        0 |          0 |      642 |
 | `icon_button`            |       50 |        0 |          1 |        0 |
 | `menu_item`              |        4 |        0 |          0 |        0 |
-| `p`                      |        0 |        0 |          0 |       70 |
+| `p`                      |        0 |        0 |          0 |       71 |
 | `panel_button`           |       11 |        0 |          0 |        0 |
 | `pb`                     |        0 |        0 |          0 |       62 |
 | `pl`                     |        0 |        0 |          0 |       53 |
 | `pr`                     |        0 |        0 |          0 |       47 |
 | `pt`                     |        0 |        0 |          0 |       80 |
-| `px`                     |        0 |        0 |          0 |      315 |
-| `py`                     |        0 |        0 |          0 |      149 |
+| `px`                     |        0 |        0 |          0 |      318 |
+| `py`                     |        0 |        0 |          0 |      151 |
 | `rgb`                    |        0 |        0 |          0 |       19 |
 | `rgba`                   |        0 |        0 |          0 |        9 |
-| `rounded`                |        0 |        0 |          0 |      250 |
+| `rounded`                |        0 |        0 |          0 |      253 |
 | `select`                 |       58 |        0 |          0 |        0 |
 | `select::form_field`     |        5 |        0 |          0 |        0 |
-| `text`                   |        0 |        0 |          0 |      854 |
+| `text`                   |        0 |        0 |          0 |      861 |

@@ -2,6 +2,8 @@
 
 ## 2027-01-01 深层入口复核
 
+第 36 批核对[模型能力](../../quality/gpui-parity/providers.md)和[协议草稿、远程桌面代理切换](../../quality/gpui-parity/editor-drafts.md)。真实模型请求和远端转发待实机。
+
 第 35 批核对[AI 服务商与审批](../../quality/gpui-parity/providers.md)，更新[九组清单和优先顺序](../../quality/gpui-parity/paths.md)，补充凭据清除、测试和删除状态。
 
 第 34 批对照[版本控制深层入口](../../quality/gpui-parity/version-tabs.md#变更与历史)，补齐变更操作、半选与 SVN 修订读取顺序，增加四组并排预览。

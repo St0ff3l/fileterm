@@ -5,6 +5,7 @@ use serde_json::Value;
 
 enum Action {
     Update,
+    DesktopConnection(String),
     Activate,
     Select(String),
     Attach,
@@ -71,6 +72,41 @@ impl Workspace {
         );
     }
 
+    pub(super) fn desktop_connection_task(
+        &mut self,
+        id: &str,
+        task: impl Future<Output = Result<Value, AppError>> + Send + 'static,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.store.locked
+            || self.sessions.active.as_deref() != Some(id)
+            || !self
+                .sessions
+                .tabs
+                .iter()
+                .any(|tab| tab["id"] == id && tab["status"] != "connecting")
+        {
+            return;
+        }
+        let Some(options) = self.sessions.desktop_settings.get_mut(id) else {
+            return;
+        };
+        if options.connection_busy {
+            return;
+        }
+        options.connection_busy = true;
+        self.release_desktop_input();
+        cx.notify();
+        self.run_snapshot(
+            task,
+            Action::DesktopConnection(id.to_owned()),
+            None,
+            window,
+            cx,
+        );
+    }
+
     pub(crate) fn connect_server(&mut self, id: String, w: &mut Window, cx: &mut Context<Self>) {
         if !self.server_mode()
             || self
@@ -131,7 +167,7 @@ impl Workspace {
         window: &Window,
         cx: &mut Context<Self>,
     ) {
-        let open = !matches!(action, Action::Update);
+        let open = !matches!(action, Action::Update | Action::DesktopConnection(_));
         if (open || connecting.is_some()) && self.store.locked {
             return;
         }
@@ -170,6 +206,12 @@ impl Workspace {
                 .map_err(|e| e.to_string())
                 .and_then(|r| r.map_err(|e| e.to_string()));
             let _ = this.update_in(cx, |this, w, cx| {
+                if let Action::DesktopConnection(id) = &action
+                    && let Some(options) = this.sessions.desktop_settings.get_mut(id)
+                {
+                    options.connection_busy = false;
+                    cx.notify();
+                }
                 if let Some(profile) = &connecting {
                     this.sessions.connecting_profiles.remove(profile);
                 }

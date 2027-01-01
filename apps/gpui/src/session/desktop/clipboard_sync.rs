@@ -30,13 +30,20 @@ impl ClipboardSync {
     }
 }
 
+// Read-only sessions still receive remote text. Only sample local text on entry
+// to a writable session, never on every poll.
+fn begin_writable_poll(was_writable: &mut bool, read_only: bool) -> bool {
+    let first = !*was_writable && !read_only;
+    *was_writable = !read_only;
+    first
+}
+
 impl Workspace {
-    fn clipboard_desktop(&mut self, w: &Window) -> Option<&mut Desktop> {
+    fn clipboard_desktop(&mut self, w: &Window) -> Option<(&mut Desktop, bool)> {
         let d = self.sessions.desktop.as_mut()?;
         let o = self.sessions.desktop_settings.get(&d.id)?;
         let session = &self.sessions.snapshot["sessions"][&d.id];
         if !o.sync_clipboard
-            || o.read_only
             || self.store.locked
             || !w.is_window_active()
             || self.sessions.active.as_ref() != Some(&d.id)
@@ -47,11 +54,11 @@ impl Workspace {
         {
             return None;
         }
-        Some(d)
+        Some((d, o.read_only))
     }
 
     pub(super) fn sync_desktop_clipboard(&mut self, w: &Window, cx: &mut Context<Self>) {
-        let Some(d) = self.clipboard_desktop(w) else {
+        let Some((d, _)) = self.clipboard_desktop(w) else {
             if let Some(d) = self.sessions.desktop.as_mut() {
                 d.clipboard.task = None;
                 if self.store.locked
@@ -59,7 +66,7 @@ impl Workspace {
                         .sessions
                         .desktop_settings
                         .get(&d.id)
-                        .is_none_or(|o| !o.sync_clipboard || o.read_only)
+                        .is_none_or(|o| !o.sync_clipboard)
                 {
                     d.clipboard.last.clear();
                 }
@@ -74,11 +81,13 @@ impl Workspace {
         };
         let id = d.id.clone();
         d.clipboard.task = Some(cx.spawn_in(w, async move |view, cx| {
-            let mut first = true;
+            let mut was_writable = false;
             loop {
                 if view
                     .update_in(cx, |ws, w, cx| {
-                        let Some(d) = ws.clipboard_desktop(w).filter(|d| d.id == id) else {
+                        let Some((d, read_only)) =
+                            ws.clipboard_desktop(w).filter(|(d, _)| d.id == id)
+                        else {
                             return;
                         };
                         let Some(surface) =
@@ -89,6 +98,7 @@ impl Workspace {
                         let Ok((version, text)) = surface.clipboard_snapshot() else {
                             return;
                         };
+                        let first = begin_writable_poll(&mut was_writable, read_only);
                         if let Some(value) = d.clipboard.remote(version, text) {
                             cx.write_to_clipboard(ClipboardItem::new_string(value));
                         } else if first
@@ -101,7 +111,6 @@ impl Workspace {
                         {
                             d.clipboard.last = text;
                         }
-                        first = false;
                     })
                     .is_err()
                 {
@@ -118,6 +127,17 @@ impl Workspace {
 #[cfg(test)]
 mod tests {
     use super::ClipboardSync;
+
+    #[test]
+    fn read_only_never_samples_local_text_and_resumes_once() {
+        let mut writable = false;
+        assert_eq!(
+            [true, true, false, false, true, false]
+                .map(|ro| super::begin_writable_poll(&mut writable, ro)),
+            [false, false, true, false, false, true]
+        );
+    }
+
     #[test]
     fn remote_sync_ignores_duplicates_empty_and_oversized_values() {
         let mut sync = ClipboardSync::default();

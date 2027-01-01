@@ -21,13 +21,14 @@ pub(crate) fn capture(
         let name = scene.as_str().unwrap();
         let kind = name.split('-').nth(1).unwrap();
         let state = name.rsplit('-').next().unwrap();
+        let network = matches!(state, "proxy" | "forward");
         let mut profile = data["base"].clone();
         profile["type"] = kind.into();
         profile
             .as_object_mut()
             .unwrap()
             .extend(data[kind].as_object().unwrap().clone());
-        if let Some(fields) = data["overrides"][state].as_object() {
+        if let Some(fields) = data["overrides"][if network { "proxy" } else { state }].as_object() {
             profile.as_object_mut().unwrap().extend(fields.clone());
         }
         let serial = kind == "serial";
@@ -73,6 +74,9 @@ pub(crate) fn capture(
                     }
                 }
                 ws.store.profiles = vec![profile];
+                if network {
+                    ws.store.profiles.push(data["jump"].clone());
+                }
                 cx.notify();
             });
             w.render_frame(cx);
@@ -90,6 +94,13 @@ pub(crate) fn capture(
             app.run_until_parked();
         };
         let advanced = kind == "rdp" && !matches!(state, "general" | "clear");
+        if network {
+            step(&|w, cx| w.click("editor-section-network", cx));
+            if state == "forward" {
+                step(&|w, cx| w.click("editor-select-desktopSshProfileId", cx));
+                step(&|w, cx| w.click(("dropdown-option", 1usize), cx));
+            }
+        }
         if advanced {
             step(&|w, cx| w.click("editor-section-advanced", cx));
             if state != "pin" {
@@ -241,6 +252,17 @@ pub(crate) fn capture(
                 "undo" => assert_eq!(e.form["password"], ""),
                 "otp" => assert_eq!(e.form.get("otpSecret"), Some(&Value::Null)),
                 "reveal" => assert_eq!(e.form["password"], "example-only"),
+                "proxy" | "forward" => {
+                    assert_eq!(e.section, "network");
+                    assert_eq!(
+                        w.try_find("editor-select-proxyMode").is_some(),
+                        state == "proxy"
+                    );
+                    if state == "forward" {
+                        assert_eq!(e.form["desktopSshProfileId"], "example-jump");
+                        assert_eq!(e.form["proxy"]["type"], "none");
+                    }
+                }
                 "clipboard" => assert_eq!(e.form["desktopClipboard"], true),
                 "prompt" => assert_eq!(e.form["rdpPromptForLogin"], true),
                 "tls" | "nla" => assert_eq!(super::super::options::rdp_mode(&e.form), state),

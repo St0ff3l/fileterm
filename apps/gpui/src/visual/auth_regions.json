@@ -22,6 +22,8 @@
     "auth-rdp-tls",
     "auth-vnc",
     "auth-vnc-clipboard",
+    "auth-vnc-proxy",
+    "auth-vnc-forward",
     "auth-telnet",
     "auth-serial",
     "auth-serial-scanning",
@@ -116,7 +118,9 @@
       "serialNumber": "TEST-2"
     }
   ],
+  "jump": { "id": "example-jump", "type": "ssh", "name": "Gateway", "host": "gateway.example.org", "port": 22 },
   "overrides": {
+    "proxy": { "proxy": { "type": "socks5", "host": "localhost", "port": 1080 } },
     "parity": {
       "parity": "mark"
     },
