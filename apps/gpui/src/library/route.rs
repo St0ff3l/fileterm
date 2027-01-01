@@ -47,6 +47,7 @@ pub(super) use saved::Saved;
 struct Route {
     section: usize,
     probe: Option<String>,
+    probe_target: Text,
     ssh_only: bool,
     zh: bool,
     id: Option<String>,
@@ -58,6 +59,7 @@ struct Route {
     username: Text,
     secret: Text,
     saved: bool,
+    saved_proxy_identity: Option<(String, String, u16, String)>,
     clear_secret: bool,
     script_url: Text,
     timeout: Text,
@@ -209,6 +211,16 @@ impl Route {
             }
         }
         let saved = source["hasPassword"] == true || source["hasToken"] == true;
+        let saved_proxy_identity = (!tunnel && source["hasPassword"] == true)
+            .then(|| {
+                Some((
+                    field(source, "type").to_owned(),
+                    field(source, "host").to_owned(),
+                    u16::try_from(source["port"].as_u64()?).ok()?,
+                    field(source, "username").to_owned(),
+                ))
+            })
+            .flatten();
         let name = text(source, "name", "", w, cx);
         let username = text(source, "username", "", w, cx);
         let optional = tr(
@@ -255,6 +267,13 @@ impl Route {
         Self {
             section: 0,
             probe: None,
+            probe_target: cx.new(|cx| {
+                InputState::new(w, cx).placeholder(tr(
+                    zh,
+                    "目标主机与端口（例如 example.com:443）",
+                    "Target host and port (e.g. example.com:443)",
+                ))
+            }),
             ssh_only,
             zh,
             tunnel,
@@ -266,6 +285,7 @@ impl Route {
             username,
             secret: cx.new(|cx| InputState::new(w, cx).masked(true).placeholder(hint)),
             saved,
+            saved_proxy_identity,
             clear_secret: false,
             script_url: text(source, "scriptUrl", "", w, cx),
             timeout: text(source, "timeoutSeconds", "30", w, cx),
@@ -281,6 +301,39 @@ impl Route {
             error: None,
             saving: false,
         }
+    }
+
+    fn probe_input(
+        &self,
+        cx: &App,
+    ) -> Result<fileterm_lib::services::proxies::TestProxyInput, &'static str> {
+        let host = value(&self.host, cx);
+        if host.is_empty() {
+            return Err(tr(self.zh, "请输入代理地址。", "Enter a proxy address."));
+        }
+        let username = value(&self.username, cx);
+        let password = self.secret.read(cx).value().to_string();
+        let target = value(&self.probe_target, cx);
+        let kind = selected(&self.kind, cx);
+        let port = port(&value(&self.port, cx), self.zh)?;
+        let use_saved = self.id.is_some()
+            && !self.clear_secret
+            && password.is_empty()
+            && self.saved_proxy_identity.as_ref().is_some_and(|identity| {
+                identity.0 == kind
+                    && identity.1 == host
+                    && identity.2 == port
+                    && identity.3 == username
+            });
+        Ok(fileterm_lib::services::proxies::TestProxyInput {
+            id: use_saved.then(|| self.id.clone()).flatten(),
+            proxy_type: Some(kind.into()),
+            host: Some(host),
+            port: Some(port),
+            username: (use_saved || !username.is_empty()).then_some(username),
+            password: (!password.is_empty()).then_some(password),
+            target: (!target.is_empty()).then_some(target),
+        })
     }
 
     fn draft(&self, cx: &App) -> Result<Draft, &'static str> {
@@ -533,6 +586,87 @@ mod tests {
     use super::*;
     use crate::Page;
     use gpui_kit::test::TestWindowExt;
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    #[ignore = "renders the proxy test target with Metal"]
+    fn proxy_target_region_preview() {
+        use crate::visual::region_previews::{capture, render_regions};
+        render_regions(Some(|app, view, dir| {
+            let main = app.update(|cx| view.read(cx).main_window);
+            app.update_window(main, |_, w, cx| {
+                view.update(cx, |ws, cx| {
+                    ws.edit_route(false, &json!({"type":"socks5"}), w, cx)
+                });
+            })
+            .unwrap();
+            app.run_until_parked();
+            let child = app.update(|cx| {
+                view.read(cx)
+                    .forms
+                    .iter()
+                    .find(|form| form.kind == "proxy-form")
+                    .unwrap()
+                    .handle
+                    .unwrap()
+            });
+            app.simulate_window_scale_factor_change(child, 1.25);
+            app.update_window(child, |_, w, cx| {
+                w.render_frame(cx);
+                w.click(("route-page", 2usize), cx);
+                w.render_frame(cx);
+                assert!(w.find("proxy-test-target").bounds().size.width > gpui_kit::px(300.));
+                w.click("proxy-test-target", cx);
+                w.input("example.test:443", cx);
+                capture(dir, "proxy-test-target", w, cx);
+            })
+            .unwrap();
+        }));
+    }
+
+    #[gpui_kit::test]
+    fn proxy_probe_passes_target_and_current_credentials(cx: &mut gpui_kit::TestAppContext) {
+        let (workspace, cx, root) = crate::visual::open_workspace(cx);
+        cx.update(|w, cx| {
+            let proxy = json!({"name":"Demo","type":"socks5","host":"proxy.test","port":1080,"username":"user"});
+            let form = workspace.update(cx, |ws, cx| cx.new(|cx| Route::new(ws, false, &proxy, w, cx)));
+            form.update(cx, |route, cx| {
+                route.probe_target.update(cx, |input, cx| input.set_value(" [::1]:443 ", w, cx));
+                route.secret.update(cx, |input, cx| input.set_value(" pass ", w, cx));
+            });
+            let input = form.read(cx).probe_input(cx).unwrap();
+            assert_eq!(input.target.as_deref(), Some("[::1]:443"));
+            assert_eq!(input.username.as_deref(), Some("user"));
+            assert_eq!(input.password.as_deref(), Some(" pass "));
+        });
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[gpui_kit::test]
+    fn saved_proxy_probe_reuses_secret_only_for_the_original_endpoint(
+        cx: &mut gpui_kit::TestAppContext,
+    ) {
+        let (workspace, cx, root) = crate::visual::open_workspace(cx);
+        cx.update(|w, cx| {
+            let proxy = json!({"id":"p","name":"Demo","type":"socks5","host":"proxy.test","port":1080,"username":"user","hasPassword":true});
+            let form = workspace.update(cx, |ws, cx| cx.new(|cx| Route::new(ws, false, &proxy, w, cx)));
+            let input = form.read(cx).probe_input(cx).unwrap();
+            assert_eq!(input.id.as_deref(), Some("p"));
+            form.update(cx, |route, cx| route.host.update(cx, |input, cx| input.set_value("other.test", w, cx)));
+            assert!(form.read(cx).probe_input(cx).unwrap().id.is_none());
+            form.update(cx, |route, cx| {
+                route.host.update(cx, |input, cx| input.set_value("proxy.test", w, cx));
+                route.secret.update(cx, |input, cx| input.set_value("replacement", w, cx));
+            });
+            assert!(form.read(cx).probe_input(cx).unwrap().id.is_none());
+            form.update(cx, |route, cx| {
+                route.secret.update(cx, |input, cx| input.set_value("", w, cx));
+                route.clear_secret = true;
+            });
+            assert!(form.read(cx).probe_input(cx).unwrap().id.is_none());
+        });
+        std::fs::remove_dir_all(root).unwrap();
+    }
 
     #[gpui_kit::test]
     fn edits_keep_secrets_and_existing_forward_ids(cx: &mut gpui_kit::TestAppContext) {

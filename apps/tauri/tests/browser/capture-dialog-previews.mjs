@@ -188,6 +188,7 @@ const captureTargets = {
   'bookmarks-saved': '.path-bookmarks-dialog',
   'runtime-tunnel': '.ssh-tunnel-dialog',
   'proxy-profile': '.proxy-edit-modal',
+  'proxy-test-target': '.proxy-edit-modal',
   'tunnel-profile': '.tunnel-edit-modal',
   'command-editor': '.command-dialog',
   'batch-command': '.server-command-batch-dialog',

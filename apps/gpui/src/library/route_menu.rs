@@ -128,6 +128,7 @@ impl Workspace {
             port: None,
             username: None,
             password: None,
+            target: None,
         };
         let request = Rc::new(());
         let id = id.to_owned();

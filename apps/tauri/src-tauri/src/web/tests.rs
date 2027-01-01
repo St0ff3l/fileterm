@@ -839,3 +839,64 @@ async fn history_compare_and_set_rpc_preserves_newer_entries() {
             .unwrap();
     assert_eq!(body["data"], json!([{"command":"first", "createdAt":1}]));
 }
+
+#[tokio::test]
+async fn proxy_test_rpc_connects_to_the_requested_target() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let temp = TempDirGuard::new("fileterm-web-proxy-target");
+    let router = build_router(test_state(&temp));
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let proxy = tokio::spawn(async move {
+        let (mut socket, _) = listener.accept().await.unwrap();
+        let mut data = Vec::new();
+        let mut buffer = [0u8; 256];
+        loop {
+            let count =
+                tokio::time::timeout(std::time::Duration::from_secs(3), socket.read(&mut buffer))
+                    .await
+                    .unwrap()
+                    .unwrap();
+            if count == 0 {
+                break;
+            }
+            data.extend_from_slice(&buffer[..count]);
+            if data.windows(4).any(|window| window == b"\r\n\r\n") {
+                break;
+            }
+        }
+        socket
+            .write_all(b"HTTP/1.1 200 Connection Established\r\n\r\n")
+            .await
+            .unwrap();
+        String::from_utf8_lossy(&data).to_string()
+    });
+    let request = Request::builder()
+        .method("POST")
+        .uri("/api/rpc")
+        .header(HOST, "127.0.0.1:18420")
+        .header(ORIGIN, "http://127.0.0.1:18420")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            serde_json::to_vec(
+                &json!({"command":"app_test_proxy_profile", "args":{"input":{
+                    "type":"http", "host":"127.0.0.1", "port":port, "target":"example.test:443"
+                }}}),
+            )
+            .unwrap(),
+        ))
+        .unwrap();
+    let response = router.oneshot(request).await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let body: Value = serde_json::from_slice(
+        &axum::body::to_bytes(response.into_body(), 4096)
+            .await
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(body["data"]["success"], true);
+    assert!(proxy
+        .await
+        .unwrap()
+        .starts_with("CONNECT example.test:443 HTTP/1.1\r\n"));
+}

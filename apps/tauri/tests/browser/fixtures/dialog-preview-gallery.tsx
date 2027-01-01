@@ -536,15 +536,20 @@ function renderContent(id, theme) {
       </div>
     )
   if (id === 'runtime-tunnel') return <SshTunnelPanel tabId="preview-tab" />
-  if (id === 'proxy-profile' || id === 'proxy-standalone')
+  if (id === 'proxy-profile' || id === 'proxy-standalone' || id === 'proxy-test-target')
     return (
       <ProxyEditDialog
+        key={id === 'proxy-test-target' ? (window.__previewProxy?.id ?? 'new') : id}
+        initialProxy={id === 'proxy-test-target' ? window.__previewProxy : undefined}
         isOpen
         isSubmitting={false}
         standalone={id === 'proxy-standalone'}
         onClose={noop}
         onSave={asyncNoop}
-        onTest={async () => ({ success: true })}
+        onTest={async (input) => {
+          window.__previewProxyTest = input
+          return { success: true, latencyMs: 12 }
+        }}
       />
     )
   if (id === 'tunnel-profile' || id === 'tunnel-standalone')

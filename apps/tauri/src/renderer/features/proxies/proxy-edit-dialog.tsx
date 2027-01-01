@@ -2,7 +2,12 @@ import { InlineNotice } from '../../components/common/inline-notice/inline-notic
 import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import { useEffect, useState, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
-import type { CreateProxyProfileInput, ProxyProfile, UpdateProxyProfileInput } from '@fileterm/core'
+import type {
+  CreateProxyProfileInput,
+  ProxyProfile,
+  TestProxyProfileInput,
+  UpdateProxyProfileInput
+} from '@fileterm/core'
 import { AppIcon } from '../common/app-icon'
 import { CloseButton } from '../common/close-button'
 import { DropdownSelect } from '../common/dropdown-select'
@@ -27,7 +32,7 @@ export function ProxyEditDialog({
   standalone?: boolean
   onClose(): void
   onSave(input: CreateProxyProfileInput | UpdateProxyProfileInput): Promise<void>
-  onTest(input: CreateProxyProfileInput): Promise<{ success: boolean; latencyMs?: number; error?: string }>
+  onTest(input: TestProxyProfileInput): Promise<{ success: boolean; latencyMs?: number; error?: string }>
 }) {
   const isEdit = Boolean(initialProxy?.id)
   const [activeSection, setActiveSection] = useState<'general' | 'connections' | 'test'>('general')
@@ -79,13 +84,24 @@ export function ProxyEditDialog({
     setTestResult(null)
     setErrorMessage(null)
     try {
+      const savedCredentials = Boolean(
+        initialProxy?.id &&
+        initialProxy.hasPassword &&
+        !password &&
+        initialProxy.type === proxyType &&
+        initialProxy.host.trim() === trimmedHost &&
+        initialProxy.port === numericPort &&
+        (initialProxy.username ?? '').trim() === username.trim()
+      )
       const res = await onTest({
+        id: savedCredentials ? initialProxy?.id : undefined,
         name: name.trim() || 'Test Proxy',
         type: proxyType,
         host: trimmedHost,
         port: numericPort,
-        username: username.trim() || undefined,
-        password: password || undefined
+        username: savedCredentials ? username.trim() : username.trim() || undefined,
+        password: password || undefined,
+        target: testTarget.trim() || undefined
       })
       setTestResult(res)
     } catch (err) {
@@ -339,9 +355,7 @@ export function ProxyEditDialog({
                         onChange={(e) => setTestTarget(e.target.value)}
                       />
                     </label>
-                    <div className="span-2 ssh-field-hint">
-                      默认直接测试代理服务器握手响应；亦可输入指定探测目标主机与端口。
-                    </div>
+                    <div className="span-2 ssh-field-hint">{t.proxyTestTargetDescription}</div>
 
                     <div className="span-2 proxy-test-result-wrapper">
                       {isTesting ? (

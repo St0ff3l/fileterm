@@ -5,6 +5,8 @@
 
 mod session;
 
+pub(crate) use session::{probe_proxy_target, validate_proxy_credentials};
+
 pub(crate) const SFTP_PATH_NOT_FOUND: &str = "SFTP path not found (no such file)";
 
 #[cfg(feature = "desktop-tools")]

@@ -2,7 +2,7 @@ use super::*;
 use crate::editor::fields::{field as labeled, group, row};
 use crate::ui::PanelButton as _;
 use crate::ui::{confirm::dialog_button, text as font};
-use gpui_kit::{FontWeight, WeakEntity, component::button::ButtonVariant};
+use gpui_kit::{FontWeight, TestSupportExt, WeakEntity, component::button::ButtonVariant};
 
 pub(super) fn test_button(
     form: Entity<Route>,
@@ -30,20 +30,13 @@ pub(super) fn test_button(
                 route.probe = None;
                 route.error = None;
                 cx.notify();
-                let port = match port(&value(&route.port, cx), route.zh) {
-                    Ok(n) => n,
-                    Err(e) => {
-                        route.error = Some(e.into());
+                let input = match route.probe_input(cx) {
+                    Ok(input) => input,
+                    Err(error) => {
+                        route.section = 0;
+                        route.error = Some(error.into());
                         return;
                     }
-                };
-                let input = fileterm_lib::services::proxies::TestProxyInput {
-                    id: None,
-                    proxy_type: Some(selected(&route.kind, cx).into()),
-                    host: Some(value(&route.host, cx)),
-                    port: Some(port),
-                    username: None,
-                    password: None,
                 };
                 let store = &ws.read(cx).store;
                 let job = store
@@ -180,6 +173,8 @@ impl Render for Route {
                         value(&self.host, cx),
                         value(&self.port, cx)
                     ))
+                    .child(labeled(tr(zh, "测试目标", "Test target")).child(div().id("proxy-test-target").test_support().flex_1().min_w_0().child(input(tr(zh, "测试目标", "Test target"), &self.probe_target))))
+                    .child(div().text_size(font(12.)).text_color(p.muted).child(tr(zh, "留空测试代理服务器连通性；输入目标时经代理连接指定地址。", "Leave empty to test proxy reachability; enter a target to connect through the proxy.")))
                     .when(busy, |d| {
                         d.child(feedback(p.info).child(tr(zh, "测试中…", "Testing…")))
                     })

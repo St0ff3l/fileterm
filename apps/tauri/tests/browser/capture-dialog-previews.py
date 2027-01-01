@@ -597,6 +597,9 @@ with sync_playwright() as playwright:
                 page.evaluate("async () => { await document.fonts.ready; return true; }")
                 page.wait_for_timeout(100)
 
+                if case_id == "proxy-test-target":
+                    page.locator(".proxy-edit-modal .ssh-modal-nav button").nth(2).click()
+                    page.locator(".proxy-edit-modal input[placeholder*='github.com']").fill("example.test:443")
                 if case_id == "desktop-rdp-settings-graphics":
                     page.locator(".remote-desktop-display-controls .dropdown-select-trigger").nth(1).click()
                     page.locator("[role=menu]").wait_for()
@@ -1722,6 +1725,26 @@ with sync_playwright() as playwright:
                     page.screenshot(path=str(image_path), animations="disabled")
                 else:
                     locator.screenshot(path=str(image_path), animations="disabled")
+                if case_id == "proxy-test-target":
+                    page.locator(".proxy-edit-modal button.flat-button[aria-busy]").click()
+                    page.wait_for_function("window.__previewProxyTest?.target === 'example.test:443'")
+                    page.locator(".proxy-result-detail").wait_for()
+                    page.evaluate("""([mode, shape]) => {
+                      window.__previewProxy = {id:'saved', name:'Saved', type:'socks5', host:'proxy.test', port:1080, username:'user', hasPassword:true};
+                      window.__previewProxyTest = null;
+                      window.renderPreview('proxy-test-target', mode, shape);
+                    }""", [mode, shape])
+                    page.locator(".proxy-edit-modal .ssh-modal-nav button").nth(2).click()
+                    page.locator(".proxy-edit-modal input[placeholder*='github.com']").fill("example.test:443")
+                    page.locator(".proxy-edit-modal button.flat-button[aria-busy]").click()
+                    page.wait_for_function("window.__previewProxyTest?.id === 'saved'")
+                    assert page.evaluate("window.__previewProxyTest.username") == "user"
+                    page.locator(".proxy-edit-modal .ssh-modal-nav button").first.click()
+                    page.locator(".proxy-edit-modal .ssh-grid-general input").nth(1).fill("changed.test")
+                    page.locator(".proxy-edit-modal .ssh-modal-nav button").nth(2).click()
+                    page.locator(".proxy-edit-modal button.flat-button[aria-busy]").click()
+                    page.wait_for_function("window.__previewProxyTest?.host === 'changed.test'")
+                    assert page.evaluate("window.__previewProxyTest.id == null")
                 if case_id == "session-temporary":
                     page.evaluate("""() => {
                       window.__previewHistory = [{command:'另一窗口的命令', createdAt:1}];

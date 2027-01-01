@@ -6,11 +6,12 @@ use std::time::Instant;
 use crate::runtime::AppHandle;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 use tokio::time::{timeout, Duration};
 
 use crate::AppError;
+
+mod probe;
 
 const PROXY_CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 
@@ -53,6 +54,7 @@ pub struct TestProxyInput {
     pub port: Option<u16>,
     pub username: Option<String>,
     pub password: Option<String>,
+    pub target: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, PartialEq, Eq)]
@@ -291,36 +293,148 @@ pub fn delete(app: &AppHandle, proxy_id: &str) -> Result<(), AppError> {
     Ok(())
 }
 
+fn parse_probe_target(input: &str) -> Result<(&str, u16), AppError> {
+    let text = input.trim();
+    let invalid = || AppError::Command("测试目标须为主机:端口，IPv6 请使用 [地址]:端口".into());
+    let (host, port) = if let Some(rest) = text.strip_prefix('[') {
+        let (host, rest) = rest.split_once(']').ok_or_else(invalid)?;
+        host.parse::<std::net::Ipv6Addr>().map_err(|_| invalid())?;
+        (host, rest.strip_prefix(':').ok_or_else(invalid)?)
+    } else {
+        let (host, port) = text.rsplit_once(':').ok_or_else(invalid)?;
+        if host.contains(':') {
+            return Err(invalid());
+        }
+        (host, port)
+    };
+    if host.is_empty()
+        || host.len() > 255
+        || host.chars().any(|c| {
+            c.is_whitespace() || c.is_control() || matches!(c, '/' | '?' | '#' | '@' | '[' | ']')
+        })
+    {
+        return Err(invalid());
+    }
+    let port = port
+        .parse::<u16>()
+        .ok()
+        .filter(|port| *port > 0)
+        .ok_or_else(invalid)?;
+    Ok((host, port))
+}
+
 pub async fn test_proxy(
     app: &AppHandle,
     input: TestProxyInput,
 ) -> Result<ProxyTestResult, AppError> {
-    let (proxy_type, host, port) = if let Some(id) = input.id.filter(|s| !s.trim().is_empty()) {
-        let paths = ProxyPaths::for_app(app)?;
-        let proxies = read_proxies(&paths)?;
-        let stored = proxies
-            .into_iter()
-            .find(|p| p.id == id)
-            .ok_or_else(|| AppError::Command("找不到指定的代理配置".to_string()))?;
-        (stored.proxy_type, stored.host, stored.port)
-    } else {
-        let pt = input
-            .proxy_type
-            .filter(|s| !s.trim().is_empty())
-            .unwrap_or_else(|| "socks5".to_string());
-        let h = input
-            .host
-            .filter(|s| !s.trim().is_empty())
-            .ok_or_else(|| AppError::Command("请填写代理主机地址".to_string()))?;
-        let p = input
-            .port
-            .filter(|&p| p > 0)
-            .ok_or_else(|| AppError::Command("请填写有效的代理端口".to_string()))?;
-        (pt, h, p)
-    };
+    let target = input
+        .target
+        .as_deref()
+        .map(str::trim)
+        .filter(|target| !target.is_empty())
+        .map(parse_probe_target)
+        .transpose()?;
+    let (proxy_type, host, port, username, password) =
+        if let Some(id) = input.id.filter(|s| !s.trim().is_empty()) {
+            let paths = ProxyPaths::for_app(app)?;
+            let proxies = read_proxies(&paths)?;
+            let stored = proxies
+                .into_iter()
+                .find(|p| p.id == id)
+                .ok_or_else(|| AppError::Command("找不到指定的代理配置".to_string()))?;
+            let username = stored.username.unwrap_or_default();
+            if input
+                .proxy_type
+                .as_ref()
+                .is_some_and(|value| value != &stored.proxy_type)
+                || input
+                    .host
+                    .as_ref()
+                    .is_some_and(|value| value != &stored.host)
+                || input.port.is_some_and(|value| value != stored.port)
+                || input
+                    .username
+                    .as_ref()
+                    .is_some_and(|value| value != &username)
+            {
+                return Err(AppError::Command(
+                    "代理配置已更改，请重新打开后再测试".into(),
+                ));
+            }
+            let password =
+                if !username.is_empty() && (target.is_some() || stored.proxy_type == "socks5") {
+                    get_secret_internal(&paths.storage_root, &id)?.unwrap_or_default()
+                } else {
+                    String::new()
+                };
+            (
+                stored.proxy_type,
+                stored.host,
+                stored.port,
+                username,
+                password,
+            )
+        } else {
+            let pt = input
+                .proxy_type
+                .filter(|s| !s.trim().is_empty())
+                .unwrap_or_else(|| "socks5".to_string());
+            let h = input
+                .host
+                .filter(|s| !s.trim().is_empty())
+                .ok_or_else(|| AppError::Command("请填写代理主机地址".to_string()))?;
+            let p = input
+                .port
+                .filter(|&p| p > 0)
+                .ok_or_else(|| AppError::Command("请填写有效的代理端口".to_string()))?;
+            (
+                pt,
+                h,
+                p,
+                input.username.unwrap_or_default(),
+                input.password.unwrap_or_default(),
+            )
+        };
+    if !matches!(proxy_type.as_str(), "socks5" | "http") {
+        return Err(AppError::Command("不支持的代理类型".into()));
+    }
 
     let start = Instant::now();
-    let addr = format!("{}:{}", host, port);
+    if let Some((target_host, target_port)) = target {
+        let profile = serde_json::json!({"proxy": {
+            "type": proxy_type, "host": host, "port": port,
+            "username": username, "password": password
+        }});
+        return Ok(
+            match timeout(
+                PROXY_CONNECT_TIMEOUT * 3,
+                crate::sessions::ssh::probe_proxy_target(&profile, target_host, target_port),
+            )
+            .await
+            {
+                Ok(Ok(())) => ProxyTestResult {
+                    success: true,
+                    latency_ms: Some(start.elapsed().as_millis() as u64),
+                    error: None,
+                },
+                Ok(Err(error)) => ProxyTestResult {
+                    success: false,
+                    latency_ms: None,
+                    error: Some(error),
+                },
+                Err(_) => ProxyTestResult {
+                    success: false,
+                    latency_ms: None,
+                    error: Some("代理目标连接超时".into()),
+                },
+            },
+        );
+    }
+    let addr = if host.contains(':') && !host.starts_with('[') {
+        format!("[{host}]:{port}")
+    } else {
+        format!("{host}:{port}")
+    };
 
     let connect_result = timeout(PROXY_CONNECT_TIMEOUT, TcpStream::connect(&addr)).await;
     let mut stream = match connect_result {
@@ -344,49 +458,19 @@ pub async fn test_proxy(
         }
     };
 
-    let latency = start.elapsed().as_millis() as u64;
-
     if proxy_type == "socks5" {
-        // SOCKS5 握手测试: 发送 [VER 0x05, NMETHODS 1, METHOD 0x00 (NO AUTH)]
-        let greeting = [0x05, 0x01, 0x00];
-        if let Err(err) = timeout(Duration::from_secs(3), stream.write_all(&greeting)).await {
+        if let Err(error) = probe::socks5(&mut stream, &username, &password).await {
             return Ok(ProxyTestResult {
                 success: false,
                 latency_ms: None,
-                error: Some(format!("SOCKS5 握手写入失败: {err}")),
+                error: Some(error),
             });
-        }
-        let mut response = [0u8; 2];
-        match timeout(Duration::from_secs(3), stream.read_exact(&mut response)).await {
-            Ok(Ok(_)) => {
-                if response[0] != 0x05 {
-                    return Ok(ProxyTestResult {
-                        success: false,
-                        latency_ms: None,
-                        error: Some("目标端口响应但不是 SOCKS5 代理".to_string()),
-                    });
-                }
-            }
-            Ok(Err(err)) => {
-                return Ok(ProxyTestResult {
-                    success: false,
-                    latency_ms: None,
-                    error: Some(format!("SOCKS5 握手读取失败: {err}")),
-                });
-            }
-            Err(_) => {
-                return Ok(ProxyTestResult {
-                    success: false,
-                    latency_ms: None,
-                    error: Some("SOCKS5 握手读取超时".to_string()),
-                });
-            }
         }
     }
 
     Ok(ProxyTestResult {
         success: true,
-        latency_ms: Some(latency),
+        latency_ms: Some(start.elapsed().as_millis() as u64),
         error: None,
     })
 }

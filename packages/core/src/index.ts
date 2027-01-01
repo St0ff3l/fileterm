@@ -192,6 +192,8 @@ export interface CreateProxyProfileInput {
   password?: string
 }
 
+export type TestProxyProfileInput = ((CreateProxyProfileInput & { id?: string }) | { id: string }) & { target?: string }
+
 export interface UpdateProxyProfileInput {
   id: string
   name?: string
@@ -3334,9 +3336,7 @@ export interface FileTermDesktopApi {
   listProxyProfiles(): Promise<ProxyProfile[]>
   saveProxyProfile(input: CreateProxyProfileInput | UpdateProxyProfileInput): Promise<ProxyProfile>
   deleteProxyProfile(id: string): Promise<void>
-  testProxyProfile(
-    input: CreateProxyProfileInput | { id: string }
-  ): Promise<{ success: boolean; latencyMs?: number; error?: string }>
+  testProxyProfile(input: TestProxyProfileInput): Promise<{ success: boolean; latencyMs?: number; error?: string }>
   openProxyFormWindow?(mode: 'create' | 'edit', profileId?: string, proxyType?: 'socks5' | 'http'): Promise<void>
   onProxiesChanged?(listener: () => void): () => void
   listTunnelProfiles(): Promise<TunnelProfile[]>

@@ -2,6 +2,8 @@
 
 ## 2027-01-02 深层入口复核
 
+第 96 批跟踪代理编辑器测试目标。核对 Tauri、GPUI、Web 到共享服务的参数、握手和目标连接，使用本地模拟代理验证，再补双端预览与未验证项。
+
 第 95 批完成[Tauri/Web 与 GPUI 命令历史条件写入](../../quality/gpui-parity/command-history-concurrency.md#第-95-批--tauri-与-web)，补齐并发冲突、失败反馈和双端预览。
 
 ## 2027-01-01 深层入口复核

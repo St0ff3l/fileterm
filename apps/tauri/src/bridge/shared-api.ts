@@ -79,6 +79,7 @@ import type {
   LocalInputRequest,
   SummarizeAiConversationTitleInput,
   TerminalCommandHistoryEntry,
+  TestProxyProfileInput,
   TerminalStatePayload,
   TestAiProviderInput,
   TopologyTcpProbeResult,
@@ -371,7 +372,7 @@ export function createSharedDesktopApi(
     saveProxyProfile: (input: CreateProxyProfileInput | UpdateProxyProfileInput) =>
       invoke<ProxyProfile>('app_save_proxy_profile', { input }),
     deleteProxyProfile: (id: string) => invoke<void>('app_delete_proxy_profile', { id }),
-    testProxyProfile: (input: CreateProxyProfileInput | { id: string }) =>
+    testProxyProfile: (input: TestProxyProfileInput) =>
       invoke<{ success: boolean; latencyMs?: number; error?: string }>('app_test_proxy_profile', { input }),
     onProxiesChanged: (listener: () => void) => subscribe('proxies:changed', listener),
     listTunnelProfiles: () => invoke<TunnelProfile[]>('app_list_tunnel_profiles'),

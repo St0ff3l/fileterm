@@ -540,6 +540,26 @@
     }
   },
   {
+    "id": "proxy-test-target",
+    "title": "代理配置 · 测试目标",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".proxy-edit-modal",
+    "x": 150,
+    "y": 110,
+    "width": 900,
+    "height": 680,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
     "id": "rename-file",
     "title": "重命名",
     "variant": "dark",
@@ -1300,6 +1320,26 @@
     }
   },
   {
+    "id": "proxy-test-target",
+    "title": "代理配置 · 测试目标",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".proxy-edit-modal",
+    "x": 150,
+    "y": 110,
+    "width": 900,
+    "height": 680,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
     "id": "rename-file",
     "title": "重命名",
     "variant": "dark",
@@ -2060,6 +2100,26 @@
     }
   },
   {
+    "id": "proxy-test-target",
+    "title": "代理配置 · 测试目标",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".proxy-edit-modal",
+    "x": 170,
+    "y": 110,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
     "id": "rename-file",
     "title": "重命名",
     "variant": "light",
@@ -2814,6 +2874,26 @@
     "headerBackground": "rgb(255, 255, 255)",
     "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
     "titleColor": "rgb(24, 24, 27)",
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "proxy-test-target",
+    "title": "代理配置 · 测试目标",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".proxy-edit-modal",
+    "x": 170,
+    "y": 110,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
     "viewport": {
       "width": 1200,
       "height": 900

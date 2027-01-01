@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
-import type { CreateProxyProfileInput, ProxyProfile, UpdateProxyProfileInput } from '@fileterm/core'
+import type {
+  CreateProxyProfileInput,
+  ProxyProfile,
+  TestProxyProfileInput,
+  UpdateProxyProfileInput
+} from '@fileterm/core'
 
 export function useProxyLibrary() {
   const desktopApi = window.fileterm
@@ -69,7 +74,7 @@ export function useProxyLibrary() {
   )
 
   const testProxy = useCallback(
-    async (input: CreateProxyProfileInput | { id: string }) => {
+    async (input: TestProxyProfileInput) => {
       if (!desktopApi) throw new Error('Desktop API unavailable')
       try {
         return await desktopApi.testProxyProfile(input)
