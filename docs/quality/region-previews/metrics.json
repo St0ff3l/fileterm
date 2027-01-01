@@ -35582,5 +35582,325 @@
       "width": 1200,
       "height": 800
     }
+  },
+  {
+    "id": "file-editor-find",
+    "title": "文件编辑器 · 查找匹配",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".file-editor-window",
+    "x": 0,
+    "y": 0,
+    "width": 1200,
+    "height": 800,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 800
+    }
+  },
+  {
+    "id": "file-editor-find-invalid",
+    "title": "文件编辑器 · 无效正则表达式",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".file-editor-window",
+    "x": 0,
+    "y": 0,
+    "width": 1200,
+    "height": 800,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 800
+    }
+  },
+  {
+    "id": "file-editor-find-missing",
+    "title": "文件编辑器 · 查找无结果",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".file-editor-window",
+    "x": 0,
+    "y": 0,
+    "width": 1200,
+    "height": 800,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 800
+    }
+  },
+  {
+    "id": "file-editor-find-replace",
+    "title": "文件编辑器 · 替换面板",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".file-editor-window",
+    "x": 0,
+    "y": 0,
+    "width": 1200,
+    "height": 800,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 800
+    }
+  },
+  {
+    "id": "file-editor-find",
+    "title": "文件编辑器 · 查找匹配",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".file-editor-window",
+    "x": 0,
+    "y": 0,
+    "width": 1200,
+    "height": 800,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 800
+    }
+  },
+  {
+    "id": "file-editor-find-invalid",
+    "title": "文件编辑器 · 无效正则表达式",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".file-editor-window",
+    "x": 0,
+    "y": 0,
+    "width": 1200,
+    "height": 800,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 800
+    }
+  },
+  {
+    "id": "file-editor-find-missing",
+    "title": "文件编辑器 · 查找无结果",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".file-editor-window",
+    "x": 0,
+    "y": 0,
+    "width": 1200,
+    "height": 800,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 800
+    }
+  },
+  {
+    "id": "file-editor-find-replace",
+    "title": "文件编辑器 · 替换面板",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".file-editor-window",
+    "x": 0,
+    "y": 0,
+    "width": 1200,
+    "height": 800,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 800
+    }
+  },
+  {
+    "id": "file-editor-find",
+    "title": "文件编辑器 · 查找匹配",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".file-editor-window",
+    "x": 0,
+    "y": 0,
+    "width": 1200,
+    "height": 800,
+    "background": "rgb(240, 240, 242)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 800
+    }
+  },
+  {
+    "id": "file-editor-find-invalid",
+    "title": "文件编辑器 · 无效正则表达式",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".file-editor-window",
+    "x": 0,
+    "y": 0,
+    "width": 1200,
+    "height": 800,
+    "background": "rgb(240, 240, 242)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 800
+    }
+  },
+  {
+    "id": "file-editor-find-missing",
+    "title": "文件编辑器 · 查找无结果",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".file-editor-window",
+    "x": 0,
+    "y": 0,
+    "width": 1200,
+    "height": 800,
+    "background": "rgb(240, 240, 242)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 800
+    }
+  },
+  {
+    "id": "file-editor-find-replace",
+    "title": "文件编辑器 · 替换面板",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".file-editor-window",
+    "x": 0,
+    "y": 0,
+    "width": 1200,
+    "height": 800,
+    "background": "rgb(240, 240, 242)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 800
+    }
+  },
+  {
+    "id": "file-editor-find",
+    "title": "文件编辑器 · 查找匹配",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".file-editor-window",
+    "x": 0,
+    "y": 0,
+    "width": 1200,
+    "height": 800,
+    "background": "rgb(240, 240, 242)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 800
+    }
+  },
+  {
+    "id": "file-editor-find-invalid",
+    "title": "文件编辑器 · 无效正则表达式",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".file-editor-window",
+    "x": 0,
+    "y": 0,
+    "width": 1200,
+    "height": 800,
+    "background": "rgb(240, 240, 242)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 800
+    }
+  },
+  {
+    "id": "file-editor-find-missing",
+    "title": "文件编辑器 · 查找无结果",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".file-editor-window",
+    "x": 0,
+    "y": 0,
+    "width": 1200,
+    "height": 800,
+    "background": "rgb(240, 240, 242)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 800
+    }
+  },
+  {
+    "id": "file-editor-find-replace",
+    "title": "文件编辑器 · 替换面板",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".file-editor-window",
+    "x": 0,
+    "y": 0,
+    "width": 1200,
+    "height": 800,
+    "background": "rgb(240, 240, 242)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 800
+    }
   }
 ]

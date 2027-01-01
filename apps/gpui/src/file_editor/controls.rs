@@ -273,6 +273,11 @@ impl Document {
         if w.has_active_dialog(cx) {
             return;
         }
+        if self.open_menu.is_none() && self.search_option(key, cx) {
+            cx.stop_propagation();
+            w.prevent_default();
+            return;
+        }
         let mut modifiers = key.modifiers;
         modifiers.shift = false;
         if (key.key == "f3" && modifiers == Modifiers::default())
@@ -281,7 +286,7 @@ impl Document {
             self.open_menu = None;
             self.input.update(cx, |input, cx| {
                 if input.search_session().query.is_empty() {
-                    input.open_search(false, cx);
+                    search::open(input, false, false, cx);
                 }
                 let found = if key.modifiers.shift {
                     input.previous_search_match(cx)
@@ -291,7 +296,7 @@ impl Document {
                 if let Some(range) = found {
                     input.set_selected_range(range, cx);
                 } else if !input.search_session().open {
-                    input.open_search(false, cx);
+                    search::open(input, false, true, cx);
                 }
             });
             cx.notify();
@@ -381,6 +386,9 @@ impl Document {
             _ => {}
         }
         self.input.update(cx, |input, cx| {
+            let keep_query = action == Replace
+                && input.search_session().open
+                && !input.focus_handle(cx).is_focused(w);
             if self.open_menu != Some("preferences") {
                 input.focus(w, cx);
             }
@@ -388,7 +396,7 @@ impl Document {
                 Undo => w.dispatch_action(Box::new(gpui_kit::component::input::Undo), cx),
                 Redo => w.dispatch_action(Box::new(gpui_kit::component::input::Redo), cx),
                 Select => input.select_all(w, cx),
-                Find | Replace => input.open_search(action == Replace, cx),
+                Find | Replace => search::open(input, action == Replace, keep_query, cx),
                 Wrap => {
                     self.wrap = !self.wrap;
                     input.set_soft_wrap(self.wrap, w, cx);

@@ -7,6 +7,7 @@ mod model;
 mod regression;
 #[cfg(all(test, target_os = "macos"))]
 pub(crate) use regression::capture_states;
+mod search;
 mod syntax;
 pub(crate) use syntax::DiffSyntax;
 mod view;

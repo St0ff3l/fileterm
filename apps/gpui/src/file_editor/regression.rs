@@ -344,6 +344,10 @@ pub(crate) fn capture_states(
         "read-options",
         "read-busy",
         "dirty",
+        "find",
+        "find-missing",
+        "find-invalid",
+        "find-replace",
         "goto",
         "goto-line",
         "goto-offset",
@@ -363,7 +367,24 @@ pub(crate) fn capture_states(
                 w.press("escape",cx);
                 w.render_frame(cx);
             }
-            if state.starts_with("goto"){w.press("ctrl-g",cx);}
+            if state.starts_with("find") {
+                doc.update(cx, |d, cx| {
+                    let action = if state == "find-replace" { Action::Replace } else { Action::Find };
+                    d.act(action, w, cx);
+                    d.input.update(cx, |input, cx| {
+                        let query = match state {
+                            "find-invalid" => "[",
+                            "find-missing" => "missing",
+                            _ => "host",
+                        };
+                        input.set_search_regex(state == "find-invalid", cx);
+                        input.set_search_query(query, true, cx);
+                    });
+                });
+            }
+            if state.starts_with("goto") {
+                w.press("ctrl-g", cx);
+            }
             if let Some(menu)=state.strip_prefix("menu-"){
                 w.click(match menu {"file"=>"file","edit"=>"edit","search"=>"search","preferences"=>"preferences","encoding"=>"file-encoding","ending"=>"file-ending",_=>"file-language"},cx);
             }
@@ -426,6 +447,16 @@ pub(crate) fn capture_states(
                 state.starts_with("menu-")
             );
             assert_eq!(w.viewport_size(), size(px(1200.), px(800.)));
+            if state.starts_with("find") {
+                let search = doc.read(cx).input.read(cx).search_session();
+                assert!(search.open);
+                assert_eq!(search.replace_mode, state == "find-replace");
+                assert_eq!(search.matcher.is_invalid(), state == "find-invalid");
+                assert_eq!(
+                    search.matcher.len(),
+                    usize::from(matches!(state, "find" | "find-replace"))
+                );
+            }
             let img = w.render_to_image().unwrap();
             assert_eq!(img.dimensions(), (1500, 1000));
             if matches!(state, "failure" | "discard") {
@@ -478,6 +509,12 @@ pub(crate) fn capture_states(
             }
             img.save(dir.join(format!("file-editor-{state}.png")))
                 .unwrap();
+            if state.starts_with("find") {
+                doc.read(cx).input.clone().update(cx, |s, cx| {
+                    s.close_search(cx);
+                    s.focus(w, cx);
+                });
+            }
             if state.starts_with("goto") {
                 w.press("escape", cx);
             }
@@ -493,4 +530,52 @@ pub(crate) fn capture_states(
         assert!(doc.read(cx).dirty(cx));
     })
     .unwrap();
+}
+
+#[gpui_kit::test]
+fn search_seeds_and_option_keys(cx: &mut gpui_kit::TestAppContext) {
+    let (ws, cx, root) = open_workspace(cx);
+    cx.update(|w, cx| {
+        ws.update(cx, |ws, cx| {
+            ws.open_file_editor(
+                None,
+                "sample.txt".into(),
+                Ok("host HOST hosts\nnext".into()),
+                w,
+                cx,
+            )
+        })
+    });
+    cx.run_until_parked();
+    child(&ws, cx, |doc, w, cx| {
+        let input = doc.read(cx).input.clone();
+        let mac = cfg!(target_os = "macos");
+        doc.update(cx, |d, cx| d.jump(0, 2, w, cx));
+        w.press(if mac { "cmd-f" } else { "ctrl-f" }, cx);
+        let count = |cx: &App| input.read(cx).search_session().matcher.len();
+        assert_eq!(input.read(cx).search_session().query, "host");
+        assert_eq!(count(cx), 3);
+        w.press(if mac { "cmd-alt-c" } else { "alt-c" }, cx);
+        assert_eq!(count(cx), 2);
+        w.press(if mac { "cmd-alt-w" } else { "alt-w" }, cx);
+        assert_eq!(count(cx), 1);
+        w.press(if mac { "cmd-alt-r" } else { "alt-r" }, cx);
+        input.update(cx, |s, cx| {
+            assert!(s.search_session().is_regex());
+            s.set_search_query("[", false, cx);
+            assert!(s.search_session().matcher.is_invalid());
+            assert_eq!(s.replace_all_search_matches("danger", w, cx), 0);
+            s.set_search_query("absent", false, cx);
+            assert!(!s.search_session().matcher.is_invalid());
+            assert_eq!(s.next_search_match(cx), None);
+            s.set_selected_range(0..17, cx);
+        });
+        doc.update(cx, |d, cx| d.act(Action::Find, w, cx));
+        assert_eq!(input.read(cx).search_session().query, "absent");
+        input.update(cx, |s, cx| s.set_selected_range(5..9, cx));
+        doc.update(cx, |d, cx| d.act(Action::Replace, w, cx));
+        assert_eq!(input.read(cx).search_session().query, "HOST");
+        assert!(!doc.read(cx).dirty(cx));
+    });
+    fs::remove_dir_all(root).unwrap();
 }

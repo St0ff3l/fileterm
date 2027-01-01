@@ -80,3 +80,14 @@ Monaco 的 gotoLineQuickAccess.js 支持负行列、逗号和井号分隔、可�
 ### 待查 4.17 和 4.18
 
 Monaco 的 `contrib/find/browser/findController.js` 分别处理 `toggleSearchScope` 和 `togglePreserveCase`。GPUI 经 `controls.rs` 进入 gpui-base 1.2.0 的 `input/editor/search.rs`，`open_search` 用选中文本填充查询，`replace_all_search_matches` 使用匹配器返回的全部区间。仍需检查上层面板有无额外范围限制，分别验证选区内外同名文本、大小写替换、捕获组和撤销。选区填充查询不能作为选区内替换的验证证据。
+
+## 第 49 批 · 查找、替换和选区边界
+
+[搜索菜单和挂载选项](../../../apps/tauri/src/renderer/features/files/file-editor-modal.tsx) → Monaco `findController.js` 的 StartFindAction、StartFindReplaceAction、getSelectionSearchString → `findModel.js`。GPUI [窗口捕获](../../../apps/gpui/src/file_editor/view.rs)和[菜单、F3](../../../apps/gpui/src/file_editor/controls.rs)进入[查找逻辑](../../../apps/gpui/src/file_editor/search.rs)。原生输入动作早于按键回调，单改菜单无法修复 Cmd+F。修复后[按键测试](../../../apps/gpui/src/file_editor/regression.rs)在 host、HOST、hosts 三个词上从 3 个匹配切换到 2 个再到 1 个，验证正则无效时替换数为零，修正查询后无匹配，多行选区保留查询，单行选区带入替换。空选区查找按默认分词，直接替换不带入光标词。各语言特有分词、焦点在替换输入框时重新打开和系统查找剪贴板待验。
+
+[四组并排预览](../region-previews/index.html?client=compare&q=file-editor-find)展示 host、missing、无效表达式和替换。Tauri 用实际菜单及输入框，GPUI 经文档动作设置 SearchSession。GPUI 内建面板仍显示 0/0、Invalid 和文字按钮，缺少 Monaco 的 No results、完整错误说明、范围开关和保留大小写按钮。四组图仅记录当前差异。
+
+- 4.18 已确认缺失。Monaco 的 toggleSearchScope 忽略空选区，跨行选区若止于第一列则回退至上一行末尾。findModel.replace 先判断当前选区是否命中，未命中只选择下一个。replaceAll 只处理作用域内匹配。replacePattern.js 仅对静态替换调用 base/common/search.js 的保留大小写逻辑，连字符或下划线分段数一致时可逐段处理。GPUI 1.2.0 的 input/search.rs 直接调用 gpui-base 的 input/editor/search.rs，单次替换按匹配索引，全部替换取全文匹配，未限制选区。修复须覆盖选区外同名文本不变、作用域随编辑移动、一次撤销、正则捕获组与只读状态。
+- 4.19 另列历史与面板反馈。Monaco findWidget.js 延迟 500 毫秒分别记录非空查找词与替换词，contextScopedHistoryWidget.js 按焦点处理上下箭头及 Alt 组合。GPUI 内建面板仅保留上次查询。仍需实现历史导航并实测浮层、焦点和错误状态。
+
+选区安全约束来自 gpui-base 的 `input/editor/decorations.rs` 和 `input/base/state.rs`。RangeDecorationCollection 跟踪 UTF-8 区间，范围被删空后撤销不会恢复标记。范围消失时不能回退到全文。replace_ranges 可一次提交多处编辑，但会主动允许编辑，调用方必须先核对锁定、来源、加载、保存和只读状态。

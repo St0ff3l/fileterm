@@ -1235,6 +1235,19 @@ with sync_playwright() as playwright:
                         assert options.count() == 16
                 elif case_id.startswith("file-editor"):
                     page.locator(".file-editor-modal .monaco-editor").wait_for(state="visible")
+                    if case_id.startswith("file-editor-find"):
+                        page.locator(".file-editor-menubar-button").nth(2).click()
+                        replace = case_id.endswith("-replace")
+                        page.locator(".file-editor-menubar .file-editor-menu button").nth(int(replace)).click()
+                        field = page.locator(".find-widget .monaco-findInput .input").first
+                        field.wait_for()
+                        if case_id.endswith("-invalid"):
+                            page.locator(".find-widget .codicon-regex").first.click()
+                            field.fill("[")
+                        else:
+                            field.fill("missing" if case_id.endswith("-missing") else "host")
+                        page.mouse.move(1, 1)
+                        page.wait_for_timeout(350)
                     if case_id.startswith("file-editor-goto"):
                         page.locator(".file-editor-menubar-button").nth(2).click()
                         page.locator(".file-editor-menubar .file-editor-menu button").last.click()

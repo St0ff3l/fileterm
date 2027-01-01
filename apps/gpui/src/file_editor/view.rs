@@ -210,7 +210,19 @@ impl Render for Document {
             .flex()
             .flex_col()
             .bg(p.toolbar)
-            .when(self.loaded, |d| d.capture_key_down(cx.listener(Self::key)))
+            .when(self.loaded, |d| {
+                d.capture_key_down(cx.listener(Self::key))
+                    .capture_action(cx.listener(
+                        |doc, _: &gpui_kit::component::input::Search, w, cx| {
+                            doc.search_action(false, w, cx)
+                        },
+                    ))
+                    .capture_action(cx.listener(
+                        |doc, _: &gpui_kit::component::input::Replace, w, cx| {
+                            doc.search_action(true, w, cx)
+                        },
+                    ))
+            })
             .child(
                 div()
                     .flex()
