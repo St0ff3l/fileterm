@@ -730,7 +730,11 @@ impl Palette {
             t.colors.danger_active = self.danger_active;
             t.colors.overlay = self.overlay;
             t.colors.caret = self.text;
-            t.colors.selection = self.active;
+            #[cfg(target_os = "macos")]
+            let selection = theme::text_selection(self.dark).unwrap_or(self.active);
+            #[cfg(not(target_os = "macos"))]
+            let selection = self.active;
+            t.colors.selection = selection;
             t.colors.title_bar = self.titlebar;
             t.colors.title_bar_border = self.border;
             t.colors.success = self.success;

@@ -64,7 +64,7 @@ def viewport_for(case_id):
         return {"width": 1200, "height": 700}
     if case_id in wide_cases or case_id.startswith("settings-agent-"):
         return {"width": 1440, "height": 760}
-    if case_id.startswith("tools-tmux-attach"):
+    if case_id.startswith(("tools-tmux-attach", "tools-containers-auth-")):
         return {"width": 1120, "height": 720}
     if case_id.startswith(("process-", "sockets-")):
         return {"width": 560 if case_id.endswith("-narrow") else 1120, "height": 720}
@@ -852,7 +852,15 @@ with sync_playwright() as playwright:
                     page.locator(".host-tools-modules label").nth(tab).click()
                     page.mouse.move(800, 0)
                     rows = page.locator(".host-tools-row-trigger")
-                    rows.nth(1).wait_for()
+                    if case_id.endswith(("-list-denied", "-list-missing")):
+                        page.locator(".host-tools-content [role=alert]").wait_for()
+                    else:
+                        rows.nth(1).wait_for()
+                    if case_id.endswith("-list-stats"):
+                        page.locator(".host-tools-row-meta", has_text="1.2%").wait_for()
+                        page.locator(".host-tools-controls button").last.click()
+                        page.locator(".host-tools-content [role=status]", has_text="输出已截断").wait_for()
+                        rows.first.click()
                     if case_id.endswith("-filter"):
                         query = {"services": "OpenSSH", "containers": "18 MiB", "processes": "root"}[module]
                         search = page.locator(".host-tools-controls input")
@@ -863,6 +871,21 @@ with sync_playwright() as playwright:
                         else:
                             rows.first.click()
                             page.locator(".host-tools-detail").wait_for()
+                    if case_id.startswith("tools-containers-auth-"):
+                        page.locator(".host-tools-access").click()
+                        dialog = page.locator(".root-access-entry-modal")
+                        password = dialog.locator('input[type=password]')
+                        dialog.locator("input[readonly]").wait_for()
+                        assert password.input_value() == "•" * 12
+                        if case_id.endswith("-replace"):
+                            password.focus()
+                            assert password.input_value() == ""
+                        if case_id.endswith(("-busy", "-failure")):
+                            dialog.locator(".form-actions button").last.click()
+                            if case_id.endswith("-busy"):
+                                dialog.locator("[aria-busy=true]").wait_for()
+                            else:
+                                dialog.get_by_role("alert").wait_for()
                     if case_id.startswith("tools-tmux-attach"):
                         rows.first.click()
                         page.locator(".host-tools-detail button").click()
@@ -874,6 +897,28 @@ with sync_playwright() as playwright:
                                 dialog.locator("button:disabled").first.wait_for()
                             else:
                                 dialog.get_by_role("alert").wait_for()
+                    if case_id.startswith("tools-containers-output-"):
+                        rows.first.click()
+                        detail = page.locator(".host-tools-detail")
+                        selected = case_id.endswith("-selected")
+                        detail.locator("button").nth(int(selected)).click()
+                        pre = detail.locator("pre")
+                        pre.wait_for(state="attached")
+                        if case_id.endswith(("-truncated", "-failure")):
+                            detail.get_by_role("alert").wait_for()
+                        elif selected:
+                            pre.evaluate("""el => {
+                              const range = document.createRange()
+                              range.setStart(el.firstChild, 0)
+                              range.setEnd(el.firstChild, el.textContent.indexOf('\\n'))
+                              window.getSelection().removeAllRanges()
+                              window.getSelection().addRange(range)
+                            }""")
+                        else:
+                            text = "正在读取" if case_id.endswith("-busy") else (
+                                "没有匹配的记录" if case_id.endswith("-empty") else "nginx:alpine"
+                            )
+                            detail.locator("pre", has_text=text).wait_for()
                     if case_id.endswith(("-detail", "-logs")):
                         rows.first.click()
                         page.locator(".host-tools-detail").wait_for()

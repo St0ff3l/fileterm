@@ -57,7 +57,7 @@ export const workspaceApi = {
   }
 }
 
-function Tools() {
+function Tools({ saved = false }) {
   return (
     <HostToolsWing
       width={320}
@@ -65,7 +65,7 @@ function Tools() {
       usesCustomWindowChrome={window.fileterm?.platform !== 'darwin'}
       onResizeStart={noop}
       onClose={noop}
-      target={target}
+      target={{ ...target, hasSavedSudoPassword: saved }}
       listCache={new Map()}
     />
   )
@@ -120,7 +120,7 @@ export function WorkspacePreview({ id }) {
   const child = (id) => ({ ...current, terminalTranscript: 'demo@dev-server:' + id + '$ ', aiSessionRevision: id })
   const panes = { [tab.id]: current, right: child('right'), bottom: child('bottom') }
   const common = { className: 'workspace-preview-region is-compact-tabbar' }
-  if (id.startsWith('tools-tmux-attach'))
+  if (id.startsWith('tools-tmux-attach') || id.startsWith('tools-containers-auth-'))
     return (
       <div
         {...common}
@@ -133,7 +133,7 @@ export function WorkspacePreview({ id }) {
           height: '100vh'
         }}
       >
-        <Tools />
+        <Tools saved={id.startsWith('tools-containers-auth-')} />
       </div>
     )
   if (id.startsWith('tools-'))

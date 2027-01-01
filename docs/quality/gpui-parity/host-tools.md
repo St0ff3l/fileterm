@@ -17,3 +17,9 @@
 - [容器统计不参与筛选](../region-previews/index.html?client=compare&q=tools-containers-filter)。查询 18 MiB 时不再匹配动态内存。筛选、分页或刷新导致详情卸载时，保留选中 ID，清除输出与请求编号。清空筛选后旧详情不能回填。提权快照在当前会话内保留原采样时间，切回时按剩余时间轮询，退出提权清除快照，恢复普通列表。统计错误时保留上次采样、手动刷新与轮询竞争、日志文本选择仍需对齐。
 
 [回归测试](../../../apps/gpui/src/session/host_tools/regression.rs)通过输入控件的编辑事件触发筛选。预览使用合成数据，未连接真实服务器。标题栏与行文字的字重、关闭图标尺寸和平台缩放仍需实机确认。
+
+## 第 29 批 · 容器详情、统计与授权
+
+- 6.08 从 [HostToolDetail](../../../apps/tauri/src/renderer/features/host-tools/host-tools-content.tsx) 展开详情或日志。[GPUI 输出区](../../../apps/gpui/src/session/host_tools/actions.rs)跟随列表滚动，去掉固定高度内层滚动区。请求中禁用操作，成功显示可选文本，空结果显示空提示，截断时保留内容并在下方提示，失败可重试。[六种输出状态](../region-previews/index.html?client=compare&q=tools-containers-output-)包含拖选。Metal 测试核对选中文本，未读取系统剪贴板。macOS 选区取当前外观的系统颜色，深色采样为 #3F638B，与 Chromium 的 #385575 仍有差异。
+- 6.09 从同文件 HostToolList 进入[列表与统计](../region-previews/index.html?client=compare&q=tools-containers-list-)。[状态机](../../../apps/gpui/src/session/host_tools/state.rs)先提交列表，再按容器 ID 合并统计。统计失败保留上一轮，空样本成功则清空。列表失败停止轮询。后台刷新期间手动刷新排队，旧请求不覆盖新结果。[查询](../../../apps/gpui/src/session/host_tools/query.rs)区分权限不足、工具缺失与无效响应。另见 [tmux 缺失](../region-previews/index.html?client=compare&q=tools-tmux-list-missing)。
+- 6.10 对照[工作区](../../../apps/tauri/src/renderer/features/layout/app-main-workspace.tsx)与[授权表单](../../../apps/tauri/src/renderer/features/files/root-access-modal.tsx)。[GPUI 授权](../../../apps/gpui/src/session/host_tools/actions.rs)仅为当前 SSH 配置已存密码显示掩码，聚焦即改为手动输入，空值可提交。提交时禁用取消，拒绝后保留输入，关闭后丢弃迟到结果。[授权预览](../region-previews/index.html?client=compare&q=tools-containers-auth-)使用合成数据。GPUI 复用授权成功的首份列表，Tauri 会再请求一次。真实 Docker、免密 sudo、焦点返回和跨平台输入法仍待实机。

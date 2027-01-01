@@ -28,7 +28,6 @@ pub(super) struct Row {
     pub(super) id: String,
     pub(super) name: String,
     pub(super) summary: String,
-    pub(super) status: Option<String>,
     pub(super) fields: Vec<(&'static str, String)>,
     pub(super) cpu: f32,
     pub(super) memory: f32,
@@ -37,17 +36,10 @@ pub(super) struct Row {
 impl Row {
     pub(super) fn matches(&self, filter: &str) -> bool {
         filter.is_empty()
-            || [
-                &self.id,
-                &self.name,
-                self.status.as_ref().unwrap_or(&self.summary),
-            ]
-            .into_iter()
-            .chain(self.fields.iter().filter_map(|(key, value)| {
-                // HostToolList searches the original row, before Docker samples are appended.
-                (!matches!(*key, "CPU" | "RAM" | "net" | "disk" | "pids")).then_some(value)
-            }))
-            .any(|s| s.to_lowercase().contains(filter))
+            || [&self.id, &self.name, &self.summary]
+                .into_iter()
+                .chain(self.fields.iter().map(|(_, s)| s))
+                .any(|s| s.to_lowercase().contains(filter))
     }
 }
 
@@ -140,7 +132,6 @@ fn parse_row(module: Module, line: &str) -> Option<Row> {
                     ("state", state.into()),
                     ("command", name.to_owned()),
                 ],
-                ..Row::default()
             })
         }
     }
@@ -182,8 +173,11 @@ pub(super) fn valid_tmux(id: &str) -> bool {
         .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
 }
 
+pub(super) type Samples = std::collections::HashMap<String, Vec<(&'static str, String)>>;
+
 #[derive(Clone, Default)]
 pub(super) struct List {
+    pub samples: Samples,
     pub rows: Vec<Row>,
     pub truncated: bool,
     pub error: Option<Failure>,
@@ -214,38 +208,47 @@ pub(super) fn parse_list(module: Module, result: &Value) -> Result<List, Failure
     })
 }
 
-fn apply_stats(list: &mut List, value: &Value) -> Result<(), Failure> {
+fn parse_stats(value: &Value) -> Result<Samples, Failure> {
     let stats = checked_output(value)?;
     if value["outputTruncated"] == true || value["truncated"] == true {
         return Err(Failure::Truncated);
     }
-    let mut entries = std::collections::HashMap::new();
+    let mut entries = Samples::new();
     for line in stats.lines().filter(|s| !s.trim().is_empty()) {
-        let v = serde_json::from_str::<Value>(line).map_err(|_| Failure::Query)?;
-        let id = v["ID"].as_str().ok_or(Failure::Query)?.to_owned();
-        entries.insert(id, v);
-    }
-    for row in &mut list.rows {
-        let Some(record) = entries.get(&row.id) else {
-            continue;
-        };
-        for (field, key) in [
+        let record = serde_json::from_str::<Value>(line).map_err(|_| Failure::Query)?;
+        let id = record["ID"].as_str().ok_or(Failure::Query)?;
+        let fields = [
             ("CPU", "CPUPerc"),
             ("RAM", "MemUsage"),
             ("net", "NetIO"),
             ("disk", "BlockIO"),
             ("pids", "PIDs"),
-        ] {
-            if let Some(v) = record[key].as_str().filter(|s| !s.is_empty()) {
-                if matches!(field, "CPU" | "RAM") {
-                    row.status.get_or_insert_with(|| row.summary.clone());
-                    row.summary.push_str(&format!(" · {field} {v}"));
+        ]
+        .into_iter()
+        .filter_map(|(field, key)| {
+            record[key]
+                .as_str()
+                .filter(|v| !v.is_empty())
+                .map(|v| (field, v.to_owned()))
+        })
+        .collect();
+        entries.insert(id.into(), fields);
+    }
+    Ok(entries)
+}
+
+impl List {
+    pub fn summary(&self, row: &Row) -> String {
+        let mut summary = row.summary.clone();
+        if let Some(fields) = self.samples.get(&row.id) {
+            for (label, value) in fields {
+                if matches!(*label, "CPU" | "RAM") {
+                    summary.push_str(&format!(" · {label} {value}"));
                 }
-                row.fields.push((field, v.to_owned()));
             }
         }
+        summary
     }
-    Ok(())
 }
 
 // A saved password is requested explicitly. An empty entered password means
@@ -298,16 +301,11 @@ impl Endpoint {
     }
     pub async fn query(self, module: Module) -> Result<List, Failure> {
         let raw = self.call(module.query()).await?;
-        let mut list = parse_list(module, &raw).map_err(|e| self.access.failure(e))?;
-        if module == Module::Containers && !list.rows.is_empty() {
-            list.stats_error = self
-                .call(HostToolQuery::ContainerStats)
-                .await
-                .and_then(|result| apply_stats(&mut list, &result))
-                .err()
-                .map(|e| self.access.failure(e));
-        }
-        Ok(list)
+        parse_list(module, &raw).map_err(|e| self.access.failure(e))
+    }
+    pub async fn stats(self) -> Result<Samples, Failure> {
+        let raw = self.call(HostToolQuery::ContainerStats).await?;
+        parse_stats(&raw).map_err(|e| self.access.failure(e))
     }
     pub async fn detail(self, id: String, action: DetailAction) -> Result<DetailOutput, Failure> {
         if action == DetailAction::Attach {
@@ -372,7 +370,7 @@ pub(super) fn preview_list(module: Module) -> List {
     };
     let mut list = parse_list(module, &result(key)).unwrap();
     if module == Module::Containers {
-        apply_stats(&mut list, &result("containerStats")).unwrap();
+        list.samples = parse_stats(&result("containerStats")).unwrap();
     }
     assert!(list.rows.len() >= 2);
     list
@@ -434,7 +432,7 @@ mod tests {
 
 #[cfg(test)]
 mod result_tests {
-    use super::{Access, Failure, Module, apply_stats, parse_list};
+    use super::{Access, Failure, Module, parse_list, parse_stats};
     use serde_json::json;
     #[test]
     fn truncated_json_lines_and_broken_statistics_do_not_replace_the_list() {
@@ -454,14 +452,14 @@ mod result_tests {
             .is_err()
         );
         let partial = json!({"exitCode":0,"output":"partial","outputTruncated":true});
-        assert_eq!(apply_stats(&mut list, &partial), Err(Failure::Truncated));
+        assert_eq!(parse_stats(&partial), Err(Failure::Truncated));
         assert_eq!(list.rows[0].summary, "up");
         let stats = json!({"ID":"box","CPUPerc":"5%","MemUsage":"117M","NetIO":"2k/1k","BlockIO":"3k/2k","PIDs":"7"});
-        apply_stats(&mut list, &json!({"exitCode":0,"output":stats.to_string()})).unwrap();
-        assert_eq!(list.rows[0].summary, "up · CPU 5% · RAM 117M");
-        assert_eq!(list.rows[0].status.as_deref(), Some("up"));
-        assert!(list.rows[0].fields.contains(&("net", "2k/1k".into())));
-        assert!(list.rows[0].fields.contains(&("pids", "7".into())));
+        list.samples = parse_stats(&json!({"exitCode":0,"output":stats.to_string()})).unwrap();
+        assert_eq!(list.summary(&list.rows[0]), "up · CPU 5% · RAM 117M");
+        assert_eq!(list.rows[0].summary, "up");
+        assert!(list.samples["box"].contains(&("net", "2k/1k".into())));
+        assert!(list.samples["box"].contains(&("pids", "7".into())));
         assert_eq!(
             Access::Entered(String::new()).password(),
             Some(String::new())

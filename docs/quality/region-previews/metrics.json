@@ -4884,26 +4884,6 @@
     }
   },
   {
-    "id": "tools-containers-logs",
-    "title": "主机工具 · 容器日志",
-    "variant": "dark",
-    "shape": "pill",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 320,
-    "height": 808,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
     "id": "workspace-nested",
     "title": "SSH 工作区 · 右侧再次上下分屏",
     "variant": "dark",
@@ -4933,26 +4913,6 @@
     "y": 0,
     "width": 368,
     "height": 780,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
-    "id": "tools-containers-logs",
-    "title": "主机工具 · 容器日志",
-    "variant": "dark",
-    "shape": "classic",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 320,
-    "height": 808,
     "background": "rgba(0, 0, 0, 0)",
     "borderRadius": "0px",
     "headerBackground": null,
@@ -5004,26 +4964,6 @@
     }
   },
   {
-    "id": "tools-containers-logs",
-    "title": "主机工具 · 容器日志",
-    "variant": "light",
-    "shape": "pill",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 320,
-    "height": 808,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
     "id": "workspace-nested",
     "title": "SSH 工作区 · 右侧再次上下分屏",
     "variant": "light",
@@ -5064,26 +5004,6 @@
     }
   },
   {
-    "id": "tools-containers-logs",
-    "title": "主机工具 · 容器日志",
-    "variant": "light",
-    "shape": "classic",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 320,
-    "height": 808,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
     "id": "workspace-nested",
     "title": "SSH 工作区 · 右侧再次上下分屏",
     "variant": "light",
@@ -28766,6 +28686,1206 @@
   {
     "id": "tools-tmux-attach-error",
     "title": "主机工具 · tmux 接入 · 失败重试",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "tools-containers-logs",
+    "title": "主机工具 · 容器日志",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 320,
+    "height": 808,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "tools-containers-output-busy",
+    "title": "主机工具 · 容器详情读取中",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 320,
+    "height": 808,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "tools-containers-output-empty",
+    "title": "主机工具 · 容器详情为空",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 320,
+    "height": 808,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "tools-containers-output-failure",
+    "title": "主机工具 · 容器详情失败",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 320,
+    "height": 808,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "tools-containers-output-ready",
+    "title": "主机工具 · 容器详情读取完成",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 320,
+    "height": 808,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "tools-containers-output-selected",
+    "title": "主机工具 · 容器日志选区",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 320,
+    "height": 808,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "tools-containers-output-truncated",
+    "title": "主机工具 · 容器详情截断",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 320,
+    "height": 808,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "tools-containers-logs",
+    "title": "主机工具 · 容器日志",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 320,
+    "height": 808,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "tools-containers-output-busy",
+    "title": "主机工具 · 容器详情读取中",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 320,
+    "height": 808,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "tools-containers-output-empty",
+    "title": "主机工具 · 容器详情为空",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 320,
+    "height": 808,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "tools-containers-output-failure",
+    "title": "主机工具 · 容器详情失败",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 320,
+    "height": 808,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "tools-containers-output-ready",
+    "title": "主机工具 · 容器详情读取完成",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 320,
+    "height": 808,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "tools-containers-output-selected",
+    "title": "主机工具 · 容器日志选区",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 320,
+    "height": 808,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "tools-containers-output-truncated",
+    "title": "主机工具 · 容器详情截断",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 320,
+    "height": 808,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "tools-containers-logs",
+    "title": "主机工具 · 容器日志",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 320,
+    "height": 808,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "tools-containers-output-busy",
+    "title": "主机工具 · 容器详情读取中",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 320,
+    "height": 808,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "tools-containers-output-empty",
+    "title": "主机工具 · 容器详情为空",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 320,
+    "height": 808,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "tools-containers-output-failure",
+    "title": "主机工具 · 容器详情失败",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 320,
+    "height": 808,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "tools-containers-output-ready",
+    "title": "主机工具 · 容器详情读取完成",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 320,
+    "height": 808,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "tools-containers-output-selected",
+    "title": "主机工具 · 容器日志选区",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 320,
+    "height": 808,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "tools-containers-output-truncated",
+    "title": "主机工具 · 容器详情截断",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 320,
+    "height": 808,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "tools-containers-logs",
+    "title": "主机工具 · 容器日志",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 320,
+    "height": 808,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "tools-containers-output-busy",
+    "title": "主机工具 · 容器详情读取中",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 320,
+    "height": 808,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "tools-containers-output-empty",
+    "title": "主机工具 · 容器详情为空",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 320,
+    "height": 808,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "tools-containers-output-failure",
+    "title": "主机工具 · 容器详情失败",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 320,
+    "height": 808,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "tools-containers-output-ready",
+    "title": "主机工具 · 容器详情读取完成",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 320,
+    "height": 808,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "tools-containers-output-selected",
+    "title": "主机工具 · 容器日志选区",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 320,
+    "height": 808,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "tools-containers-output-truncated",
+    "title": "主机工具 · 容器详情截断",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 320,
+    "height": 808,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "tools-containers-list-denied",
+    "title": "主机工具 · 容器权限不足",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 320,
+    "height": 808,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "tools-containers-list-missing",
+    "title": "主机工具 · Docker 不可用",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 320,
+    "height": 808,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "tools-containers-list-stats",
+    "title": "主机工具 · 统计截断保留上次采样",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 320,
+    "height": 808,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "tools-tmux-list-missing",
+    "title": "主机工具 · tmux 不可用",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 320,
+    "height": 808,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "tools-containers-list-denied",
+    "title": "主机工具 · 容器权限不足",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 320,
+    "height": 808,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "tools-containers-list-missing",
+    "title": "主机工具 · Docker 不可用",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 320,
+    "height": 808,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "tools-containers-list-stats",
+    "title": "主机工具 · 统计截断保留上次采样",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 320,
+    "height": 808,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "tools-tmux-list-missing",
+    "title": "主机工具 · tmux 不可用",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 320,
+    "height": 808,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "tools-containers-list-denied",
+    "title": "主机工具 · 容器权限不足",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 320,
+    "height": 808,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "tools-containers-list-missing",
+    "title": "主机工具 · Docker 不可用",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 320,
+    "height": 808,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "tools-containers-list-stats",
+    "title": "主机工具 · 统计截断保留上次采样",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 320,
+    "height": 808,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "tools-tmux-list-missing",
+    "title": "主机工具 · tmux 不可用",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 320,
+    "height": 808,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "tools-containers-list-denied",
+    "title": "主机工具 · 容器权限不足",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 320,
+    "height": 808,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "tools-containers-list-missing",
+    "title": "主机工具 · Docker 不可用",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 320,
+    "height": 808,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "tools-containers-list-stats",
+    "title": "主机工具 · 统计截断保留上次采样",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 320,
+    "height": 808,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "tools-tmux-list-missing",
+    "title": "主机工具 · tmux 不可用",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 320,
+    "height": 808,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "tools-containers-auth-busy",
+    "title": "主机工具 · 容器授权 · 提交中",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "tools-containers-auth-failure",
+    "title": "主机工具 · 容器授权 · 提权失败",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "tools-containers-auth-replace",
+    "title": "主机工具 · 容器授权 · 聚焦后替换",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "tools-containers-auth-saved",
+    "title": "主机工具 · 容器授权 · 已保存密码",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "tools-containers-auth-busy",
+    "title": "主机工具 · 容器授权 · 提交中",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "tools-containers-auth-failure",
+    "title": "主机工具 · 容器授权 · 提权失败",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "tools-containers-auth-replace",
+    "title": "主机工具 · 容器授权 · 聚焦后替换",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "tools-containers-auth-saved",
+    "title": "主机工具 · 容器授权 · 已保存密码",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "tools-containers-auth-busy",
+    "title": "主机工具 · 容器授权 · 提交中",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "tools-containers-auth-failure",
+    "title": "主机工具 · 容器授权 · 提权失败",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "tools-containers-auth-replace",
+    "title": "主机工具 · 容器授权 · 聚焦后替换",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "tools-containers-auth-saved",
+    "title": "主机工具 · 容器授权 · 已保存密码",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "tools-containers-auth-busy",
+    "title": "主机工具 · 容器授权 · 提交中",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "tools-containers-auth-failure",
+    "title": "主机工具 · 容器授权 · 提权失败",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "tools-containers-auth-replace",
+    "title": "主机工具 · 容器授权 · 聚焦后替换",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1120,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1120,
+      "height": 720
+    }
+  },
+  {
+    "id": "tools-containers-auth-saved",
+    "title": "主机工具 · 容器授权 · 已保存密码",
     "variant": "light",
     "shape": "classic",
     "target": ".workspace-preview-region",

@@ -1,5 +1,5 @@
 use super::*;
-use crate::ui::{confirm, form_input, selection::SelectionControl, text};
+use crate::ui::{confirm, form_input, text};
 
 impl Tools {
     pub(super) fn access_button(&self, entity: &Entity<Self>, p: Palette, zh: bool) -> Button {
@@ -48,7 +48,7 @@ impl Tools {
         self.elevated_sample = None;
         self.access = access;
         if let Some(list) = result {
-            self.loading = true;
+            self.load = Load::Manual;
             self.finish(self.request, Ok(list), cx);
         } else {
             self.restore(cx);
@@ -66,7 +66,7 @@ impl Tools {
         let mut panel = div().flex().flex_col().gap(unit(6.));
         let busy = self.detail.pending.is_some();
         if self.module == Module::Containers {
-            let mut actions = div().flex().gap(unit(6.));
+            let mut actions = div().flex().gap(unit(8.));
             for (action, key, label) in [
                 (
                     DetailAction::Details,
@@ -86,7 +86,6 @@ impl Tools {
                         .small()
                         .ghost()
                         .compact_label(label)
-                        .aria_selected(self.detail.mode == Some(action))
                         .disabled(busy)
                         .on_click(move |_, _, cx| {
                             handle.update(cx, |t, cx| t.read_detail(&id, action, cx))
@@ -95,17 +94,17 @@ impl Tools {
             }
             panel = panel.child(actions);
             if self.detail.mode.is_some() {
-                let output = &self.detail.output.text;
+                let output = &self.detail.output;
                 let content = if busy {
                     tr(zh, "正在读取…", "Loading…")
-                } else if output.is_empty() && self.detail.error.is_none() {
-                    tr(zh, "暂无内容", "No output")
+                } else if output.text.is_empty() && self.detail.error.is_none() && !output.truncated
+                {
+                    tr(zh, "没有匹配的记录", "No matching records")
                 } else {
-                    output
+                    &output.text
                 };
-                panel = panel.child(crate::scroll::bounded(
-                    "host-output",
-                    220.,
+                // The list owns scrolling. A second viewport intercepts wheel and drag selection.
+                panel = panel.child(
                     div()
                         .id("host-detail-text")
                         .test_support()
@@ -116,19 +115,14 @@ impl Tools {
                         } else {
                             "JetBrains Mono"
                         })
-                        .text_size(crate::ui::text(11.))
+                        .text_size(crate::ui::text(12.))
                         .py(unit(6.))
                         .whitespace_normal()
-                        .child(content.to_owned()),
-                    p,
-                ));
-            }
-            if self.detail.output.truncated {
-                panel = panel.child(div().text_color(p.warning).child(tr(
-                    zh,
-                    "输出已截断",
-                    "Output was truncated",
-                )));
+                        .child(gpui_kit::base::SelectableText::new(
+                            ("host-detail-output", self.sequence as usize),
+                            content.to_owned(),
+                        )),
+                );
             }
         } else if self.module == Module::Tmux && query::valid_tmux(&row.id) {
             let id = row.id.clone();
@@ -148,9 +142,18 @@ impl Tools {
             );
         }
         if self.module == Module::Containers
-            && let Some(e) = self.detail.error
+            && let Some(e) =
+                self.detail
+                    .error
+                    .or(self.detail.output.truncated.then_some(Failure::Truncated))
         {
-            panel = panel.child(div().text_color(p.danger).child(e.message(zh)));
+            panel = panel.child(
+                div()
+                    .id("host-detail-alert")
+                    .role(Role::Alert)
+                    .test_support()
+                    .child(e.message(zh)),
+            );
         }
         panel
     }
@@ -231,9 +234,9 @@ impl Tools {
 pub(super) struct Authorize {
     tools: WeakEntity<Tools>,
     password: Entity<InputState>,
-    saved: bool,
-    use_saved: bool,
-    busy: bool,
+    dialog: Option<gpui_kit::component::dialog::DialogId>,
+    pub(super) use_saved: bool,
+    pub(super) busy: bool,
     error: Option<Failure>,
     zh: bool,
 }
@@ -246,24 +249,46 @@ impl Authorize {
         cx: &mut App,
     ) -> Entity<Self> {
         let saved = tools.read(cx).can_reuse(cx);
-        let panel = cx.new(|cx| {
+        let panel = cx.new(|cx: &mut Context<Self>| {
             let password = cx.new(|cx| {
-                InputState::new(w, cx).masked(true).validate(|value, _| {
-                    value.len() <= 8192 && !value.chars().any(char::is_control)
-                })
+                InputState::new(w, cx)
+                    .placeholder(if saved {
+                        "••••••••••••"
+                    } else {
+                        ""
+                    })
+                    .masked(true)
+                    .validate(|value, _| {
+                        value.len() <= 8192 && !value.chars().any(char::is_control)
+                    })
             });
+            cx.subscribe_in(&password, w, |form, field, event: &InputEvent, w, cx| {
+                if form.busy {
+                    return;
+                }
+                match event {
+                    InputEvent::Focus | InputEvent::Change if form.use_saved => {
+                        form.use_saved = false;
+                        field.update(cx, |s, cx| s.set_placeholder("", w, cx));
+                        cx.notify();
+                    }
+                    InputEvent::PressEnter { .. } => form.authorize(w, cx),
+                    _ => {}
+                }
+            })
+            .detach();
             Self {
                 tools: tools.downgrade(),
                 password,
-                saved,
-                use_saved: false,
+                dialog: None,
+                use_saved: saved,
                 busy: false,
                 error: None,
                 zh,
             }
         });
         let view = panel.clone();
-        w.open_alert_dialog(cx, move |d, w, cx| {
+        let dialog = w.open_alert_dialog(cx, move |d, w, cx| {
             let busy = view.read(cx).busy;
             let submit = view.clone();
             let title = tr(zh, "使用 sudo 查询容器", "Query containers with sudo");
@@ -278,17 +303,19 @@ impl Authorize {
             )
             .child(view.clone())
             .cancel_text(tr(zh, "取消", "Cancel"))
-            .ok_text(if busy {
-                tr(zh, "正在验证…", "Checking…")
-            } else {
-                title
-            })
+            .ok_text(title)
+            .submitting(busy)
             .on_cancel(move |_, _, _| !busy)
             .on_ok(move |_, w, cx| {
                 submit.update(cx, |s, cx| s.authorize(w, cx));
                 false
             })
         });
+        panel.update(cx, |s, _| s.dialog = Some(dialog));
+        #[cfg(all(test, target_os = "macos"))]
+        if tools.read(cx).revision == "region-preview" {
+            cx.set_global(super::regression::PreviewAuthorization(panel.downgrade()));
+        }
         if !saved {
             panel
                 .read(cx)
@@ -311,7 +338,7 @@ impl Authorize {
             return;
         }
         let access = if self.use_saved {
-            if !self.saved || !state.can_reuse(cx) {
+            if !state.can_reuse(cx) {
                 self.error = Some(Failure::Permission);
                 cx.notify();
                 return;
@@ -324,7 +351,6 @@ impl Authorize {
         let runtime = state.runtime.clone();
         self.busy = true;
         self.error = None;
-        self.password.update(cx, |s, cx| s.set_value("", w, cx));
         cx.notify();
         w.refresh();
         if cfg!(test) {
@@ -344,7 +370,7 @@ impl Authorize {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if !self.busy {
+        if !self.busy || self.dialog.is_none() || w.active_dialog(cx) != self.dialog {
             return;
         }
         self.busy = false;
@@ -358,7 +384,9 @@ impl Authorize {
             match result {
                 Ok(list) => {
                     owner.update(cx, |t, cx| t.change_access(access, Some(list), w, cx));
-                    w.close_dialog(cx);
+                    if let Some(dialog) = self.dialog.take() {
+                        w.close_dialog_by_id(dialog, cx);
+                    }
                 }
                 Err(e) => self.error = Some(e),
             }
@@ -378,13 +406,13 @@ impl Render for Authorize {
                 let tools = entity.read(cx);
                 let owner = tools.owner.upgrade()?;
                 let ws = owner.read(cx);
-                let profile = &ws.sessions.snapshot["sessions"][&tools.id]["profileId"];
-                ws.store.profiles.iter().find(|v| v["id"] == *profile)?["username"]
+                ws.sessions.snapshot["sessions"][&tools.id]["loginUser"]
                     .as_str()
+                    .filter(|s| !s.is_empty())
                     .map(str::to_owned)
             })
             .unwrap_or_else(|| "-".into());
-        let password = tr(zh, "认证密码", "Password");
+        let password = tr(zh, "认证密码", "Authentication password");
         let description = tr(
             zh,
             "授权仅用于当前 SSH 会话的容器列表、统计、详情和日志。",
@@ -401,34 +429,18 @@ impl Render for Authorize {
             .child(confirm::ssh_login(p, zh, login));
         let auth = confirm::group(p, tr(zh, "认证", "Authentication"))
             .gap(unit(6.))
-            .when(self.saved, |d| {
-                d.child(
-                    SelectionControl::new("host-sudo-saved")
-                        .checked(self.use_saved)
-                        .disabled(busy)
-                        .label(tr(zh, "使用已保存的 sudo 密码", "Use saved sudo password"))
-                        .on_change(cx.listener(|s, v: &bool, w, cx| {
-                            if !s.busy {
-                                s.use_saved = *v;
-                                s.password
-                                    .update(cx, |field, cx| field.set_value("", w, cx));
-                                cx.notify();
-                            }
-                        })),
-                )
-            })
             .child(password)
             .child(
                 form_input(&self.password, p, w, cx)
                     .id("host-sudo-password")
                     .accessibility_id("host-sudo-password")
                     .aria_label(password)
-                    .disabled(busy || self.use_saved),
+                    .disabled(busy),
             );
         let hint = tr(
             zh,
             "免密 sudo 可留空。本次输入的密码只在主机工具打开期间使用。",
-            "Leave blank for passwordless sudo. The password is only used while Host tools is open.",
+            "Leave blank for passwordless sudo. An entered password is used only while Host tools is open.",
         );
         div()
             .flex()
@@ -441,7 +453,7 @@ impl Render for Authorize {
             .child(auth)
             .child(confirm::access_note(p, zh, hint))
             .when_some(self.error, |d, e| {
-                d.child(div().text_color(p.danger).child(e.message(zh)))
+                d.child(crate::interaction::modal_error(p, e.message(zh).into()))
             })
     }
 }

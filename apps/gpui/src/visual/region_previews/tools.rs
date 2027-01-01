@@ -181,13 +181,13 @@ pub(super) fn capture_copy(app: &mut HeadlessAppContext, view: &Entity<Workspace
 struct HostRegion {
     workspace: Entity<Workspace>,
     filter: Option<&'static str>,
-    fail_attach: bool,
+    reply: Option<&'static str>,
 }
 impl Render for HostRegion {
     fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.workspace.update(cx, |ws, cx| {
-            if self.filter.is_some() || std::mem::take(&mut self.fail_attach) {
-                Workspace::preview_tool_action(self.filter.take(), w, cx);
+            if self.filter.is_some() || self.reply.is_some() {
+                Workspace::preview_tool_action(self.filter.take(), self.reply.take(), w, cx);
             }
             div()
                 .size_full()
@@ -228,7 +228,7 @@ pub(super) fn capture_tmux(app: &mut HeadlessAppContext, view: &Entity<Workspace
             let scene = cx.new(|_| HostRegion {
                 workspace: view.clone(),
                 filter: None,
-                fail_attach: false,
+                reply: None,
             });
             host = Some(scene.clone());
             cx.new(|cx| gpui_kit::base::Root::new(scene, w, cx))
@@ -268,12 +268,164 @@ pub(super) fn capture_tmux(app: &mut HeadlessAppContext, view: &Entity<Workspace
         })
         .unwrap();
     }
+    app.update_window(region.into(), |_, w, cx| {
+        w.click(("host-module", 1usize), cx);
+        w.click(("host-tool-row", 0usize), cx);
+        w.click("host-details", cx);
+        park_mouse(w, cx);
+        capture(dir, "tools-containers-output-busy", w, cx);
+    })
+    .unwrap();
+    for state in ["failure", "empty", "truncated", "ready"] {
+        app.update_window(region.into(), |_, w, cx| {
+            if state != "failure" {
+                w.click("host-details", cx);
+            }
+            host.update(cx, |h, cx| {
+                h.reply = Some(state);
+                cx.notify();
+            });
+            w.render_frame(cx);
+        })
+        .unwrap();
+        app.run_until_parked();
+        app.update_window(region.into(), |_, w, cx| {
+            park_mouse(w, cx);
+            capture(dir, &format!("tools-containers-output-{state}"), w, cx);
+            assert_eq!(
+                w.try_find("host-detail-alert").is_some(),
+                matches!(state, "failure" | "truncated")
+            );
+        })
+        .unwrap();
+    }
+    app.update_window(region.into(), |_, w, cx| {
+        use gpui_kit::base::TextSelection;
+        w.click("host-logs", cx);
+        park_mouse(w, cx);
+        capture(dir, "tools-containers-logs", w, cx);
+        let b = w.find("host-detail-text").bounds();
+        let y = b.top() + px(13.);
+        let first = "10:32:06 GET /health 200";
+        let mut style = w.text_style();
+        style.font_family = "JetBrains Mono".into();
+        let width = w
+            .text_system()
+            .shape_line(
+                first.into(),
+                crate::ui::text(12.).to_pixels(w.rem_size()),
+                &[style.to_run(first.len())],
+                None,
+            )
+            .width();
+        w.drag(
+            point(b.left() + px(1.), y),
+            point(b.left() + width - px(1.), y),
+            cx,
+        );
+        assert_eq!(
+            TextSelection::selected_text(w, cx),
+            "10:32:06 GET /health 200"
+        );
+        capture(dir, "tools-containers-output-selected", w, cx);
+        TextSelection::clear(w, cx);
+        w.click(("host-tool-row", 0usize), cx);
+    })
+    .unwrap();
+    for (module, state) in [
+        ("containers", "list-stats"),
+        ("containers", "list-denied"),
+        ("containers", "list-missing"),
+        ("tmux", "list-missing"),
+    ] {
+        app.update_window(region.into(), |_, w, cx| {
+            if module == "tmux" {
+                w.click(("host-module", 3usize), cx);
+            }
+            host.update(cx, |h, cx| {
+                h.reply = Some(state);
+                cx.notify();
+            });
+            w.render_frame(cx);
+        })
+        .unwrap();
+        app.run_until_parked();
+        app.update_window(region.into(), |_, w, cx| {
+            w.render_frame(cx);
+            if state == "list-stats" {
+                w.find("host-stats-error");
+                w.click(("host-tool-row", 0usize), cx);
+            } else {
+                w.find("host-list-error");
+                assert!(w.try_find(("host-tool-row", 0usize)).is_none());
+            }
+            park_mouse(w, cx);
+            capture(dir, &format!("tools-{module}-{state}"), w, cx);
+        })
+        .unwrap();
+    }
+    app.update_window(region.into(), |_, w, cx| {
+        w.click(("host-module", 0usize), cx);
+    })
+    .unwrap();
     app.update_window(region.into(), |_, w, _| w.resize(size(px(1120.), px(720.))))
         .unwrap();
     app.simulate_window_scale_factor_change(region.into(), 1.25);
     app.run_until_parked();
     app.update_window(region.into(), |_, w, cx| {
         w.render_frame(cx);
+        view.update(cx, |ws, cx| {
+            ws.store.profiles = vec![json!({"id":"id0","type":"ssh","hasSavedSudoPassword":true})];
+            cx.notify();
+        });
+        w.click(("host-module", 1usize), cx);
+        w.click("host-access", cx);
+        park_mouse(w, cx);
+    })
+    .unwrap();
+    app.run_until_parked();
+    app.update_window(region.into(), |_, w, cx| {
+        w.activate_window();
+        assert!(Workspace::preview_authorization(w, cx, false));
+        capture(dir, "tools-containers-auth-saved", w, cx);
+        w.click("host-sudo-password", cx);
+        park_mouse(w, cx);
+    })
+    .unwrap();
+    app.run_until_parked();
+    app.update_window(region.into(), |_, w, cx| {
+        assert!(!Workspace::preview_authorization(w, cx, false));
+        capture(dir, "tools-containers-auth-replace", w, cx);
+        w.click("cancel", cx);
+    })
+    .unwrap();
+    app.run_until_parked();
+    app.update_window(region.into(), |_, w, cx| {
+        w.click("host-access", cx);
+    })
+    .unwrap();
+    app.run_until_parked();
+    app.update_window(region.into(), |_, w, cx| {
+        w.render_frame(cx);
+        w.click("ok", cx);
+        park_mouse(w, cx);
+    })
+    .unwrap();
+    app.run_until_parked();
+    app.update_window(region.into(), |_, w, cx| {
+        capture(dir, "tools-containers-auth-busy", w, cx);
+        assert!(Workspace::preview_authorization(w, cx, true));
+    })
+    .unwrap();
+    app.run_until_parked();
+    app.update_window(region.into(), |_, w, cx| {
+        capture(dir, "tools-containers-auth-failure", w, cx);
+        w.click("cancel", cx);
+    })
+    .unwrap();
+    app.run_until_parked();
+    app.update_window(region.into(), |_, w, cx| {
+        assert!(!w.has_active_dialog(cx));
         w.click(("host-module", 3usize), cx);
         w.render_frame(cx);
         w.click(("host-tool-row", 0usize), cx);
@@ -293,7 +445,7 @@ pub(super) fn capture_tmux(app: &mut HeadlessAppContext, view: &Entity<Workspace
     app.update_window(region.into(), |_, w, cx| {
         capture(dir, "tools-tmux-attach-busy", w, cx);
         host.update(cx, |h, cx| {
-            h.fail_attach = true;
+            h.reply = Some("failure");
             cx.notify()
         });
         w.render_frame(cx);

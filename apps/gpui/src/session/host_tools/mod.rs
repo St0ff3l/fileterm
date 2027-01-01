@@ -55,27 +55,41 @@ impl Failure {
             Self::Timeout => tr(zh, "查询超时，请重试", "The query timed out. Try again."),
             Self::Docker => tr(
                 zh,
-                "SSH 会话找不到 Docker。",
-                "Docker is unavailable in this SSH session.",
+                "SSH 会话找不到 Docker。群晖 NAS 请在套件中心检查 Container Manager 或 Docker 是否已安装。",
+                "Docker was not found in the SSH session. On Synology NAS, check for Container Manager or Docker in Package Center.",
             ),
             Self::Tmux => tr(
                 zh,
-                "SSH 会话找不到 tmux。",
-                "tmux is unavailable in this SSH session.",
+                "SSH 会话找不到 tmux。请确认远端已安装 tmux，且 SSH 会话的 PATH 包含其安装目录。",
+                "tmux was not found in the SSH session. Check that tmux is installed on the remote host and available on the SSH PATH.",
             ),
             Self::Permission => tr(
                 zh,
-                "当前用户无权访问 Docker。",
-                "The current user cannot access Docker.",
+                "当前用户无权访问 Docker。点击 user 切换到拥有 Docker 权限的用户后重试。",
+                "The current user cannot access Docker. Click user to switch to an account with Docker access.",
             ),
             Self::RootDenied => tr(
                 zh,
-                "管理员权限也无法访问 Docker。",
-                "Docker access was denied even with sudo.",
+                "当前提权用户仍无权访问 Docker。请检查该用户的 Docker 权限。",
+                "The elevated account cannot access Docker. Check its Docker permissions.",
             ),
-            Self::Truncated => tr(zh, "统计输出已截断。", "Statistics were truncated."),
+            Self::Truncated => tr(zh, "输出已截断，部分内容未显示", "Output was truncated"),
             Self::Query => tr(zh, "主机工具查询失败", "Host tool query failed"),
         }
+    }
+}
+
+#[derive(PartialEq, Eq, Debug)]
+enum Load {
+    Idle,
+    Poll,
+    Manual,
+    Queued,
+}
+
+impl Load {
+    fn visible(&self) -> bool {
+        matches!(self, Self::Manual | Self::Queued)
     }
 }
 
@@ -95,7 +109,7 @@ struct Tools {
     scroll: ScrollHandle,
     sequence: u64,
     request: u64,
-    loading: bool,
+    load: Load,
     selected: Option<String>,
     limit: usize,
     sort: Sort,
@@ -131,7 +145,7 @@ impl Tools {
             module: cache.read(cx).module.unwrap_or(Module::Services),
             filter,
             lists: Default::default(),
-            loading: false,
+            load: Load::Idle,
             owner,
             cache,
             access: Default::default(),
@@ -243,7 +257,9 @@ impl Tools {
             "command" => tr(zh, "命令", "Command"),
             _ => tr(zh, "内存", "Memory"),
         };
-        let summary = row.status.as_deref().unwrap_or(&row.summary);
+        let sample = self.lists[self.module as usize]
+            .as_ref()
+            .and_then(|l| l.samples.get(&row.id));
         div()
             .flex()
             .flex_col()
@@ -257,9 +273,14 @@ impl Tools {
             .border_color(p.border)
             .children(
                 (self.module != Module::Services)
-                    .then_some(("summary", summary))
+                    .then_some(("summary", row.summary.as_str()))
                     .into_iter()
-                    .chain(row.fields.iter().map(|(key, value)| (*key, value.as_str())))
+                    .chain(
+                        row.fields
+                            .iter()
+                            .chain(sample.into_iter().flatten())
+                            .map(|(key, value)| (*key, value.as_str())),
+                    )
                     .filter(|(_, v)| !v.is_empty())
                     .map(|(key, value)| {
                         div()
@@ -318,7 +339,7 @@ impl Tools {
             .w_full()
             .when(rows.is_empty() && error.is_none(), |d| {
                 d.child(div().p(unit(12.)).text_center().text_color(p.muted).child(
-                    if self.loading {
+                    if self.load.visible() {
                         tr(zh, "正在读取…", "Loading…")
                     } else {
                         tr(zh, "没有匹配的记录", "No matching records")
@@ -375,7 +396,7 @@ impl Tools {
                                             .w(relative(0.39))
                                             .truncate()
                                             .text_color(p.muted)
-                                            .child(row.summary.clone()),
+                                            .child(list.expect("row from list").summary(row)),
                                     )
                                     .child(icon(
                                         if selected {
@@ -431,21 +452,33 @@ impl Tools {
             .gap(unit(8.))
             .text_size(crate::ui::text(12.))
             .when_some(error, |d, e| {
-                d.child(div().text_color(p.muted).child(e.message(zh)))
+                d.child(
+                    div()
+                        .id("host-list-error")
+                        .test_support()
+                        .role(Role::Alert)
+                        .text_color(p.muted)
+                        .child(e.message(zh)),
+                )
             })
             .when_some(list.and_then(|l| l.stats_error), |d, e| {
-                d.child(div().text_color(p.warning).child(format!(
-                    "{} {}",
-                    tr(zh, "统计不可用。", "Statistics unavailable."),
-                    e.message(zh)
-                )))
+                d.child(
+                    div()
+                        .id("host-stats-error")
+                        .test_support()
+                        .role(Role::Status)
+                        .text_color(p.muted)
+                        .child(e.message(zh)),
+                )
             })
             .when(list.is_some_and(|l| l.truncated), |d| {
-                d.child(div().text_color(p.muted).child(tr(
-                    zh,
-                    "输出已截断，部分内容未显示",
-                    "Output was truncated",
-                )))
+                d.child(
+                    div()
+                        .id("host-truncated")
+                        .role(Role::Status)
+                        .text_color(p.muted)
+                        .child(Failure::Truncated.message(zh)),
+                )
             })
             .child(
                 div()
@@ -630,7 +663,8 @@ impl Workspace {
                             .h(unit(28.))
                             .map(crate::ui::button_tip(tr(zh, "刷新", "Refresh")))
                             .accessibility_label(tr(zh, "刷新", "Refresh"))
-                            .disabled(tools.loading)
+                            .loading(tools.load.visible())
+                            .disabled(tools.load.visible())
                             .child(icon("app-refresh", 14., p.muted))
                             .on_click(move |_, _, cx| {
                                 refresh.update(cx, |tools, cx| {

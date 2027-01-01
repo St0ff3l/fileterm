@@ -1,5 +1,5 @@
 use super::{
-    Access, DetailAction, DetailOutput, Failure, List, Module, Sort, Tools, Window, query,
+    Access, DetailAction, DetailOutput, Failure, List, Load, Module, Sort, Tools, Window, query,
 };
 use gpui_kit::{App, Context};
 use std::{
@@ -74,13 +74,19 @@ impl Tools {
             return false;
         };
         let ws = owner.read(cx);
-        let s = &ws.sessions.snapshot["sessions"][&self.id];
-        s["hasReusableSudoAuth"] == true
-            || ws
-                .store
-                .profiles
-                .iter()
-                .any(|p| p["id"] == s["profileId"] && p["hasSavedSudoPassword"] == true)
+        let Some(profile) = ws
+            .sessions
+            .tabs
+            .iter()
+            .find(|tab| tab["id"] == self.id)
+            .and_then(|tab| tab["profileId"].as_str())
+        else {
+            return false;
+        };
+        ws.store
+            .profiles
+            .iter()
+            .any(|p| p["id"] == profile && p["type"] == "ssh" && p["hasSavedSudoPassword"] == true)
     }
     fn key(&self) -> Key {
         Key(self.id.clone(), self.revision.clone(), self.module)
@@ -143,14 +149,24 @@ impl Tools {
         self.selected = None;
         self.detail = Detail::default();
         self.request += 1;
-        self.loading = false;
+        self.load = Load::Idle;
         self.scroll.set_offset(Default::default());
     }
     pub(super) fn refresh(&mut self, cx: &mut Context<Self>) {
-        if self.loading || !self.current(cx) {
+        self.start_load(Load::Manual, cx);
+    }
+    pub(super) fn start_load(&mut self, load: Load, cx: &mut Context<Self>) {
+        if !self.current(cx) {
             return;
         }
-        self.loading = true;
+        if self.load != Load::Idle {
+            if self.load == Load::Poll && load == Load::Manual {
+                self.load = Load::Queued;
+                cx.notify();
+            }
+            return;
+        }
+        self.load = load;
         self.request += 1;
         let token = self.request;
         let module = self.module;
@@ -175,27 +191,87 @@ impl Tools {
         })
         .detach();
     }
+    fn accept_load(&mut self, token: u64, cx: &mut Context<Self>) -> bool {
+        if token != self.request || self.load == Load::Idle || !self.current(cx) {
+            return false;
+        }
+        // Manual refresh supersedes the poll but waits for the in-flight SSH query.
+        if self.load == Load::Queued {
+            self.load = Load::Idle;
+            self.refresh(cx);
+            return false;
+        }
+        true
+    }
     pub(super) fn finish(
         &mut self,
         token: u64,
         result: Result<List, Failure>,
         cx: &mut Context<Self>,
     ) {
-        if token != self.request || !self.loading || !self.current(cx) {
+        if !self.accept_load(token, cx) {
             return;
         }
-        self.loading = false;
         let index = self.module as usize;
-        let success = result.is_ok();
-        let list = match result {
+        let mut list = match result {
             Ok(list) => list,
             Err(error) => {
                 let mut old = self.lists[index].take().unwrap_or_default();
                 old.error = Some(error);
                 old.stats_error = None;
-                old
+                self.publish(old, true, cx);
+                return;
             }
         };
+        if self.module != Module::Containers {
+            self.publish(list, true, cx);
+            return;
+        }
+        // Keep the last complete sample visible until Docker returns a replacement.
+        if let Some(previous) = self.lists[index].take() {
+            list.samples = previous.samples;
+            list.stats_error = previous.stats_error;
+        }
+        self.publish(list, false, cx);
+        if cfg!(test) {
+            return;
+        }
+        let task = self
+            .runtime
+            .spawn(self.endpoint(self.access.clone()).stats());
+        cx.spawn(async move |this, cx| {
+            let result = task.await.unwrap_or(Err(Failure::Query));
+            let _ = this.update(cx, |tools, cx| tools.finish_stats(token, result, cx));
+        })
+        .detach();
+    }
+    pub(super) fn finish_stats(
+        &mut self,
+        token: u64,
+        result: Result<query::Samples, Failure>,
+        cx: &mut Context<Self>,
+    ) {
+        if self.module != Module::Containers || !self.accept_load(token, cx) {
+            return;
+        }
+        let Some(mut list) = self.lists[self.module as usize].take() else {
+            return;
+        };
+        match result {
+            Ok(samples) => {
+                list.samples = samples;
+                list.stats_error = None;
+            }
+            Err(error) => list.stats_error = Some(error),
+        }
+        self.publish(list, true, cx);
+    }
+    fn publish(&mut self, list: List, complete: bool, cx: &mut Context<Self>) {
+        if complete {
+            self.load = Load::Idle;
+        }
+        let success = complete && list.error.is_none();
+        let index = self.module as usize;
         if self.module != Module::Containers || !self.access.elevated() {
             let key = self.key();
             self.cache
@@ -219,7 +295,7 @@ impl Tools {
             cx.background_executor().timer(delay).await;
             let _ = this.update(cx, |tools, cx| {
                 if tools.request == token && tools.module == Module::Containers {
-                    tools.refresh(cx);
+                    tools.start_load(Load::Poll, cx);
                 }
             });
         })

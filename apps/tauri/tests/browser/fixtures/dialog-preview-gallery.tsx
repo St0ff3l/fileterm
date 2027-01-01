@@ -1016,6 +1016,41 @@ window.renderPreview = (id, mode, shape) => {
         return new Promise(noop)
       }
     }
+  let samples = 0
+  if (
+    id.startsWith('tools-containers-output-') ||
+    id === 'tools-containers-logs' ||
+    id.startsWith('tools-containers-list-') ||
+    id.startsWith('tools-containers-auth-') ||
+    id === 'tools-tmux-list-missing'
+  )
+    window.fileterm = {
+      ...previewFileterm,
+      ...workspaceApi,
+      platform: 'darwin',
+      queryHostTool: async (tab, revision, query, elevated) => {
+        if (elevated) {
+          if (id.endsWith('-busy')) return new Promise(noop)
+          return { exitCode: 1, output: 'permission denied docker.sock' }
+        }
+        if (id.endsWith('-list-missing') && ['tmux', 'containers'].includes(query.kind))
+          return {
+            exitCode: 127,
+            output: query.kind === 'tmux' ? 'HOST_TOOLS_TMUX_UNAVAILABLE' : 'HOST_TOOLS_DOCKER_UNAVAILABLE'
+          }
+        if (id.endsWith('-list-denied') && query.kind === 'containers')
+          return { exitCode: 1, output: 'permission denied docker.sock' }
+        if (id.endsWith('-list-stats') && query.kind === 'containerStats' && ++samples > 1)
+          return { exitCode: 0, output: 'partial', outputTruncated: true }
+        if (query.kind !== 'containerDetails') return workspaceApi.queryHostTool(tab, revision, query)
+        if (id.endsWith('-busy')) return new Promise(noop)
+        if (id.endsWith('-failure')) throw '主机工具查询失败'
+        const result = await workspaceApi.queryHostTool(tab, revision, query)
+        if (id.endsWith('-empty')) result.output = ''
+        if (id.endsWith('-truncated')) result.outputTruncated = true
+        return result
+      }
+    }
   if (id.startsWith('ssh-login')) window.fileterm = { ...previewFileterm, ...loginApi(id) }
   if (id.startsWith('version-')) window.fileterm = { ...previewFileterm, ...versionApi(id) }
 
