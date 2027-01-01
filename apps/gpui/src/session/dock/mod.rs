@@ -220,7 +220,8 @@ impl Workspace {
                     dock.input
                         .update(cx, |state, cx| state.set_value("", w, cx));
                 }
-                let mut history = dock.history.clone();
+                let expected = dock.history.clone();
+                let mut history = expected.clone();
                 history.retain(|entry| entry.command != command);
                 history.insert(
                     0,
@@ -234,7 +235,7 @@ impl Workspace {
                 );
                 history.truncate(40);
                 let profile = dock.profile.clone();
-                ws.save_history(profile, history, cx);
+                ws.save_history(profile, expected, history, true, cx);
             });
         })
         .detach();

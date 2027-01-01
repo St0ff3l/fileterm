@@ -67,26 +67,54 @@ impl Dock {
 impl Workspace {
     fn remove_history(&mut self, command: Option<&str>, cx: &mut Context<Self>) {
         let Some(dock) = self.dock_mut() else { return };
-        let mut next = dock.history.clone();
+        let expected = dock.history.clone();
+        let mut next = expected.clone();
         next.retain(|entry| command.is_some_and(|cmd| cmd != entry.command));
         let profile = dock.profile.clone();
-        self.save_history(profile, next, cx);
+        self.save_history(profile, expected, next, false, cx);
     }
 
     pub(super) fn save_history(
         &mut self,
         profile: String,
+        expected: Vec<Entry>,
         next: Vec<Entry>,
+        after_send: bool,
         cx: &mut Context<Self>,
     ) {
-        if let Err(e) = commands::app_set_terminal_command_history(
+        let result = commands::app_compare_and_set_terminal_command_history(
             self.store.app.clone(),
             profile.clone(),
+            expected,
             next.clone(),
-        ) {
-            self.show_error(e.to_string(), cx);
-            return;
-        }
+        )
+        .and_then(|saved| {
+            if saved {
+                Ok((next, false))
+            } else {
+                commands::app_get_terminal_command_history(self.store.app.clone(), profile.clone())
+                    .map(|current| (current, true))
+            }
+        });
+        let (next, conflict) = match result {
+            Ok(result) => result,
+            Err(e) => {
+                let error = if after_send {
+                    format!(
+                        "{} {e}",
+                        tr(
+                            self.zh,
+                            "命令已发送，但无法保存历史。",
+                            "Command sent, but history could not be saved."
+                        )
+                    )
+                } else {
+                    e.to_string()
+                };
+                self.show_error(error, cx);
+                return;
+            }
+        };
         // All open panes must see deletions before any one of them saves again.
         for dock in self
             .sessions
@@ -97,7 +125,27 @@ impl Workspace {
             dock.history.clone_from(&next);
             dock.select_history(dock.row.min(dock.matches(cx).len().saturating_sub(1)));
         }
-        cx.notify();
+        if conflict {
+            self.show_error(
+                if after_send {
+                    tr(
+                        self.zh,
+                        "命令已发送，但历史已更改，本次记录未保存。",
+                        "Command sent, but history changed and this entry was not saved.",
+                    )
+                } else {
+                    tr(
+                        self.zh,
+                        "历史已更改，请重试操作。",
+                        "History changed. Please retry.",
+                    )
+                }
+                .into(),
+                cx,
+            );
+        } else {
+            cx.notify();
+        }
     }
 
     pub(super) fn history_panel(&self, dock: &Dock, w: &Window, cx: &Context<Self>) -> Div {
@@ -327,6 +375,61 @@ impl Workspace {
 mod tests {
     use super::Entry;
     #[gpui_kit::test]
+    fn stale_dock_cannot_clear_newer_command_history(cx: &mut gpui_kit::TestAppContext) {
+        let (view, cx, root) = crate::visual::open_workspace(cx);
+        cx.update(|w, cx| {
+            crate::visual::connected_workspace(&view, w, cx);
+            view.update(cx, |ws, cx| {
+                let profile = ws.dock_mut().unwrap().profile.clone();
+                let newer = Entry {
+                    command: "from another panel".into(),
+                    created_at: 1,
+                };
+                super::commands::app_set_terminal_command_history(
+                    ws.store.app.clone(),
+                    profile.clone(),
+                    vec![newer],
+                )
+                .unwrap();
+                ws.remove_history(None, cx);
+                let stored = super::commands::app_get_terminal_command_history(
+                    ws.store.app.clone(),
+                    profile,
+                )
+                .unwrap();
+                assert_eq!(stored.len(), 1);
+                assert_eq!(stored[0].command, "from another panel");
+                assert_eq!(
+                    ws.dock_mut().unwrap().history[0].command,
+                    "from another panel"
+                );
+                assert!(ws.error.is_some());
+                let profile = ws.dock_mut().unwrap().profile.clone();
+                let expected = ws.dock_mut().unwrap().history.clone();
+                let newest = Entry {
+                    command: "newer still".into(),
+                    created_at: 2,
+                };
+                super::commands::app_set_terminal_command_history(
+                    ws.store.app.clone(),
+                    profile.clone(),
+                    vec![newest],
+                )
+                .unwrap();
+                ws.save_history(profile.clone(), expected.clone(), expected, true, cx);
+                assert!(ws.error.as_ref().unwrap().contains("命令已发送"));
+                let stored = super::commands::app_get_terminal_command_history(
+                    ws.store.app.clone(),
+                    profile,
+                )
+                .unwrap();
+                assert_eq!(stored[0].command, "newer still");
+            });
+        });
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[gpui_kit::test]
     fn history_navigation_only_inserts_selected_token(cx: &mut gpui_kit::TestAppContext) {
         use gpui_kit::test::TestWindowExt;
         let (view, cx, root) = crate::visual::open_workspace(cx);
@@ -341,6 +444,15 @@ mod tests {
                         created_at: 0,
                     })
                     .collect();
+                let history = dock.history.clone();
+                let profile = dock.profile.clone();
+                super::commands::app_set_terminal_command_history(
+                    ws.store.app.clone(),
+                    profile,
+                    history,
+                )
+                .unwrap();
+                let dock = ws.dock_mut().unwrap();
                 dock.input
                     .update(cx, |s, cx| s.set_value("  draft  ", w, cx));
                 cx.notify();
