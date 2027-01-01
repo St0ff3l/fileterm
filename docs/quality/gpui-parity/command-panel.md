@@ -42,3 +42,5 @@
 两端发送按钮均检查实际替换后的命令和编辑状态；此前的 Tauri 空值与编辑态疑问已由[浏览器回归](../../../apps/tauri/tests/browser/command-template-delivery.mjs)覆盖。编辑模板时，Tauri/Web 收到其他窗口更新会保留草稿，保存带上开始编辑时的完整模板；保存期间禁用切换和编辑，失败后恢复草稿并提示。GPUI 原有草稿保护现在也通过[共享条件更新](../../../crates/fileterm-runtime/src/commands/profile_commands.rs)在库锁内再次核对，避免检查后被并发写入覆盖。旧调用保留无条件接口。
 
 浏览器覆盖外部更新、旧版本提交、保存失败及切换；共享运行时新增[并发用例](../../../crates/fileterm-runtime/src/commands/tests/command_template_edit_race.rs)。未发送真实命令。保存冲突的独立双端截图、原生窗口测试和实际跨窗口验证仍待补；[命令列表预览](../region-previews/index.html?client=compare&q=session-command-list)仅展示常规状态。
+
+命令管理器内嵌编辑、Tauri 独立表单和 Web 弹层也使用[同一表单入口](../../../apps/tauri/src/renderer/features/commands/command-form-host.tsx)：等待首次快照后固定原始模板，目标不存在时不能误建；失败保留输入并显示错误，成功才关闭。Web 另按弹层身份关闭，保存期间禁止 Escape 关闭。[浏览器回归](../../../apps/tauri/tests/browser/command-draft-window.mjs)覆盖这三个入口、加载、外部变更、失败、目标删除与叠层迟到回调；原生图形窗口与真实存储冲突仍待验。

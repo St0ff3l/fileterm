@@ -10,7 +10,8 @@ import { t } from '../../i18n'
 import { APP_EVENT, onAppEvent, type WebWindowRequest } from '../../lib/app-events'
 import { CloseButton } from '../common/close-button'
 import { ConfirmActionDialog } from '../common/confirm-action-dialog'
-import { CommandEditorModal, emptyCommandForm, toCommandTemplateInput } from '../commands/command-editor-modal'
+import { emptyCommandForm } from '../commands/command-editor-modal'
+import { CommandFormHost } from '../commands/command-form-host'
 import { CommandManagerModal } from '../commands/command-manager-modal'
 import { ConnectionFormHost } from '../connections/connection-form-host'
 import { ConnectionImportPreviewModal } from '../connections/connection-import-preview-modal'
@@ -42,6 +43,10 @@ export function WebWindowOverlayHost({ model }: { model: AppViewModel }) {
 
   const closeAll = useCallback(() => {
     setStack([])
+  }, [])
+
+  const closeEntry = useCallback((id: number) => {
+    setStack((current) => current.filter((entry) => entry.id !== id))
   }, [])
 
   useEffect(() => {
@@ -104,7 +109,7 @@ export function WebWindowOverlayHost({ model }: { model: AppViewModel }) {
               request={entry.request}
               entryId={entry.id}
               busyEntries={busyEntries}
-              onClose={closeTop}
+              onClose={() => closeEntry(entry.id)}
               onCloseAll={closeAll}
             />
           </div>
@@ -203,38 +208,36 @@ function WebOverlayContent({
         onUpdateFolder={updateCommandFolder}
         onUpdateOrder={updateCommandOrder}
         onCreateCommand={(input) => saveCommandTemplate(null, input)}
-        onUpdateCommand={(commandId, input) => saveCommandTemplate(commandId, input)}
+        onUpdateCommand={(commandId, input, expected) => saveCommandTemplate(commandId, input, expected)}
         onDeleteCommand={deleteCommandTemplate}
       />
     )
   }
 
   if (request.kind === 'command-form') {
-    const editingCommand =
-      request.mode === 'edit'
-        ? (workspace.commandTemplates.find((item) => item.id === request.commandId) ?? null)
-        : null
-
     return (
-      <CommandEditorModal
+      <CommandFormHost
         folders={workspace.commandFolders || []}
-        initialValue={
-          editingCommand
-            ? toCommandTemplateInput(editingCommand)
-            : {
-                ...emptyCommandForm,
-                command: request.command ?? '',
-                appendCarriageReturn: request.appendCarriageReturn ?? emptyCommandForm.appendCarriageReturn,
-                parentId: request.folderId || undefined
-              }
-        }
-        mode={editingCommand ? 'edit' : request.mode}
+        templates={workspace.commandTemplates}
+        loaded={shell.hasLoadedInitialSnapshot}
+        commandId={request.commandId}
+        initialValue={{
+          ...emptyCommandForm,
+          command: request.command ?? '',
+          appendCarriageReturn: request.appendCarriageReturn ?? emptyCommandForm.appendCarriageReturn,
+          parentId: request.folderId || undefined
+        }}
+        mode={request.mode}
         isSubmitting={isBusy}
         standalone
         onClose={onClose}
-        onSubmit={async (input) => {
-          await saveCommandTemplate(editingCommand?.id ?? null, input)
-          onClose()
+        onSave={async (id, input, expected) => {
+          busyEntries.current.add(entryId)
+          try {
+            return await saveCommandTemplate(id, input, expected)
+          } finally {
+            busyEntries.current.delete(entryId)
+          }
         }}
       />
     )

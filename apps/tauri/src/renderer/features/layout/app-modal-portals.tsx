@@ -218,7 +218,7 @@ export function AppModalPortals({ model }: { model: AppViewModel }) {
                 onUpdateFolder: updateCommandFolder,
                 onUpdateOrder: updateCommandOrder,
                 onCreateCommand: (input) => saveCommandTemplate(null, input),
-                onUpdateCommand: (commandId, input) => saveCommandTemplate(commandId, input),
+                onUpdateCommand: (commandId, input, expected) => saveCommandTemplate(commandId, input, expected),
                 onDeleteCommand: deleteCommandTemplate
               }
             : null

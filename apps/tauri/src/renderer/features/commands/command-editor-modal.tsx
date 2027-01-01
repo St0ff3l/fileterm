@@ -151,12 +151,13 @@ export function CommandEditorModal({
     setIsSubmitting(true)
     setSubmitError(null)
     try {
-      await onSubmit({
+      const saved = await onSubmit({
         ...form,
         name: form.name.trim(),
         command: form.command.trim(),
         description: form.description?.trim() || undefined
       })
+      if (saved === false) setSubmitError(t.commandTemplateSaveFailed)
     } catch (error) {
       setSubmitError(error instanceof Error ? error.message : String(error))
     } finally {
@@ -324,7 +325,7 @@ export function CommandEditorModal({
             <div className="command-form-standalone-page scrollbar-scroll">
               {editorFields}
               {submitError ? (
-                <InlineNotice tone="error" className="modal-error">
+                <InlineNotice tone="error" className="modal-error" role="alert">
                   {submitError}
                 </InlineNotice>
               ) : null}
@@ -341,7 +342,7 @@ export function CommandEditorModal({
       <div className="command-editor-dialog-form">
         {editorFields}
         {submitError ? (
-          <InlineNotice tone="error" className="modal-error">
+          <InlineNotice tone="error" className="modal-error" role="alert">
             {submitError}
           </InlineNotice>
         ) : null}

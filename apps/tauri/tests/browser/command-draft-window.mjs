@@ -36,6 +36,7 @@ await build({
 import React from 'react'
 import {createRoot} from 'react-dom/client'
 import {CommandCenter} from './apps/tauri/src/renderer/features/commands/command-center'
+import {CommandManagerModal} from './apps/tauri/src/renderer/features/commands/command-manager-modal'
 import {WebWindowOverlayHost} from './apps/tauri/src/renderer/features/layout/web-window-overlay-host'
 import {AppStandaloneWindows} from './apps/tauri/src/renderer/features/layout/app-standalone-windows'
 import {dispatchAppEvent,APP_EVENT} from './apps/tauri/src/renderer/lib/app-events'
@@ -44,11 +45,39 @@ import './apps/tauri/src/renderer/styles/index.css'
 setLocale('enUS')
 window.saved=[]
 window.fileterm={getTerminalCommandHistory:async()=>[],getCommandSendPreferences:async()=>({sendScope:'current',selectedTabIds:[],rememberSelection:false}),setCommandSendPreferences:async()=>{}}
-const model={route:{},shell:{workspace:{commandTemplates:[],commandFolders:[]},isBusy:false},workspace:{},data:{saveCommandTemplate:async(id,input)=>{window.saved.push({id,input});return true}}}
+const model={route:{},shell:{workspace:{commandTemplates:[],commandFolders:[]},hasLoadedInitialSnapshot:true,isBusy:false},workspace:{},data:{saveCommandTemplate:async(id,input)=>{window.saved.push({id,input});return true}}}
 const root=createRoot(document.getElementById('root'))
 window.showCenter=()=>root.render(<><CommandCenter activeTab={{id:'tab',profileId:'profile',sessionType:'ssh',status:'connected',title:'Server'}} commandFolders={[]} commandTemplates={[]} isBusy={false} sendTargets={[]} onExecute={()=>{}} onSendTerminalCommand={async()=>{}} onSaveTemporaryCommand={(command,appendCarriageReturn)=>dispatchAppEvent(APP_EVENT.webOpenWindow,{kind:'command-form',mode:'create',command,appendCarriageReturn})} onUpdateCommand={()=>true} paneWidth={600} onPaneWidthChange={()=>{}}/><WebWindowOverlayHost model={model}/></>)
 window.openLegacy=()=>dispatchAppEvent(APP_EVENT.webOpenWindow,{kind:'command-form',mode:'create',command:'pwd'})
 window.showStandalone=(append)=>root.render(<AppStandaloneWindows model={{...model,route:{isCommandFormWindow:true,formWindowMode:'create',formWindowCommand:"printf 'a&b=中'",formWindowAppendCarriageReturn:append},isWindowsDesktop:false}}/>)
+const original={id:'cmd',type:'command-template',name:'Example',command:'echo original',order:1,appendCarriageReturn:true}
+window.calls=[]
+window.deferred=false
+function EditHarness(){
+ const [templates,setTemplates]=React.useState([original])
+ window.changeTemplate=(value)=>setTemplates(value===null?[]:[{...original,command:value}])
+ const state={...model,shell:{...model.shell,workspace:{commandTemplates:templates,commandFolders:[]}},data:{saveCommandTemplate:async(id,input,expected)=>{window.calls.push({id,input,expected});if(window.deferred)return new Promise(resolve=>{window.resolveSave=resolve});return false}}}
+ return <><div id="host-ready"/><WebWindowOverlayHost model={state}/></>
+}
+window.showEditHarness=()=>root.render(<EditHarness/>)
+window.openEdit=()=>dispatchAppEvent(APP_EVENT.webOpenWindow,{kind:'command-form',mode:'edit',commandId:'cmd'})
+window.openCreate=()=>dispatchAppEvent(APP_EVENT.webOpenWindow,{kind:'command-form',mode:'create',command:'new'})
+function NativeEditHarness(){
+ const [templates,setTemplates]=React.useState([])
+ const [loaded,setLoaded]=React.useState(false)
+ window.loadNative=()=>{setTemplates([original]);setLoaded(true)}
+ window.changeNative=()=>setTemplates([{...original,command:'native changed'}])
+ const state={...model,route:{isCommandFormWindow:true,formWindowMode:'edit',formWindowCommandId:'cmd'},shell:{...model.shell,hasLoadedInitialSnapshot:loaded,workspace:{commandTemplates:templates,commandFolders:[]},closeCurrentWindow:()=>{}},data:{saveCommandTemplate:async(id,input,expected)=>{window.calls.push({id,input,expected});return false}},isWindowsDesktop:false}
+ return <AppStandaloneWindows model={state}/>
+}
+window.showNativeEdit=()=>root.render(<NativeEditHarness/>)
+function ManagerHarness(){
+ const [templates,setTemplates]=React.useState([original])
+ window.changeManager=()=>setTemplates([{...original,command:'manager changed'}])
+ const noop=()=>{}
+ return <CommandManagerModal standalone commandFolders={[]} commandTemplates={templates} onClose={noop} onCreateFolder={noop} onDeleteFolder={noop} onUpdateFolder={noop} onUpdateOrder={noop} onCreateCommand={noop} onDeleteCommand={noop} onUpdateCommand={async(id,input,expected)=>{window.calls.push({id,input,expected});return false}}/>
+}
+window.showManager=()=>{window.fileterm=undefined;root.render(<ManagerHarness/>)}
 `
   },
   bundle: true,
@@ -62,7 +91,13 @@ try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
   page.setDefaultTimeout(5000)
   page.on('pageerror', (error) => console.error(error))
-  await page.setContent('<html data-theme="fileterm-light"><body><div id="root"></div></body></html>')
+  await page.route('https://fixture.test/**', (route) =>
+    route.fulfill({
+      contentType: 'text/html',
+      body: '<html data-theme="fileterm-light"><body><div id="root"></div></body></html>'
+    })
+  )
+  await page.goto('https://fixture.test/')
   await page.addStyleTag({ content: readFileSync(join(directory, 'bundle.css'), 'utf8') })
   await page.addScriptTag({ content: readFileSync(join(directory, 'bundle.js'), 'utf8') })
   await page.evaluate(() => window.showCenter())
@@ -91,6 +126,74 @@ try {
   assert.equal(await nativeForm.locator('textarea').inputValue(), "printf 'a&b=中'")
   await page.evaluate(() => window.showStandalone(true))
   await page.waitForFunction(() => document.querySelector('.command-editor-checkbox-row input')?.checked === true)
+  await page.evaluate(() => window.showEditHarness())
+  await page.locator('#host-ready').waitFor({ state: 'attached' })
+  await page.evaluate(() => window.openEdit())
+  await form.waitFor()
+  await form.locator('textarea').fill('local draft')
+  await page.evaluate(() => window.changeTemplate('changed elsewhere'))
+  assert.equal(await form.locator('textarea').inputValue(), 'local draft', 'external changes preserve the form')
+  await form.locator('.command-editor-footer button.primary-button').click()
+  await form.getByRole('alert').waitFor()
+  assert.equal(await form.locator('textarea').inputValue(), 'local draft', 'failed save keeps the draft open')
+  assert.equal((await page.evaluate(() => window.calls[0])).expected.command, 'echo original')
+  await page.keyboard.press('Escape')
+  await form.waitFor({ state: 'detached' })
+  await page.evaluate(() => window.changeTemplate(null))
+  await page.evaluate(() => window.openEdit())
+  const missing = page.locator('.web-overlay-frame [role=alert]')
+  await missing.waitFor()
+  assert.match(await missing.innerText(), /removed or could not be loaded/)
+  assert.equal(
+    await page.locator('.web-overlay-frame textarea').count(),
+    0,
+    'a missing edit target cannot become a new command'
+  )
+  await page.keyboard.press('Escape')
+  await missing.waitFor({ state: 'detached' })
+  await page.evaluate(() => {
+    window.changeTemplate('echo original')
+    window.deferred = true
+  })
+  await page.evaluate(() => window.openEdit())
+  await form.waitFor()
+  await form.locator('.command-editor-footer button.primary-button').click()
+  await page.waitForFunction(() => typeof window.resolveSave === 'function')
+  await page.keyboard.press('Escape')
+  assert.equal(await form.count(), 1, 'Escape cannot dismiss a save in progress')
+  await page.evaluate(() => window.openCreate())
+  await page.waitForFunction(() => document.querySelectorAll('.web-overlay-frame').length === 2)
+  await page.evaluate(() => window.resolveSave(true))
+  await page.waitForFunction(() => document.querySelectorAll('.web-overlay-frame').length === 1)
+  assert.equal(
+    await page.locator('.web-overlay-frame textarea').inputValue(),
+    'new',
+    'a completed background save closes only its own overlay'
+  )
+  await page.evaluate(() => window.showNativeEdit())
+  await page.getByRole('status').waitFor()
+  assert.equal(await page.locator('.command-form-standalone textarea').count(), 0, 'native edit waits for initial data')
+  await page.evaluate(() => window.loadNative())
+  await nativeForm.waitFor()
+  await nativeForm.locator('textarea').fill('native draft')
+  await page.evaluate(() => window.changeNative())
+  assert.equal(await nativeForm.locator('textarea').inputValue(), 'native draft')
+  await nativeForm.locator('.command-editor-footer button.primary-button').click()
+  await nativeForm.getByRole('alert').waitFor()
+  assert.equal((await page.evaluate(() => window.calls.at(-1))).expected.command, 'echo original')
+  assert.equal(await nativeForm.locator('textarea').inputValue(), 'native draft')
+  await page.evaluate(() => window.showManager())
+  const row = page.locator('.manager-row[data-fileterm-sort-id="cmd"]')
+  await row.dblclick()
+  const managerForm = page.locator('.command-editor-page')
+  await managerForm.waitFor()
+  await managerForm.locator('textarea').fill('manager draft')
+  await page.evaluate(() => window.changeManager())
+  assert.equal(await managerForm.locator('textarea').inputValue(), 'manager draft')
+  await managerForm.locator('.command-editor-footer button.primary-button').click()
+  await managerForm.getByRole('alert').waitFor()
+  assert.equal((await page.evaluate(() => window.calls.at(-1))).expected.command, 'echo original')
+  assert.equal(await managerForm.locator('textarea').inputValue(), 'manager draft')
   console.log('command draft window preserves carriage return')
 } finally {
   await browser.close()

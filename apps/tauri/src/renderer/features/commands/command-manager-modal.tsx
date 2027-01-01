@@ -11,7 +11,7 @@ import type { CommandFolder, CommandTemplate, CommandTemplateInput } from '@file
 import { ConfirmActionDialog } from '../common/confirm-action-dialog'
 import { ContextMenu } from '../common/context-menu'
 import { formatMessage, t } from '../../i18n'
-import { CommandEditorModal, emptyCommandForm, toCommandTemplateInput } from './command-editor-modal'
+import { CommandFormHost } from './command-form-host'
 import { AppIcon } from '../common/app-icon'
 import { CloseButton } from '../common/close-button'
 import { ManagerInlineFolderRow } from '../common/manager-inline-folder-row'
@@ -44,7 +44,11 @@ export function CommandManagerModal({
   onUpdateFolder(folderId: string, updates: Partial<CommandFolder>): Promise<boolean> | boolean | void
   onUpdateOrder(id: string, newParentId: string | undefined, newOrder: number): Promise<boolean> | boolean | void
   onCreateCommand(input: CommandTemplateInput): Promise<boolean> | boolean | void
-  onUpdateCommand(commandId: string, input: CommandTemplateInput): Promise<boolean> | boolean | void
+  onUpdateCommand(
+    commandId: string,
+    input: CommandTemplateInput,
+    expected?: CommandTemplate
+  ): Promise<boolean> | boolean | void
   onDeleteCommand(commandId: string): Promise<unknown> | boolean | void
   standalone?: boolean
   inline?: boolean
@@ -421,14 +425,6 @@ export function CommandManagerModal({
     setContextMenu({ nodeId, position: { x: event.clientX, y: event.clientY } })
   }
 
-  const editorInitialValue =
-    editorState?.mode === 'edit'
-      ? (() => {
-          const command = commandTemplates.find((item) => item.id === editorState.commandId)
-          return command ? toCommandTemplateInput(command) : emptyCommandForm
-        })()
-      : emptyCommandForm
-
   const renderNode = (node: CommandTreeNode, depth: number, options: { includeChildren?: boolean } = {}) => {
     const includeChildren = options.includeChildren ?? true
     const isFolder = node.type === 'command-folder'
@@ -757,21 +753,15 @@ export function CommandManagerModal({
         <div className="modal-backdrop">{content}</div>
       )}
       {editorState ? (
-        <CommandEditorModal
+        <CommandFormHost
+          key={`${editorState.mode}:${editorState.commandId ?? ''}`}
           folders={commandFolders}
           mode={editorState.mode}
-          initialValue={editorInitialValue}
+          commandId={editorState.commandId}
+          templates={commandTemplates}
+          loaded
           onClose={() => setEditorState(null)}
-          onSubmit={async (input) => {
-            const result =
-              editorState.mode === 'edit' && editorState.commandId
-                ? await onUpdateCommand(editorState.commandId, input)
-                : await onCreateCommand(input)
-            if (result !== false) {
-              setEditorState(null)
-            }
-            return result
-          }}
+          onSave={(id, input, expected) => (id ? onUpdateCommand(id, input, expected) : onCreateCommand(input))}
         />
       ) : null}
       {pendingDelete ? (
