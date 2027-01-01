@@ -21,3 +21,5 @@
 ## 6.15 跨操作队列
 
 Tauri 工作区 queueAction 同键去重、异键串行，失败后释放。GPUI [工具栏](../../../apps/gpui/src/session/desktop/toolbar.rs)和[显示设置](../../../apps/gpui/src/session/desktop/toolbar/display.rs)有独立忙状态。截图防重已覆盖，仍需逐项核对共享目录、剪贴板、显示重连与截图之间的排队、错误恢复和会话失效。
+
+第 42 批已接入[按会话等待与逐项禁用](desktop-session.md#615-操作等待与重连)。真实 RDP 代次变化与系统选择器仍待实机验证。

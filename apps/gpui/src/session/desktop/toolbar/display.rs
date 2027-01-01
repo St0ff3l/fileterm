@@ -59,6 +59,7 @@ impl Workspace {
         &mut self,
         id: &str,
         action: Action,
+        key: Key,
         w: &Window,
         cx: &mut Context<Self>,
     ) {
@@ -77,7 +78,7 @@ impl Workspace {
         let Some(d) = self.sessions.desktop.as_mut().filter(|d| d.id == id) else {
             return;
         };
-        if o.display_busy
+        if o.pending.contains(&key)
             || o.connection_busy
             || !can_apply(action, o.read_only || d.resize.waiting())
         {
@@ -125,15 +126,40 @@ impl Workspace {
         let saved_resolution = change.resolution.clone();
         let generation = d.surface.as_ref().map(Surface::generation);
         let old_dual = o.dual(generation, configured_dual);
-        o.display_busy = true;
+        o.pending.insert(key);
         cx.notify();
-        let job = self.store.runtime.spawn(native_desktop::set_display(
-            self.store.app.clone(),
-            profile.to_owned(),
-            change,
-        ));
+        let next = o.next_action();
+        let profile = profile.to_owned();
         let id = id.to_owned();
         cx.spawn_in(w, async move |view, cx| {
+            let turn = next.await;
+            let job = view
+                .update(cx, |ws, cx| {
+                    let o = ws.sessions.desktop_settings.get_mut(&id)?;
+                    if ws.store.locked
+                        || ws.sessions.active.as_ref() != Some(&id)
+                        || o.connection_busy
+                        || !ws.sessions.desktop.as_ref().is_some_and(|d| {
+                            d.id == id
+                                && d.surface.as_ref().map(Surface::generation) == generation
+                                && can_apply(action, o.read_only || d.resize.waiting())
+                        })
+                    {
+                        o.pending.remove(&key);
+                        cx.notify();
+                        return None;
+                    }
+                    Some(ws.store.runtime.spawn(native_desktop::set_display(
+                        ws.store.app.clone(),
+                        profile,
+                        change,
+                    )))
+                })
+                .ok()
+                .flatten();
+            let Some(job) = job else {
+                return;
+            };
             let result = job
                 .await
                 .map_err(|e| e.to_string())
@@ -142,7 +168,7 @@ impl Workspace {
                 let Some(o) = ws.sessions.desktop_settings.get_mut(&id) else {
                     return;
                 };
-                o.display_busy = false;
+                o.pending.remove(&key);
                 cx.notify();
                 if ws.store.locked {
                     return;
@@ -194,8 +220,9 @@ impl Workspace {
                     d.resize.clear_feedback();
                 }
                 if reconnect(action, legacy) {
-                    ws.desktop_connection_task(
+                    ws.start_desktop_connection(
                         &id,
+                        turn,
                         commands::app_reconnect_tab(ws.store.app.clone(), id.clone()),
                         w,
                         cx,
@@ -208,7 +235,7 @@ impl Workspace {
                     } else {
                         Vec::new()
                     };
-                    o.display_busy = true;
+                    o.pending.insert(key);
                     let job = ws.store.runtime.spawn(async move {
                         match action {
                             Action::Scale(scale) => surface.apply_rdp_scale(scale).await,
@@ -222,9 +249,10 @@ impl Workspace {
                     });
                     cx.spawn(async move |view, cx| {
                         let applied = job.await.unwrap_or(false);
+                        let _turn = turn;
                         let _ = view.update(cx, |ws, cx| {
                             if let Some(o) = ws.sessions.desktop_settings.get_mut(&id) {
-                                o.display_busy = false;
+                                o.pending.remove(&key);
                                 if matches!(action, Action::Scale(_)) {
                                     o.scale_pending = generation.filter(|_| !applied);
                                 } else if applied {
@@ -273,9 +301,7 @@ impl Workspace {
         let zh = self.zh;
         let p = self.palette;
         let settings = self.sessions.desktop_settings.get(id);
-        let busy = self.sessions.desktop.is_none()
-            || profile.is_none()
-            || settings.is_none_or(|s| s.display_busy);
+        let busy = self.sessions.desktop.is_none() || profile.is_none() || settings.is_none();
         let waiting = self
             .sessions
             .desktop
@@ -323,11 +349,14 @@ impl Workspace {
                         )
                     })
                     .collect(),
-                busy || waiting || !ready || settings.is_some_and(|s| s.read_only),
+                busy || settings.is_some_and(|o| o.pending.contains(&Key::Scale))
+                    || waiting
+                    || !ready
+                    || settings.is_some_and(|s| s.read_only),
                 |v| Some(Action::Scale(v.as_u64()?.try_into().ok()?)),
             ));
             if let Some(pending) =
-                settings.and_then(|s| s.scale_pending.filter(|_| !s.display_busy))
+                settings.and_then(|s| s.scale_pending.filter(|_| !s.pending.contains(&Key::Scale)))
                 && self
                     .sessions
                     .desktop
@@ -364,7 +393,7 @@ impl Workspace {
                         tr(zh, "流畅优先（H.264 高帧率）", "Smooth H.264 (High FPS)").into(),
                     ),
                 ],
-                busy,
+                busy || settings.is_some_and(|o| o.pending.contains(&Key::Graphics)),
                 |v| match v.as_str()? {
                     "quality" => Some(Action::Graphics("quality")),
                     "smooth" => Some(Action::Graphics("smooth")),
@@ -389,7 +418,7 @@ impl Workspace {
                     )
                 })
                 .collect(),
-            busy,
+            busy || settings.is_some_and(|o| o.pending.contains(&Key::Rate)),
             |v| Some(Action::Rate(v.as_u64()?.try_into().ok()?)),
         ))
     }

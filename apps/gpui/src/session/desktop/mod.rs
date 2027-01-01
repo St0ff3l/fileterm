@@ -20,13 +20,15 @@ use std::{cell::Cell, collections::HashMap, rc::Rc, sync::Arc, time::Duration};
 
 #[derive(Default)]
 pub(super) struct Options {
+    pub(super) actions: Arc<tokio::sync::Mutex<()>>,
     read_only: bool,
     sync_clipboard: bool,
     capture: bool,
     view_mode: String,
     map_cmd: bool,
-    display_busy: bool,
+    pending: std::collections::HashSet<toolbar::Key>,
     pub(super) connection_busy: bool,
+    pub(super) connection_pending: bool,
     scale_pending: Option<u32>,
     live_dual: Option<(u32, bool)>,
     retina: bool,
@@ -38,6 +40,18 @@ pub(super) struct Options {
 }
 
 impl Options {
+    // Reserve immediately so a second click in this frame cannot jump ahead.
+    fn next_action(&self) -> impl Future<Output = tokio::sync::OwnedMutexGuard<()>> + use<> {
+        let queue = self.actions.clone();
+        let reserved = queue.clone().try_lock_owned();
+        async move {
+            match reserved {
+                Ok(turn) => turn,
+                Err(_) => queue.lock_owned().await,
+            }
+        }
+    }
+
     fn dual(&self, generation: Option<u32>, configured: bool) -> bool {
         self.live_dual
             .filter(|(g, _)| Some(*g) == generation)
@@ -507,7 +521,7 @@ impl Workspace {
             1.
         };
         let viewport_size = d.resize.viewport.clone();
-        let display_busy = options.display_busy || d.resize.waiting();
+        let display_busy = !options.pending.is_empty() || d.resize.waiting();
         let resize = d.resize.target.clone();
         let owner = cx.weak_entity();
         let rdp = tab["sessionType"] == "rdp";

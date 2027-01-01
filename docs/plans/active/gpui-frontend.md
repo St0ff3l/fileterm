@@ -1100,3 +1100,5 @@ Page::Transfers 提供两侧独立目录、来源选择、路径输入、筛选�
 第 40 批对照[终端右键、日志、串口和缩放](../../quality/gpui-parity/terminal-controls.md)，录制四组双端状态。原生保存框筛选与重名策略按 3.16 单列。
 
 第 41 批补充[原生保存与桌面截图](../../quality/gpui-parity/native-save.md)。三端系统面板和跨操作队列仍待验证。
+
+第 42 批记录[远程桌面工具栏并发与剪贴板](../../quality/gpui-parity/desktop-session.md)，首帧重建时序另列 6.17。

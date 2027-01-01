@@ -4,6 +4,9 @@ use super::*;
 pub(super) struct ClipboardSync {
     pub(super) last: String,
     pub(super) file_busy: bool,
+    pub(super) download_busy: bool,
+    #[cfg(test)]
+    pub(super) preview_files: Vec<native_desktop::RemoteClipboardFile>,
     pub(super) menu_refresh: Option<Task<()>>,
     version: u64,
     task: Option<Task<()>>,

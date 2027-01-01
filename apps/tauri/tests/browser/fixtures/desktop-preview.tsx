@@ -29,7 +29,13 @@ export function DesktopPreview({ id }) {
           active: true,
           ready: !busy,
           busyActions: new Set(
-            busy ? ['connection'] : id.endsWith('busy') ? [screenshot ? 'screenshot' : 'shared-folders'] : []
+            busy
+              ? ['connection']
+              : id.includes('clipboard-')
+                ? [id.slice('desktop-rdp-'.length)]
+                : id.endsWith('busy')
+                  ? [screenshot ? 'screenshot' : 'shared-folders']
+                  : []
           ),
           readOnly: id.endsWith('readonly'),
           displaySettings: { desktopViewMode: 'fit', desktopResolution: 'keep' },
@@ -52,7 +58,14 @@ export function DesktopPreview({ id }) {
           audioVolume: 100,
           audioMuted: false,
           syncClipboard: true,
-          clipboardState: null,
+          clipboardState: id.endsWith('-download')
+            ? {
+                files: [
+                  { index: 0, name: 'archive.zip', size: 1073741824, isDirectory: false },
+                  { index: 1, name: 'Projects', size: 0, isDirectory: true }
+                ]
+              }
+            : null,
           sharedFolders: id.endsWith('empty')
             ? []
             : [{ id: 'folder', name: 'Projects', path: '/demo/Projects', shortName: 'Projects', readOnly: true }],

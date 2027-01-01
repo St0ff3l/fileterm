@@ -2,6 +2,8 @@ mod capture;
 mod clipboard;
 mod clipboard_menu;
 mod display;
+mod queue;
+pub(super) use queue::Key;
 mod resolution;
 pub(super) mod volume;
 use super::*;
@@ -70,33 +72,13 @@ const COMBOS: [(&str, &[&str]); 10] = [
 ];
 
 impl Workspace {
-    fn desktop_action(&mut self, id: &str, action: Action, w: &mut Window, cx: &mut Context<Self>) {
-        if self.store.locked
-            || self.sessions.active.as_deref() != Some(id)
-            || self
-                .sessions
-                .desktop_settings
-                .get(id)
-                .is_some_and(|o| o.connection_busy)
-                && !matches!(action, Action::Fullscreen)
-        {
-            return;
-        }
-        if matches!(
-            action,
-            Action::Mode(_)
-                | Action::Map
-                | Action::Rate(_)
-                | Action::Scale(_)
-                | Action::Layout(_)
-                | Action::Graphics(_)
-                | Action::Resolution(_)
-                | Action::Custom(_, _)
-                | Action::Retina
-        ) {
-            self.save_display(id, action, w, cx);
-            return;
-        }
+    fn apply_desktop_action(
+        &mut self,
+        id: &str,
+        action: Action,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Some(d) = self.sessions.desktop.as_mut().filter(|d| d.id == id) else {
             return;
         };
@@ -206,8 +188,8 @@ impl Workspace {
                 .unwrap_or_else(|| profile.is_some_and(|v| v["rdpStandardSecurity"] == true));
         let connected = self.sessions.snapshot["sessions"][id]["connected"] == true;
         let settings = self.sessions.desktop_settings.get(id);
-        let connecting =
-            tab["status"] == "connecting" || settings.is_some_and(|o| o.connection_busy);
+        let connecting = tab["status"] == "connecting"
+            || settings.is_some_and(|o| o.connection_busy || o.connection_pending);
         let ready = connected && !connecting && d.is_some_and(|d| d.id == id && d.size.0 > 0);
         let read_only = settings.is_some_and(|o| o.read_only);
         let capture = settings.is_some_and(|o| o.capture);
@@ -225,12 +207,12 @@ impl Workspace {
             let view = cx.weak_entity();
             let id = id.to_owned();
             button.dropdown_menu(move |mut m, _, _| {
-                for &(label, action, checked) in &items {
+                for &(label, action, disabled) in &items {
                     let view = view.clone();
                     let id = id.clone();
                     m = m.item(
                         crate::ui::menu_action(label, false)
-                            .checked(checked)
+                            .disabled(disabled)
                             .on_click(move |_, w, cx| {
                                 let _ = view.update(cx, |ws, cx| {
                                     if ws.sessions.snapshot["sessions"][&id]["connected"] != true
@@ -264,7 +246,7 @@ impl Workspace {
         let owner = cx.weak_entity();
         let selects = self.display_selects(id, is_rdp, profile, ready, cx);
         let settings_id = id.to_owned();
-        let busy = d.is_none() || settings.is_none_or(|o| o.display_busy) || profile.is_none();
+        let busy = d.is_none() || settings.is_none() || profile.is_none();
         let switches = [
             (
                 "desktop-readonly",
@@ -277,7 +259,7 @@ impl Workspace {
                 "desktop-map",
                 tr(zh, "Cmd 映射为 Ctrl", "Map Cmd to Ctrl"),
                 settings.is_some_and(|o| o.map_cmd),
-                busy,
+                busy || settings.is_some_and(|o| o.pending.contains(&Key::Map)),
                 Action::Map,
             ),
         ];
@@ -399,7 +381,7 @@ impl Workspace {
                     .chain([(
                         tr(zh, "将剪贴板按键输入", "Type clipboard as keystrokes"),
                         Action::Type,
-                        false,
+                        settings.is_some_and(|o| o.pending.contains(&Key::Type)),
                     )])
                     .collect(),
             ))
@@ -577,7 +559,10 @@ impl Workspace {
                         tr(zh, "全屏", "Fullscreen")
                     },
                 )
-                .disabled(!ready && !expanded)
+                .disabled(
+                    (!ready && !expanded)
+                        || settings.is_some_and(|o| o.pending.contains(&Key::Fullscreen)),
+                )
                 .on_click(cx.listener(move |ws, _, w, cx| {
                     ws.desktop_action(&fullscreen_id, Action::Fullscreen, w, cx)
                 })),

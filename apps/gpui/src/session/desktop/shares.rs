@@ -31,6 +31,12 @@ fn status_label(zh: bool, connected: bool, status: Option<(&str, Option<u32>)>) 
     }
 }
 
+enum Change {
+    Add,
+    Remove(String),
+    ReadOnly(String, bool),
+}
+
 impl Workspace {
     fn can_change_shares(&self, profile: &str) -> bool {
         let Some(tab) = self.sessions.active.as_deref() else {
@@ -53,6 +59,7 @@ impl Workspace {
     fn apply_shares(
         &mut self,
         profile: &str,
+        turn: tokio::sync::OwnedMutexGuard<()>,
         result: Result<Vec<rdp_shared_folders::RdpSharedFolder>, fileterm_lib::AppError>,
         cx: &mut Context<Self>,
     ) {
@@ -73,6 +80,7 @@ impl Workspace {
         if let Some(tab) = self.sessions.active.clone() {
             let task = cx.spawn(async move |view, cx| {
                 let _ = job.await;
+                drop(turn);
                 let _ = view.update(cx, |ws, cx| {
                     ws.sessions.share_task = None;
                     cx.notify();
@@ -83,8 +91,56 @@ impl Workspace {
         cx.notify();
     }
     fn pick_share(&mut self, profile: String, cx: &mut Context<Self>) {
+        self.change_shares(profile, Change::Add, cx);
+    }
+
+    fn change_shares(&mut self, profile: String, change: Change, cx: &mut Context<Self>) {
         if !self.can_change_shares(&profile) {
             return;
+        }
+        let Some(tab) = self.sessions.active.clone() else {
+            return;
+        };
+        let Some(options) = self.sessions.desktop_settings.get(&tab) else {
+            return;
+        };
+        let queue = options.actions.clone();
+        if let Ok(turn) = queue.clone().try_lock_owned() {
+            return self.run_share_change(profile, change, turn, cx);
+        }
+        let owner = tab.clone();
+        let task = cx.spawn(async move |view, cx| {
+            let turn = queue.lock_owned().await;
+            let _ = view.update(cx, |ws, cx| {
+                ws.sessions.share_task = None;
+                cx.notify();
+                if ws.sessions.active.as_ref() == Some(&owner) && ws.can_change_shares(&profile) {
+                    ws.run_share_change(profile, change, turn, cx);
+                }
+            });
+        });
+        self.sessions.share_task = Some((tab, task));
+        cx.notify();
+    }
+
+    fn run_share_change(
+        &mut self,
+        profile: String,
+        change: Change,
+        turn: tokio::sync::OwnedMutexGuard<()>,
+        cx: &mut Context<Self>,
+    ) {
+        match change {
+            Change::Remove(id) => {
+                let result = rdp_shared_folders::remove_folder(&self.store.app, &profile, &id);
+                return self.apply_shares(&profile, turn, result, cx);
+            }
+            Change::ReadOnly(id, next) => {
+                let result =
+                    rdp_shared_folders::set_read_only(&self.store.app, &profile, &id, next);
+                return self.apply_shares(&profile, turn, result, cx);
+            }
+            Change::Add => {}
         }
         let selected = cx.prompt_for_paths(PathPromptOptions {
             files: false,
@@ -107,7 +163,7 @@ impl Workspace {
                     Ok(Ok(Some(paths))) if !paths.is_empty() => {
                         let result =
                             rdp_shared_folders::add_folders(&ws.store.app, &profile, paths);
-                        ws.apply_shares(&profile, result, cx);
+                        ws.apply_shares(&profile, turn, result, cx);
                     }
                     Ok(Err(error)) => ws.show_error(error.to_string(), cx),
                     Ok(Ok(_)) => {
@@ -330,12 +386,7 @@ impl ShareCard {
                 }
                 .on_change(move |next, _, cx| {
                     let _ = view.update(cx, |ws, cx| {
-                        if !ws.can_change_shares(&key) {
-                            return;
-                        }
-                        let result =
-                            rdp_shared_folders::set_read_only(&ws.store.app, &key, &id, next);
-                        ws.apply_shares(&key, result, cx);
+                        ws.change_shares(key.clone(), Change::ReadOnly(id.clone(), next), cx);
                     });
                 });
                 let key = profile.clone();
@@ -352,14 +403,7 @@ impl ShareCard {
                     .child(icon("app-trash", 13., p.muted))
                     .on_click(move |_, _, cx| {
                         let _ = view.update(cx, |ws, cx| {
-                            if ws.can_change_shares(&key) {
-                                let result = rdp_shared_folders::remove_folder(
-                                    &ws.store.app,
-                                    &key,
-                                    &folder.id,
-                                );
-                                ws.apply_shares(&key, result, cx);
-                            }
+                            ws.change_shares(key.clone(), Change::Remove(folder.id.clone()), cx);
                         });
                     });
                 list = list.child(

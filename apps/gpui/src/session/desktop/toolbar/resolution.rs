@@ -34,13 +34,17 @@ impl Workspace {
         let mode = settings.map(|o| o.view_mode.as_str()).unwrap_or("fit");
         let resolution = settings.map(|o| o.resolution.clone()).unwrap_or_default();
         let follow = !legacy && resolution == "follow";
-        let disabled = busy
+        let mode_busy = busy || settings.is_some_and(|o| o.pending.contains(&Key::Mode));
+        let retina_busy = busy || settings.is_some_and(|o| o.pending.contains(&Key::Retina));
+        let blocked = busy
             || self
                 .sessions
                 .desktop
                 .as_ref()
                 .is_some_and(|d| d.resize.waiting())
             || settings.is_none_or(|o| o.read_only);
+        let disabled = blocked || settings.is_some_and(|o| o.pending.contains(&Key::Resolution));
+        let layout_busy = blocked || settings.is_some_and(|o| o.pending.contains(&Key::Layout));
         let (width, height) = self
             .sessions
             .desktop
@@ -145,7 +149,9 @@ impl Workspace {
                                 .when(preset, |b| b.border_color(p.highlight.opacity(0.4)))
                         })
                         .disabled(if matches!(action, Action::Mode(_)) {
-                            busy
+                            mode_busy
+                        } else if matches!(action, Action::Layout(_)) {
+                            layout_busy
                         } else {
                             disabled
                         })
@@ -276,7 +282,7 @@ impl Workspace {
                                     id: "desktop-retina".into(),
                                     label: retina_label.into(),
                                     checked: retina,
-                                    disabled: busy,
+                                    disabled: retina_busy,
                                     p,
                                 }
                                 .on_change(move |_, w, cx| {

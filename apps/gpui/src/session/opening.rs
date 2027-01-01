@@ -5,7 +5,7 @@ use serde_json::Value;
 
 enum Action {
     Update,
-    DesktopConnection(String),
+    DesktopConnection(String, tokio::sync::OwnedMutexGuard<()>),
     Activate,
     Select(String),
     Attach,
@@ -92,15 +92,56 @@ impl Workspace {
         let Some(options) = self.sessions.desktop_settings.get_mut(id) else {
             return;
         };
-        if options.connection_busy {
+        if options.connection_busy || options.connection_pending {
             return;
         }
+        let queue = options.actions.clone();
+        if let Ok(turn) = queue.clone().try_lock_owned() {
+            return self.start_desktop_connection(id, turn, task, window, cx);
+        }
+        options.connection_pending = true;
+        cx.notify();
+        let id = id.to_owned();
+        cx.spawn_in(window, async move |view, cx| {
+            let turn = queue.lock_owned().await;
+            let _ = view.update_in(cx, |ws, w, cx| {
+                let Some(options) = ws.sessions.desktop_settings.get_mut(&id) else {
+                    return;
+                };
+                options.connection_pending = false;
+                cx.notify();
+                if !ws.store.locked
+                    && ws.sessions.active.as_ref() == Some(&id)
+                    && ws
+                        .sessions
+                        .tabs
+                        .iter()
+                        .any(|tab| tab["id"] == id && tab["status"] != "connecting")
+                {
+                    ws.start_desktop_connection(&id, turn, task, w, cx);
+                }
+            });
+        })
+        .detach();
+    }
+
+    pub(super) fn start_desktop_connection(
+        &mut self,
+        id: &str,
+        turn: tokio::sync::OwnedMutexGuard<()>,
+        task: impl Future<Output = Result<Value, AppError>> + Send + 'static,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(options) = self.sessions.desktop_settings.get_mut(id) else {
+            return;
+        };
         options.connection_busy = true;
         self.release_desktop_input();
         cx.notify();
         self.run_snapshot(
             task,
-            Action::DesktopConnection(id.to_owned()),
+            Action::DesktopConnection(id.to_owned(), turn),
             None,
             window,
             cx,
@@ -167,7 +208,7 @@ impl Workspace {
         window: &Window,
         cx: &mut Context<Self>,
     ) {
-        let open = !matches!(action, Action::Update | Action::DesktopConnection(_));
+        let open = !matches!(action, Action::Update | Action::DesktopConnection(..));
         if (open || connecting.is_some()) && self.store.locked {
             return;
         }
@@ -206,7 +247,7 @@ impl Workspace {
                 .map_err(|e| e.to_string())
                 .and_then(|r| r.map_err(|e| e.to_string()));
             let _ = this.update_in(cx, |this, w, cx| {
-                if let Action::DesktopConnection(id) = &action
+                if let Action::DesktopConnection(id, _turn) = &action
                     && let Some(options) = this.sessions.desktop_settings.get_mut(id)
                 {
                     options.connection_busy = false;

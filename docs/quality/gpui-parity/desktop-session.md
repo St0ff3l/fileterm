@@ -17,3 +17,23 @@
 - [六组并排对照](../region-previews/index.html?client=compare&q=desktop-) 只录制工具栏及其弹层，涵盖空目录、有目录、忙、剪贴板、VNC 只读与重连。测试用临时目录检查取消、锁屏后迟到响应与移除后文件留存，另测文本菜单 Esc 返回焦点。实际远端重新挂载、原生文件拖放中断、跨屏 DPI 和键盘遍历待实机。
 
 第 41 批补充[截图和剪贴板文件另存](native-save.md)，跨操作队列单独跟踪。
+
+## 第 42 批工具栏队列
+
+基准为 `origin/main` 的 `321d4f8f`。从 [Tauri 工具栏](../../../apps/tauri/src/renderer/features/workspace/remote-desktop-toolbar.tsx) 的禁用条件追到[工作区 queueAction](../../../apps/tauri/src/renderer/features/workspace/remote-desktop-workspace.tsx)。同一类操作有请求在途时忽略重复点击，其他操作等待，失败释放队列。音量、静音、只读和按键组合不走该队列。
+
+### 6.15 操作等待与重连
+
+- [GPUI 分派](../../../apps/gpui/src/session/desktop/toolbar/queue.rs)与[会话选项](../../../apps/gpui/src/session/desktop/mod.rs)按标签串行。显示设置原先共用忙标记，现分开处理显示模式、分辨率、自定义尺寸、Retina、布局、缩放、画质、帧率和 Cmd 映射。预设和自定义尺寸仍共享一个分辨率操作。[保存和应用](../../../apps/gpui/src/session/desktop/toolbar/display.rs)保留执行权到实时调整返回或[重连](../../../apps/gpui/src/session/opening.rs)结束。
+- [截图](../../../apps/gpui/src/session/desktop/screenshot.rs)轮到时再读取当前帧。[目录选择、读写切换和移除](../../../apps/gpui/src/session/desktop/shares.rs)在修改映射前等待，锁屏或切换时沿用选择任务取消机制。等待期间生成的其他请求执行前重新检查当前会话。已经交给系统的写入和共享目录通知不能回滚。
+- GPUI 回归用例在持有队列时提交两次全屏、一次显示模式、两次帧率，确认三类等待，锁屏释放后不执行。另一个用例模拟重连失败后全屏只执行一次。未实测真实服务器重连期间切换布局、断线后迅速切回同标签、重新解锁或系统面板焦点。Tauri 每次执行前清除局部错误，GPUI 仍沿用工作区错误提示，消失时机待验。
+
+### 6.16 剪贴板菜单与拖放
+
+[文本按键输入](../../../apps/tauri/src/renderer/features/workspace/use-desktop-input.ts)按 UTF-8 每段至多 256 字节。[主动收发与拖放](../../../apps/tauri/src/renderer/features/workspace/use-desktop-clipboard.ts)和[文件行](../../../apps/tauri/src/renderer/features/workspace/remote-desktop-toolbar-menus.tsx)对照 [GPUI 文本](../../../apps/gpui/src/session/desktop/toolbar/clipboard.rs)与[文件菜单](../../../apps/gpui/src/session/desktop/toolbar/clipboard_menu.rs)。手动发送上限 16 KiB，空文本跳过。发送和接收分开等待，拖放和选择本地文件共用发送状态，远程下载单独禁用。轮到时和选择器返回时复查连接、代次、只读方向和标准安全限制。
+
+[三组并排预览](../region-previews/index.html?client=compare&q=desktop-rdp-clipboard-)展示发送文件、发送文本、下载含目录的文件列表。补齐打开态、文件图标、文件名悬停提示、等宽大小、行边框及已准备文件数提示。按 Tauri 保留 B、KB、MB，测试覆盖 1023 B、1.25 KB 进位、1 GiB 显示成 1024.0 MB。目录不显示下载按钮。原始夹具为合成数据，已准备数非零、真实文件交换和长列表滚动仍待验。焦点环、阴影、按钮圆角、字重和禁用透明度留在最终视觉清单。
+
+### 6.17 重连后的首帧与后台帧
+
+[Tauri 帧循环](../../../apps/tauri/src/renderer/features/workspace/use-desktop-frame-loop.ts)在切换时处理已预读的数据，代次变化时清除输入状态。[GPUI 同步](../../../apps/gpui/src/session/desktop/mod.rs)重新附加后请求完整帧，按代次过滤旧结果。[共享运行时](../../../crates/fileterm-runtime/src/sessions/desktop/mod.rs)先登记帧句柄，[原生读取](../../../crates/fileterm-runtime/src/commands/native_desktop.rs)在句柄关闭时结束。初查发现附加任务返回空时直接退出，同标签无句柄也可能进入复用分支。需构造延迟登记、断开重建、后台切回及锁屏时序，确认是否可达，尚未判为已修复。

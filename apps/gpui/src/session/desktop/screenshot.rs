@@ -197,12 +197,10 @@ impl Workspace {
             return;
         };
         let id = d.id.clone();
-        let size = d.size;
-        let tiles = d
-            .images
-            .iter()
-            .map(|(&(x, y), tile)| (x, y, tile.width, tile.height, tile.data.clone()))
-            .collect();
+        let Some(options) = self.sessions.desktop_settings.get(&id) else {
+            return;
+        };
+        let next = options.next_action();
         let title = self
             .sessions
             .tabs
@@ -214,11 +212,32 @@ impl Workspace {
         d.screenshot_busy = true;
         cx.notify();
         cx.spawn(async move |view, cx| {
+            let _turn = next.await;
             enum Outcome {
                 Saved,
                 Clipboard(Vec<u8>),
             }
             let result = async {
+                let Some((size, tiles)) = view
+                    .read_with(cx, |ws, _| {
+                        if !active(ws) {
+                            return None;
+                        }
+                        let d = ws.sessions.desktop.as_ref()?;
+                        let tiles = d
+                            .images
+                            .iter()
+                            .map(|(&(x, y), tile)| {
+                                (x, y, tile.width, tile.height, tile.data.clone())
+                            })
+                            .collect();
+                        (!d.images.is_empty()).then_some((d.size, tiles))
+                    })
+                    .ok()
+                    .flatten()
+                else {
+                    return Ok(None);
+                };
                 let png = cx
                     .background_executor()
                     .spawn(async move { encode(size, tiles) })

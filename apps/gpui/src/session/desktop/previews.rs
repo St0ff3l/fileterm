@@ -35,6 +35,9 @@ fn record(app: &mut HeadlessAppContext, view: &Entity<Workspace>, dir: &Path) {
         "desktop-rdp-folders",
         "desktop-rdp-folders-busy",
         "desktop-rdp-clipboard",
+        "desktop-rdp-clipboard-files",
+        "desktop-rdp-clipboard-push",
+        "desktop-rdp-clipboard-download",
         "desktop-rdp-screenshot",
         "desktop-rdp-screenshot-busy",
         "desktop-vnc-readonly",
@@ -52,9 +55,30 @@ fn record(app: &mut HeadlessAppContext, view: &Entity<Workspace>, dir: &Path) {
                     ws.sessions.desktop.as_mut().unwrap().screenshot_busy =
                         screenshot && name.ends_with("busy");
                     let o = ws.sessions.desktop_settings.get_mut(id).unwrap();
+                    if name.ends_with("-push") {
+                        o.pending.insert(super::toolbar::Key::Send);
+                    }
                     o.connection_busy = busy;
                     o.sync_clipboard = true;
                     o.read_only = name.ends_with("readonly");
+                    let clipboard = &mut ws.sessions.desktop.as_mut().unwrap().clipboard;
+                    clipboard.file_busy = name.ends_with("-files");
+                    if name.ends_with("-download") {
+                        clipboard.download_busy = true;
+                        clipboard.preview_files =
+                            [("archive.zip", 1 << 30, false), ("Projects", 0, true)]
+                                .into_iter()
+                                .enumerate()
+                                .map(|(i, (name, size, is_directory))| {
+                                    super::native_desktop::RemoteClipboardFile {
+                                        index: i as u32,
+                                        name: name.into(),
+                                        size,
+                                        is_directory,
+                                    }
+                                })
+                                .collect();
+                    }
                 });
                 let scene = cx.new(|_| Toolbar(view.clone()));
                 cx.new(|cx| gpui_kit::base::Root::new(scene, w, cx))
