@@ -300,3 +300,56 @@ fn files_command_tab_switches_to_temporary_history_without_sending(
     });
     fs::remove_dir_all(root).unwrap();
 }
+
+#[gpui_kit::test]
+fn split_command_targets_only_broadcast_to_visible_tabs(cx: &mut gpui_kit::TestAppContext) {
+    let (ws, cx, root) = open_workspace(cx);
+    cx.update(|w, cx| {
+        ws.update(cx, |ws, _| {
+            seed(ws);
+            let snapshot = &mut ws.sessions.snapshot;
+            snapshot["activePaneTabIdByRoot"]["mock"] = "right".into();
+            for id in ["right", "peer"] {
+                let mut tab = snapshot["tabs"][0].clone();
+                tab["id"] = id.into();
+                if id == "right" {
+                    tab["paneRootTabId"] = "mock".into();
+                }
+                snapshot["tabs"].as_array_mut().unwrap().push(tab);
+                snapshot["sessions"][id] = json!({"connected":true,"aiSessionRevision":id});
+            }
+            for id in ["mock", "peer"] {
+                ws.sessions.order.push(crate::tabs::Tab::Session(id.into()));
+            }
+        });
+        let source = Target::current(ws.read(cx)).unwrap();
+        assert_eq!(source.id, "right");
+        assert_eq!(source.tab_id(), "mock");
+        let center = ws.update(cx, |workspace, cx| {
+            cx.new(|cx| Center::new(ws.downgrade(), source, workspace, w, cx))
+        });
+        center.update(cx, |s, cx| {
+            s.params[&10].update(cx, |v, cx| v.set_value("ten", w, cx));
+            assert_eq!(s.targets.len(), 2);
+            let ids = |s: &Center, cx: &App| {
+                s.prepare(ws.read(cx), cx)
+                    .unwrap()
+                    .targets
+                    .into_iter()
+                    .map(|t| t.id)
+                    .collect::<Vec<_>>()
+            };
+            assert_eq!(ids(s, cx), ["right"]);
+            s.preferences.send_scope = "all-ssh".into();
+            assert_eq!(ids(s, cx), ["mock", "peer"]);
+            s.preferences.send_scope = "selected-ssh".into();
+            s.preferences.selected_tab_ids = vec!["right".into(), "peer".into()];
+            assert_eq!(ids(s, cx), ["peer"]);
+            ws.update(cx, |ws, _| {
+                ws.sessions.snapshot["activePaneTabIdByRoot"]["mock"] = "mock".into()
+            });
+            assert!(s.prepare(ws.read(cx), cx).is_none());
+        });
+    });
+    fs::remove_dir_all(root).unwrap();
+}

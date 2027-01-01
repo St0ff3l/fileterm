@@ -35,7 +35,6 @@ export type AppDataOperationsOptions = {
   onError: ErrorReporter
   waitForSshInteractionListener(): Promise<void>
   activePaneTab: WorkspaceTab | null
-  visibleWorkspaceTabs: WorkspaceTab[]
   sessionSendTargets: SessionSendTarget[]
 }
 
@@ -65,7 +64,6 @@ export function useAppDataOperations({
   onError,
   waitForSshInteractionListener,
   activePaneTab,
-  visibleWorkspaceTabs,
   sessionSendTargets
 }: AppDataOperationsOptions) {
   const profileSaveInFlightRef = useRef(false)
@@ -284,11 +282,11 @@ export function useAppDataOperations({
     try {
       setIsBusy(true)
       const targetIds = resolveSelectedTabIds(scope, activePaneTab, selectedTabIds, sessionSendTargets)
-      const targetTabs = visibleWorkspaceTabs.filter((tab) => targetIds.includes(tab.id))
+      // Only broadcasts use visible tabs. The current pane can be a hidden split leaf.
       // Keep command dispatch independent: one slow or failed tab must not
       // prevent the remaining selected sessions from receiving the command.
       const results = await Promise.allSettled(
-        targetTabs.map((tab) => desktopApi.executeCommandTemplate(tab.id, commandId, args, options))
+        Array.from(new Set(targetIds), (id) => desktopApi.executeCommandTemplate(id, commandId, args, options))
       )
       const failure = settledResultsError('执行命令模板', results)
       if (failure) throw failure

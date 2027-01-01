@@ -4,6 +4,7 @@ use fileterm_lib::runtime::AppHandle;
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub(super) struct Target {
     pub id: String,
+    root: Option<String>,
     pub local: bool,
     pub profile: String,
     pub revision: Option<String>,
@@ -12,8 +13,13 @@ pub(super) struct Target {
 }
 
 impl Target {
+    pub(super) fn tab_id(&self) -> &str {
+        self.root.as_deref().unwrap_or(&self.id)
+    }
+
     pub(super) fn same_binding(&self, other: &Self) -> bool {
         self.id == other.id
+            && self.root == other.root
             && self.local == other.local
             && self.profile == other.profile
             && self.revision == other.revision
@@ -35,6 +41,7 @@ impl Target {
         };
         Some(Self {
             id: id.to_owned(),
+            root: tab["paneRootTabId"].as_str().map(str::to_owned),
             local,
             revision,
             profile: tab["profileId"]
@@ -65,7 +72,7 @@ impl Target {
             .as_array()
             .into_iter()
             .flatten()
-            .filter(|tab| tab["paneRootTabId"].is_null() || tab["id"] == source.id)
+            .filter(|tab| tab["paneRootTabId"].is_null() || source.local)
             .filter_map(|tab| Self::from_tab(snapshot, tab))
             .filter(|v| {
                 v.revision.is_some()
@@ -100,6 +107,14 @@ pub(super) struct Request {
 }
 
 fn selected(source: &Target, available: &[Target], prefs: &Preferences) -> Vec<Target> {
+    // The active pane accepts direct writes but is not an extra broadcast tab.
+    if source.root.is_some() && !source.local && prefs.send_scope == "current" {
+        return if source.revision.is_some() {
+            vec![source.clone()]
+        } else {
+            Vec::new()
+        };
+    }
     available
         .iter()
         .filter(|v| {
@@ -286,11 +301,9 @@ impl Center {
             return;
         }
         let live = Target::available(ws, &self.source);
-        if !request
-            .targets
-            .iter()
-            .all(|v| live.iter().any(|target| target.same_binding(v)))
-        {
+        if !request.targets.iter().all(|v| {
+            v.same_binding(&self.source) || live.iter().any(|target| target.same_binding(v))
+        }) {
             return;
         }
         match result {

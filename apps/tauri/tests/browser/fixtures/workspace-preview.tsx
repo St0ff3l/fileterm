@@ -145,7 +145,7 @@ export function WorkspacePreview({ id }) {
   const connecting = id === 'workspace-connecting'
   const compact = id === 'workspace-compact'
   const expanded = id === 'workspace-ai'
-  const pair = id === 'workspace-split' || id.startsWith('workspace-pane-')
+  const pair = id === 'workspace-split' || id === 'workspace-send-split' || id.startsWith('workspace-pane-')
   const split = pair || id === 'workspace-nested'
   const root = {
     ...tab,
@@ -290,6 +290,16 @@ export function WorkspacePreview({ id }) {
           commandFolders={[]}
           commandTemplates={[]}
           onCommandPaneWidthChange={noop}
+          onSendTerminalCommand={async (command) => {
+            if (id !== 'workspace-send-split') return
+            if (command === 'unavailable') {
+              setError(t.commandNoAvailableTargets)
+              throw new Error(t.commandNoAvailableTargets)
+            }
+            await new Promise<void>((resolve) => {
+              window.addEventListener('preview-send-complete', () => resolve(), { once: true })
+            })
+          }}
           terminalDockSendScope="current"
           terminalDockSelectedTabIds={[]}
           sendTargets={[{ tabId: tab.id, index: 2, title: tab.title, isCurrent: true }]}

@@ -1284,10 +1284,13 @@ with sync_playwright() as playwright:
                             page.locator(".command-folder-tab-temporary").click()
                             page.locator(".session-send-target-picker .custom-select-trigger").click()
                             page.locator(".custom-select-dropdown").wait_for()
-                            if case_id == "workspace-send-selected":
+                            if case_id in ("workspace-send-selected", "workspace-send-split"):
                                 page.locator(".custom-select-dropdown .custom-select-option").nth(2).click()
                                 page.locator(".session-send-target-item").first.click()
                                 page.locator(".session-send-target-item.is-checked").wait_for()
+                                if case_id == "workspace-send-split":
+                                    assert page.locator(".session-send-target-item").count() == 1
+                                    assert page.locator(".xterm").count() == 2
                     if case_id.startswith("copilot-review-"):
                         actions = page.locator(".ai-copilot-tool-approval-actions button")
                         approve = actions.last
@@ -1605,6 +1608,22 @@ with sync_playwright() as playwright:
                     page.screenshot(path=str(image_path), animations="disabled")
                 else:
                     locator.screenshot(path=str(image_path), animations="disabled")
+                if case_id == "workspace-send-split":
+                    dock = page.locator(".terminal-dock-input-shell textarea")
+                    dock.fill("unavailable")
+                    dock.press("Enter")
+                    page.locator(".status-message[role=alert]").wait_for(timeout=3000)
+                    assert dock.input_value() == "unavailable"
+                    dock.fill("in flight")
+                    dock.press("Enter")
+                    dock.fill("new draft")
+                    dock.blur()
+                    page.evaluate("window.dispatchEvent(new Event('preview-send-complete'))")
+                    page.wait_for_function("document.activeElement.matches('.terminal-dock-input-shell textarea')")
+                    assert dock.input_value() == "new draft"
+                    dock.press("Enter")
+                    page.evaluate("window.dispatchEvent(new Event('preview-send-complete'))")
+                    page.wait_for_function("document.querySelector('.terminal-dock-input-shell textarea').value === ''", timeout=3000)
                 if case_id == "workspace-find-clear":
                     field.fill("demo")
                     bar.locator(".terminal-find-count:not(:empty)").wait_for(timeout=3000)

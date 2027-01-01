@@ -188,6 +188,30 @@ pub(super) fn capture_terminal(app: &mut HeadlessAppContext, view: &Entity<Works
         })
         .unwrap();
     }
+    app.update_window(main, |_, w, cx| {
+        w.click("file-tab-commands", cx);
+    })
+    .unwrap();
+    app.advance_clock(Duration::from_millis(400));
+    app.update_window(main, |_, w, cx| {
+        w.render_frame(cx);
+        w.click(("cmd-folder", 0usize), cx);
+        w.render_frame(cx);
+        w.click("cmd-targets", cx);
+        w.render_frame(cx);
+        w.click("cmd-choose", cx);
+        w.render_frame(cx);
+        w.click("cmd-select-all-targets", cx);
+    })
+    .unwrap();
+    app.advance_clock(Duration::from_millis(400));
+    app.update_window(main, |_, w, cx| {
+        park_mouse(w, cx);
+        w.render_frame(cx);
+        assert_eq!(view.read(cx).command_pane_id(), Some("right"));
+        save(w, "send-split", dir);
+    })
+    .unwrap();
 }
 
 fn save(w: &mut Window, name: &str, dir: &Path) {

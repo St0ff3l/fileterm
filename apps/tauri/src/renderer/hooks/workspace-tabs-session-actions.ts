@@ -102,7 +102,7 @@ export function createWorkspaceTabsSessionActions(context: WorkspaceTabsActionCo
     selectedTabIds?: string[]
   ) => {
     if (!desktopApi || !activePaneTab) {
-      return
+      throw new Error(t.commandNoAvailableTargets)
     }
 
     const usesDockState = options === undefined && scope === undefined && selectedTabIds === undefined
@@ -112,7 +112,7 @@ export function createWorkspaceTabsSessionActions(context: WorkspaceTabsActionCo
 
     if (!targetIds.length) {
       onStatusMessage(t.commandNoAvailableTargets)
-      return
+      throw new Error(t.commandNoAvailableTargets)
     }
 
     try {

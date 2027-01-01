@@ -1,3 +1,4 @@
+import { resolveSelectedTabIds } from '../../src/renderer/features/common/session-send-targets.ts'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
@@ -579,4 +580,28 @@ test('connection testing reports only the endpoint required by the selected prot
     'invalid rate',
     'rate out of range'
   ])
+})
+
+test('template dispatch keeps a focused split leaf out of SSH broadcasts', async () => {
+  const sent = []
+  const render = hookHarness('use-app-data-operations', {
+    '../app/app-utils': { settledResultsError: () => null },
+    '../features/common/session-send-targets': { resolveSelectedTabIds },
+    './use-workspace-data-ops': { useWorkspaceDataOps: () => ({}) }
+  })
+  const hook = render('useAppDataOperations', {
+    desktopApi: { executeCommandTemplate: async (id) => sent.push(id) },
+    activePaneTab: { id: 'right', paneRootTabId: 'root', sessionType: 'ssh' },
+    sessionSendTargets: [{ tabId: 'root' }, { tabId: 'peer' }],
+    setIsBusy() {},
+    onError: assert.fail
+  })
+  for (const [scope, expected] of [
+    ['current', ['right']],
+    ['all-ssh', ['root', 'peer']],
+    ['selected-ssh', ['peer']]
+  ]) {
+    await hook.executeCommandTemplate('template', [], {}, scope, ['right', 'peer', 'peer'])
+    assert.deepEqual(sent.splice(0), expected)
+  }
 })

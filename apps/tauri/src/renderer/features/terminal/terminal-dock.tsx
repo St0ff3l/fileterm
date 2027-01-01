@@ -374,10 +374,15 @@ export function TerminalDock({
       return false
     }
 
-    if (scopeOverride) {
-      await onSendCommand(trimmed, undefined, scopeOverride, [])
-    } else {
-      await onSendCommand(trimmed)
+    try {
+      if (scopeOverride) {
+        await onSendCommand(trimmed, undefined, scopeOverride, [])
+      } else {
+        await onSendCommand(trimmed)
+      }
+    } catch {
+      // The workspace reports the failure. Keep the draft and history unchanged.
+      return false
     }
 
     const now = Date.now()
@@ -389,7 +394,7 @@ export function TerminalDock({
     })
 
     if (preferences.clearAfterSend) {
-      setCommand('')
+      setCommand((current) => (current === command ? '' : current))
     }
 
     setPanel(null)

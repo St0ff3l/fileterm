@@ -29,3 +29,11 @@
 ## 3.11 终端修饰键与历史搜索
 
 [原版双击判定](../../../apps/tauri/src/renderer/features/terminal/terminal-modifier-tap.ts) → [终端和历史焦点切换](../../../apps/tauri/src/renderer/features/terminal/terminal-dock.tsx)对照 [GPUI 事件](../../../apps/gpui/src/session/dock/focus.rs)与[窗口失焦](../../../apps/gpui/src/main.rs)。两次相同 Control 或 Meta 释放相隔严格小于 400 毫秒，组合键中断。终端切到命令输入或已打开的历史搜索，再次双击返回终端。失焦清除各分屏的按键记录。使用 GPUI 调度器时钟，测试可控制边界，保留原断言。原版历史面板打开时监听范围更宽，GPUI 限于终端、输入和搜索，系统快捷键与输入法待实机。
+
+## 第 77 批 · 分屏单发与批量发送
+
+[可见标签和当前窗格](../../../apps/tauri/src/renderer/hooks/use-workspace-tabs.ts)是两组不同的目标。右窗格激活时，当前会话写入 right，全部 SSH 会话写入 root、peer 各一次，指定会话只保留仍在列表的目标。[Tauri 模板执行](../../../apps/tauri/src/renderer/hooks/use-app-data-operations.ts)原先把 right 当作隐藏标签再次过滤。现在直接使用已解析的目标并去重。[GPUI 命令面板](../../../apps/gpui/src/commands/center/delivery.rs)原先把 right 也加入批量列表。现按根标签显示序号与当前标识，单发仍保留子窗格及其会话修订。切回左窗格后旧请求不能再提交。
+
+[Tauri 底栏发送](../../../apps/tauri/src/renderer/hooks/workspace-tabs-session-actions.ts)在指定目标已失效时拒绝提交，[输入栏](../../../apps/tauri/src/renderer/features/terminal/terminal-dock.tsx)不再误写历史或清除草稿。成功回调只清除提交后没有修改的输入，与 GPUI 底栏一致。
+
+[分屏预览](../region-previews/index.html?client=compare&q=workspace-send-split)由 Chrome 和 Metal 实际渲染。浏览器断言两个终端只列一个目标，模拟拒绝、延迟完成和正常清空。[Tauri 调用测试](../../../apps/tauri/tests/renderer/connection-host-trust.test.mjs)与 [GPUI 请求测试](../../../apps/gpui/src/commands/center/tests.rs)核对三种范围的目标 ID。[失效目标测试](../../../apps/tauri/tests/renderer/workspace-tab-navigation.test.mjs)核对提示和零写入。测试没有向真实 SSH 会话发送命令。
