@@ -8,6 +8,12 @@
 - GPUI 从[会话布局](../../../apps/gpui/src/session/layout.rs)进入[任务栏](../../../apps/gpui/src/session/transfer_strip.rs)，由[传输中心](../../../apps/gpui/src/library/transfers.rs)维护当前任务范围、筛选条件和待返回的命令。[弹层](../../../apps/gpui/src/library/transfers/view.rs)按[任务属性](../../../apps/gpui/src/library/rows.rs)显示操作，强制丢弃使用[通用确认](../../../apps/gpui/src/ui/confirm.rs)。
 - 两端调用[传输命令](../../../crates/fileterm-runtime/src/commands/transfer_commands.rs)。[清理服务](../../../crates/fileterm-runtime/src/services/transfers/cleanup.rs)再次核验任务状态。新快照与进度事件的合并、历史保留和目录刷新见[传输事件](transfer-events.md)。
 
+## 第 80 批确认期间与提交后收到新快照
+
+[传输中心](../../../apps/tauri/src/renderer/features/transfers/transfer-center.tsx)把任务数组交给[弹层](../../../apps/tauri/src/renderer/features/transfers/transfer-popover.tsx)。原来每次快照按任务状态猜测请求是否结束，未完成的断点丢弃会提前恢复按钮，点击却仍被请求集合拦住。现在由请求结束回调统一释放忙态。确认强制丢弃时再次核对编号及 cleanupPending，清理已完成或任务已移除时不再发送。
+
+[浏览器回归](../../../apps/tauri/tests/browser/capture-dialog-previews.py)在修复前复现了忙态提前消失和失效确认仍发出请求。更新快照后核对暂停、终止、恢复、丢弃及同一行其他按钮禁用，另验撤销清理标记后确认无请求，恢复标记可重开。Tauri 与 Docker Web 共用此弹层。[GPUI Metal](../../../apps/gpui/src/visual/region_previews/tasks.rs)向会话回写新修订号后检查禁用状态，失效确认沿用[交互测试](../../../apps/gpui/src/library/transfers/interaction.rs)。[四组预览](../region-previews/index.html?client=compare&q=tasks-)使用合成任务，未操作真实断点。
+
 ## 第 62 批清理范围和重试
 
 [原版弹层](../../../apps/tauri/src/renderer/features/transfers/transfer-popover.tsx)和 [GPUI](../../../apps/gpui/src/library/transfers.rs) 以前都按非活动状态启用清理，导致只剩不可续传的中断项时点击无效。现在按共享服务的终态条件筛选。[恢复预览](../region-previews/index.html?client=compare&q=tasks-recovery)和[操作中预览](../region-previews/index.html?client=compare&q=tasks-resuming)均应禁用清理。

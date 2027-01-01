@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import type { TransferTask } from '@fileterm/core'
 import { CloseButton } from '../common/close-button'
 import { ConfirmActionDialog } from '../common/confirm-action-dialog'
@@ -8,7 +8,6 @@ import {
   formatTransferBytes,
   formatTransferDateTime,
   getTransferTimestamp,
-  isActiveTransfer,
   isCompletedTransfer,
   transferStatusText
 } from '../../app/app-utils'
@@ -65,24 +64,6 @@ export function TransferPopover({
   const clearableTransferIds = visibleTransfers
     .filter((transfer) => isCompletedTransfer(transfer) && !transfer.resumable && !transfer.cleanupPending)
     .map((transfer) => transfer.id)
-
-  useEffect(() => {
-    setPendingActions((current) =>
-      Object.fromEntries(
-        Object.entries(current).filter(([id, action]) =>
-          transfers.some((transfer) => {
-            if (transfer.id !== id) {
-              return false
-            }
-            if (action === 'resume') {
-              return transfer.status === 'paused' || transfer.status === 'interrupted'
-            }
-            return isActiveTransfer(transfer)
-          })
-        )
-      )
-    )
-  }, [transfers])
 
   const runAction = (
     transferId: string,
@@ -354,7 +335,9 @@ export function TransferPopover({
           onConfirm={() => {
             const transferId = forceDiscardId
             setForceDiscardId(null)
-            runAction(transferId, 'discard', onForceDiscardTransfer)
+            if (transfers.some((task) => task.id === transferId && task.cleanupPending)) {
+              runAction(transferId, 'discard', onForceDiscardTransfer)
+            }
           }}
           title={t.discardTransferCheckpoint}
         />

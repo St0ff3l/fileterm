@@ -14,6 +14,15 @@ export function ToolPreview({ id }: { id: string }) {
   const transfer = tasks || id.startsWith('tool-transfer-')
   const group = taskGroups[id.slice(6)]
   const transfers = typeof group === 'string' ? taskGroups[group] : group
+  const [revision, advance] = React.useReducer((value: number) => value + 1, 0)
+  React.useEffect(() => {
+    if (!tasks) return
+    const update = () => advance()
+    window.addEventListener('preview-transfer-snapshot', update)
+    return () => window.removeEventListener('preview-transfer-snapshot', update)
+  }, [tasks])
+  const snapshot =
+    id === 'tasks-force' && revision === 1 ? transfers.map((task) => ({ ...task, cleanupPending: false })) : transfers
   const session = id.endsWith('-session') || id.startsWith('tool-transfer-copy-')
   const offline = id.endsWith('-offline')
   const tab = sessionFixture.tabs[0]
@@ -56,6 +65,7 @@ export function ToolPreview({ id }: { id: string }) {
   if (id.endsWith('-multiple')) orderedTabs.unshift({ ...current, key: 'home:other', id: 'other' })
   return (
     <div
+      data-transfer-revision={revision}
       className={`fs-shell tool-preview ${transfer ? 'has-workspace-left-frame' : ''}`}
       style={
         {
@@ -131,7 +141,7 @@ export function ToolPreview({ id }: { id: string }) {
         activeTabId={null}
         activeTabStatus={null}
         activeTabSource={null}
-        transfers={tasks ? transfers : []}
+        transfers={tasks ? [...snapshot] : []}
         sessionTabs={session ? [tab] : []}
         showAll={transfer}
         isPending={false}

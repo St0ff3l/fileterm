@@ -2,6 +2,12 @@ use super::*;
 use crate::tabs::Tab;
 use serde_json::json;
 
+#[test]
+#[ignore = "renders transfer and tool states with Metal"]
+fn mac_region_previews_transfer_tools() {
+    super::render_regions(Some(super::tools::capture_tools));
+}
+
 pub(super) fn capture_popovers(app: &mut HeadlessAppContext, view: &Entity<Workspace>, dir: &Path) {
     let main = app.update(|cx| view.read(cx).main_window);
     let cases: Value = serde_json::from_str(include_str!("../transfer_regions.json")).unwrap();
@@ -67,6 +73,28 @@ pub(super) fn capture_popovers(app: &mut HeadlessAppContext, view: &Entity<Works
         app.advance_clock(Duration::from_millis(360));
         app.update_window(main, |_, w, cx| {
             w.render_frame(cx);
+            let pending: &[&str] = match name {
+                "busy" => &["queue-Pause-up", "queue-Discard-stream"],
+                "resuming" => &[
+                    "queue-Resume-resume",
+                    "queue-Discard-resume",
+                    "queue-Discard-old",
+                ],
+                "discarding" => &["queue-ForceDiscard-stale"],
+                _ => &[],
+            };
+            if !pending.is_empty() {
+                view.update(cx, |ws, cx| {
+                    let mut snapshot = ws.sessions.snapshot.clone();
+                    snapshot["workspaceRevision"] =
+                        json!(snapshot["workspaceRevision"].as_u64().unwrap_or(0) + 1);
+                    ws.sessions.apply(snapshot, cx);
+                });
+                w.render_frame(cx);
+                for &id in pending {
+                    assert_eq!(w.find(id).disabled(), Some(true), "{id}");
+                }
+            }
             assert_eq!(w.has_active_dialog(cx), name == "force", "{name}");
             capture(dir, &format!("tasks-{name}"), w, cx);
             if name == "force" {

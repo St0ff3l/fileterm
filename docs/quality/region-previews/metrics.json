@@ -11125,7 +11125,7 @@
   },
   {
     "id": "tasks-busy",
-    "title": "传输详情 · 暂停中和终止中",
+    "title": "传输详情 · 收到新快照后仍在暂停和终止",
     "variant": "dark",
     "shape": "pill",
     "target": ".tool-preview",
@@ -11185,7 +11185,7 @@
   },
   {
     "id": "tasks-discarding",
-    "title": "传输详情 · 确认强制丢弃后",
+    "title": "传输详情 · 强制丢弃中收到新快照",
     "variant": "dark",
     "shape": "pill",
     "target": ".tool-preview",
@@ -11225,7 +11225,7 @@
   },
   {
     "id": "tasks-force",
-    "title": "传输详情 · 强制丢弃二次确认",
+    "title": "传输详情 · 强制丢弃前复核清理状态",
     "variant": "dark",
     "shape": "pill",
     "target": ".tool-preview",
@@ -11305,7 +11305,7 @@
   },
   {
     "id": "tasks-resuming",
-    "title": "传输详情 · 继续和丢弃断点（清理记录禁用）",
+    "title": "传输详情 · 收到新快照后仍在继续和丢弃断点",
     "variant": "dark",
     "shape": "pill",
     "target": ".tool-preview",
@@ -11365,7 +11365,7 @@
   },
   {
     "id": "tasks-busy",
-    "title": "传输详情 · 暂停中和终止中",
+    "title": "传输详情 · 收到新快照后仍在暂停和终止",
     "variant": "dark",
     "shape": "classic",
     "target": ".tool-preview",
@@ -11425,7 +11425,7 @@
   },
   {
     "id": "tasks-discarding",
-    "title": "传输详情 · 确认强制丢弃后",
+    "title": "传输详情 · 强制丢弃中收到新快照",
     "variant": "dark",
     "shape": "classic",
     "target": ".tool-preview",
@@ -11465,7 +11465,7 @@
   },
   {
     "id": "tasks-force",
-    "title": "传输详情 · 强制丢弃二次确认",
+    "title": "传输详情 · 强制丢弃前复核清理状态",
     "variant": "dark",
     "shape": "classic",
     "target": ".tool-preview",
@@ -11545,7 +11545,7 @@
   },
   {
     "id": "tasks-resuming",
-    "title": "传输详情 · 继续和丢弃断点（清理记录禁用）",
+    "title": "传输详情 · 收到新快照后仍在继续和丢弃断点",
     "variant": "dark",
     "shape": "classic",
     "target": ".tool-preview",
@@ -11605,7 +11605,7 @@
   },
   {
     "id": "tasks-busy",
-    "title": "传输详情 · 暂停中和终止中",
+    "title": "传输详情 · 收到新快照后仍在暂停和终止",
     "variant": "light",
     "shape": "pill",
     "target": ".tool-preview",
@@ -11665,7 +11665,7 @@
   },
   {
     "id": "tasks-discarding",
-    "title": "传输详情 · 确认强制丢弃后",
+    "title": "传输详情 · 强制丢弃中收到新快照",
     "variant": "light",
     "shape": "pill",
     "target": ".tool-preview",
@@ -11705,7 +11705,7 @@
   },
   {
     "id": "tasks-force",
-    "title": "传输详情 · 强制丢弃二次确认",
+    "title": "传输详情 · 强制丢弃前复核清理状态",
     "variant": "light",
     "shape": "pill",
     "target": ".tool-preview",
@@ -11785,7 +11785,7 @@
   },
   {
     "id": "tasks-resuming",
-    "title": "传输详情 · 继续和丢弃断点（清理记录禁用）",
+    "title": "传输详情 · 收到新快照后仍在继续和丢弃断点",
     "variant": "light",
     "shape": "pill",
     "target": ".tool-preview",
@@ -11845,7 +11845,7 @@
   },
   {
     "id": "tasks-busy",
-    "title": "传输详情 · 暂停中和终止中",
+    "title": "传输详情 · 收到新快照后仍在暂停和终止",
     "variant": "light",
     "shape": "classic",
     "target": ".tool-preview",
@@ -11905,7 +11905,7 @@
   },
   {
     "id": "tasks-discarding",
-    "title": "传输详情 · 确认强制丢弃后",
+    "title": "传输详情 · 强制丢弃中收到新快照",
     "variant": "light",
     "shape": "classic",
     "target": ".tool-preview",
@@ -11945,7 +11945,7 @@
   },
   {
     "id": "tasks-force",
-    "title": "传输详情 · 强制丢弃二次确认",
+    "title": "传输详情 · 强制丢弃前复核清理状态",
     "variant": "light",
     "shape": "classic",
     "target": ".tool-preview",
@@ -12025,7 +12025,7 @@
   },
   {
     "id": "tasks-resuming",
-    "title": "传输详情 · 继续和丢弃断点（清理记录禁用）",
+    "title": "传输详情 · 收到新快照后仍在继续和丢弃断点",
     "variant": "light",
     "shape": "classic",
     "target": ".tool-preview",

@@ -627,11 +627,28 @@ with sync_playwright() as playwright:
                         dialog = page.locator(".confirm-action-dialog")
                         dialog.wait_for()
                         assert dialog.locator(".confirm-action-dialog__button--secondary").evaluate("el => el === document.activeElement")
+                        if case_id == "tasks-force":
+                            page.evaluate("window.dispatchEvent(new Event('preview-transfer-snapshot'))")
+                            page.locator('[data-transfer-revision="1"]').wait_for()
+                            assert not popover.locator(".transfer-cancel").count()
+                            dialog.locator(".confirm-action-dialog__button--danger").click()
+                            dialog.wait_for(state="hidden")
+                            assert not popover.locator('.transfer-row[aria-busy="true"]').count()
+                            page.evaluate("window.dispatchEvent(new Event('preview-transfer-snapshot'))")
+                            popover.locator(".transfer-cancel").click()
+                            dialog.wait_for()
                         if case_id == "tasks-discarding":
                             dialog.locator(".confirm-action-dialog__button--danger").click()
                             popover.locator('.transfer-cancel[aria-busy="true"]').wait_for()
                     elif case_id == "tasks-active":
                         assert popover.locator(".transfer-progress").count() == 1
+                    if case_id in {"tasks-busy", "tasks-resuming", "tasks-discarding"}:
+                        page.evaluate("window.dispatchEvent(new Event('preview-transfer-snapshot'))")
+                        page.locator('[data-transfer-revision="1"]').wait_for()
+                        page.evaluate("new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
+                        expected = 1 if case_id == "tasks-discarding" else 2
+                        assert popover.locator('.transfer-row[aria-busy="true"]').count() == expected, case_id
+                        assert not popover.locator(".transfer-cancel:enabled").count(), case_id
                     page.mouse.move(0, 0)
                     page.wait_for_timeout(360)
                 elif case_id.startswith("tool-"):
