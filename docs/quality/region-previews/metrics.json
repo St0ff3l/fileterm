@@ -8484,6 +8484,26 @@
     }
   },
   {
+    "id": "home-call-masked",
+    "title": "调用记录 · 隐藏连接地址与复制脱敏 JSON",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".home-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "24px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
     "id": "home-call-error",
     "title": "调用记录 · 失败命令详情",
     "variant": "dark",
@@ -8584,6 +8604,26 @@
     }
   },
   {
+    "id": "home-call-masked",
+    "title": "调用记录 · 隐藏连接地址与复制脱敏 JSON",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".home-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "24px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
     "id": "home-call-error",
     "title": "调用记录 · 失败命令详情",
     "variant": "dark",
@@ -8666,6 +8706,26 @@
   {
     "id": "home-call-detail",
     "title": "调用记录 · 键盘打开详情",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".home-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "24px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "home-call-masked",
+    "title": "调用记录 · 隐藏连接地址与复制脱敏 JSON",
     "variant": "light",
     "shape": "pill",
     "target": ".home-workspace",
@@ -8766,6 +8826,26 @@
   {
     "id": "home-call-detail",
     "title": "调用记录 · 键盘打开详情",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".home-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "24px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "home-call-masked",
+    "title": "调用记录 · 隐藏连接地址与复制脱敏 JSON",
     "variant": "light",
     "shape": "classic",
     "target": ".home-workspace",

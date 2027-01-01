@@ -470,7 +470,26 @@ fn capture_call_records(app: &mut HeadlessAppContext, view: &Entity<Workspace>, 
         w.find("ssh-error");
         w.close_all_dialogs(cx);
         w.render_frame(cx);
-        view.update(cx, |ws, cx| ws.navigate(crate::Page::Overview, cx));
+        let previous = view.update(cx, |ws, cx| {
+            cx.notify();
+            std::mem::replace(
+                &mut ws.store.preferences["maskConnectionAddresses"],
+                true.into(),
+            )
+        });
+        w.render_frame(cx);
+        w.click("record-0", cx);
+        w.render_frame(cx);
+        assert!(w.has_active_dialog(cx));
+        assert!(w.try_find("record-command").is_none());
+        assert!(w.try_find("record-params").is_none());
+        park_mouse(w, cx);
+        capture(dir, "home-call-masked", w, cx);
+        w.close_all_dialogs(cx);
+        view.update(cx, |ws, cx| {
+            ws.store.preferences["maskConnectionAddresses"] = previous;
+            ws.navigate(crate::Page::Overview, cx);
+        });
     })
     .unwrap();
 }

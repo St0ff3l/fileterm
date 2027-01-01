@@ -272,6 +272,7 @@ function renderContent(id, theme) {
       <div className="fs-shell is-home-active">
         <div style={{ gridArea: '1 / 1 / -1 / -1', minHeight: 0 }}>
           <HomeWorkspace
+            maskConnectionAddresses={id === 'home-call-masked'}
             profiles={
               id === 'home-overview' || id === 'home-card-hover'
                 ? [...sessionFixture.profiles, { ...svnProfile, lastUsedAt: 122 }]

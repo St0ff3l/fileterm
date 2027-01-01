@@ -96,6 +96,7 @@ const captureTargets = {
   'home-keys-collision': '.home-workspace',
   'home-keys-remove': '.home-workspace',
   'home-keys-conflict': '.home-workspace',
+  'home-call-masked': '.home-workspace',
   'home-call-detail': '.home-workspace',
   'home-call-copy-failed': '.home-workspace',
   'home-call-params': '.home-workspace',

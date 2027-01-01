@@ -2,6 +2,12 @@
 
 以 `321d4f8f` 的 [HomeWorkspace](../../../apps/tauri/src/renderer/features/workspace/home-workspace.tsx) 和 [McpCallLogPage](../../../apps/tauri/src/renderer/features/workspace/mcp-call-log-page.tsx) 为准。两端使用同一份[合成调用](../../../apps/gpui/src/visual/record_regions.json)，[并排查看五个状态](../region-previews/index.html?client=compare&q=home-call-)。未读取用户的记录或凭据。
 
+## 第 81 批隐藏连接地址
+
+[工作区](../../../apps/tauri/src/renderer/features/workspace/workspace-stage.tsx)已传入地址遮罩，[首页](../../../apps/tauri/src/renderer/features/workspace/home-workspace.tsx)此前未继续传给调用记录。现在跟随 [GPUI 详情](../../../apps/gpui/src/library/records/detail.rs)，隐藏列表地址、错误提示原文、详情中的会话编号、命令和参数。遮罩下打开的详情保持脱敏，复制 JSON 只含时间、来源、动作、审批、状态、耗时及存在时的退出码。普通模式保留原记录。仅影响展示与复制，不改存储或日志查询。
+
+[浏览器回归](../../../apps/tauri/tests/browser/capture-dialog-previews.py)先复现地址明文，再验证 MCP 成功和 CLI 失败记录，拦截复制并逐字段比对，含退出码 0 和 1。[双端预览](../region-previews/index.html?client=compare&q=home-call-masked)使用同一合成记录。GPUI Metal 断言命令和参数区未挂载，复制沿用窗口测试。未通过真实系统剪贴板或 Docker 服务复测。
+
 ## 调用链和状态
 
 | 实际操作                          | Tauri                                                                                                                                                                                                                     | GPUI 与结论                                                                                                                                                                                            |

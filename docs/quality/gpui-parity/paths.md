@@ -46,6 +46,8 @@
 
 第 80 批补查 [4.04、4.05、4.12](transfer-actions.md)。修正 Tauri 收到快照时提前解除忙态及清理完成后仍提交强制丢弃的问题，补齐 [双端回调顺序验证](../region-previews/index.html?client=compare&q=tasks-)。
 
+第 81 批补查 [7.04 调用记录遮罩](call-records.md)。补齐 Tauri 首页传入的地址遮罩，核对 MCP 成功与 CLI 失败记录的列表、详情及复制内容。新增[脱敏对比](../region-previews/index.html?client=compare&q=home-call-masked)，共 495 组。
+
 ## 路径计数
 
 [返回原清单](README.md) · 第 60 批。每行是一条可复走的路径，链接指向源码与证据。✓ 表示该列有对应证据，— 表示尚未确认或未单独记录。测试与截图仅覆盖链接内列出的状态。待实机涵盖三端，任何单列都不表示整条路径完成。

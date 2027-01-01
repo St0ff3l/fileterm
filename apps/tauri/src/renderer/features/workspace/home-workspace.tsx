@@ -602,7 +602,7 @@ export function HomeWorkspace({
           )}
           {currentPage === 'mcp-call-log' && (
             <div key={pageEntryKey('mcp-call-log')} className="page-transition" data-nav-direction={navDirection}>
-              <McpCallLogPage onTotalChange={setMcpCallCount} />
+              <McpCallLogPage maskConnectionAddresses={maskConnectionAddresses} onTotalChange={setMcpCallCount} />
             </div>
           )}
           {currentPage === 'settings' && (

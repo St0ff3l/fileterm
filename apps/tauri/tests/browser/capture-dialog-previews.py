@@ -860,6 +860,37 @@ with sync_playwright() as playwright:
                     page.get_by_text("调用记录", exact=True).first.click()
                     rows = page.locator(".mcp-call-log-row")
                     rows.nth(1).wait_for()
+                    if case_id == "home-call-masked":
+                        assert rows.first.locator(".mcp-call-log-detail").inner_text() == "••••"
+                        assert "server.example" not in page.locator(".mcp-call-log-body").inner_html()
+                        assert rows.nth(1).locator(".mcp-call-log-result").get_attribute("title") == rows.nth(1).locator(".mcp-call-log-result span").inner_text()
+                        page.evaluate("""() => {
+                            const write = async value => { window.previewCopy = JSON.parse(value) }
+                            window.fileterm.writeClipboardText = write
+                            Object.defineProperty(navigator, "clipboard", { configurable: true, value: {writeText: write} })
+                        }""")
+                        rows.first.press("Enter")
+                        dialog = page.locator(".mcp-call-log-dialog")
+                        dialog.wait_for()
+                        assert not dialog.locator("pre").count()
+                        assert not any(value in dialog.inner_html() for value in ("session-preview", "/srv/config", "server.example"))
+                        page.get_by_role("button", name="复制脱敏 JSON", exact=True).click()
+                        dialog.wait_for(state="hidden")
+                        assert page.evaluate("window.previewCopy") == {
+                            "ts":"2026-11-28T09:14:35.000Z", "source":"mcp", "action":"read_file",
+                            "approval":"user", "status":"call-succeeded", "durationMs":138, "execution":{"exitCode":0}
+                        }
+                        rows.nth(1).click()
+                        dialog.wait_for()
+                        assert not dialog.locator("pre, .mcp-call-log-error").count()
+                        assert "Permission denied" not in dialog.inner_html()
+                        page.get_by_role("button", name="复制脱敏 JSON", exact=True).click()
+                        dialog.wait_for(state="hidden")
+                        assert page.evaluate("window.previewCopy") == {
+                            "ts":"2026-11-28T09:12:35.000Z", "source":"cli", "action":"run_command",
+                            "approval":"not-required", "status":"command-failed", "durationMs":32, "execution":{"exitCode":1}
+                        }
+                        rows.first.click()
                     if case_id in {"home-call-detail", "home-call-params", "home-call-copy-failed"}:
                         rows.first.press("Enter")
                     elif case_id == "home-call-error":
