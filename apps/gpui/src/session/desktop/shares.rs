@@ -214,14 +214,27 @@ impl Workspace {
         gpui_kit::base::Popover::new(format!("desktop-shares-{tab_id}"))
             .anchor(Anchor::TopRight)
             .offset(unit(6.))
-            .trigger_with(move |_, _, _| {
-                p.icon_button("desktop-shares")
+            .trigger_with(move |open, _, _| {
+                let button = p
+                    .icon_button("desktop-shares")
                     .ghost()
+                    .rounded(unit(6.))
+                    .when(open, |b| b.bg(p.accent_muted))
                     .p_0()
                     .size(unit(24.))
                     .map(crate::ui::button_tip(title))
-                    .child(icon("app-hard-drive", 14., p.muted))
-                    .into_any_element()
+                    .child(icon(
+                        "app-hard-drive",
+                        14.,
+                        if open { p.highlight } else { p.muted },
+                    ));
+                PopoverTrigger {
+                    key: "desktop-shares-focus",
+                    button,
+                    open,
+                    disabled: false,
+                }
+                .into_any_element()
             })
             .on_open_change(move |shown, _, cx| {
                 let _ = open.update(cx, |ws, cx| {

@@ -1272,6 +1272,10 @@ impl WaylandConnection {
             .outputs
             .iter()
             .map(|(id, output)| {
+                if let Some(mut scales) = crate::OUTPUT_SCALES.take() {
+                    scales.push(output.scale);
+                    crate::OUTPUT_SCALES.set(Some(scales));
+                }
                 Rc::new(WaylandDisplay {
                     id: id.clone(),
                     name: output.name.clone(),

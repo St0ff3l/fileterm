@@ -267,6 +267,14 @@ mod tests {
             assert_eq!(w.find("desktop-monitor-2").selected(), Some(true));
             w.find("desktop-type-text");
             w.find("desktop-audio");
+            for (trigger, panel) in [
+                ("desktop-screenshot", "desktop-screenshot-panel"),
+                ("desktop-clipboard", "desktop-clipboard-panel"),
+            ] {
+                w.click(trigger, cx);
+                w.render_frame(cx);
+                assert!(w.try_find(panel).is_none());
+            }
             w.click("desktop-display", cx);
             w.render_frame(cx);
             w.find("desktop-resolution-panel");

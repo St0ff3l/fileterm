@@ -34142,5 +34142,245 @@
       "width": 1200,
       "height": 900
     }
+  },
+  {
+    "id": "desktop-rdp-audio",
+    "title": "远程桌面 · RDP 音量 63%",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".remote-desktop",
+    "x": 0,
+    "y": 0,
+    "width": 1060,
+    "height": 340,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "desktop-rdp-audio-muted",
+    "title": "远程桌面 · RDP 静音",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".remote-desktop",
+    "x": 0,
+    "y": 0,
+    "width": 1060,
+    "height": 340,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "desktop-rdp-audio-zero",
+    "title": "远程桌面 · RDP 零音量",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".remote-desktop",
+    "x": 0,
+    "y": 0,
+    "width": 1060,
+    "height": 340,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "desktop-rdp-audio",
+    "title": "远程桌面 · RDP 音量 63%",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".remote-desktop",
+    "x": 0,
+    "y": 0,
+    "width": 1060,
+    "height": 340,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "desktop-rdp-audio-muted",
+    "title": "远程桌面 · RDP 静音",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".remote-desktop",
+    "x": 0,
+    "y": 0,
+    "width": 1060,
+    "height": 340,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "desktop-rdp-audio-zero",
+    "title": "远程桌面 · RDP 零音量",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".remote-desktop",
+    "x": 0,
+    "y": 0,
+    "width": 1060,
+    "height": 340,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "desktop-rdp-audio",
+    "title": "远程桌面 · RDP 音量 63%",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".remote-desktop",
+    "x": 0,
+    "y": 0,
+    "width": 1060,
+    "height": 340,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "desktop-rdp-audio-muted",
+    "title": "远程桌面 · RDP 静音",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".remote-desktop",
+    "x": 0,
+    "y": 0,
+    "width": 1060,
+    "height": 340,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "desktop-rdp-audio-zero",
+    "title": "远程桌面 · RDP 零音量",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".remote-desktop",
+    "x": 0,
+    "y": 0,
+    "width": 1060,
+    "height": 340,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "desktop-rdp-audio",
+    "title": "远程桌面 · RDP 音量 63%",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".remote-desktop",
+    "x": 0,
+    "y": 0,
+    "width": 1060,
+    "height": 340,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "desktop-rdp-audio-muted",
+    "title": "远程桌面 · RDP 静音",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".remote-desktop",
+    "x": 0,
+    "y": 0,
+    "width": 1060,
+    "height": 340,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "desktop-rdp-audio-zero",
+    "title": "远程桌面 · RDP 零音量",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".remote-desktop",
+    "x": 0,
+    "y": 0,
+    "width": 1060,
+    "height": 340,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
   }
 ]

@@ -1,3 +1,5 @@
+#[cfg(target_os = "linux")]
+mod x11;
 use super::*;
 use crate::ui::select::select;
 use serde_json::json;
@@ -75,12 +77,16 @@ fn mac_monitor(
 #[cfg(not(target_os = "macos"))]
 fn local_monitors(w: &Window, cx: &App) -> Vec<native_desktop::LocalMonitorSpec> {
     let current = w.display(cx).map(|display| display.id());
-    cx.displays()
-        .iter()
-        .map(|display| {
+    #[cfg(target_os = "linux")]
+    let displays = gpui_platform_linux::displays_with_scales(cx, w.scale_factor()).into_iter();
+    #[cfg(not(target_os = "linux"))]
+    let displays = cx
+        .displays()
+        .into_iter()
+        .map(|display| (display, w.scale_factor()));
+    displays
+        .map(|(display, scale)| {
             let bounds = display.bounds();
-            // shortcut: use window DPI until GPUI exposes individual display scales on other platforms.
-            let scale = w.scale_factor();
             #[cfg(windows)]
             let scale = {
                 use windows_sys::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
@@ -138,7 +144,7 @@ impl Workspace {
         {
             return;
         }
-        let configured_dual = self
+        let old_dual = self
             .store
             .profiles
             .iter()
@@ -177,7 +183,6 @@ impl Workspace {
         }
         let saved_resolution = change.resolution.clone();
         let generation = d.surface.as_ref().map(Surface::generation);
-        let old_dual = o.dual(generation, configured_dual);
         o.pending.insert(key);
         cx.notify();
         let next = o.next_action();
@@ -200,6 +205,9 @@ impl Workspace {
                         o.pending.remove(&key);
                         cx.notify();
                         return None;
+                    }
+                    if matches!(action, Action::Scale(_)) {
+                        o.scale_pending = None;
                     }
                     Some(ws.store.runtime.spawn(native_desktop::set_display(
                         ws.store.app.clone(),
@@ -236,7 +244,6 @@ impl Workspace {
                     Action::Retina => o.retina = retina,
                     Action::Scale(value) => {
                         o.rdp_scale = (value != 0).then_some(value);
-                        o.scale_pending = generation;
                     }
                     _ => {}
                 }
@@ -290,8 +297,24 @@ impl Workspace {
                     } else {
                         Vec::new()
                     };
+                    #[cfg(target_os = "linux")]
+                    let x11 = if matches!(action, Action::Layout("match-local")) {
+                        crate::window_icon::xid(w).map(|id| (id, w.scale_factor()))
+                    } else {
+                        None
+                    };
                     o.pending.insert(key);
                     let job = ws.store.runtime.spawn(async move {
+                        #[cfg(target_os = "linux")]
+                        let monitors = if let Some((id, scale)) = x11 {
+                            tokio::task::spawn_blocking(move || x11::monitors(id, scale))
+                                .await
+                                .ok()
+                                .flatten()
+                                .unwrap_or(monitors)
+                        } else {
+                            monitors
+                        };
                         match action {
                             Action::Scale(scale) => surface.apply_rdp_scale(scale).await,
                             Action::Layout(mode) => {
@@ -308,31 +331,17 @@ impl Workspace {
                         let _ = view.update(cx, |ws, cx| {
                             if let Some(o) = ws.sessions.desktop_settings.get_mut(&id) {
                                 o.pending.remove(&key);
-                                if matches!(action, Action::Scale(_)) {
-                                    o.scale_pending = generation.filter(|_| !applied);
-                                } else if applied {
-                                    if let Action::Layout(mode) = action
-                                        && let Some((g, dual)) = &mut o.live_dual
-                                        && Some(*g) == generation
-                                    {
-                                        *dual = mode == "dual";
-                                    }
-                                } else if !ws.store.locked
-                                    && ws.sessions.desktop.as_ref().is_some_and(|d| {
-                                        d.id == id
-                                            && d.surface.as_ref().map(Surface::generation)
-                                                == generation
-                                    })
+                                // Tauri follows the saved layout even if the server declines it.
+                                if matches!(action, Action::Scale(_))
+                                    && let Some(generation) = generation
+                                    && !ws.store.locked
+                                    && ws
+                                        .sessions
+                                        .desktop
+                                        .as_ref()
+                                        .is_some_and(|d| d.owns_surface(&id, generation))
                                 {
-                                    ws.show_error(
-                                        tr(
-                                            ws.zh,
-                                            "显示器布局已保存，请重连后应用。",
-                                            "Monitor layout saved. Reconnect to apply it.",
-                                        )
-                                        .into(),
-                                        cx,
-                                    );
+                                    o.scale_pending = (!applied).then_some(generation);
                                 }
                                 cx.notify();
                             }
@@ -481,7 +490,7 @@ impl Workspace {
 
 #[cfg(test)]
 mod tests {
-    use super::{Action, Options, can_apply, reconnect};
+    use super::{Action, can_apply, reconnect};
 
     #[test]
     fn mac_layout_preserves_negative_offsets_and_per_display_scale() {
@@ -559,18 +568,6 @@ mod tests {
                 })
             });
             std::fs::remove_dir_all(root).unwrap();
-        }
-    }
-
-    #[test]
-    fn pending_or_failed_layout_keeps_the_current_crop_until_reconnect() {
-        for dual in [true, false] {
-            let o = Options {
-                live_dual: Some((7, dual)),
-                ..Default::default()
-            };
-            assert_eq!(o.dual(Some(7), !dual), dual);
-            assert_eq!(o.dual(Some(8), !dual), !dual);
         }
     }
 

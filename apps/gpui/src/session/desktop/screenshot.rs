@@ -75,19 +75,25 @@ impl Workspace {
             .anchor(Anchor::TopRight)
             .offset(unit(6.))
             .trigger_with(move |open, _, _| {
-                p.icon_button("desktop-screenshot")
+                let button = p
+                    .icon_button("desktop-screenshot")
                     .ghost()
                     .size(unit(24.))
                     .p_0()
                     .map(crate::ui::button_tip(tr(zh, "截图", "Screenshot")))
-                    .disabled(!ready)
                     .when(open, |b| b.bg(p.accent_muted))
                     .child(icon(
                         "app-camera",
                         14.,
                         if open { p.highlight } else { p.muted },
-                    ))
-                    .into_any_element()
+                    ));
+                PopoverTrigger {
+                    key: "desktop-screenshot-focus",
+                    button,
+                    open,
+                    disabled: !ready,
+                }
+                .into_any_element()
             })
             .content(move |_, w, cx| {
                 let mut list = div()

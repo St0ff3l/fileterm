@@ -387,13 +387,7 @@ impl Workspace {
             ))
             .child(self.resolution_menu(id, busy, is_rdp, cx))
             .when(
-                is_rdp
-                    && settings.is_some_and(|o| {
-                        o.dual(
-                            d.and_then(|d| d.surface.as_ref()).map(Surface::generation),
-                            profile.is_some_and(|p| p["rdpMonitorLayout"] == "dual"),
-                        )
-                    }),
+                is_rdp && profile.is_some_and(|p| p["rdpMonitorLayout"] == "dual"),
                 |el| {
                     let selected = d.map(|d| d.monitor).unwrap_or_default();
                     let tab_id = id.to_owned();
@@ -484,14 +478,27 @@ impl Workspace {
                 gpui_kit::base::Popover::new("desktop-settings-popover")
                     .anchor(Anchor::TopRight)
                     .offset(unit(4.))
-                    .trigger_with(move |_, _, _| {
-                        p.icon_button("desktop-settings")
+                    .trigger_with(move |open, _, _| {
+                        let button = p
+                            .icon_button("desktop-settings")
                             .ghost()
+                            .rounded(unit(6.))
+                            .when(open, |b| b.bg(p.accent_muted))
                             .size(unit(24.))
                             .p_0()
                             .map(crate::ui::button_tip(tr(zh, "设置", "Settings")))
-                            .child(icon("app-sliders", 14., p.muted))
-                            .into_any_element()
+                            .child(icon(
+                                "app-sliders",
+                                14.,
+                                if open { p.highlight } else { p.muted },
+                            ));
+                        PopoverTrigger {
+                            key: "desktop-toolbar-focus",
+                            button,
+                            open,
+                            disabled: false,
+                        }
+                        .into_any_element()
                     })
                     .content(move |_, _, _| {
                         div()
@@ -748,6 +755,10 @@ pub(super) mod tests {
             assert!(w.try_find("desktop-custom-apply").is_some());
             assert!(w.try_find("desktop-retina").is_some());
             assert!(w.try_find("match-local").is_none());
+            w.press("escape", cx);
+            w.render_frame(cx);
+            assert!(w.try_find("desktop-resolution-panel").is_none());
+            assert_eq!(w.find("desktop-display").focused(), Some(true));
         });
         std::fs::remove_dir_all(root).unwrap();
     }

@@ -13,6 +13,7 @@ export function DesktopPreview({ id }) {
   const screenshot = id.includes('screenshot')
   const display = id.endsWith('-status-display')
   const stats = id.includes('stats')
+  const audio = id.includes('audio')
   const state = display || id.endsWith('-status-stats') ? 'disconnected' : id.split('-status-')[1]
   const connected = !state || state === 'waiting'
   const failed = state === 'refused' || state === 'certificate'
@@ -30,7 +31,7 @@ export function DesktopPreview({ id }) {
           : busy
             ? null
             : 'clipboard'
-  const [open, setOpen] = React.useState(stats ? 'stats' : panel)
+  const [open, setOpen] = React.useState(audio ? 'audio' : stats ? 'stats' : panel)
   return (
     <div
       className="remote-desktop"
@@ -81,8 +82,8 @@ export function DesktopPreview({ id }) {
           captureShortcuts: false,
           showShortcutHint: false,
           hostLatencyMs: null,
-          audioVolume: 100,
-          audioMuted: false,
+          audioVolume: audio ? (id.endsWith('-zero') ? 0 : 63) : 100,
+          audioMuted: id.endsWith('-muted'),
           syncClipboard: true,
           clipboardState: id.endsWith('-download')
             ? {

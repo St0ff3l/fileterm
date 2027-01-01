@@ -24,18 +24,14 @@ impl Render for Toolbar {
                 .when(!self.1, |el| {
                     // The host window also paints this workspace. Give the toolbar fixture
                     // its own 100% viewport before reading the scale on every render.
-                    if ws.sessions.snapshot["sessions"]["terminal-demo"]["rdpStandardSecurity"]
-                        == true
-                    {
-                        let d = ws.sessions.desktop.as_ref().unwrap();
-                        d.resize.viewport.set(size(px(1024.), px(576.)));
-                        if w.scale_factor() == 1.25 {
-                            assert_eq!(
-                                d.scale_label(&ws.sessions.desktop_settings["terminal-demo"], w)
-                                    .as_deref(),
-                                Some("100%")
-                            );
-                        }
+                    let d = ws.sessions.desktop.as_ref().unwrap();
+                    d.resize.viewport.set(size(px(1024.), px(576.)));
+                    if w.scale_factor() == 1.25 {
+                        assert_eq!(
+                            d.scale_label(&ws.sessions.desktop_settings["terminal-demo"], w)
+                                .as_deref(),
+                            Some("100%")
+                        );
                     }
                     el.child(ws.desktop_toolbar("terminal-demo", &ws.sessions.tabs[0], w, cx))
                 })
@@ -66,6 +62,9 @@ fn record(app: &mut HeadlessAppContext, view: &Entity<Workspace>, dir: &Path) {
         "desktop-rdp-status-waiting",
         "desktop-rdp-status-stats",
         "desktop-rdp-stats-standard",
+        "desktop-rdp-audio",
+        "desktop-rdp-audio-muted",
+        "desktop-rdp-audio-zero",
         "desktop-rdp-status-disconnected",
         "desktop-rdp-status-display",
         "desktop-rdp-status-refused",
@@ -77,6 +76,7 @@ fn record(app: &mut HeadlessAppContext, view: &Entity<Workspace>, dir: &Path) {
         let status = name.strip_prefix("desktop-rdp-status-");
         let id = "terminal-demo";
         let stats = name.contains("stats");
+        let audio = name.contains("audio");
         let display = status == Some("display");
         let region = app
             .open_window(
@@ -117,6 +117,18 @@ fn record(app: &mut HeadlessAppContext, view: &Entity<Workspace>, dir: &Path) {
                         if name.ends_with("-push") {
                             o.pending.insert(super::toolbar::Key::Send);
                         }
+                        if audio {
+                            o.volume = if name.ends_with("-zero") { 0 } else { 63 };
+                            o.muted = name.ends_with("-muted");
+                            ws.sessions
+                                .desktop
+                                .as_ref()
+                                .unwrap()
+                                .volume_control
+                                .as_ref()
+                                .unwrap()
+                                .sync(o, w, cx);
+                        }
                         o.connection_busy = busy;
                         o.sync_clipboard = true;
                         o.read_only = name.ends_with("readonly");
@@ -154,7 +166,9 @@ fn record(app: &mut HeadlessAppContext, view: &Entity<Workspace>, dir: &Path) {
             if display {
                 w.click("desktop-display", cx);
             }
-            if stats {
+            if audio {
+                w.click("desktop-audio", cx);
+            } else if stats {
                 w.click("desktop-stats", cx);
             } else if !busy && status.is_none() {
                 w.click(
@@ -201,7 +215,9 @@ fn record(app: &mut HeadlessAppContext, view: &Entity<Workspace>, dir: &Path) {
         app.advance_clock(Duration::from_millis(300));
         app.update_window(region.into(), |_, w, cx| {
             w.render_frame(cx);
-            if stats {
+            if audio {
+                w.find("desktop-mute");
+            } else if stats {
                 w.find("desktop-stats-card");
             } else if !busy && status.is_none() {
                 w.find(if screenshot {

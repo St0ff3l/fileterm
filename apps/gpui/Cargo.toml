@@ -28,7 +28,7 @@ ashpd = { version = "0.13", default-features = false, features = ["async-io", "s
 futures-lite = "2.7"
 gpui_platform_linux = { version = "=0.3.0", default-features = false }
 ksni = "0.4.0"
-x11rb = "0.13.2"
+x11rb = { version = "0.13.2", features = ["randr"] }
 raw-window-handle = "0.6.2"
 
 [target.'cfg(windows)'.dependencies]

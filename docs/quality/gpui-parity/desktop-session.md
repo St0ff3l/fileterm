@@ -71,10 +71,22 @@ Tauri 的 ResizeObserver 在等待与失败状态继续测量，[尺寸换算](.
 
 [Tauri 弹层与采样](../../../apps/tauri/src/renderer/features/workspace/remote-desktop-toolbar-popover.tsx)及[样式](../../../apps/tauri/src/renderer/features/workspace/remote-desktop-workspace.css)对应 [GPUI 统计](../../../apps/gpui/src/session/desktop/stats.rs)。修复两列间距、表头分隔线、帧率徽标、数值等宽字、TLS 锁标记、RC4 悬停说明。后者复用[连接配置提示](../../../apps/gpui/src/editor/options.rs)。未就绪时统计值为空，等待连接时外部信号和卡片内信号区分。每秒采样，GPUI 从第一帧开始计数，Tauri 从激活后建立基线，首秒样本可能不同。已有模拟时钟验空闲帧和吞吐量，焦点返回、真实采样与重连代次另查。预览见[断线](../region-previews/index.html?client=compare&q=desktop-rdp-status-stats)与[传统安全模式](../region-previews/index.html?client=compare&q=desktop-rdp-stats-standard)。
 
-### 6.23 Linux 显示器枚举（待续）
+### 6.23 Linux 显示器枚举
 
-Tao 通过 GDK 读取每屏位置与缩放。GPUI 的 [Wayland 输出](../../../vendor/gpui_platform_linux/src/linux/wayland/client.rs)按 output.scale 返回逻辑尺寸，[X11](../../../vendor/gpui_platform_linux/src/linux/x11/display.rs)按根屏枚举。目前还需处理窗口缩放不同及单根屏跨多个物理显示器。
+Tao 通过 GDK 读取每屏位置与缩放。GPUI 的 [Wayland 输出](../../../vendor/gpui_platform_linux/src/linux/wayland/client.rs)按 output.scale 返回逻辑尺寸，[X11](../../../vendor/gpui_platform_linux/src/linux/x11/display.rs)按根屏枚举。第 45 批在[平台枚举](../../../vendor/gpui_platform_linux/src/gpui_platform_linux.rs)中同步取回每个输出的缩放，按枚举顺序与当前屏 ID 配对，每次重新读取。[X11 查询](../../../apps/gpui/src/session/desktop/toolbar/display/x11.rs)在后台用窗口 ID 读取 RandR 1.5 活跃监视器，按窗口交叠面积指定当前屏，同面积优先系统主屏。无数据、查询失败或低版本回退至 GPUI 屏幕。X11 仍沿用桌面统一缩放。独立测试工程引用真实 X11 源文件和共享结构字段，以 x11rb 0.13.2 交叉检查 x86_64-unknown-linux-gnu，宿主测试覆盖负坐标、跨屏、拔屏及空列表。未编译整套 Linux 应用或连接真实 Wayland/X11。
 
-### 6.24 布局应用失败与统计重连（待续）
+### 6.24 布局应用失败与统计重连
 
-待对照队列等待中关闭、切换标签、确认迟到、返回 false 后重新选择、采样首秒、弹层 Escape 与触发按钮焦点恢复。
+第 45 批修正 6.21、6.22 的遗留项。对应 [Tauri 布局回调](../../../apps/tauri/src/renderer/features/workspace/remote-desktop-workspace.tsx)、[RDP 实际写入与确认](../../../crates/fileterm-runtime/src/sessions/desktop/rdp/mod.rs)、[GPUI 保存及回调](../../../apps/gpui/src/session/desktop/toolbar/display.rs)。旧版服务端、能力约束、编码失败或超时均可能返回 false。Tauri 不将该返回值转换成错误。现在按已保存配置显示双屏操作，不再另存相反的实时布局或弹出额外重连提示。选中项可再点，保存失败沿原错误路径，保存和应用间检查锁、标签与代次。缩放独立处理，重新提交时清除旧提示，只有当前代次失败时显示重连提示。尚未真实注入服务端拒绝和确认超时。
+
+[首帧计数](../../../apps/tauri/src/renderer/features/workspace/use-desktop-frame-loop.ts)先更新计数再标记就绪。[统计面板](../../../apps/gpui/src/session/desktop/stats.rs)以首帧为基线，模拟首帧 4096 字节、后续 1024 字节、下一秒空闲。原回归期望把激活前帧也计入首秒，现同时验证帧数、字节量和读取耗时。实际两端本地帧数据格式不同，不据合成数据判断吞吐量相同。
+
+[Tauri 弹层](../../../apps/tauri/src/renderer/features/workspace/remote-desktop-toolbar-popover.tsx)在 Escape 后聚焦入口。GPUI 组件按钮阻止默认鼠标聚焦，导致弹层恢复此前的其他控件。统计测试复现后新增[工具栏共用触发处理](../../../apps/gpui/src/session/desktop/mod.rs)，将焦点交给入口再打开，沿用弹层的关闭逻辑，不强制抢回外部点击。覆盖统计、分辨率、音量、共享目录、剪贴板、截图和设置。直接测试前三者 Escape 及断线状态点击剪贴板和截图不会打开。
+
+### 6.25 RDP 音量与静音
+
+[原版音频菜单](../../../apps/tauri/src/renderer/features/workspace/remote-desktop-toolbar-menus.tsx) → [音量状态](../../../apps/tauri/src/renderer/features/workspace/remote-desktop-workspace.tsx)对应 [GPUI 滑块](../../../apps/gpui/src/session/desktop/toolbar/volume.rs)和[事件分派](../../../apps/gpui/src/session/desktop/toolbar.rs)。仅非传统安全模式 RDP 可见。对齐标题、等宽百分比、按钮、打开态和尺寸。静音保留之前的值，调至零不自动设静音，静音中向右一步恢复到 1%。验证连续静音、取消、再次静音、键盘调节及返回焦点。未打开音频设备。[三种并排预览](../region-previews/index.html?client=compare&q=desktop-rdp-audio)分别展示 63%、静音、零音量。
+
+### 6.26 设置中的下拉菜单（待续）
+
+继续核对工具栏设置中的远端 DPI、画质和帧率下拉，嵌套菜单 Escape、取消、关闭后焦点、只读与重连期间的禁用条件。

@@ -30,7 +30,6 @@ pub(super) struct Options {
     pub(super) connection_busy: bool,
     pub(super) connection_pending: bool,
     scale_pending: Option<u32>,
-    live_dual: Option<(u32, bool)>,
     retina: bool,
     resolution: String,
     rdp_scale: Option<u32>,
@@ -50,12 +49,6 @@ impl Options {
                 Err(_) => queue.lock_owned().await,
             }
         }
-    }
-
-    fn dual(&self, generation: Option<u32>, configured: bool) -> bool {
-        self.live_dual
-            .filter(|(g, _)| Some(*g) == generation)
-            .map_or(configured, |(_, dual)| dual)
     }
 }
 
@@ -176,6 +169,45 @@ impl Desktop {
             .as_ref()
             .ok_or("Remote desktop disconnected")?
             .send(event)
+    }
+}
+
+// Component buttons suppress mouse focus. The popover restores the handle
+// focused at mouse-down, so focus its trigger before the event reaches it.
+#[derive(IntoElement)]
+struct PopoverTrigger {
+    key: &'static str,
+    button: gpui_kit::component::button::Button,
+    open: bool,
+    disabled: bool,
+}
+impl RenderOnce for PopoverTrigger {
+    fn render(self, w: &mut Window, cx: &mut App) -> impl IntoElement {
+        let Self {
+            key,
+            button,
+            open,
+            disabled,
+        } = self;
+        use gpui_kit::component::Disableable;
+        let focus = w
+            .use_keyed_state(key, cx, |_, cx| cx.focus_handle())
+            .read(cx)
+            .clone();
+        div()
+            .child(
+                button
+                    .track_focus(&focus)
+                    .disabled(disabled)
+                    .aria_expanded(open),
+            )
+            .on_mouse_down(MouseButton::Left, move |_, w, cx| {
+                if disabled {
+                    cx.stop_propagation();
+                } else if !open {
+                    focus.focus(w, cx);
+                }
+            })
     }
 }
 
@@ -303,14 +335,11 @@ impl Workspace {
                 && !self.sessions.tabs.iter().any(|tab| {
                     tab["id"] == d.id
                         && tab["sessionType"] == "rdp"
-                        && self.sessions.desktop_settings.get(&d.id).is_some_and(|o| {
-                            o.dual(
-                                d.surface.as_ref().map(Surface::generation),
-                                self.store.profiles.iter().any(|p| {
-                                    p["id"] == tab["profileId"] && p["rdpMonitorLayout"] == "dual"
-                                }),
-                            )
-                        })
+                        && self
+                            .store
+                            .profiles
+                            .iter()
+                            .any(|p| p["id"] == tab["profileId"] && p["rdpMonitorLayout"] == "dual")
                 })
             {
                 d.release();
@@ -393,11 +422,6 @@ impl Workspace {
                 .await;
                 let _ = view.update_in(cx, |ws, _, cx| {
                     if let Some(d) = ws.sessions.desktop.as_mut().filter(|d| d.id == attach_id) {
-                        if let Some(o) = ws.sessions.desktop_settings.get_mut(&attach_id) {
-                            let generation = surface.generation();
-                            o.live_dual =
-                                Some((generation, o.dual(Some(generation), configured_dual)));
-                        }
                         d.surface = Some(surface.clone());
                         cx.notify();
                     }

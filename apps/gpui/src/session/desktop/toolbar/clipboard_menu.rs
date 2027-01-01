@@ -238,14 +238,13 @@ impl Workspace {
             .anchor(Anchor::TopRight)
             .offset(unit(6.))
             .trigger_with(move |open, _, _| {
-                p.icon_button("desktop-clipboard")
+                let button = p.icon_button("desktop-clipboard")
                     .ghost()
                     .size(unit(24.))
                     .p_0()
                     .map(crate::ui::button_tip(label))
-                    .disabled(!ready)
-                    .when(open, |b| b.bg(p.accent_muted)).child(icon("app-clipboard", 14., if open {p.highlight} else {p.muted}))
-                    .into_any_element()
+                    .when(open, |b| b.bg(p.accent_muted)).child(icon("app-clipboard", 14., if open {p.highlight} else {p.muted}));
+                PopoverTrigger { key: "desktop-clipboard-focus", button, open, disabled: !ready }.into_any_element()
             })
             .on_open_change(move |open, _, cx| {
                 let _ = refresh_owner.update(cx, |ws, cx| {

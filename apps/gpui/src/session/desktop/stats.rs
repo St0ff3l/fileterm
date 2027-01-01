@@ -34,12 +34,13 @@ impl Stats {
     }
 
     pub(super) fn record(&mut self, bytes: u64, read: Duration, cx: &mut Context<Workspace>) {
-        self.frames += 1;
-        self.bytes += bytes;
         self.read = read;
         if self.timer.is_some() {
+            self.frames += 1;
+            self.bytes += bytes;
             return;
         }
+        // The frame that makes the canvas ready is the baseline for Tauri's first sample.
         let mut last = cx.background_executor().now();
         self.timer = Some(cx.spawn(async move |view, cx| {
             loop {
@@ -157,14 +158,28 @@ impl Workspace {
         gpui_kit::base::Popover::new("desktop-stats-popover")
             .anchor(Anchor::TopRight)
             .offset(unit(6.))
-            .trigger_with(move |_, _, cx| {
-                p.action_button("desktop-stats")
+            .trigger_with(move |open, _, cx| {
+                let button = p
+                    .action_button("desktop-stats")
                     .ghost()
                     .h(unit(24.))
                     .px(unit(8.))
                     .gap(unit(5.))
                     .rounded(unit(6.))
-                    .text_color(if ready { p.text } else { p.muted })
+                    .when(open, |b| {
+                        b.bg(if ready {
+                            p.success_surface
+                        } else {
+                            p.accent_muted
+                        })
+                    })
+                    .text_color(if open {
+                        p.highlight
+                    } else if ready {
+                        p.text
+                    } else {
+                        p.muted
+                    })
                     .child(bars(color))
                     .child(
                         div()
@@ -172,8 +187,14 @@ impl Workspace {
                             .text_size(text(11.))
                             .child(label),
                     )
-                    .map(crate::ui::button_tip(title))
-                    .into_any_element()
+                    .map(crate::ui::button_tip(title));
+                PopoverTrigger {
+                    key: "desktop-stats-focus",
+                    button,
+                    open,
+                    disabled: false,
+                }
+                .into_any_element()
             })
             .on_open_change(move |open, _, cx| {
                 let _ = owner.update(cx, |ws, _| {
@@ -335,11 +356,9 @@ mod tests {
         super::super::toolbar::tests::ready_desktop(&view, cx);
         cx.update(|w, cx| {
             view.update(cx, |ws, cx| {
-                ws.sessions.desktop.as_mut().unwrap().stats.record(
-                    1024,
-                    Duration::from_millis(4),
-                    cx,
-                )
+                let stats = &mut ws.sessions.desktop.as_mut().unwrap().stats;
+                stats.record(4096, Duration::from_millis(9), cx);
+                stats.record(1024, Duration::from_millis(4), cx);
             });
             w.render_frame(cx);
             w.click("desktop-stats", cx);
@@ -353,9 +372,18 @@ mod tests {
             cx.update(|_, cx| {
                 let stats = &view.read(cx).sessions.desktop.as_ref().unwrap().stats;
                 assert!(stats.opened);
-                assert_eq!(stats.sample.unwrap().fps, fps);
+                let sample = stats.sample.unwrap();
+                assert_eq!(sample.fps, fps);
+                assert_eq!(sample.kib, fps);
+                assert_eq!(sample.read, Duration::from_millis(4));
             });
         }
+        cx.update(|w, cx| {
+            w.press("escape", cx);
+            w.render_frame(cx);
+            assert!(w.try_find("desktop-stats-card").is_none());
+            assert_eq!(w.find("desktop-stats").focused(), Some(true));
+        });
         std::fs::remove_dir_all(root).unwrap();
     }
     #[test]

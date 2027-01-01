@@ -93,9 +93,14 @@ impl Workspace {
             .anchor(Anchor::TopLeft)
             .offset(unit(6.))
             .trigger_with(move |open, _, _| {
-                toolbar_button(p, "desktop-display", glyph, title, open)
-                    .disabled(busy)
-                    .into_any_element()
+                let button = toolbar_button(p, "desktop-display", glyph, title, open);
+                PopoverTrigger {
+                    key: "desktop-resolution-focus",
+                    button,
+                    open,
+                    disabled: busy,
+                }
+                .into_any_element()
             })
             .content(move |_, w, cx| {
                 let mut field = |name: &str, value: u16| {
