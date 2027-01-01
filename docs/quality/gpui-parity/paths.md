@@ -632,3 +632,7 @@ GPUI 全套 814 通过、29 忽略，另跑同步与反馈定向 7 项通过。T
 ## 第 112 批
 
 补查[连接测试挑战的表单归属](ssh-login-response.md#第-112-批连接测试的表单归属)：隔离旧测试与新表单，接通 Web 浮层确认回写，并保护确认回执和测试完成的先后顺序。
+
+## 第 113 批
+
+补查 [SVN 检出和导出的目标路径](svn-transfer-destination.md)，修复 GPUI 对末尾空格的误删，并在临时 SVN 仓库验证真实目标。检出和导出的既有[双端预览](../region-previews/index.html?client=compare&q=version-svn-)继续适用。三端原生文件选择器仍待实测；其余未盘点入口继续查漏。

@@ -141,8 +141,14 @@ async fn real_repository_checkout_selected_commit_history_update_revert_and_dele
     };
     let url = Url::from_file_path(temp.0.join("repo")).unwrap();
     let profile = json!({"remotePath":url.as_str(), "username":"test"});
+    #[cfg(unix)]
+    let wc = temp.0.join("working copy@1 ");
+    #[cfg(not(unix))]
     let wc = temp.0.join("working copy@1");
     let peer = temp.0.join("peer");
+    #[cfg(unix)]
+    let export = temp.0.join("copy ");
+    #[cfg(not(unix))]
     let export = temp.0.join("copy");
     let name = "-a @2 中文.txt";
     let file = wc.join(name);
