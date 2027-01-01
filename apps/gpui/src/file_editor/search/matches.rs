@@ -119,12 +119,12 @@ impl Document {
                 .map(|scope| scope.get_ranges(cx))
                 .unwrap_or_else(|| std::iter::once(0..text.len()).collect());
             let query = if s.is_regex() {
-                s.query.clone()
+                ecma::classes(&s.query)
             } else {
                 regex::escape(&s.query)
             };
             let lines = if s.is_regex() {
-                !multiline(&query)
+                !multiline(&s.query)
             } else {
                 !s.query.contains('\n')
             };
@@ -142,7 +142,8 @@ impl Document {
                         other => other.to_string(),
                     };
                     matches.error = Some(format!(
-                        "Invalid regular expression: /{query}/gu: {message}"
+                        "Invalid regular expression: /{}/gu: {message}",
+                        s.query
                     ));
                 }
             }

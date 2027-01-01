@@ -40,6 +40,7 @@ fn seed(state: &EditorState, replace: bool) -> Option<String> {
         .then(|| selected.to_string())
 }
 
+mod ecma;
 mod matches;
 mod panel;
 mod replace;

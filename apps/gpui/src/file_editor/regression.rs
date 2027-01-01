@@ -242,6 +242,43 @@ fn cursor_search_replace_endings_whitespace_and_menu_shortcuts(cx: &mut gpui_kit
 }
 
 #[gpui_kit::test]
+fn lock_invalidates_save_time_quit_even_after_unlock(cx: &mut gpui_kit::TestAppContext) {
+    let (ws, cx, root) = open_workspace(cx);
+    cx.update(|w, cx| {
+        ws.update(cx, |ws, cx| {
+            ws.open_file_editor(None, "draft.txt".into(), Ok("draft".into()), w, cx)
+        })
+    });
+    cx.run_until_parked();
+    child(&ws, cx, |doc, w, cx| {
+        doc.read(cx)
+            .input
+            .clone()
+            .update(cx, |s, cx| s.replace_ranges([(0..5, "edit")], w, cx));
+        doc.update(cx, |d, _| d.saving = true);
+    });
+    cx.update(|w, cx| ws.update(cx, |ws, cx| ws.quit_after_editors(w, cx)));
+    cx.run_until_parked();
+    cx.update(|w, cx| {
+        ws.update(cx, |ws, cx| {
+            assert!(ws.forms[0].document().unwrap().read(cx).quit_after_save);
+            ws.store.has_lock_password = true;
+            ws.lock(w, cx);
+            ws.store.locked = false;
+        })
+    });
+    child(&ws, cx, |doc, w, cx| {
+        doc.update(cx, |d, cx| d.finish_saving(w, cx))
+    });
+    cx.run_until_parked();
+    child(&ws, cx, |doc, w, cx| {
+        assert!(!w.has_active_dialog(cx));
+        assert!(doc.read(cx).dirty(cx));
+    });
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[gpui_kit::test]
 fn selected_chinese_conversion_is_undoable_and_busy_is_read_only(
     cx: &mut gpui_kit::TestAppContext,
 ) {
@@ -386,6 +423,7 @@ pub(crate) fn capture_states(
         "saving",
         "failure",
         "discard",
+        "find-applied",
     ] {
         app.update_window(handle, |_, w, cx| {
             if doc.read(cx).open_menu.is_some(){
@@ -399,7 +437,7 @@ pub(crate) fn capture_states(
                     } else if state == "find-scope" {
                         d.input.update(cx,|s,cx|s.select_all(w,cx));
                     }
-                    let action = if matches!(state,"find-replace"|"find-scope"|"find-partial") { Action::Replace } else { Action::Find };
+                    let action = if matches!(state,"find-replace"|"find-scope"|"find-partial"|"find-applied") { Action::Replace } else { Action::Find };
                     d.act(action, w, cx);
                     if matches!(state,"find-partial"|"find-scope"){d.toggle_find("l",cx);}
                     if state == "find-scope" {
@@ -410,6 +448,7 @@ pub(crate) fn capture_states(
                         let query = match state {
                             "find-partial" => "e",
                             "find-assertion" => r"(?<=0)\.(0)\.\1",
+                            "find-applied" => "0",
                             "find-zero" => "^",
                             "find-invalid" => "[",
                             "find-missing" => "missing",
@@ -421,6 +460,14 @@ pub(crate) fn capture_states(
                     });
                     d.refresh_matches(cx);
                     d.select_nearest(cx);
+                    if state == "find-applied" {
+                        assert_eq!(d.search.hits(&d.input, cx).len(),6);
+                        d.search.fields[1].update(cx,|f,cx|f.set_value("1",w,cx));
+                        d.replace_hits(true,w,cx);
+                        let input = d.input.read(cx);
+                        assert!(input.value().contains("1.1.1.1"));
+                        assert_eq!(input.selections().len(),1);
+                    }
                 });
             }
             if state.starts_with("goto") {
@@ -494,7 +541,10 @@ pub(crate) fn capture_states(
                 w.find("find-close");
                 assert_eq!(
                     search.replace_mode,
-                    matches!(state, "find-replace" | "find-scope" | "find-partial")
+                    matches!(
+                        state,
+                        "find-replace" | "find-scope" | "find-partial" | "find-applied"
+                    )
                 );
                 assert_eq!(
                     doc.read(cx).search.error().is_some(),
@@ -564,6 +614,9 @@ pub(crate) fn capture_states(
                 .unwrap();
             if state.starts_with("find") {
                 doc.update(cx, |d, cx| {
+                    if state == "find-scope" {
+                        d.toggle_find("p", cx);
+                    }
                     d.close_find(w, cx);
                     d.input.update(cx, |s, cx| s.set_selected_range(0..0, cx));
                 });
@@ -857,4 +910,49 @@ fn navigation_reveals_only_folds_hiding_the_target(cx: &mut gpui_kit::TestAppCon
         });
     });
     fs::remove_dir_all(root).unwrap();
+}
+
+#[gpui_kit::test]
+fn replace_all_tracks_one_selection_across_the_monaco_limit(cx: &mut gpui_kit::TestAppContext) {
+    for (count, expected) in [(3, 3..4), (19_999, 2..3), (20_001, 2..3)] {
+        let (ws, cx, root) = open_workspace(cx);
+        let source = "猫 ".repeat(count);
+        cx.update(|w, cx| {
+            ws.update(cx, |ws, cx| {
+                ws.open_file_editor(None, "replace.txt".into(), Ok(source.clone()), w, cx)
+            })
+        });
+        cx.run_until_parked();
+        child(&ws, cx, |doc, w, cx| {
+            doc.update(cx, |d, cx| {
+                d.open_find(true, w, cx);
+                d.input.update(cx, |s, cx| {
+                    s.set_search_query("猫", false, cx);
+                    s.set_selected_range_with_direction(4..7, true, cx);
+                });
+                d.search.fields[1].update(cx, |s, cx| s.set_value("ab", w, cx));
+                d.replace_hits(true, w, cx);
+                let state = d.input.read(cx);
+                assert_eq!(state.value().len(), count * 3);
+                assert_eq!(state.selections(), vec![(expected, true)]);
+                d.input.update(cx, |s, cx| s.focus(w, cx));
+            });
+            w.render_frame(cx);
+            w.press(
+                if cfg!(target_os = "macos") {
+                    "cmd-z"
+                } else {
+                    "ctrl-z"
+                },
+                cx,
+            );
+        });
+        cx.run_until_parked();
+        child(&ws, cx, |doc, _, cx| {
+            let s = doc.read(cx).input.read(cx);
+            assert_eq!(s.value().as_ref(), source);
+            assert_eq!(s.selections(), vec![(4..7, true)]);
+        });
+        fs::remove_dir_all(root).unwrap();
+    }
 }

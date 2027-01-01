@@ -4,7 +4,7 @@ use gpui_kit::Context;
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 
-const KEY: &str = "main.tab-ui";
+pub(crate) const KEY: &str = "main.tab-ui";
 const TRANSFER: &str = "file-transfers";
 
 // Only ordinary home tabs lack a stable identity in Tab. Their relative order

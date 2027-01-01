@@ -15,7 +15,53 @@ impl Workspace {
             .any(|tab| matches!(tab["status"].as_str(), Some("connected" | "connecting")))
     }
 
+    pub(crate) fn prepare_exit(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        #[cfg(windows)]
+        if self.preparing_update {
+            return;
+        }
+        if self.preparing_exit {
+            return;
+        }
+        self.preparing_exit = true;
+        let app = self.store.app.clone();
+        let locked = self.store.locked;
+        let job = self.store.runtime.spawn(async move {
+            fileterm_lib::services::transfers::shutdown(&app)
+                .await
+                .map_err(|e| e.to_string())
+        });
+        cx.spawn_in(w, async move |view, cx| {
+            let result = job.await.map_err(|e| e.to_string()).and_then(|r| r);
+            let _ = view.update_in(cx, |ws, w, cx| ws.finish_exit(result, locked, w, cx));
+        })
+        .detach();
+    }
+
+    fn finish_exit(
+        &mut self,
+        result: Result<(), String>,
+        locked: bool,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Err(error) = result {
+            self.preparing_exit = false;
+            return self.show_error(error, cx);
+        }
+        // A child can become dirty while transfer checkpoints are being written.
+        if locked != self.store.locked || w.has_active_dialog(cx) || !self.allow_main_close(cx) {
+            self.preparing_exit = false;
+            return;
+        }
+        self.save_geometry(w);
+        w.remove_window();
+    }
+
     pub(crate) fn request_close(&self, quit: bool, w: &mut Window, cx: &mut Context<Self>) {
+        if self.preparing_exit {
+            return;
+        }
         #[cfg(target_os = "macos")]
         if quit && !w.is_window_active() {
             crate::tray::restore(w, cx);
@@ -167,7 +213,7 @@ impl Workspace {
                                 }
                                 // A save may finish after the user sees the review action.
                                 if ws.allow_main_close(cx) && !blocked {
-                                    w.remove_window();
+                                    ws.prepare_exit(w, cx);
                                 }
                                 true
                             })
@@ -303,6 +349,61 @@ mod tests {
     }
 
     #[gpui_kit::test]
+    fn approved_exit_waits_for_checkpoint_and_removes_main_once(
+        app: &mut gpui_kit::TestAppContext,
+    ) {
+        let (view, cx, root) = crate::visual::open_workspace(app);
+        cx.update(|w, cx| {
+            view.update(cx, |ws, cx| {
+                ws.store
+                    .runtime
+                    .block_on(fileterm_lib::services::transfers::ensure_loaded(
+                        &ws.store.app,
+                    ))
+                    .unwrap();
+                ws.quit_after_editors(w, cx);
+                ws.quit_after_editors(w, cx);
+                assert!(ws.preparing_exit);
+            })
+        });
+        cx.run_until_parked();
+        cx.update(|_, cx| {
+            assert_eq!(cx.windows().len(), 1);
+            view.read(cx).store.runtime.block_on(async {
+                for _ in 0..4 {
+                    tokio::task::yield_now().await;
+                }
+            });
+        });
+        app.run_until_parked();
+        app.update(|cx| assert!(cx.windows().is_empty()));
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[gpui_kit::test]
+    fn checkpoint_failure_and_late_locks_leave_exit_retryable(cx: &mut gpui_kit::TestAppContext) {
+        let (view, cx, root) = crate::visual::open_workspace(cx);
+        cx.update(|w, cx| {
+            view.update(cx, |ws, cx| {
+                ws.preparing_exit = true;
+                ws.finish_exit(Err("checkpoint failed".into()), false, w, cx);
+                assert!(!ws.preparing_exit);
+                assert_eq!(ws.error.as_deref(), Some("checkpoint failed"));
+                ws.preparing_exit = true;
+                ws.store.locked = true;
+                ws.finish_exit(Ok(()), false, w, cx);
+                assert!(!ws.preparing_exit);
+                ws.store.locked = false;
+                ws.request_close(true, w, cx);
+                assert!(w.has_active_dialog(cx));
+            })
+        });
+        cx.run_until_parked();
+        cx.update(|_, cx| assert_eq!(cx.windows().len(), 1));
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[gpui_kit::test]
     fn tray_quit_checks_each_dirty_editor_and_cancel_stops_the_chain(
         cx: &mut gpui_kit::TestAppContext,
     ) {
@@ -331,10 +432,17 @@ mod tests {
                                 .read(cx)
                                 .dirty(cx)
                         );
+                        if i == 0 {
+                            view.update(cx, |ws, cx| ws.close_form(w, cx));
+                            assert!(w.has_active_dialog(cx));
+                        }
                     })
                     .unwrap();
             }
-            view.update(cx, |ws, cx| ws.quit_after_editors(w, cx));
+            view.update(cx, |ws, cx| {
+                ws.quit_after_editors(w, cx);
+                ws.quit_after_editors(w, cx);
+            });
         });
         cx.run_until_parked();
         for (count, button) in [(2, "ok"), (1, "cancel")] {

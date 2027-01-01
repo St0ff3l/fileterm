@@ -53,6 +53,7 @@ pub(crate) struct Document {
     pub saving: bool,
     pub(crate) close_after_save: bool,
     pub(crate) quit_after_save: bool,
+    pub(crate) discard_quit: std::rc::Weak<Cell<bool>>,
 }
 
 impl Workspace {
@@ -161,6 +162,7 @@ impl Workspace {
                         saving: false,
                         close_after_save: false,
                         quit_after_save: false,
+                        discard_quit: Default::default(),
                     }
                 });
                 Content::File(doc)

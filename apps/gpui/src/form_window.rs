@@ -279,8 +279,7 @@ impl Workspace {
 
     pub(crate) fn quit_after_editors(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         let Some(form) = self.blocking_form(cx) else {
-            self.save_geometry(w);
-            w.remove_window();
+            self.prepare_exit(w, cx);
             return;
         };
         if self.store.locked || form.document().is_none() {
@@ -351,13 +350,20 @@ impl Workspace {
             && doc.read(cx).dirty(cx)
         {
             if w.has_active_dialog(cx) {
+                // Only the live discard dialog may join a later tray quit.
+                if quitting && let Some(pending) = doc.read(cx).discard_quit.upgrade() {
+                    pending.set(true);
+                }
                 return;
             }
+            let quitting = Rc::new(std::cell::Cell::new(quitting));
+            doc.update(cx, |d, _| d.discard_quit = Rc::downgrade(&quitting));
             let view = cx.weak_entity();
             let cancel = cx.focus_handle();
             let initial = cancel.clone();
             w.open_alert_dialog(cx, move |dialog, w, cx| {
                 let zh = cx.global::<crate::ui::Palette>().zh;
+                let quitting = quitting.clone();
                 let title = tr(zh, "放弃未保存的更改？", "Discard unsaved changes?");
                 let view = view.clone();
                 crate::ui::confirm::action(
@@ -386,7 +392,7 @@ impl Workspace {
                         {
                             ws.forms.remove(i);
                             w.remove_window();
-                            if quitting {
+                            if quitting.get() {
                                 ws.resume_editor_quit(cx);
                             }
                             cx.notify();

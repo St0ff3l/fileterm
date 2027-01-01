@@ -32,6 +32,42 @@ fn preserve(found: &str, value: &str) -> String {
     }
 }
 
+// Monaco tracks the original selection in UTF-16. GPUI normally creates a cursor
+// for every edit, which would make the next keystroke modify every match.
+fn tracked_selection(
+    text: &str,
+    range: Range<usize>,
+    edits: &[(Range<usize>, String)],
+) -> Range<usize> {
+    let at_eol =
+        range.is_empty() && (range.end == text.len() || text[range.end..].starts_with('\n'));
+    let marker = |pos: usize, stick_left: bool| {
+        let mut delta = 0isize;
+        for (removed, inserted) in edits {
+            if pos < removed.start || (pos == removed.start && (stick_left || !removed.is_empty()))
+            {
+                break;
+            }
+            if pos < removed.end || (pos == removed.end && stick_left) {
+                let mut units = text[removed.start..pos].encode_utf16().count();
+                let mut byte = 0;
+                for c in inserted.chars() {
+                    if units < c.len_utf16() {
+                        break;
+                    }
+                    units -= c.len_utf16();
+                    byte += c.len_utf8();
+                }
+                return removed.start.saturating_add_signed(delta) + byte;
+            }
+            delta += inserted.len() as isize - removed.len() as isize;
+        }
+        pos.saturating_add_signed(delta)
+    };
+    let start = marker(range.start, at_eol);
+    start..marker(range.end, !range.is_empty() || at_eol).max(start)
+}
+
 impl Document {
     pub(in crate::file_editor) fn replace_hits(
         &mut self,
@@ -72,7 +108,11 @@ impl Document {
         }
         let value = self.search.fields[1].read(cx).value();
         let text = state.value();
-        let mut edits = Vec::with_capacity(if all { hits.len() } else { 1 });
+        let whole = all && self.search.scope.is_none() && hits.len() >= MATCHES_LIMIT;
+        let mut edits: Vec<(Range<usize>, String)> = Vec::new();
+        if whole {
+            edits.push((0..0, String::with_capacity(text.len())));
+        }
         for (idx, range) in hits.iter().cloned().enumerate() {
             if !all && range != selected {
                 continue;
@@ -97,14 +137,31 @@ impl Document {
             } else {
                 value.to_string()
             };
-            edits.push((range, replacement));
+            if let Some((prev, output)) = edits.last_mut()
+                && (whole || prev.end == range.start)
+            {
+                output.push_str(&text[prev.end..range.start]);
+                output.push_str(&replacement);
+                prev.end = range.end;
+            } else {
+                edits.push((range, replacement));
+            }
         }
+        if whole {
+            let (prev, output) = &mut edits[0];
+            output.push_str(&text[prev.end..]);
+            prev.end = text.len();
+        }
+        let reversed = state.is_selection_reversed();
+        let tracked = all.then(|| tracked_selection(&text, selected, &edits));
         let end = edits[0].0.start + edits[0].1.len();
         self.input.update(cx, |state, cx| {
             state.replace_ranges(edits, w, cx);
-            if !all {
-                state.set_selected_range(end..end, cx)
-            }
+            state.set_selected_range_with_direction(
+                tracked.unwrap_or(end..end),
+                all && reversed,
+                cx,
+            );
         });
         self.refresh_matches(cx);
         if !all {
@@ -173,6 +230,17 @@ fn expand(caps: &fancy_regex::Captures<'_, str>, pattern: &str, keep: bool) -> S
 #[cfg(test)]
 mod tests {
     use super::{expand, preserve};
+    #[test]
+    fn marker_affinity_handles_insertions_deletion_and_astral_characters() {
+        let insertion = [(1..1, "two".into())];
+        assert_eq!(super::tracked_selection("ab", 1..1, &insertion), 4..4);
+        assert_eq!(super::tracked_selection("a\n", 1..1, &insertion), 1..1);
+        assert_eq!(super::tracked_selection("ab", 0..1, &insertion), 0..1);
+        let deletion = [(0..3, String::new()), (4..7, String::new())];
+        assert_eq!(super::tracked_selection("猫 猫 ", 4..7, &deletion), 1..1);
+        let replacement = [(0..5, "abcd".into())];
+        assert_eq!(super::tracked_selection("😀a", 0..4, &replacement), 0..2);
+    }
     #[test]
     fn segments_and_captures() {
         assert_eq!(preserve("FOO-Bar", "new-name"), "NEW-Name");

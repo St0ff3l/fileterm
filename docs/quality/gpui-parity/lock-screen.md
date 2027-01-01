@@ -25,3 +25,11 @@ macOS 隔离数据实测，修复前连接编辑器和管理器无法用 ⌘W �
 [GPUI 托盘](../../../apps/gpui/src/tray.rs)原先只激活首个阻塞窗口。现在由[子窗口管理](../../../apps/gpui/src/form_window.rs)按表单顺序复用[放弃确认](../region-previews/index.html?client=compare&q=file-editor-discard)。确认后重新查找阻塞窗口，取消不再继续。[保存中](../../../apps/gpui/src/file_editor.rs)记录退出意图，结束后重新检查来源、锁屏及草稿。普通退出仍保留既有提示。非编辑器忙时保持阻塞。
 
 [双窗口测试](../../../apps/gpui/src/close.rs)先放弃第一份修改，再取消第二份，主窗口和第二份草稿保留。复用现有弹窗截图，未录制系统托盘。8.06 待查排序差异、已有确认框时重复请求、保存期间锁屏再解锁、最后一个窗口确认后的原生退出和传输清理。
+
+## 8.06 退出重入、锁屏与传输检查点
+
+[Tauri 关闭注册表](../../../apps/tauri/src-tauri/src/lib/state.rs)允许退出请求等待已有关闭确认。[GPUI 子窗](../../../apps/gpui/src/form_window.rs)先前发现任意弹窗就返回，已打开的普通放弃确认无法继续托盘退出。现在通过弱引用仅加入当前放弃弹窗。重复退出复用同一决定，取消后不会影响下一次关闭。[锁屏](../../../apps/gpui/src/main.rs)同时清除保存中的关闭意图，避免解锁后过期操作重新弹出确认。
+
+[Tauri quit_application](../../../apps/tauri/src-tauri/src/commands/mod.rs) → [transfer shutdown](../../../crates/fileterm-runtime/src/services/transfers/cleanup.rs) → [检查点持久化](../../../crates/fileterm-runtime/src/services/transfers/runtime.rs) → [停止会话](../../../crates/fileterm-runtime/src/commands/session_runtime.rs) → 删除 main.tab-ui。原 GPUI 在关窗后才尝试持久化，发生错误时已无法重试。现在[普通退出和托盘退出](../../../apps/gpui/src/close.rs)共用异步检查点，重复请求不重复提交。失败保留窗口，成功后再次核对锁屏、模态框和未保存修改。关窗后清理会话及首页状态，Windows 更新安装保留旧的关窗清理路径。隐藏窗口不走退出。
+
+自动化验证已有确认上叠加两次退出、下一份取消、锁屏再解锁后保存结束、注入错误和空传输队列实际完成退出。涉及的放弃提示沿用[现有对比](../region-previews/index.html?client=compare&q=file-editor-discard)。8.07 保留实际传输中断与重启恢复、写入期间新建传输、真实磁盘故障、Windows 安装交叉以及真实进程退出后首页状态复核。

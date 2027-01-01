@@ -1247,7 +1247,7 @@ with sync_playwright() as playwright:
                             else:
                                 page.keyboard.press("ControlOrMeta+a")
                         page.locator(".file-editor-menubar-button").nth(2).click()
-                        replace = scoped or case_id.endswith("-replace")
+                        replace = scoped or case_id.endswith(("-replace", "-applied"))
                         page.locator(".file-editor-menubar .file-editor-menu button").nth(int(replace)).click()
                         field = page.locator(".find-widget .monaco-findInput .input").first
                         field.wait_for()
@@ -1262,6 +1262,13 @@ with sync_playwright() as playwright:
                                 field.fill("host")
                                 page.locator(".find-widget .codicon-preserve-case").first.click()
                                 page.locator(".find-widget .replace-part .input").first.fill("address")
+                        elif case_id.endswith("-applied"):
+                            field.fill("0")
+                            page.locator(".find-widget .matchesCount").filter(has_text="of 6").wait_for()
+                            page.locator(".find-widget .replace-part .input").first.fill("1")
+                            page.locator(".find-widget .codicon-find-replace-all").first.click()
+                            page.locator(".file-editor-window .view-lines").filter(has_text="1.1.1.1").first.wait_for()
+                            page.locator(".find-widget .matchesCount").filter(has_text="No results").wait_for()
                         elif case_id.endswith("-assertion"):
                             page.locator(".find-widget .codicon-regex").first.click()
                             field.fill(r"(?<=0)\.(0)\.\1")

@@ -122,18 +122,29 @@ fn main() -> Result<(), String> {
                 view.update(cx, updates::on_startup);
                 cx.on_window_closed(move |cx, id| {
                     if id == main.window_id() {
-                        let store = &view.read(cx).store;
+                        let workspace = view.read(cx);
+                        let store = &workspace.store;
                         if bridge_started {
                             fileterm_lib::services::mcp::remove_runtime_descriptor(&store.app);
                         }
                         store.runtime.block_on(async {
-                            if let Err(e) =
-                                fileterm_lib::services::transfers::shutdown(&store.app).await
+                            // Update installs and OS teardown bypass the normal quit action.
+                            if !workspace.preparing_exit
+                                && let Err(e) =
+                                    fileterm_lib::services::transfers::shutdown(&store.app).await
                             {
                                 eprintln!("FileTerm transfer shutdown: {e}");
                             }
                             fileterm_lib::commands::shutdown_session_workers(&store.app).await;
                         });
+                        if workspace.preparing_exit
+                            && let Err(e) = fileterm_lib::commands::app_remove_ui_state_item(
+                                store.app.clone(),
+                                tabs::state::KEY.into(),
+                            )
+                        {
+                            eprintln!("FileTerm tab state: {e}");
+                        }
                         cx.quit();
                     }
                 })
@@ -204,6 +215,7 @@ struct Workspace {
     update_status: Value,
     #[cfg(windows)]
     preparing_update: bool,
+    preparing_exit: bool,
     links: chrome::Links,
     terminal_colors: ui::TerminalColors,
     focus: FocusHandle,
@@ -386,6 +398,7 @@ impl Workspace {
             update_status: Value::Null,
             #[cfg(windows)]
             preparing_update: false,
+            preparing_exit: false,
             links: Default::default(),
             terminal_colors,
             shortcuts: shortcuts::Shortcuts::new(&store, window, cx),
@@ -462,6 +475,13 @@ impl Workspace {
             }
         }
         self.store.lock();
+        for doc in self.forms.iter().filter_map(|f| f.document()) {
+            doc.update(cx, |d, _| {
+                d.close_after_save = false;
+                d.quit_after_save = false;
+                d.discard_quit = Default::default();
+            });
+        }
         for item in &mut self.approvals {
             item.acknowledged = false;
         }

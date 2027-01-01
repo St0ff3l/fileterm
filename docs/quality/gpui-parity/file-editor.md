@@ -122,3 +122,11 @@ Tauri main 321d4f8f 的 [Monaco 挂载配置](../../../apps/tauri/src/renderer/f
 [GPUI 搜索](../../../apps/gpui/src/file_editor/search/matches.rs)改用 fancy-regex 0.22，保留默认回溯限制。查找和[替换](../../../apps/gpui/src/file_editor/search/replace.rs)共用表达式和原始选区片段，编译失败或匹配中止不提供部分结果。[面板](../../../apps/gpui/src/file_editor/search/panel.rs)使用本次执行的错误。验证正向、后向断言与数字引用同时出现时只替换符合上下文的中文字符对，回溯限制触发时不暴露之前行的命中，20001 个中文结果仍可访问最后一项。[断言预览](../region-previews/index.html?client=compare&q=file-editor-find-assertion)在合成地址中匹配一处。
 
 4.22 待查。fancy-regex 与 JavaScript 的字符类、未参与捕获组、具名引用及非法语法边界仍可能不同。载入时 [normalized](../../../apps/gpui/src/file_editor/model.rs) 已把 CRLF 和孤立 CR 转成 LF。Monaco 超过限制时整文替换会读取 LF 文本，GPUI 使用原子多段编辑。尚未验证大量替换后选区、撤销和内存占用。
+
+## 第 53 批 · 4.22 全部替换与选区
+
+基准 origin/main 321d4f8f。沿 Monaco findModel.js → replaceAllCommand.js、replaceCommand.js → cursor.js 的 trackSelection → intervalTree.js 的 nodeAcceptEdit 核对。用仓库内 Monaco 和 Chromium 实际启动查找替换。把“猫 ”重复 3 次，将猫替换成 ab，第二个字的列区间从 3–4 移到 4–5。命中 19999 或 20001 处时，不限范围的替换改写整段，原列号保持不变，撤销恢复原文。19998 个连续匹配走相邻合并路径。
+
+[GPUI 替换](../../../apps/gpui/src/file_editor/search/replace.rs)以前交给 gpui-base 为每一处建立独立光标，下一次打字可能改写全部位置。现在合并相邻范围，整文达到上限时合成一次编辑，限定选区时保留范围。按 UTF-16 跟踪原选区、方向和行末插入。测试覆盖反向选择、中文、表情、删除、插入、一次撤销恢复和两万处以上的末尾命中。[全部替换后预览](../region-previews/index.html?client=compare&q=file-editor-find-applied)以 app.yaml 的六处数字替换为例，原版点全部替换，GPUI 调用同一业务处理并断言只有一个选区。四种外观单独重置上个场景的保留大小写开关。
+
+用相同输入比对 Node RegExp gu 和 fancy-regex。未转换时，后者的单词字符包含汉字，数字包含阿拉伯文数字，猫cat猫的 cat 没有单词边界。具名反向引用和可变长后向断言样例一致。[字符类转换](../../../apps/gpui/src/file_editor/search/ecma.rs)处理单词、数字、空白、点号、边界、转义和字符类中的退格。仍有明确差异，(a)?b 之后引用未参与的第一组时，JavaScript 可匹配 b，当前引擎不匹配。独立的内联大小写标志在 JavaScript 中无效，当前引擎接受。4.23 跟踪这些情况、超量替换后重做、混合换行及限域大批量性能。

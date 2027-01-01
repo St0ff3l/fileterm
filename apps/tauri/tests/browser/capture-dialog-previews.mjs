@@ -223,6 +223,7 @@ const captureTargets = {
   'file-editor-find-scope': '.file-editor-window',
   'file-editor-find-partial': '.file-editor-window',
   'file-editor-find-assertion': '.file-editor-window',
+  'file-editor-find-applied': '.file-editor-window',
   'file-editor-find-zero': '.file-editor-window',
   'file-editor-dirty': '.file-editor-window',
   'file-editor-saving': '.file-editor-window',
