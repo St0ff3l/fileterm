@@ -1198,6 +1198,17 @@ with sync_playwright() as playwright:
                         if case_id == "server-topology-node-remove":
                             page.get_by_role("button", name="移除节点", exact=True).first.click()
                             page.get_by_role("dialog").last.wait_for()
+                    elif case_id == "server-batch-filter-selected":
+                        page.get_by_role("checkbox", name="选择 Alpha").check()
+                        search = page.locator(".server-dashboard-search input")
+                        search.fill("Beta")
+                        assert page.get_by_role("checkbox", name="选择 Alpha").count() == 0
+                        search.fill("")
+                        assert page.get_by_role("checkbox", name="选择 Alpha").is_checked()
+                        page.get_by_text("列表", exact=True).first.click()
+                        page.locator(".server-management-list-sort").first.click()
+                        page.locator(".server-management-list-sort").first.click()
+                        page.mouse.move(1, 1)
                     elif case_id == "server-list":
                         page.get_by_text("列表", exact=True).first.click()
                     elif case_id in {"server-security", "server-scrollback", "server-shell", "settings-local-terminal", "settings-security-actions", "settings-sync"}:

@@ -1,6 +1,8 @@
 //! A batch is a review of a particular template and a fixed set of SSH sessions.
 //! Never silently retarget a run when the server selection or a session changes.
 use crate::ui::PanelButton as _;
+#[cfg(all(test, target_os = "macos"))]
+mod previews;
 mod targets;
 #[cfg(test)]
 mod tests;
@@ -72,7 +74,7 @@ impl Workspace {
                     tr(self.zh, "选择", "Select"),
                     row.columns[0]
                 ))
-                .disabled(!checked && s.checked.len() >= LIMIT)
+                .disabled(!checked && s.visible_count() >= LIMIT)
                 .on_change(cx.listener(move |ws, checked: &bool, _, cx| {
                     ws.dashboard.batch.toggle(&id, *checked);
                     cx.stop_propagation();

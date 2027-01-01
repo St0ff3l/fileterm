@@ -215,6 +215,11 @@ impl Dialog {
         for host in hosts {
             form = form.child(
                 line()
+                    .id(SharedString::from(format!(
+                        "batch-host-{}",
+                        host.target.profile
+                    )))
+                    .test_support()
                     .child(icon("material-dns", 16., p.muted))
                     .child(
                         div()

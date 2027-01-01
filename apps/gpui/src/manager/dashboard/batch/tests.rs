@@ -30,6 +30,63 @@ fn review(owner: &Entity<crate::Workspace>, w: &mut Window, cx: &mut App) -> Ent
 }
 
 #[gpui_kit::test]
+fn filtering_preserves_batch_selection_until_a_visible_change(cx: &mut gpui_kit::TestAppContext) {
+    let (owner, cx, root) = open_workspace(cx);
+    cx.update(|w, cx| {
+        dashboard(&owner, w, cx);
+        owner.update(cx, |ws, cx| {
+            ws.store.profiles[0]["name"] = json!("Alpha");
+            ws.store.profiles[0]["tags"] = json!(["alpha"]);
+            ws.store.profiles.push(json!({"id":"b","name":"Beta","type":"ssh","tags":["beta"]}));
+            ws.sessions.tabs.push(json!({"id":"u","sessionType":"ssh","profileId":"b","status":"connected"}));
+            ws.sessions.snapshot["sessions"]["u"] = json!({"profileId":"b","connected":true,"capabilities":{"shellIntegration":true},"aiSessionRevision":"1"});
+            cx.notify();
+        });
+        w.render_frame(cx);
+        w.click("dashboard-check-a", cx);
+        w.click("dashboard-tag-card-b-0", cx);
+        w.render_frame(cx);
+        assert!(w.try_find("dashboard-check-a").is_none());
+        assert!(owner.read(cx).dashboard.batch.checked.contains("a"));
+        w.click("dashboard-tag-card-b-0", cx);
+        w.render_frame(cx);
+        assert_eq!(w.find("dashboard-check-a").checked(), Some(true));
+        w.click("dashboard-tag-card-b-0", cx);
+        w.render_frame(cx);
+        w.click("dashboard-check-b", cx);
+        w.click("dashboard-tag-card-b-0", cx);
+        w.render_frame(cx);
+        assert_eq!(w.find("dashboard-check-a").checked(), Some(false));
+        assert_eq!(w.find("dashboard-check-b").checked(), Some(true));
+        w.click("dashboard-check-a", cx);
+        w.click("dashboard-list", cx);
+        w.render_frame(cx);
+        assert!(w.find("dashboard-check-a").bounds().left() < w.find(("dashboard-sort", 0usize)).bounds().left());
+        w.click(("dashboard-sort", 0usize), cx);
+        w.click(("dashboard-sort", 0usize), cx);
+        w.render_frame(cx);
+        assert!(w.find("dashboard-b").bounds().top() < w.find("dashboard-a").bounds().top());
+        w.click("dashboard-batch-run", cx);
+        w.render_frame(cx);
+        assert!(w.find("batch-host-a").bounds().top() < w.find("batch-host-b").bounds().top());
+        w.close_dialog(cx);
+        owner.update(cx, |ws, cx| {
+            ws.sessions.snapshot["sessions"]["u"]["connected"] = json!(false);
+            cx.notify();
+        });
+        w.render_frame(cx);
+        assert!(!owner.read(cx).dashboard.batch.checked.contains("b"));
+        owner.update(cx, |ws, cx| {
+            ws.store.profiles[0]["type"] = json!("ftp");
+            cx.notify();
+        });
+        w.render_frame(cx);
+        assert!(!owner.read(cx).dashboard.batch.checked.contains("a"));
+    });
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[gpui_kit::test]
 fn run_requires_explicit_submit_and_rechecks_selection_template_and_revision(
     cx: &mut gpui_kit::TestAppContext,
 ) {

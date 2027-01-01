@@ -275,6 +275,7 @@
 | 6.28 | [画板→节点与连线→删除确认、取消与写入失败重试](topology.md)                              | ✓      | ✓      | ✓      | ✓      | ✓      |
 | 6.29 | [画板→右键节点→弹窗期间切换路线、外部更新与回焦](topology.md)                            | ✓      | ✓      | ✓      | ✓      | ✓      |
 | 6.30 | [画板→服务探测→切换目标、超时、旧样本与间隔调整](topology.md)                            | ✓      | ✓      | ✓      | —      | ✓      |
+| 6.31 | [服务器总览→批量勾选→筛选往返与列表排序](server-batch-selection.md)                      | ✓      | ✓      | ✓      | ✓      | ✓      |
 
 ## 7 设置、AI、MCP/CLI、审批和调用记录
 
@@ -661,3 +662,7 @@ GPUI 全套 814 通过、29 忽略，另跑同步与反馈定向 7 项通过。T
 ## 第 118 批
 
 补查 [3.18 临时命令保存到管理器](command-draft-window.md)，修复 Tauri 与 Web 丢失回车选项，保留旧入口默认值；GPUI 沿用原有传递。新增[关闭回车状态的四外观双端预览](../region-previews/index.html?client=compare&q=command-draft-no-cr)，原生实机待验。
+
+## 第 119 批
+
+补查 [6.31 服务器批量选择](server-batch-selection.md)：GPUI 筛选往返保留仍可用的隐藏勾选，改选时清除隐藏项；列排序不改变确认目标顺序，勾选列移至名称前。断线保护与版本校验保留，新增[双端预览](../region-previews/index.html?client=compare&q=server-batch-filter-selected)。真实连接与平台键鼠仍待验。

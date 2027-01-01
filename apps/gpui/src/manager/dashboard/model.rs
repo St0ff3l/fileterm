@@ -12,6 +12,7 @@ pub(super) fn cycle(current: Option<Order>, column: usize) -> Option<Order> {
     }
 }
 
+#[derive(Clone)]
 pub(super) struct Row<'a> {
     pub id: &'a str,
     pub node: super::super::tree::Node<'a>,

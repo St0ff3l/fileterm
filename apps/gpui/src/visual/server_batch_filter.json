@@ -1,0 +1,54 @@
+{
+  "profiles": [
+    {
+      "id": "a",
+      "name": "Alpha",
+      "type": "ssh",
+      "host": "a.example",
+      "username": "demo",
+      "tags": ["alpha"],
+      "port": 22
+    },
+    {
+      "id": "b",
+      "name": "Beta",
+      "type": "ssh",
+      "host": "b.example",
+      "username": "demo",
+      "tags": ["beta"],
+      "port": 22
+    }
+  ],
+  "tabs": [
+    {
+      "id": "ta",
+      "profileId": "a",
+      "sessionType": "ssh",
+      "status": "connected"
+    },
+    {
+      "id": "tb",
+      "profileId": "b",
+      "sessionType": "ssh",
+      "status": "connected"
+    }
+  ],
+  "sessions": {
+    "ta": {
+      "profileId": "a",
+      "connected": true,
+      "capabilities": {
+        "shellIntegration": true
+      },
+      "aiSessionRevision": "1"
+    },
+    "tb": {
+      "profileId": "b",
+      "connected": true,
+      "capabilities": {
+        "shellIntegration": true
+      },
+      "aiSessionRevision": "1"
+    }
+  }
+}
