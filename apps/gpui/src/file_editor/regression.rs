@@ -21,6 +21,55 @@ fn child(
 }
 
 #[gpui_kit::test]
+fn status_menus_guard_dirty_content_and_apply_endings(cx: &mut gpui_kit::TestAppContext) {
+    let (ws, cx, root) = open_workspace(cx);
+    cx.update(|w, cx| {
+        ws.update(cx, |ws, cx| {
+            ws.open_file_editor(None, "/sample.rs".into(), Ok("text\n".into()), w, cx)
+        })
+    });
+    cx.run_until_parked();
+    child(&ws, cx, |doc, w, cx| {
+        w.click("preferences", cx);
+        w.render_frame(cx);
+        w.click(("preferences", 0usize), cx);
+        w.render_frame(cx);
+        assert!(!doc.read(cx).wrap);
+        w.find(("preferences", 1usize));
+        w.press("escape", cx);
+        w.render_frame(cx);
+        w.click("file", cx);
+        w.render_frame(cx);
+        w.click(("file", 1usize), cx);
+        w.render_frame(cx);
+        w.find("utf-8");
+        w.press("escape", cx);
+        w.render_frame(cx);
+        assert!(w.try_find("editor-status-options").is_none());
+        w.click("file-ending", cx);
+        w.render_frame(cx);
+        w.click("crlf", cx);
+        w.render_frame(cx);
+        assert!(doc.read(cx).crlf && doc.read(cx).dirty(cx));
+        w.click("file-encoding", cx);
+        w.render_frame(cx);
+        w.click("gbk", cx);
+        w.render_frame(cx);
+        assert!(!doc.read(cx).loading && doc.read(cx).dirty(cx));
+        w.find("editor-status-options");
+        w.press("escape", cx);
+        w.render_frame(cx);
+        w.click("file-language", cx);
+        w.render_frame(cx);
+        w.click("abap", cx);
+        w.render_frame(cx);
+        assert_eq!(doc.read(cx).input.read(cx).language_name().as_ref(), "abap");
+        assert!(w.try_find("editor-status-options").is_none());
+    });
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[gpui_kit::test]
 fn cursor_search_replace_endings_whitespace_and_menu_shortcuts(cx: &mut gpui_kit::TestAppContext) {
     let (ws, cx, root) = open_workspace(cx);
     cx.update(|w, cx| {
@@ -80,7 +129,29 @@ fn cursor_search_replace_endings_whitespace_and_menu_shortcuts(cx: &mut gpui_kit
             cx,
         );
         assert!(input.read(cx).search_session().is_active());
-        doc.update(cx, |d, cx| d.act(Action::Replace, w, cx));
+        input.update(cx, |state, cx| state.set_search_query("a", false, cx));
+        w.press(
+            if cfg!(target_os = "macos") {
+                "cmd-g"
+            } else {
+                "f3"
+            },
+            cx,
+        );
+        assert!(!w.has_active_dialog(cx));
+        let next = input.read(cx).selected_range();
+        assert_eq!(input.read(cx).selected_text().to_string(), "a");
+        w.press("shift-f3", cx);
+        assert_ne!(next, input.read(cx).selected_range());
+        w.press(
+            if cfg!(target_os = "macos") {
+                "cmd-alt-f"
+            } else {
+                "ctrl-h"
+            },
+            cx,
+        );
+        assert!(input.read(cx).search_session().replace_mode);
         input.update(cx, |state, cx| {
             assert!(state.is_replaceable());
             state.set_search_query("a", false, cx);
@@ -241,11 +312,25 @@ pub(crate) fn capture_states(
         "read-options",
         "read-busy",
         "dirty",
+        "menu-file",
+        "menu-edit",
+        "menu-search",
+        "menu-preferences",
+        "menu-encoding",
+        "menu-ending",
+        "menu-language",
         "saving",
         "failure",
         "discard",
     ] {
         app.update_window(handle, |_, w, cx| {
+            if doc.read(cx).open_menu.is_some(){
+                w.press("escape",cx);
+                w.render_frame(cx);
+            }
+            if let Some(menu)=state.strip_prefix("menu-"){
+                w.click(match menu {"file"=>"file","edit"=>"edit","search"=>"search","preferences"=>"preferences","encoding"=>"file-encoding","ending"=>"file-ending",_=>"file-language"},cx);
+            }
             if state == "discard" {
                 // The reference confirmation receives keyboard-visible focus.
                 w.press("right", cx);
@@ -288,6 +373,10 @@ pub(crate) fn capture_states(
             assert_eq!(
                 w.try_find(("dropdown-option", 1usize)).is_some(),
                 state == "read-options"
+            );
+            assert_eq!(
+                w.try_find("editor-status-options").is_some(),
+                state.starts_with("menu-")
             );
             assert_eq!(w.viewport_size(), size(px(1200.), px(800.)));
             let img = w.render_to_image().unwrap();

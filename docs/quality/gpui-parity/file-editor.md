@@ -57,6 +57,16 @@
 
 第 41 批从本地合集重新打开 file-editor-failure 和 file-editor-discard。当前两侧都显示通栏错误区和取消焦点环，保存失败与放弃确认分属两个场景。Tauri 画面 1200 × 800，GPUI 画面 1500 × 1000，缩放到同宽时仍可见文字和边缘差异。沿用上表色值，最终同倍率验收前保留待查。
 
-## 4.13–4.15 菜单复核入口（待续）
+## 4.13–4.15 文件、偏好设置、编辑、搜索和状态栏
 
-[原版菜单和状态栏](../../../apps/tauri/src/renderer/features/files/file-editor-modal.tsx)与[GPUI 控件](../../../apps/gpui/src/file_editor/controls.rs)首轮发现三处差异。文件菜单重新按编码打开在 Tauri 切到状态栏编码列表，GPUI 打开悬停子菜单。存在草稿时原版仍可展开编码菜单并查看禁用项，GPUI 禁用整个入口。原版换行符选项明确标注 Unix / Linux 和 Windows，GPUI 只显示 LF 和 CRLF。后续核对保存期间、选中语言、编辑与搜索操作及关闭菜单后的焦点，暂不勾选。
+以 321d4f8f 的[文件编辑器](../../../apps/tauri/src/renderer/features/files/file-editor-modal.tsx)、[样式](../../../apps/tauri/src/renderer/styles/features/file-editor.css)与[编码和语言](../../../apps/tauri/src/renderer/features/files/file-editor-config.ts)为基准，对应 [GPUI 控件](../../../apps/gpui/src/file_editor/controls.rs)、[文档](../../../apps/gpui/src/file_editor.rs)、[换行符历史](../../../apps/gpui/src/file_editor/model.rs)、[语言列表](../../../apps/gpui/src/file_editor/languages.rs)与[繁简转换](../../../apps/gpui/src/file_editor/conversion.rs)。[七组菜单预览](../region-previews/index.html?client=compare&q=file-editor-menu-)均使用有草稿的 YAML。
+
+- 4.13 文件菜单保存依赖可编辑和有修改，保存期间显示忙态文案。重新按编码打开从文件菜单切到状态栏列表，替换原悬停子菜单。偏好开关保持菜单展开，允许连续调整。空白字符写入 UI 状态，换行、行号和缩略图保留在文档中。
+- 4.14 编辑菜单检查撤销、重做、全选和两种转换。GPUI 异步转换期间保留只读保护并比对原文。搜索菜单进入查找、替换和跳转。按 Monaco 0.58 的 findController.js 和 standaloneGotoLineQuickAccess.js，macOS 用 Cmd+G、Cmd+Shift+G 查找下一个和上一个，Ctrl+G 跳行，Cmd+Option+F 替换。三端支持 F3 和 Shift+F3。未验证系统剪贴板对搜索词的影响。
+- 4.15 换行符标明平台，状态栏菜单向上靠右展开。编码列表保留 15 个选项，草稿、读取或保存期间禁用重载操作，仍可查看。过期来源额外禁止写入或重载。选择语言切换高亮，不更改文档正文。
+
+[回归测试](../../../apps/gpui/src/file_editor/regression.rs)直接点击偏好、文件、重新打开、换行符、编码和语言，检查偏好切换不收起、Escape、修改后不能重载、语言选择与关闭。另测查找前进后退、替换、Ctrl+G、撤销重做、繁简转换和保存中关闭。测试环境为 macOS，未验证所有语言的高亮质量、系统输入法和跨平台键盘。菜单字重和选中底色仍待视觉验收。
+
+## 4.16–4.17 新发现的二级路径
+
+Monaco 的 gotoLineQuickAccess.js 支持负行列、逗号和井号分隔、可见列、偏移量和零基准按钮。GPUI 当前使用独立行列弹窗，严格解析正数行列，缺少上述能力与定位预览。继续比对选区查找、正则、整词、历史、无匹配回退与快捷键焦点。两条暂未勾选。

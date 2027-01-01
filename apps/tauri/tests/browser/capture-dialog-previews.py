@@ -1235,6 +1235,24 @@ with sync_playwright() as playwright:
                         assert options.count() == 16
                 elif case_id.startswith("file-editor"):
                     page.locator(".file-editor-modal .monaco-editor").wait_for(state="visible")
+                    if case_id in ("file-editor-menu-file", "file-editor-menu-edit", "file-editor-menu-search", "file-editor-menu-preferences"):
+                        kind = case_id.split("-")[-1]
+                        page.locator(".file-editor-menubar-button").nth(["file", "edit", "search", "preferences"].index(kind)).click()
+                        items = page.locator(".file-editor-menubar .file-editor-menu button")
+                        items.first.wait_for()
+                        assert items.count() == {"file": 2, "edit": 5, "search": 3, "preferences": 4}[kind]
+                        if kind == "file":
+                            assert items.last.is_disabled()
+                        page.mouse.move(1, 1)
+                    elif case_id.startswith("file-editor-menu-"):
+                        kind = case_id.split("-")[-1]
+                        page.locator(".file-editor-status-button").nth(["ending", "encoding", "language"].index(kind)).click()
+                        items = page.locator(".file-editor-status-menu .file-editor-menu button")
+                        items.first.wait_for()
+                        assert items.count() >= 2
+                        if kind == "encoding":
+                            assert items.count() == 15 and items.first.is_disabled()
+                        page.mouse.move(1, 1)
                     if case_id.endswith("-discard"):
                         page.locator(".confirm-action-dialog").wait_for()
                     if case_id.endswith("-saving"):

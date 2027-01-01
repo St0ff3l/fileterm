@@ -650,3 +650,5 @@ cargo test --locked --manifest-path apps/tauri/src-tauri/Cargo.toml --no-fail-fa
 第 45 批补充[显示器枚举、弹层回焦与音量](../../quality/gpui-parity/desktop-session.md#623-linux-显示器枚举)，嵌套下拉与三端实机继续见[路径清单](../../quality/gpui-parity/paths.md)。
 
 第 46 批核对[桌面设置与重连队列](../../quality/gpui-parity/desktop-session.md#626-设置中的下拉菜单)，补充编辑器二级菜单到[路径清单](../../quality/gpui-parity/paths.md)。
+
+第 47 批核对[文件编辑器菜单与快捷键](../../quality/gpui-parity/file-editor.md)，偏移跳转和查找选项单列到[路径清单](../../quality/gpui-parity/paths.md)。

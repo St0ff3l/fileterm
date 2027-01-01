@@ -4,7 +4,6 @@ use crate::ui::PanelButton as _;
 use gpui_kit::component::{
     WindowExt,
     input::{InputState, Position, RopeExt},
-    menu::{DropdownMenu, PopupMenu},
 };
 
 const ENCODINGS: [(&str, &str, &str); 15] = [
@@ -38,25 +37,6 @@ fn encoding_label(id: &str, zh: bool) -> String {
     };
     format!("{name} ({codec})")
 }
-fn encoding_items(
-    mut menu: PopupMenu,
-    owner: &WeakEntity<Document>,
-    current: &str,
-    zh: bool,
-) -> PopupMenu {
-    for (id, _, _) in ENCODINGS {
-        let owner = owner.clone();
-        menu = menu.item(
-            crate::ui::menu_action(encoding_label(id, zh), false)
-                .checked(id == current)
-                .on_click(move |_, w, cx| {
-                    let _ = owner.update(cx, |doc, cx| doc.reload(id, w, cx));
-                }),
-        );
-    }
-    menu.scrollable(true).max_h(unit(360.))
-}
-
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Action {
     Save,
@@ -76,13 +56,70 @@ pub(super) enum Action {
 }
 use self::Action::*;
 
+fn menu_row(
+    p: Palette,
+    key: impl Into<ElementId>,
+    disabled: bool,
+) -> gpui_kit::component::button::Button {
+    p.action_button(key)
+        .ghost()
+        .tab_stop(!disabled)
+        .disabled(disabled)
+        .flex_none()
+        .py_0()
+        .h(unit(26.))
+        .w_full()
+        .px(unit(10.))
+        .rounded(unit(7.))
+        .text_size(crate::ui::text(12.))
+        .text_color(p.menu_text)
+        .when(disabled, |b| b.opacity(0.56))
+}
+fn menu_list(p: Palette) -> Stateful<Div> {
+    div()
+        .id("editor-status-options")
+        .flex()
+        .flex_col()
+        .overflow_y_scroll()
+        .max_h(unit(360.))
+        .p(unit(5.))
+        .rounded(unit(10.))
+        .bg(p.context_menu)
+        .border_1()
+        .border_color(p.menu_border)
+        .shadow_lg()
+}
 impl Document {
+    fn editor_menu(
+        &self,
+        id: &'static str,
+        trigger: gpui_kit::component::button::Button,
+        p: Palette,
+        cx: &Context<Self>,
+    ) -> gpui_kit::base::Popover {
+        let listener = cx.weak_entity();
+        gpui_kit::base::Popover::new(id)
+            .open(self.open_menu == Some(id))
+            .trigger_with(move |open, _, _| {
+                trigger
+                    .when(open, |b| b.bg(p.active).text_color(p.highlight))
+                    .into_any_element()
+            })
+            .on_open_change(move |show, _, cx| {
+                let _ = listener.update(cx, |doc, cx| {
+                    if *show || doc.open_menu == Some(id) {
+                        doc.open_menu = show.then_some(id);
+                        cx.notify();
+                    }
+                });
+            })
+    }
+
     pub(super) fn menu_bar(&self, p: Palette, zh: bool, cx: &Context<Self>) -> Div {
         let mut bar = div().flex().items_center().gap(unit(4.));
         let editable = self.editable(cx);
         let dirty = self.dirty(cx);
         let can_reload = !dirty && !self.saving && !self.loading && self.source_available(cx);
-        let current = self.encoding;
         let toggles = [
             (Wrap, self.wrap),
             (Numbers, self.numbers),
@@ -136,40 +173,73 @@ impl Document {
             ),
         ] {
             let owner = cx.weak_entity();
+            let trigger = p
+                .action_button(key)
+                .ghost()
+                .h(unit(26.))
+                .px(unit(9.))
+                .text_size(crate::ui::text(12.))
+                .toolbar_label(title);
+            let saving = self.saving;
             bar = bar.child(
-                p.action_button(key)
-                    .ghost()
-                    .h(unit(26.))
-                    .px(unit(9.))
-                    .text_size(crate::ui::text(12.))
-                    .toolbar_label(title)
-                    .dropdown_menu(move |mut menu, w, cx| {
-                        for &(action, label) in &items {
+                self.editor_menu(key, trigger, p, cx)
+                    .anchor(Anchor::TopLeft)
+                    .offset(unit(6.))
+                    .content(move |_, _, _| {
+                        let mut list = menu_list(p).test_support().min_w(unit(152.));
+                        for (ix, (action, label)) in items.into_iter().enumerate() {
                             let owner = owner.clone();
-                            if action == Reload && can_reload {
-                                menu = menu.submenu(label, w, cx, move |popup, _, _| {
-                                    encoding_items(popup, &owner, current, zh)
-                                });
-                                continue;
-                            }
                             if matches!(action, Select | Traditional) {
-                                menu = menu.separator();
+                                list = list.child(
+                                    div()
+                                        .flex_none()
+                                        .h(unit(1.))
+                                        .my(unit(5.))
+                                        .mx(unit(4.))
+                                        .bg(p.border),
+                                );
                             }
-                            let mut item =
-                                crate::ui::menu_action(label, false).disabled(match action {
-                                    Save => !editable || !dirty,
-                                    Reload => !can_reload,
-                                    Undo | Redo | Traditional | Simplified | Replace => !editable,
-                                    _ => false,
-                                });
-                            if let Some((_, on)) = toggles.iter().find(|(id, _)| *id == action) {
-                                item = item.checked(*on);
-                            }
-                            menu = menu.item(item.on_click(move |_, w, cx| {
-                                let _ = owner.update(cx, |doc, cx| doc.act(action, w, cx));
-                            }));
+                            let disabled = match action {
+                                Save => !editable || !dirty,
+                                Reload => !can_reload,
+                                Undo | Redo | Traditional | Simplified | Replace => !editable,
+                                _ => false,
+                            };
+                            let checked = toggles
+                                .iter()
+                                .find(|(id, _)| *id == action)
+                                .map(|(_, on)| *on);
+                            let label = if action == Save && saving {
+                                tr(zh, "保存中", "Saving")
+                            } else {
+                                label
+                            };
+                            let content = div()
+                                .flex()
+                                .items_center()
+                                .w_full()
+                                .gap(unit(6.))
+                                .when_some(checked, |el, on| {
+                                    el.child(div().size(unit(12.)).when(on, |el| {
+                                        el.child(crate::ui::icon("app-check", 12., p.menu_text))
+                                    }))
+                                })
+                                .child(label);
+                            list = list.child(
+                                menu_row(p, (key, ix), disabled).child(content).on_click(
+                                    move |_, w, cx| {
+                                        let _ = owner.update(cx, |doc, cx| {
+                                            if checked.is_none() && action != Save {
+                                                doc.open_menu = None;
+                                                cx.notify();
+                                            }
+                                            doc.act(action, w, cx);
+                                        });
+                                    },
+                                ),
+                            );
                         }
-                        menu
+                        list
                     }),
             );
         }
@@ -178,17 +248,68 @@ impl Document {
 
     pub(super) fn key(&mut self, event: &KeyDownEvent, w: &mut Window, cx: &mut Context<Self>) {
         let key = &event.keystroke;
+        if self.open_menu.is_some()
+            && !w.has_active_dialog(cx)
+            && key.modifiers == Modifiers::default()
+        {
+            match key.key.as_str() {
+                "escape" => {
+                    self.open_menu = None;
+                    cx.notify();
+                }
+                "down" => w.focus_next(cx),
+                "up" => w.focus_prev(cx),
+                _ => return,
+            }
+            w.prevent_default();
+            cx.stop_propagation();
+            return;
+        }
         let mut main = if cfg!(target_os = "macos") {
             Modifiers::command()
         } else {
             Modifiers::control()
         };
-        let action = if key.modifiers == main {
+        if w.has_active_dialog(cx) {
+            return;
+        }
+        let mut modifiers = key.modifiers;
+        modifiers.shift = false;
+        if (key.key == "f3" && modifiers == Modifiers::default())
+            || (cfg!(target_os = "macos") && key.key == "g" && modifiers == main)
+        {
+            self.open_menu = None;
+            self.input.update(cx, |input, cx| {
+                if input.search_session().query.is_empty() {
+                    input.open_search(false, cx);
+                }
+                let found = if key.modifiers.shift {
+                    input.previous_search_match(cx)
+                } else {
+                    input.next_search_match(cx)
+                };
+                if let Some(range) = found {
+                    input.set_selected_range(range, cx);
+                } else if !input.search_session().open {
+                    input.open_search(false, cx);
+                }
+            });
+            cx.notify();
+            cx.stop_propagation();
+            w.prevent_default();
+            return;
+        }
+        let action = if cfg!(target_os = "macos")
+            && key.key == "f"
+            && key.modifiers == (Modifiers { alt: true, ..main })
+        {
+            Replace
+        } else if key.modifiers == main {
             match key.key.as_str() {
                 "s" => Save,
                 "f" => Find,
                 "h" if !cfg!(target_os = "macos") => Replace,
-                "g" => GoTo,
+                "g" if !cfg!(target_os = "macos") => GoTo,
                 "z" => Undo,
                 "y" => Redo,
                 _ => return,
@@ -206,8 +327,9 @@ impl Document {
                 return;
             }
         };
-        if w.has_active_dialog(cx) {
-            return;
+        if matches!(action, Find | Replace | GoTo) {
+            self.open_menu = None;
+            cx.notify();
         }
         if matches!(action, Undo | Redo) {
             if !self.input.read(cx).focus_handle(cx).is_focused(w)
@@ -235,7 +357,14 @@ impl Document {
         }
         match action {
             Save => return self.save(w, cx),
-            Reload => return,
+            Reload => {
+                if self.editable(cx) && !self.dirty(cx) {
+                    self.input.update(cx, |input, cx| input.focus(w, cx));
+                    self.open_menu = Some("file-encoding");
+                    cx.notify();
+                }
+                return;
+            }
             Traditional | Simplified => return self.convert(action == Traditional, w, cx),
             GoTo => return self.go_to(owner.read(cx).zh, w, cx),
             Undo | Redo if self.undo_ending(action == Redo, cx) => return,
@@ -252,7 +381,9 @@ impl Document {
             _ => {}
         }
         self.input.update(cx, |input, cx| {
-            input.focus(w, cx);
+            if self.open_menu != Some("preferences") {
+                input.focus(w, cx);
+            }
             match action {
                 Undo => w.dispatch_action(Box::new(gpui_kit::component::input::Undo), cx),
                 Redo => w.dispatch_action(Box::new(gpui_kit::component::input::Redo), cx),
@@ -344,9 +475,7 @@ impl Document {
     ) -> Div {
         let current = self.encoding;
         let crlf = self.crlf;
-        let owner = cx.weak_entity();
-        let endings = owner.clone();
-        let syntax = owner.clone();
+        let editable = self.editable(cx);
         let language = self.input.read(cx).language_name();
         let name = languages::LANGUAGES
             .iter()
@@ -369,56 +498,69 @@ impl Document {
                 .px(unit(8.))
                 .text_size(crate::ui::text(11.))
         };
+        let menu = |id: &'static str, label: String| {
+            let owner = cx.weak_entity();
+            let language = language.clone();
+            self.editor_menu(id, button(id).toolbar_label(label), p, cx)
+                .anchor(Anchor::BottomRight)
+                .offset(unit(8.))
+                .content(move |_, _, _| {
+                    let row = |key: &'static str, title: String, active: bool, disabled: bool| {
+                        let owner = owner.clone();
+                        menu_row(p, key, disabled)
+                            .when(active, |el| {
+                                el.bg(p.active)
+                                    .text_color(p.text)
+                                    .font_weight(FontWeight::SEMIBOLD)
+                            })
+                            .when(!disabled, |el| {
+                                el.on_click(move |_, w, cx| {
+                                    let _ = owner.update(cx, |doc, cx| {
+                                        doc.open_menu = None;
+                                        cx.notify();
+                                        match id {
+                                            "file-encoding" => doc.reload(key, w, cx),
+                                            "file-ending" => doc.ending(key == "crlf", w, cx),
+                                            _ => doc.input.update(cx, |input, cx| {
+                                                input.set_highlighter(key, cx);
+                                                input.focus(w, cx);
+                                            }),
+                                        }
+                                    });
+                                })
+                            })
+                            .child(div().w_full().child(title))
+                    };
+                    let list = menu_list(p).test_support().w(unit(240.));
+                    match id {
+                        "file-ending" => list
+                            .child(row("lf", "LF (Unix / Linux)".into(), !crlf, !editable))
+                            .child(row("crlf", "CRLF (Windows)".into(), crlf, !editable)),
+                        "file-encoding" => {
+                            list.children(ENCODINGS.into_iter().map(|(key, _, _)| {
+                                row(
+                                    key,
+                                    encoding_label(key, zh),
+                                    current == key,
+                                    dirty || !editable,
+                                )
+                            }))
+                        }
+                        _ => {
+                            list.children(languages::LANGUAGES.iter().map(|&(key, label, _, _)| {
+                                row(key, label.into(), language.as_ref() == key, false)
+                            }))
+                        }
+                    }
+                })
+        };
         div()
             .flex()
             .items_center()
             .gap(unit(6.))
-            .child(
-                button("file-ending")
-                    .toolbar_label(if crlf { "CRLF" } else { "LF" })
-                    .disabled(!self.editable(cx))
-                    .dropdown_menu(move |mut menu, _, _| {
-                        for (ending, label) in [(false, "LF"), (true, "CRLF")] {
-                            let owner = endings.clone();
-                            menu = menu.item(
-                                crate::ui::menu_action(label, false)
-                                    .checked(ending == crlf)
-                                    .on_click(move |_, w, cx| {
-                                        let _ =
-                                            owner.update(cx, |doc, cx| doc.ending(ending, w, cx));
-                                    }),
-                            );
-                        }
-                        menu
-                    }),
-            )
-            .child(
-                button("file-encoding")
-                    .toolbar_label(encoding_label(current, zh))
-                    .disabled(dirty || self.loading || self.saving || !self.source_available(cx))
-                    .dropdown_menu(move |menu, _, _| encoding_items(menu, &owner, current, zh)),
-            )
-            .child(button("file-language").toolbar_label(name).dropdown_menu(
-                move |mut menu, _, _| {
-                    for &(id, label, _, _) in languages::LANGUAGES {
-                        let owner = syntax.clone();
-                        menu = menu.item(
-                            crate::ui::menu_action(label, false)
-                                .checked(id == language.as_ref())
-                                .on_click(move |_, w, cx| {
-                                    let _ = owner.update(cx, |doc, cx| {
-                                        doc.input.update(cx, |input, cx| {
-                                            input.set_highlighter(id, cx);
-                                            input.focus(w, cx);
-                                        });
-                                        cx.notify();
-                                    });
-                                }),
-                        );
-                    }
-                    menu.scrollable(true).max_h(unit(360.))
-                },
-            ))
+            .child(menu("file-ending", if crlf { "CRLF" } else { "LF" }.into()))
+            .child(menu("file-encoding", encoding_label(current, zh)))
+            .child(menu("file-language", name.into()))
     }
     pub(super) fn retry_encoding(
         &self,
