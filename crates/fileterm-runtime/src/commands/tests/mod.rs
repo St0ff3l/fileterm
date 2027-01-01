@@ -685,6 +685,63 @@ mod reconnect_tests {
     }
 
     #[tokio::test]
+    async fn serial_control_targets_the_validated_session_worker() {
+        use super::{app_serial_control, WorkerCmd};
+        use crate::runtime::{AppHandle, StandaloneRuntime};
+        use crate::services::workspace::WorkspaceState;
+        use tokio::sync::mpsc;
+
+        let root = std::env::temp_dir().join(format!("fileterm-serial-control-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&root).unwrap();
+        let app = AppHandle::from_web(StandaloneRuntime::new(root.clone(), root.clone(), root.clone()));
+        let state = app.state::<WorkspaceState>();
+        let mut serial = tab(WorkspaceTabStatus::Connected);
+        serial.session_type = "serial".into();
+        state.tabs.write().await.push(serial);
+        state.touch_ai_session_revision("tab-1").await;
+        let (old_tx, mut old_rx) = mpsc::channel(1);
+        old_tx.send(WorkerCmd::Disconnect).await.unwrap();
+        state.workers.write().await.insert("tab-1".into(), old_tx);
+        let invoke = |app: AppHandle, revision: Option<&str>| app_serial_control(
+            app, "tab-1".into(), "reset".into(), None, None, revision.map(str::to_owned),
+        );
+        assert!(invoke(app.clone(), Some("0")).await.unwrap_err().to_string().contains("串口会话已更改"));
+        let task = tokio::spawn(invoke(app.clone(), Some("1")));
+        tokio::time::timeout(std::time::Duration::from_secs(3), async {
+            while state.workers.read().await["tab-1"].strong_count() < 2 {
+                tokio::task::yield_now().await;
+            }
+        }).await.unwrap();
+        let (new_tx, mut new_rx) = mpsc::channel(1);
+        state.touch_ai_session_revision("tab-1").await;
+        state.workers.write().await.insert("tab-1".into(), new_tx);
+        assert!(matches!(old_rx.recv().await, Some(WorkerCmd::Disconnect)));
+        let Some(WorkerCmd::SerialControl { respond_to, .. }) = old_rx.recv().await else {
+            panic!("missing original worker request")
+        };
+        assert!(new_rx.try_recv().is_err());
+        let status = crate::sessions::SerialLineStatus {
+            dtr: Some(true), rts: None, dtr_readback: false, rts_readback: false,
+            rts_manual: true, cts: None, dsr: None, ring: None, carrier_detect: None,
+        };
+        respond_to.send(Ok(status.clone())).unwrap();
+        assert_eq!(task.await.unwrap().unwrap().dtr, Some(true));
+        state.tabs.write().await[0].status = WorkspaceTabStatus::Closed;
+        assert!(invoke(app.clone(), Some("2")).await.is_err());
+        assert!(new_rx.try_recv().is_err());
+        state.tabs.write().await[0].status = WorkspaceTabStatus::Connected;
+        let (result, ()) = tokio::join!(invoke(app.clone(), None), async {
+            let Some(WorkerCmd::SerialControl { respond_to, .. }) = new_rx.recv().await else {
+                panic!("missing legacy request")
+            };
+            respond_to.send(Ok(status)).unwrap();
+        });
+        assert!(result.is_ok());
+        drop(app);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[tokio::test]
     async fn serial_transfer_targets_the_validated_session_worker() {
         use super::{app_serial_cancel_transfer, app_serial_transfer, WorkerCmd};
         use crate::runtime::{AppHandle, StandaloneRuntime};

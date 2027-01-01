@@ -444,9 +444,10 @@ impl Sessions {
         self.insights.observe(&self.snapshot, &snapshot, cx);
         self.serial.retain(|id, panel| {
             let session = &snapshot["sessions"][id];
-            if session["connected"] != true {
+            if session["connected"] != true || panel.revision != session["aiSessionRevision"] {
                 panel.picker = None;
                 panel.stop_quick();
+                panel.dismiss_line_dialog(cx);
             }
             !session.is_null() && panel.revision == session["aiSessionRevision"]
         });

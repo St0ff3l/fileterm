@@ -127,6 +127,11 @@ pub(super) fn notice(zh: bool, raw: &str) -> String {
             "当前串口会话已有文件传输正在进行。",
             "A serial file transfer is already in progress.",
         ),
+        "串口会话已更改，请重试" => tr(
+            zh,
+            "串口会话已更改，请重试。",
+            "The serial session has changed. Please try again.",
+        ),
         "当前没有进行中的串口文件传输" => tr(
             zh,
             "当前没有进行中的串口文件传输。",
@@ -307,6 +312,10 @@ pub(super) fn notice(zh: bool, raw: &str) -> String {
 
 #[test]
 fn serial_notice_aliases_preserve_details() {
+    assert_eq!(
+        notice(false, "command error: 串口会话已更改，请重试"),
+        "The serial session has changed. Please try again."
+    );
     assert_eq!(
         notice(false, "串口接收目标文件已存在，请更换文件名"),
         "The receive target already exists; choose another file name."

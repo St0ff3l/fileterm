@@ -57,6 +57,9 @@ impl Panel {
             q.stop();
         }
     }
+    pub(super) fn dismiss_line_dialog(&mut self, cx: &mut Context<Workspace>) {
+        self.lines.dismiss_dialog(cx);
+    }
     fn busy(&self) -> bool {
         self.pending || self.progress["status"] == "running"
     }

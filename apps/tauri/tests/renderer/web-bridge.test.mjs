@@ -227,6 +227,12 @@ test('web bridge bootstraps metadata, handles RPC, dispatches WS events & acks t
   const commandCalls = fetchCalls.filter((call) => call.body?.command === 'app_execute_command_template')
   assert.deepEqual(commandCalls[1].body.args, { tabId: 'tab', commandId: 'cmd', args: ['legacy'], options: null })
 
+  await api.serialControl('serial', 'reset', undefined, undefined, '7')
+  await api.serialControl('serial', 'status')
+  const controls = fetchCalls.filter((call) => call.body?.command === 'app_serial_control')
+  assert.equal(controls[0].body.args.expectedSessionRevision, '7')
+  assert.equal(controls[1].body.args.expectedSessionRevision, null)
+
   await api.serialTransfer('serial', 'send', 'raw', '/tmp/synthetic', undefined, undefined, undefined, '7')
   const serialCall = fetchCalls.find((call) => call.body?.command === 'app_serial_transfer')
   assert.equal(serialCall.body.args.expectedSessionRevision, '7')

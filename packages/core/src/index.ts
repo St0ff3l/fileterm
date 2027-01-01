@@ -3295,7 +3295,8 @@ export interface FileTermDesktopApi {
     tabId: string,
     action: SerialControlAction,
     value?: boolean,
-    durationMs?: number
+    durationMs?: number,
+    expectedSessionRevision?: string
   ): Promise<SerialLineStatus>
   serialTransfer(
     tabId: string,

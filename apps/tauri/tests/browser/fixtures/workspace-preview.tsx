@@ -129,7 +129,7 @@ export function WorkspacePreview({ id }) {
   )
   const [height, setHeight] = React.useState(id === 'workspace-sftp' ? 320 : 216)
   if (id.startsWith('workspace-serial-')) {
-    return <SerialToolbar tabId={tab.id} profileId={tab.profileId} connected />
+    return <SerialToolbar tabId={tab.id} profileId={tab.profileId} revision="preview" connected />
   }
   if (id.startsWith('workspace-close-')) {
     const [title, description] = id.endsWith('-connecting')

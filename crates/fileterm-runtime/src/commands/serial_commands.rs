@@ -125,25 +125,42 @@ pub async fn app_serial_control(
     action: String,
     value: Option<bool>,
     duration_ms: Option<u64>,
+    expected_session_revision: Option<String>,
 ) -> Result<crate::sessions::SerialLineStatus, AppError> {
     let control = parse_serial_control_action(&action)?;
     let state = app.state::<crate::services::workspace::WorkspaceState>();
-    let is_serial = state
-        .tabs
-        .read()
-        .await
-        .iter()
-        .find(|tab| tab.id == tab_id)
-        .is_some_and(|tab| tab.session_type == "serial");
-    if !is_serial {
-        return Err(AppError::Command("当前会话不是串口会话".to_string()));
-    }
-
-    send_worker_cmd(&app, &tab_id, |respond_to| WorkerCmd::SerialControl {
-        action: control,
-        value,
-        duration_ms,
-        respond_to,
+    let sender = {
+        let tabs = state.tabs.read().await;
+        let revisions = state.ai_session_revisions.read().await;
+        let tab = tabs
+            .iter()
+            .find(|tab| tab.id == tab_id && tab.session_type == "serial")
+            .ok_or_else(|| AppError::Command("当前会话不是串口会话".to_string()))?;
+        if let Some(expected) = expected_session_revision.as_deref() {
+            let current = revisions
+                .get(&tab_id)
+                .copied()
+                .unwrap_or_default()
+                .to_string();
+            if !tab.status.is_connected() || current != expected {
+                return Err(AppError::Command("串口会话已更改，请重试".to_string()));
+            }
+        }
+        state
+            .workers
+            .read()
+            .await
+            .get(&tab_id)
+            .cloned()
+            .ok_or_else(|| AppError::Storage("Session not found".to_string()))?
+    };
+    send_worker_cmd_on_sender(sender, WORKER_FILE_RESPONSE_TIMEOUT, None, |respond_to| {
+        WorkerCmd::SerialControl {
+            action: control,
+            value,
+            duration_ms,
+            respond_to,
+        }
     })
     .await
 }

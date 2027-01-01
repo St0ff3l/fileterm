@@ -253,8 +253,20 @@ export function createSharedDesktopApi(
     onSshRouteActivity: (listener) => subscribe<SshRouteActivity>('ssh-route:activity', listener),
     onSshRoutePolicyChanged: (listener) => subscribe<null>('ssh-route:policy-changed', listener),
     onSerialPortsChanged: (listener: (ports: SerialPortInfo[]) => void) => subscribe('serial:ports-changed', listener),
-    serialControl: (tabId: string, action: SerialControlAction, value?: boolean, durationMs?: number) =>
-      invoke<SerialLineStatus>('app_serial_control', { tabId, action, value, durationMs }),
+    serialControl: (
+      tabId: string,
+      action: SerialControlAction,
+      value?: boolean,
+      durationMs?: number,
+      expectedSessionRevision?: string
+    ) =>
+      invoke<SerialLineStatus>('app_serial_control', {
+        tabId,
+        action,
+        value,
+        durationMs,
+        expectedSessionRevision: expectedSessionRevision ?? null
+      }),
     serialTransfer: (
       tabId: string,
       direction: SerialTransferDirection,

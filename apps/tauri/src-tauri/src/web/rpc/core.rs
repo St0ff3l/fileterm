@@ -69,9 +69,17 @@ pub(super) async fn dispatch(
                 let action = required_arg(args, "action")?;
                 let value = optional_arg(args, "value")?;
                 let duration_ms = optional_arg(args, "durationMs")?;
+                let expected_session_revision = optional_arg(args, "expectedSessionRevision")?;
                 serialize(
-                    shared::app_serial_control(app.clone(), tab_id, action, value, duration_ms)
-                        .await,
+                    shared::app_serial_control(
+                        app.clone(),
+                        tab_id,
+                        action,
+                        value,
+                        duration_ms,
+                        expected_session_revision,
+                    )
+                    .await,
                 )
             }
             .await;

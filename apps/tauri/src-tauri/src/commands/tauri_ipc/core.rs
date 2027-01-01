@@ -119,8 +119,17 @@ pub async fn app_serial_control(
     action: String,
     value: Option<bool>,
     duration_ms: Option<u64>,
+    expected_session_revision: Option<String>,
 ) -> Result<crate::sessions::SerialLineStatus, AppError> {
-    shared::app_serial_control(crate::runtime_app(&app), tab_id, action, value, duration_ms).await
+    shared::app_serial_control(
+        crate::runtime_app(&app),
+        tab_id,
+        action,
+        value,
+        duration_ms,
+        expected_session_revision,
+    )
+    .await
 }
 
 #[tauri::command]

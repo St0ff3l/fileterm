@@ -1039,6 +1039,7 @@ const zhCN = {
   serialTransferWriteTimeout: '串口文件传输等待硬件流控超时。',
   serialTransferTargetExists: '接收目标文件已存在，请更换文件名。',
   serialTransferAlreadyRunning: '当前串口会话已有文件传输正在进行。',
+  serialSessionChanged: '串口会话已更改，请重试。',
   serialTransferNoneRunning: '当前没有进行中的串口文件传输。',
   serialTransferCanceled: '串口文件传输已取消。',
   serialTransferPeerCanceled: '对端取消了串口文件传输。',
@@ -4111,6 +4112,7 @@ const enUS: typeof zhCN = {
   serialTransferWriteTimeout: 'Timed out waiting for hardware flow control during the serial file transfer.',
   serialTransferTargetExists: 'The receive target already exists; choose another file name.',
   serialTransferAlreadyRunning: 'A serial file transfer is already in progress.',
+  serialSessionChanged: 'The serial session has changed. Please try again.',
   serialTransferNoneRunning: 'No serial file transfer is currently running.',
   serialTransferCanceled: 'Serial file transfer canceled.',
   serialTransferPeerCanceled: 'The peer canceled the serial file transfer.',
@@ -6683,6 +6685,7 @@ export function localizeSerialTerminalText(value: string, options: { preserveUnk
     .replaceAll('串口 YMODEM 文件名无效', t.serialTransferFilenameInvalid)
     .replaceAll('串口 YMODEM 文件名重复，无法安全接收', t.serialTransferDuplicateFilename)
     .replaceAll('当前串口会话已有文件传输正在进行', t.serialTransferAlreadyRunning)
+    .replaceAll('串口会话已更改，请重试', t.serialSessionChanged)
     .replaceAll('当前没有进行中的串口文件传输', t.serialTransferNoneRunning)
     .replaceAll('串口接收已取消', t.serialTransferCanceled)
     .replaceAll('串口文件传输已取消', t.serialTransferCanceled)
