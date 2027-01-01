@@ -10,8 +10,38 @@ impl Workspace {
     ) -> Button {
         let generation = self.settings.generation;
         let busy = self.settings.pending();
-        self.palette
-            .action_button(op.id())
+        let loading = self
+            .settings
+            .pending
+            .get("ai")
+            .is_some_and(|t| t.action == op.id());
+        let zh = self.zh;
+        let title = if loading {
+            match op {
+                Action::Save => tr(zh, "保存中…", "Saving…"),
+                Action::Delete => tr(zh, "删除中…", "Deleting…"),
+                Action::Test => tr(zh, "测试中…", "Testing…"),
+                Action::Models => tr(zh, "刷新中…", "Refreshing…"),
+                Action::Load => title,
+            }
+        } else {
+            title
+        };
+        let p = self.palette;
+        p.action_button(op.id())
+            .when(op == Action::Test, |b| {
+                b.child(icon("app-flash", 14., p.text))
+            })
+            .when(op == Action::Save, |b| {
+                b.child(icon("app-save", 14., p.on_accent))
+            })
+            .when(op == Action::Delete, |b| {
+                b.ghost()
+                    .text_color(p.danger)
+                    .border_1()
+                    .border_color(p.danger.opacity(0.3))
+                    .child(icon("app-trash", 14., p.danger))
+            })
             .when(op == Action::Models, |b| {
                 b.h(unit(28.))
                     .px(unit(10.))
@@ -21,38 +51,57 @@ impl Workspace {
             })
             .when(op != Action::Models, |b| b.panel_label(title))
             .disabled(busy)
-            .loading(
-                self.settings
-                    .pending
-                    .get("ai")
-                    .is_some_and(|t| t.action == op.id()),
+            .when(
+                matches!(op, Action::Delete | Action::Test | Action::Save),
+                |b| b.min_w(unit(82.)),
             )
+            .loading(op == Action::Load && loading)
             .when(op == Action::Save, |b| b.primary())
             .on_click(cx.listener(move |ws, _, w, cx| {
                 if !ws.ai_current(generation) {
                     return;
                 }
                 if op == Action::Delete {
-                    let id = ws.settings.draft["id"].clone();
-                    ws.confirm_settings(
-                        title,
-                        tr(
-                            ws.zh,
-                            "将一并移除服务商凭据，请确认删除。",
-                            "Delete this provider and its saved credentials?",
-                        ),
-                        w,
-                        cx,
-                        move |ws, _, cx| {
-                            if ws.settings.draft["id"] == id {
-                                ws.provider_action(op, cx)
-                            }
-                        },
-                    );
+                    ws.confirm_provider_delete(w, cx);
                 } else {
                     ws.provider_action(op, cx)
                 }
             }))
+    }
+
+    fn confirm_provider_delete(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        let Some(id) = self.settings.draft["id"].as_str().map(str::to_owned) else {
+            return;
+        };
+        let name = self.settings.text("name", cx);
+        let name = if name.is_empty() { &id } else { &name };
+        let description = format!("确定要删除 Provider \"{name}\" 吗？删除后不可恢复。");
+        let generation = self.settings.generation;
+        let owner = cx.weak_entity();
+        let zh = self.zh;
+        let dialog = w.open_alert_dialog(cx, move |dialog, w, cx| {
+            let owner = owner.clone();
+            let id = id.clone();
+            let busy = owner
+                .upgrade()
+                .is_some_and(|v| v.read(cx).settings.pending());
+            crate::ui::confirm::action(dialog, cx, "删除 Provider 确认", Some(description.clone()))
+                .in_window(w)
+                .ok_text(tr(zh, "删除", "Delete"))
+                .ok_variant(gpui_kit::component::button::ButtonVariant::Danger)
+                .cancel_text(tr(zh, "取消", "Cancel"))
+                .submitting(busy)
+                .on_cancel(move |_, _, _| !busy)
+                .on_ok(move |_, _, cx| {
+                    let _ = owner.update(cx, |ws, cx| {
+                        if ws.ai_current(generation) && ws.settings.draft["id"] == id {
+                            ws.provider_action(Action::Delete, cx);
+                        }
+                    });
+                    false
+                })
+        });
+        self.settings.ai.delete_dialog = Some((w.window_handle(), dialog));
     }
 
     fn provider_setup(&mut self, w: &mut Window, cx: &mut Context<Self>) -> Div {
@@ -238,63 +287,149 @@ impl Workspace {
         let (zh, p, busy) = (self.zh, self.palette, self.settings.pending());
         let generation = self.settings.generation;
         let url = self.draft_field("baseUrl", "API Endpoint", false, w, cx);
-        let preview = model::preview(
-            &self.settings.text("baseUrl", cx),
-            self.settings.draft["kind"].as_str().unwrap_or_default(),
-        );
         let clear = self.settings.ai.clear_key;
-        let title = if clear {
-            tr(
-                zh,
-                "保存时将清除 API Key",
-                "The saved API key will be cleared on save",
-            )
-        } else if self.settings.ai.has_key {
-            tr(
-                zh,
-                "API Key（留空保留原密钥）",
-                "API key (blank keeps saved key)",
-            )
-        } else {
-            "API Key"
-        };
-        let mut key_row = line().child(field_label(p, title).child(self.field_control(
-            "apiKey",
-            title,
-            "",
-            true,
-            clear || busy,
-            w,
-            cx,
-        )));
+        let mut header = line().justify_between().child("API Key");
         if self.settings.ai.has_key {
-            key_row = key_row.child(
-                p.action_button("clear-provider-key")
-                    .disabled(busy)
-                    .panel_label(if clear {
-                        tr(zh, "撤销", "Undo")
+            let button = p
+                .action_button("clear-provider-key")
+                .ghost()
+                .disabled(busy)
+                .h(unit(22.))
+                .px(unit(8.))
+                .gap(unit(4.))
+                .when(!clear, |b| {
+                    b.border_1()
+                        .border_color(p.danger.opacity(0.3))
+                        .text_color(p.danger)
+                        .child(icon("app-trash", 13., p.danger))
+                        .tooltip(tr(
+                            zh,
+                            "保存后会从本机凭据文件中移除该 Key。",
+                            "Saving removes this key from the local credential file.",
+                        ))
+                })
+                .sized_label(
+                    crate::ui::button::Size::Small,
+                    if clear {
+                        "撤销"
                     } else {
-                        tr(zh, "清除密钥", "Clear key")
-                    })
-                    .on_click(cx.listener(move |ws, _, _, cx| {
-                        if ws.ai_current(generation) {
-                            ws.settings.ai.clear_key = !clear;
-                            ws.settings.fields.remove("apiKey");
-                            cx.notify();
-                        }
-                    })),
+                        tr(zh, "清除已保存的 API Key", "Clear saved API key")
+                    },
+                )
+                .on_click(cx.listener(move |ws, _, _, cx| {
+                    if ws.ai_current(generation) {
+                        ws.settings.ai.clear_key = !clear;
+                        ws.settings.fields.remove("apiKey");
+                        cx.notify();
+                    }
+                }));
+            header = header.child(
+                line()
+                    .gap(unit(4.))
+                    .when(clear, |d| d.text_color(p.danger).child("保存时将清除 Key"))
+                    .child(button),
             );
         }
-        panel().flex_none().gap(unit(14.)).child(url)
-            .when_some(preview,|d,v|d.child(hint(p,v)))
-            .child(key_row)
-            .child(line().flex_wrap()
-                .child(self.draft_checkbox("enabled",tr(zh,"启用","Enabled"),cx))
-                .child(self.draft_checkbox("isDefault",tr(zh,"默认服务商","Default provider"),cx))
-                .child(self.draft_checkbox("allowNoAuth",tr(zh,"允许本机免认证","Allow local no-auth"),cx))
-                .child(self.draft_checkbox("allowInsecureHttp",tr(zh,"允许不安全的 HTTP","Allow insecure HTTP"),cx)))
-            .when(self.settings.draft["allowInsecureHttp"]==true,|d|d.child(hint(p,tr(zh,"HTTP 可能泄露密钥和请求内容。","HTTP can expose keys and request content."))))
-            .child(hint(p,tr(zh,"测试会向当前地址发送测试请求。请先确认服务和模型。","Testing sends a request to the configured endpoint. Verify the provider and model first.")))
+        let key = panel()
+            .flex_none()
+            .gap(unit(6.))
+            .child(header)
+            .child(self.field_control("apiKey", "API Key", "", true, clear || busy, w, cx));
+        let stacked = crate::ui::design(w.viewport_size().width) <= 780.;
+        let mut toggles = panel().flex_none().gap(unit(8.));
+        for pair in [
+            (
+                "enabled",
+                tr(zh, "启用此 Provider", "Enable this Provider"),
+                tr(
+                    zh,
+                    "禁用后不会成为默认 Provider，也不会被后续对话使用。",
+                    "A disabled Provider cannot become the default or serve future chats.",
+                ),
+            ),
+            (
+                "isDefault",
+                tr(zh, "设为默认 Provider", "Make default Provider"),
+                tr(
+                    zh,
+                    "默认项必须处于已启用且可用状态。",
+                    "The default must be enabled and usable.",
+                ),
+            ),
+            (
+                "allowNoAuth",
+                tr(zh, "允许无 API Key", "Allow no API key"),
+                tr(
+                    zh,
+                    "仅允许 localhost、127.0.0.0/8 或 ::1。",
+                    "Only localhost, 127.0.0.0/8, or ::1 are allowed.",
+                ),
+            ),
+            (
+                "allowInsecureHttp",
+                tr(zh, "允许 HTTP 连接", "Allow HTTP connection"),
+                tr(
+                    zh,
+                    "必须单独确认；HTTP 不会自动启用。",
+                    "This needs separate confirmation; HTTP is never enabled automatically.",
+                ),
+            ),
+        ]
+        .chunks(2)
+        {
+            let mut row = line()
+                .gap(unit(8.))
+                .items_stretch()
+                .when(stacked, |d| d.flex_col());
+            for &(field, label, detail) in pair {
+                let change = cx.listener(move |ws, v: &bool, _, cx| {
+                    if ws.ai_current(generation) {
+                        ws.settings.draft[field] = json!(*v);
+                        cx.notify();
+                    }
+                });
+                let checkbox = crate::ui::selection::SelectionControl::new(field)
+                    .label(label)
+                    .disabled(busy)
+                    .checked(self.settings.draft[field] == true)
+                    .into_checkbox(w, cx, change)
+                    .when(!stacked, |b| b.flex_1())
+                    .min_w_0()
+                    .items_start()
+                    .gap(unit(9.))
+                    .px(unit(11.))
+                    .py(unit(10.))
+                    .border_1()
+                    .border_color(p.border)
+                    .rounded(unit(9.))
+                    .bg(p.card)
+                    .child(
+                        panel()
+                            .flex_1()
+                            .gap(unit(3.))
+                            .text_size(crate::ui::text(12.))
+                            .child(label)
+                            .child(
+                                hint(p, detail)
+                                    .text_size(crate::ui::text(10.))
+                                    .line_height(crate::ui::text(14.)),
+                            ),
+                    );
+                row = row.child(checkbox);
+            }
+            toggles = toggles.child(row);
+        }
+        panel().flex_none().gap(unit(14.)).child(url).child(key).child(toggles)
+            .when(self.settings.draft["allowInsecureHttp"]==true,|d|d.child(
+                hint(p,tr(zh,"HTTP 传输可能被窃听或篡改。仅在你明确确认风险时使用。","HTTP traffic can be intercepted or altered. Use it only when you explicitly accept the risk."))
+                .id("ai-http-warning").test_support().role(Role::Alert)
+                .px(unit(11.)).py(unit(9.)).border_1().border_color(p.warning.opacity(0.55))
+                .rounded(unit(9.)).bg(p.warning.opacity(0.1)).text_color(p.muted)
+            ))
+            .child(line().border_1().border_color(p.border).rounded(unit(12.)).p(unit(14.)).bg(p.card)
+                .child(icon("app-key",16.,p.text))
+                .child(panel().flex_1().gap(unit(4.)).child(tr(zh,"隐私与执行边界","Privacy and execution boundaries"))
+                    .child(hint(p,tr(zh,"API Key 保存在本机应用数据目录并依赖用户目录权限隔离；测试不发送对话历史或终端内容。","API keys stay in local app data and rely on per-user filesystem access; tests send neither history nor terminal content.")))))
     }
 
     pub(in crate::settings) fn ai_settings(
@@ -318,42 +453,39 @@ impl Workspace {
                 cx,
             ));
         }
-        let generation = self.settings.generation;
-        let id = self.settings.draft["id"].as_str().map(str::to_owned);
         let setup = self.provider_setup(w, cx);
         let caps = self.model_capabilities(w, cx);
         let credentials = self.provider_credentials(w, cx);
-        let mut actions = line().flex_wrap();
-        if id.is_some() {
-            actions = actions.child(self.provider_button(
-                Action::Delete,
-                tr(zh, "删除服务商", "Delete provider"),
+        let actions = line()
+            .flex_none()
+            .gap(unit(8.))
+            .min_h(unit(36.))
+            .justify_end()
+            .when(self.settings.draft["id"].is_string(), |d| {
+                d.child(self.provider_button(Action::Delete, tr(zh, "删除", "Delete"), cx))
+            })
+            .child(self.provider_button(Action::Test, tr(zh, "测试连接", "Test connection"), cx))
+            .child(self.provider_button(
+                Action::Save,
+                tr(zh, "保存 Provider", "Save Provider"),
                 cx,
             ));
-        }
+        let stacked = crate::ui::design(w.viewport_size().width) <= 780.;
+        let hint=hint(p,tr(zh,"测试只发送固定小请求（最多 8 tokens），不含历史或终端内容，可能产生少量费用。","The test sends one fixed small request (at most 8 tokens), without history or terminal content. It may incur a small charge."))
+            .text_size(crate::ui::text(11.)).line_height(crate::ui::text(16.5)).min_h(unit(33.)).min_w_0()
+            .when(!stacked,|d|d.flex_1());
         panel()
             .gap(unit(14.))
             .child(setup)
             .children(caps)
             .child(credentials)
             .child(
-                actions
-                    .child(self.provider_button(
-                        Action::Test,
-                        tr(zh, "测试服务", "Test provider"),
-                        cx,
-                    ))
-                    .child(self.provider_button(Action::Save, tr(zh, "保存", "Save"), cx))
-                    .child(
-                        p.action_button("cancel-provider")
-                            .panel_label(tr(zh, "取消更改", "Cancel changes"))
-                            .disabled(self.settings.pending())
-                            .on_click(cx.listener(move |ws, _, _, cx| {
-                                if ws.ai_current(generation) {
-                                    ws.select_provider(id.as_deref(), cx)
-                                }
-                            })),
-                    ),
+                line()
+                    .flex_none()
+                    .pt(unit(2.))
+                    .when(stacked, |d| d.flex_col().items_stretch())
+                    .child(hint)
+                    .child(actions),
             )
     }
 }

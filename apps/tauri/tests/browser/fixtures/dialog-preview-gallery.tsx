@@ -761,7 +761,7 @@ function renderContent(id, theme) {
           : {}
     return settings(theme, 'agent', false, { mcpAgent })
   }
-  if (id === 'settings-ai' || id === 'settings-ai-actions') return settings(theme, 'ai')
+  if (id.startsWith('settings-ai')) return settings(theme, 'ai')
   if (id === 'error-dialog')
     return (
       <ErrorBoundary key={id}>
@@ -895,6 +895,7 @@ window.renderPreview = (id, mode, shape) => {
     id === 'session-tunnel-list' || id.startsWith('session-tunnel-delete-') ? sessionRegions.tunnels : []
   window.fileterm =
     id.startsWith('server-') ||
+    id.startsWith('settings-ai') ||
     id.startsWith('settings-agent') ||
     id.startsWith('settings-file-icons') ||
     [
@@ -1060,6 +1061,15 @@ window.renderPreview = (id, mode, shape) => {
         if (id.endsWith('-busy')) return new Promise(noop)
         throw new Error('删除隧道失败，请重试。')
       }
+    }
+  }
+  if (id.startsWith('settings-ai')) {
+    window.fileterm = {
+      ...window.fileterm,
+      platform: 'darwin',
+      listAiProviders: async () => (await workspaceApi.listAiProviders()).map((p) => ({ ...p, hasApiKey: true })),
+      testAiProvider: () => new Promise(() => {}),
+      deleteAiProvider: () => new Promise(() => {})
     }
   }
   if (id.startsWith('ssh-login')) window.fileterm = { ...previewFileterm, ...loginApi(id) }

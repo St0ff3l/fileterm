@@ -8,6 +8,7 @@ pub(super) const KINDS: [(&str, &str); 3] = [
 
 #[derive(Default)]
 pub(in crate::settings) struct Form {
+    pub(super) delete_dialog: Option<(AnyWindowHandle, gpui_kit::component::dialog::DialogId)>,
     pub(super) choices: Vec<String>,
     pub(super) candidate: Option<String>,
     pub(super) custom: bool,
@@ -76,6 +77,24 @@ pub(super) fn from_saved(saved: Option<&AiProviderSummary>, first: bool) -> (Val
 }
 
 impl Form {
+    pub(in crate::settings) fn key_placeholder(&self, zh: bool) -> &'static str {
+        if self.clear_key {
+            "已标记保存时清除已保存的 API Key"
+        } else if self.has_key {
+            tr(
+                zh,
+                "留空保留已保存的 API Key",
+                "Leave blank to retain the saved API key",
+            )
+        } else {
+            tr(
+                zh,
+                "保存后不会再回显",
+                "It is never shown again after saving",
+            )
+        }
+    }
+
     pub(super) fn apply_preset(&mut self, draft: &mut Value, id: &str) -> bool {
         let Some(p) = presets().iter().find(|p| p["id"] == id) else {
             return false;

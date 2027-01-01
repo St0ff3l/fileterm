@@ -34,6 +34,10 @@ wide_cases = {
     "settings-updates",
     "settings-ai",
     "settings-ai-actions",
+    "settings-ai-clear",
+    "settings-ai-testing",
+    "settings-ai-delete",
+    "settings-ai-deleting",
     "settings-security-actions",
 }
 
@@ -825,6 +829,31 @@ with sync_playwright() as playwright:
                         files.select_option("jetbrains")
                         versions.select_option("fileterm")
                         versions.blur()
+                    page.mouse.move(0, 0)
+                    page.wait_for_timeout(320)
+                elif case_id.startswith("settings-ai"):
+                    delete = page.locator(".ai-settings-footer-actions .ai-settings-danger-button")
+                    delete.wait_for()
+                    if case_id == "settings-ai-clear":
+                        page.locator(".ai-settings-clear-key-btn").click()
+                        page.locator(".ai-settings-toggle-row", has_text="允许 HTTP 连接").click()
+                        page.locator(".ai-settings-warning").wait_for()
+                        assert page.locator('.ai-settings-form input[type=password]').is_disabled()
+                    if case_id != "settings-ai":
+                        delete.evaluate("""el => {
+                            let pane = el.parentElement
+                            while (pane && !(pane.scrollHeight > pane.clientHeight && /auto|scroll/.test(getComputedStyle(pane).overflowY))) pane = pane.parentElement
+                            if (pane) pane.scrollTop = pane.scrollHeight
+                        }""")
+                    if case_id == "settings-ai-testing":
+                        page.locator(".ai-settings-footer-actions .ai-settings-secondary-button").click()
+                        page.locator('.ai-settings-secondary-button[aria-busy="true"]').wait_for()
+                    if case_id in {"settings-ai-delete", "settings-ai-deleting"}:
+                        delete.click()
+                        page.locator(".confirm-action-dialog__title").wait_for()
+                        if case_id.endswith("-deleting"):
+                            page.locator(".confirm-action-dialog__button--danger").click()
+                            page.locator(".confirm-action-dialog__button--secondary:disabled").wait_for()
                     page.mouse.move(0, 0)
                     page.wait_for_timeout(320)
                 elif case_id.startswith("settings-agent"):

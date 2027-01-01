@@ -236,8 +236,18 @@ fn manual_model_keyboard_reordering_and_request_lifetime(cx: &mut gpui_kit::Test
             );
             ws.provider_action(Action::Test, cx);
             let testing = ws.settings.pending["ai"];
+            ws.provider_reply(
+                testing,
+                Action::Test,
+                Ok(Reply::Test("response".into())),
+                cx,
+            );
+            assert_eq!(ws.settings.feedback.as_deref(), Some("response"));
+            ws.provider_action(Action::Test, cx);
+            assert_eq!(ws.settings.feedback.as_deref(), Some("response"));
+            let testing = ws.settings.pending["ai"];
             ws.settings.select("security");
-            ws.provider_reply(testing, Action::Test, Ok(Reply::Test(true)), cx);
+            ws.provider_reply(testing, Action::Test, Ok(Reply::Test("late".into())), cx);
             assert!(
                 ws.settings.draft.is_null()
                     && ws.settings.fields.is_empty()
@@ -248,4 +258,168 @@ fn manual_model_keyboard_reordering_and_request_lifetime(cx: &mut gpui_kit::Test
     });
     cx.run_until_parked();
     crate::settings::tests::cleanup(root);
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+#[ignore = "renders provider settings and confirmation with Metal"]
+fn mac_region_previews_providers() {
+    use crate::visual::region_previews::{capture, park_mouse, render_regions, scroll};
+    use fileterm_lib::services::ai::{AiProviderKind, AiProviderSummary};
+    use gpui_kit::{px, size};
+    render_regions(Some(|app, view, dir| {
+        let main = app.update(|cx| cx.windows()[0]);
+        app.update_window(main, |_, w, cx| {
+            cx.set_reduce_motion(true);
+            view.update(cx, |ws, cx| ws.open_settings_window(w, cx))
+        })
+        .unwrap();
+        app.run_until_parked();
+        let child = app.update(|cx| {
+            view.read(cx)
+                .forms
+                .iter()
+                .find(|f| f.kind == "settings")
+                .unwrap()
+                .handle
+                .unwrap()
+        });
+        app.update_window(child, |_, w, cx| {
+            w.resize(size(px(1040.), px(680.)));
+            view.update(cx, |ws, cx| {
+                ws.settings.select("ai");
+                cx.notify()
+            });
+        })
+        .unwrap();
+        app.simulate_window_scale_factor_change(child, 1.25);
+        app.run_until_parked();
+        app.update_window(child, |_, w, cx| {
+            w.render_frame(cx);
+            view.update(cx, |ws, cx| {
+                let ticket = ws.settings.pending["ai"];
+                let provider = AiProviderSummary {
+                    id: "test".into(),
+                    name: "Local".into(),
+                    kind: AiProviderKind::OpenaiCompatibleChat,
+                    model: "first".into(),
+                    models: vec!["first".into(), "second".into()],
+                    base_url: "https://example.invalid".into(),
+                    enabled: true,
+                    usable: true,
+                    is_default: true,
+                    has_api_key: true,
+                    allow_no_auth: false,
+                    allow_insecure_http: false,
+                    model_capabilities: Default::default(),
+                };
+                ws.provider_reply(
+                    ticket,
+                    Action::Load,
+                    Ok(Reply::Providers(vec![provider], None)),
+                    cx,
+                );
+            });
+            park_mouse(w, cx);
+            w.render_frame(cx);
+            capture(dir, "settings-ai", w, cx);
+            scroll(w, cx, px(-4000.));
+            capture(dir, "settings-ai-actions", w, cx);
+            w.click("clear-provider-key", cx);
+            w.render_frame(cx);
+            assert!(view.read(cx).settings.ai.clear_key);
+            w.click("allowInsecureHttp", cx);
+            w.render_frame(cx);
+            w.find("ai-http-warning");
+            scroll(w, cx, px(-4000.));
+            park_mouse(w, cx);
+            capture(dir, "settings-ai-clear", w, cx);
+            w.click("allowInsecureHttp", cx);
+            w.render_frame(cx);
+            assert!(w.try_find("ai-http-warning").is_none());
+            w.click("clear-provider-key", cx);
+            w.render_frame(cx);
+            assert!(!view.read(cx).settings.ai.clear_key);
+            w.click("test-provider", cx);
+            park_mouse(w, cx);
+            capture(dir, "settings-ai-testing", w, cx);
+            assert_eq!(w.find("save-provider").disabled(), Some(true));
+            view.update(cx, |ws, cx| {
+                let ticket = ws.settings.pending["ai"];
+                ws.provider_reply(
+                    ticket,
+                    Action::Test,
+                    Ok(Reply::Test("连接成功：Provider 已响应测试请求。".into())),
+                    cx,
+                );
+                ws.settings.feedback = None;
+            });
+            w.render_frame(cx);
+            w.click("delete-provider", cx);
+            park_mouse(w, cx);
+            w.render_frame(cx);
+            capture(dir, "settings-ai-delete", w, cx);
+            w.click("cancel", cx);
+        })
+        .unwrap();
+        app.run_until_parked();
+        app.update_window(child, |_, w, cx| {
+            assert!(!w.has_active_dialog(cx));
+            assert!(!view.read(cx).settings.pending());
+            w.render_frame(cx);
+            w.click("delete-provider", cx);
+        })
+        .unwrap();
+        app.run_until_parked();
+        app.advance_clock(std::time::Duration::from_millis(360));
+        app.update_window(child, |_, w, cx| {
+            w.render_frame(cx);
+            w.click("ok", cx);
+        })
+        .unwrap();
+        app.run_until_parked();
+        let ticket = app
+            .update_window(child, |_, w, cx| {
+                park_mouse(w, cx);
+                w.render_frame(cx);
+                capture(dir, "settings-ai-deleting", w, cx);
+                let ticket = view.read(cx).settings.pending["ai"];
+                w.press("escape", cx);
+                w.render_frame(cx);
+                assert!(w.has_active_dialog(cx));
+                view.update(cx, |ws, cx| {
+                    ws.provider_reply(ticket, Action::Delete, Err("failure".into()), cx)
+                });
+                w.render_frame(cx);
+                assert!(w.has_active_dialog(cx));
+                ticket
+            })
+            .unwrap();
+        app.run_until_parked();
+        app.update_window(child, |_, w, cx| {
+            w.render_frame(cx);
+            w.click("ok", cx);
+        })
+        .unwrap();
+        app.run_until_parked();
+        app.update_window(child, |_, _, cx| {
+            view.update(cx, |ws, cx| {
+                let retry = ws.settings.pending["ai"];
+                assert_ne!(ticket.sequence, retry.sequence);
+                ws.provider_reply(
+                    retry,
+                    Action::Delete,
+                    Ok(Reply::Providers(vec![], None)),
+                    cx,
+                );
+            });
+        })
+        .unwrap();
+        app.run_until_parked();
+        app.update_window(child, |_, w, cx| {
+            assert!(!w.has_active_dialog(cx));
+            assert!(view.read(cx).settings.draft["id"].is_null());
+        })
+        .unwrap();
+    }));
 }

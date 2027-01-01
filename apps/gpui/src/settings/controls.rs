@@ -56,8 +56,9 @@ pub(super) fn radio_options<T: Copy + PartialEq + 'static, const N: usize>(
 pub(super) fn panel() -> Div {
     div().flex().flex_col().gap(unit(20.)).w_full().min_w_0()
 }
-pub(super) fn field_placeholder(key: &str, zh: bool) -> Option<&'static str> {
+pub(super) fn field_placeholder(key: &str, zh: bool, ai: &providers::Form) -> Option<&'static str> {
     match key {
+        "apiKey" => Some(ai.key_placeholder(zh)),
         "name" => Some(tr(
             zh,
             "例如：OpenAI 或本地 Ollama",
@@ -280,7 +281,7 @@ impl Workspace {
                 if key == "theme-name" {
                     input = input.validate(|s, _| s.encode_utf16().count() <= 128);
                 }
-                if let Some(text) = field_placeholder(key, self.zh) {
+                if let Some(text) = field_placeholder(key, self.zh, &self.settings.ai) {
                     input = input.placeholder(text);
                 }
                 input
