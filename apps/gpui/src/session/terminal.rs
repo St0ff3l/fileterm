@@ -68,6 +68,7 @@ pub(super) struct Terminal {
     composition: String,
     composition_selection: std::ops::Range<usize>,
     search: Option<search::Search>,
+    paste_wait: Option<Rc<Cell<bool>>>,
     find_case: bool,
     find_regex: bool,
 }
@@ -94,6 +95,7 @@ pub(super) fn parser(limit: usize) -> Terminal {
         composition: String::new(),
         composition_selection: 0..0,
         search: None,
+        paste_wait: None,
         find_case: false,
         find_regex: false,
     }
@@ -317,6 +319,7 @@ impl Workspace {
         &mut self,
         id: &str,
         area: Size<Pixels>,
+        pane_close: Option<Div>,
         w: &Window,
         cx: &mut Context<Self>,
     ) -> Div {
@@ -546,6 +549,7 @@ impl Workspace {
             .overflow_hidden()
             .bg(self.terminal_colors.bg)
             .child(interactive)
+            .children(pane_close)
             .children(suggestions)
             .children(search);
         match serial {

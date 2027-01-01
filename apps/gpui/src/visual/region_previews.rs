@@ -1,8 +1,8 @@
 mod imports;
 mod managers;
-mod paste;
 mod proxies;
 mod tasks;
+mod terminal;
 mod tools;
 use crate::Workspace;
 use gpui_kit::component::WindowExt;
@@ -343,12 +343,12 @@ fn mac_region_previews() {
 }
 
 #[test]
-#[ignore = "renders device paste states with Metal"]
-fn mac_region_previews_paste() {
+#[ignore = "renders terminal states with Metal"]
+fn mac_region_previews_terminal() {
     render_regions(true);
 }
 
-fn render_regions(paste_only: bool) {
+fn render_regions(terminal_only: bool) {
     for variant in ["dark", "light", "dark-classic", "light-classic"] {
         let mut app = HeadlessAppContext::with_platform(
             Arc::new(gpui_platform_apple::AppleTextSystem::new()),
@@ -364,7 +364,7 @@ fn render_regions(paste_only: bool) {
         }
         .into();
         store.preferences["pillButtons"] = (!variant.ends_with("classic")).into();
-        if paste_only {
+        if terminal_only {
             store.preferences["compactTabBar"] = true.into();
             store.preferences["maskConnectionAddresses"] = false.into();
         }
@@ -381,7 +381,7 @@ fn render_regions(paste_only: bool) {
             .unwrap();
         let view = view.unwrap();
         // With PingFang the English action row needs 599.6 of the available 600 points.
-        if !paste_only
+        if !terminal_only
             && variant == "dark"
             && crate::ui::ui_font(&Value::Null).family.as_ref() == "PingFang SC"
         {
@@ -411,8 +411,8 @@ fn render_regions(paste_only: bool) {
             .join("target/dialog-previews")
             .join(variant);
         std::fs::create_dir_all(&dir).unwrap();
-        if paste_only {
-            paste::capture_paste(&mut app, &view, &dir);
+        if terminal_only {
+            terminal::capture_terminal(&mut app, &view, &dir);
             drop(app);
             fileterm_lib::services::logging::flush();
             std::fs::remove_dir_all(root).unwrap();

@@ -4,4 +4,12 @@
 
 [GPUI 查找条](../../../apps/gpui/src/ui/terminal/search.rs)调用[终端查找](../../../apps/gpui/src/services/terminal/search.rs)。对照了空查询、大小写、正则、Enter 和 Shift+Enter、上一条与下一条、350 毫秒延迟无匹配、手动提交即时无匹配、输出刷新与 Escape 关闭。关闭清空查询和选区，保留大小写与正则选项并恢复终端焦点。
 
-[测试](../../../apps/gpui/src/ui/terminal/search/tests.rs)覆盖延迟提示、按钮焦点、被动刷新、跨高亮上限导航和宽字符换行。仍有差异。GPUI 空输入显示占位字，查询框焦点边框未随焦点变更，未命中宽度固定为 440，原版按内容调整。正则引擎、超长历史和三端输入法需要单独验证。本批仅核对，待修复与并排截图。
+[测试](../../../apps/gpui/src/ui/terminal/search/tests.rs)覆盖延迟提示、按钮焦点、被动刷新、跨高亮上限导航和宽字符换行。
+
+## 第 20 批
+
+[右键与查找](../region-previews/index.html?client=compare&q=workspace-find-)覆盖无选区菜单、空输入、命中、大小写与正则组合、无匹配。Chromium 实测空输入、命中和无匹配总宽约 349、377、439 px。GPUI 去掉占位文字，查询框按边框盒 182 px 布局，结果区随内容伸展。深浅主题实际边框在聚焦前后均是同色，撤回先前依据通用规则作出的焦点边框差异判断。
+
+[分屏](../region-previews/index.html?client=compare&q=workspace-pane-)从 [SSH 工作区](../../../apps/tauri/src/renderer/features/workspace/session-workspace.tsx)与[本地终端](../../../apps/tauri/src/renderer/features/workspace/local-terminal-workspace.tsx)进入[布局](../../../apps/tauri/src/renderer/features/workspace/split-pane-layout.tsx)和[操作](../../../apps/tauri/src/renderer/hooks/workspace-tabs-pane-actions.ts)。对照 [GPUI 窗格](../../../apps/gpui/src/session/panes.rs)、[终端](../../../apps/gpui/src/session/terminal.rs)、[快照](../../../apps/gpui/src/session/opening.rs)。临时 SSH 排除分屏。双子节点按轴拖动限制在 10% 至 90%。窗格关闭按钮跟随内部焦点和悬停，查找层位于关闭按钮之上。关闭非活动窗格仅更新快照，避免主动抢焦点。移除原根时由 sync_snapshot_tabs 接收快照推荐的根。
+
+[Metal 用例](../../../apps/gpui/src/visual/region_previews/terminal.rs)检查菜单、结果和未命中提示，进入右窗格查找后点击关闭并检查焦点。录制使用合成 SSH 数据。待核对选区与剪贴板权限、关闭失败和过期响应、正则引擎边界、超长历史、三端输入法。截图仍见命中背景、菜单禁用色、监控数据和文件列表差异，悬停渐变未验证。

@@ -171,7 +171,13 @@ impl Workspace {
         }
         let zh = self.zh;
         let owner = cx.weak_entity();
-        let wait = Rc::new(Cell::new(!serial));
+        let Some(term) = self.active_terminal_mut() else {
+            return true;
+        };
+        let wait = term
+            .paste_wait
+            .get_or_insert_with(|| Rc::new(Cell::new(!serial)))
+            .clone();
         let error = Rc::new(Cell::new(false));
         let text = Rc::new(normalize(text));
         let count = text.split_inclusive('\r').count();
@@ -384,6 +390,20 @@ mod tests {
                 assert!(rx.try_recv().is_err());
             });
             cx.run_until_parked();
+            if changed {
+                cx.update(|_, cx| {
+                    assert!(
+                        !view
+                            .read(cx)
+                            .active_terminal()
+                            .unwrap()
+                            .paste_wait
+                            .as_ref()
+                            .unwrap()
+                            .get()
+                    );
+                });
+            }
             if action == "cancel" {
                 cx.update(|w, cx| {
                     w.render_frame(cx);
@@ -406,6 +426,7 @@ mod tests {
                         1
                     );
                     assert!(rx.try_recv().is_err());
+                    w.click("paste-wait", cx);
                 });
             }
             cx.update(|w, cx| {

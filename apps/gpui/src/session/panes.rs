@@ -149,7 +149,7 @@ impl Workspace {
         };
         self.snapshot_task(
             commands::app_close_pane(self.store.app.clone(), root, id.into()),
-            true,
+            self.sessions.pane_id() == Some(id),
             w,
             cx,
         );
@@ -215,7 +215,7 @@ impl Workspace {
         &mut self,
         id: &str,
         area: Size<Pixels>,
-        w: &Window,
+        w: &mut Window,
         cx: &mut Context<Self>,
     ) -> Div {
         let tree = self
@@ -234,7 +234,13 @@ impl Workspace {
         }
         match tree {
             Some(node) => self.render_pane(&node, area, vec![], w, cx),
-            None => self.terminal(id, terminal_content(area, self.sessions.is_local()), w, cx),
+            None => self.terminal(
+                id,
+                terminal_content(area, self.sessions.is_local()),
+                None,
+                w,
+                cx,
+            ),
         }
     }
 
@@ -243,7 +249,7 @@ impl Workspace {
         node: &PaneNode,
         area: Size<Pixels>,
         path: Vec<usize>,
-        w: &Window,
+        w: &mut Window,
         cx: &mut Context<Self>,
     ) -> Div {
         let p = self.palette;
@@ -261,6 +267,13 @@ impl Workspace {
                     return base;
                 }
                 let active = self.sessions.pane_id() == Some(tab_id.as_str());
+                let focus = w
+                    .use_keyed_state(format!("pane-focus-{tab_id}"), cx, |_, cx| {
+                        cx.focus_handle()
+                    })
+                    .read(cx)
+                    .clone();
+                let focused = focus.contains_focused(w, cx);
                 let id = tab_id.clone();
                 let close = p
                     .close_button("close-pane", true)
@@ -274,15 +287,31 @@ impl Workspace {
                     div()
                         .id(SharedString::from(format!("pane-{tab_id}")))
                         .test_support()
+                        .track_focus(&focus)
                         .group("pane")
                         .size_full()
                         .relative()
-                        .child(self.terminal(
-                            tab_id,
-                            terminal_content(area, self.sessions.is_local()),
-                            w,
-                            cx,
-                        ))
+                        .child(
+                            self.terminal(
+                                tab_id,
+                                terminal_content(area, self.sessions.is_local()),
+                                Some(
+                                    div()
+                                        .absolute()
+                                        .top(unit(8.))
+                                        .right(unit(8.))
+                                        .rounded_md()
+                                        .shadow_sm()
+                                        .bg(p.card.opacity(0.82))
+                                        .when(!focused, |d| {
+                                            d.invisible().group_hover("pane", |s| s.visible())
+                                        })
+                                        .child(close),
+                                ),
+                                w,
+                                cx,
+                            ),
+                        )
                         .when(active, |d| {
                             d.child(
                                 div()
@@ -291,20 +320,7 @@ impl Workspace {
                                     .border_2()
                                     .border_color(p.outline),
                             )
-                        })
-                        .child(
-                            div()
-                                .absolute()
-                                .top(unit(8.))
-                                .right(unit(8.))
-                                .rounded_md()
-                                .shadow_sm()
-                                .bg(p.card.opacity(0.82))
-                                .when(!active || !self.sessions.focus.is_focused(w), |d| {
-                                    d.invisible().group_hover("pane", |s| s.visible())
-                                })
-                                .child(close),
-                        ),
+                        }),
                 )
             }
             PaneNode::Split {
@@ -354,6 +370,7 @@ impl Workspace {
                     };
                     let divider = div()
                         .id(SharedString::from(format!("pane-divider-{path:?}-{i}")))
+                        .test_support()
                         .group("divider")
                         .flex()
                         .flex_none()

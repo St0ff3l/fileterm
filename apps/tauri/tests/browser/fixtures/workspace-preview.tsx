@@ -89,11 +89,12 @@ export function WorkspacePreview({ id }) {
   const connecting = id === 'workspace-connecting'
   const compact = id === 'workspace-compact'
   const expanded = id === 'workspace-ai'
-  const split = id === 'workspace-split' || id === 'workspace-nested'
+  const pair = id === 'workspace-split' || id.startsWith('workspace-pane-')
+  const split = pair || id === 'workspace-nested'
   const root = {
     ...tab,
     status: connecting ? 'connecting' : 'connected',
-    paneRoot: split ? (id === 'workspace-split' ? regions.pair : regions.nested) : undefined
+    paneRoot: split ? (pair ? regions.pair : regions.nested) : undefined
   }
   const current = {
     ...session.sessions[tab.id],

@@ -898,7 +898,7 @@ window.renderPreview = (id, mode, shape) => {
   if (id.startsWith('ssh-login')) window.fileterm = { ...previewFileterm, ...loginApi(id) }
   if (id.startsWith('version-')) window.fileterm = { ...previewFileterm, ...versionApi(id) }
 
-  if (fileMenuScenes.includes(id))
+  if (fileMenuScenes.includes(id) || /^workspace-(find|paste|pane)-/.test(id))
     window.fileterm = { ...previewFileterm, ...workspaceApi, isDesktop: true, platform: 'darwin' }
   if (
     id.startsWith('connection-import') ||

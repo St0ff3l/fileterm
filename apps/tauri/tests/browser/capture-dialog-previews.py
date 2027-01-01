@@ -848,7 +848,41 @@ with sync_playwright() as playwright:
                             state="visible" if case_id == "workspace-connecting" else "hidden"
                         )
                         page.wait_for_timeout(350)
-                        if case_id.startswith("workspace-paste-"):
+                        if case_id.startswith("workspace-pane-"):
+                            leaves = page.locator(".split-pane-leaf")
+                            leaves.nth(1).wait_for()
+                            if case_id.endswith("-divider"):
+                                page.locator(".split-pane-resizer").first.hover()
+                            elif case_id.endswith("-hover"):
+                                leaves.first.hover()
+                            else:
+                                leaves.nth(1).locator(".xterm").click(button="right", modifiers=["Shift"])
+                                menu = page.locator(".terminal-context-menu")
+                                menu.wait_for()
+                                if case_id.endswith("-search"):
+                                    menu.get_by_text("查找", exact=True).first.click()
+                                    page.locator(".terminal-find input").wait_for()
+                                page.mouse.move(0, 0)
+                            page.wait_for_timeout(350)
+                        elif case_id.startswith("workspace-find-"):
+                            state = case_id.split("-")[-1]
+                            page.locator(".xterm").first.click(button="right", modifiers=["Shift"])
+                            menu = page.locator(".terminal-context-menu")
+                            menu.wait_for()
+                            if state != "menu":
+                                menu.get_by_text("查找", exact=True).first.click()
+                                bar = page.locator(".terminal-find")
+                                field = bar.locator("input")
+                                field.wait_for()
+                                if state == "regex":
+                                    bar.locator("button[aria-pressed]").nth(0).click()
+                                    bar.locator("button[aria-pressed]").nth(1).click()
+                                if state != "empty":
+                                    field.fill({"regex": "Ubu[a-z]+", "miss": "no-match", "hit": "Ubuntu"}[state])
+                                    bar.locator(".terminal-find-status" if state == "miss" else ".terminal-find-count:not(:empty)").wait_for()
+                            page.mouse.move(0, 0)
+                            page.wait_for_timeout(350)
+                        elif case_id.startswith("workspace-paste-"):
                             page.locator(".xterm-helper-textarea").first.evaluate("""node => {
                               const data = new DataTransfer()
                               data.setData('text/plain', 'first\\nsecond')
