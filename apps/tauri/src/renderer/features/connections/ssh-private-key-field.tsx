@@ -1,3 +1,4 @@
+import { InlineNotice } from '../../components/common/inline-notice/inline-notice'
 import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import type { SshKeyImportSource } from '@fileterm/core'
 import { useState } from 'react'
@@ -82,7 +83,7 @@ export function SshPrivateKeyField({
         </button>
       </div>
       {privateKeyPath && !privateKeyId ? (
-        <div className="ssh-private-key-legacy">
+        <InlineNotice tone="neutral" className="ssh-private-key-legacy">
           <span>
             {t.privateKeyLegacyPath}
             {privateKeyPath}
@@ -95,10 +96,14 @@ export function SshPrivateKeyField({
           >
             <AlignedLabel alignTo="button">{t.privateKeyImportToManager}</AlignedLabel>
           </button>
-        </div>
+        </InlineNotice>
       ) : null}
       {notice ? <div className="ssh-private-key-notice">{notice}</div> : null}
-      {error && !pendingImport ? <div className="modal-error">{error}</div> : null}
+      {error && !pendingImport ? (
+        <InlineNotice tone="error" className="modal-error">
+          {error}
+        </InlineNotice>
+      ) : null}
       {pendingImport ? (
         <SshKeyNoteDialog
           errorMessage={error}

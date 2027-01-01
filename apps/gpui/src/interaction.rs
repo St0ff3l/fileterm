@@ -74,7 +74,7 @@ fn stale_error(message: &str) -> bool {
 }
 
 pub(crate) fn modal_error(p: crate::Palette, message: String) -> gpui_kit::Stateful<gpui_kit::Div> {
-    div()
+    crate::ui::inline_notice(div())
         .id("ssh-error")
         .role(Role::Alert)
         .flex_none()
@@ -82,13 +82,11 @@ pub(crate) fn modal_error(p: crate::Palette, message: String) -> gpui_kit::State
         .px(unit(14.))
         .py(unit(12.))
         .bg(p.danger_surface)
-        .border_1()
         .border_color(p.danger)
         .when(p.dark, |d| {
             d.border_color(p.danger.opacity(0.28))
                 .bg(p.danger.opacity(0.08))
         })
-        .rounded(unit(4.))
         .text_color(p.danger)
         .text_size(crate::ui::text(13.))
         .line_height(crate::ui::text(19.5))

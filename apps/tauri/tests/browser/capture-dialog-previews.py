@@ -45,6 +45,8 @@ wide_cases = {
 
 
 def viewport_for(case_id):
+    if case_id.startswith("security-lock-"):
+        return {"width": 1280, "height": 820}
     if case_id.startswith("ssh-login"):
         return {"width": 400, "height": 480} if case_id.endswith("-narrow") else {"width": 704, "height": 880}
 
@@ -533,7 +535,16 @@ with sync_playwright() as playwright:
                 page.evaluate("async () => { await document.fonts.ready; return true; }")
                 page.wait_for_timeout(100)
 
-                if case_id.startswith("connection-import"):
+                if case_id.startswith("security-lock-"):
+                    field = page.locator("#session-lock-password")
+                    assert field.evaluate("el => document.activeElement === el")
+                    if case_id.endswith("invalid"):
+                        field.fill("fixture")
+                        field.press("Enter")
+                        page.locator(".session-lock-card__error").wait_for()
+                        page.wait_for_function("!document.querySelector('.session-lock-card--shake')")
+                        assert not field.input_value()
+                elif case_id.startswith("connection-import"):
                     show_import_case(page, case_id)
                 elif case_id.startswith("manage-"):
                     show_manager_case(page, case_id)

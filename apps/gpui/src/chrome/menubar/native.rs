@@ -178,7 +178,7 @@ impl Workspace {
             Run(Command::Minimize) => w.minimize_window(),
             Run(Command::Quit) => self.request_close(true, w, cx),
             Run(Command::Close) if w.window_handle() == self.main_window => {
-                self.request_close(false, w, cx)
+                self.close_active_item(w, cx)
             }
             _ if self.store.locked => self.return_to_unlock(cx),
             Run(Command::Close) if self.editor_window == Some(w.window_handle()) => {
@@ -199,6 +199,27 @@ impl Workspace {
 mod tests {
     use super::{Command, Native, State};
     use gpui_kit::test::TestWindowExt;
+
+    #[gpui_kit::test]
+    fn native_close_hides_tools_before_session(cx: &mut gpui_kit::TestAppContext) {
+        let (view, cx, root) = crate::visual::open_workspace(cx);
+        cx.update(|w, cx| {
+            crate::visual::connected_workspace(&view, w, cx);
+            view.update(cx, |ws, cx| {
+                ws.install_native_menus(cx);
+                ws.toggle_host_tools(w, cx);
+                assert!(ws.sessions.host_tools_open);
+            });
+        });
+        cx.dispatch_action(Native::Run(Command::Close));
+        cx.run_until_parked();
+        cx.update(|_, cx| {
+            let ws = view.read(cx);
+            assert!(!ws.sessions.host_tools_open);
+            assert!(ws.sessions.active.is_some());
+        });
+        std::fs::remove_dir_all(root).unwrap();
+    }
 
     #[gpui_kit::test]
     fn native_close_targets_focused_child(cx: &mut gpui_kit::TestAppContext) {
@@ -250,6 +271,11 @@ mod tests {
         cx.run_until_parked();
         cx.update(|_, cx| {
             assert_eq!(view.read(cx).sessions.order.len(), count + 1);
+        });
+        cx.dispatch_action(Native::Run(Command::Close));
+        cx.run_until_parked();
+        cx.update(|_, cx| {
+            assert_eq!(view.read(cx).sessions.order.len(), count);
             view.update(cx, |ws, cx| {
                 ws.zh = false;
                 ws.store.locked = true;
@@ -264,7 +290,7 @@ mod tests {
         });
         cx.dispatch_action(Native::Tab);
         cx.run_until_parked();
-        cx.update(|_, cx| assert_eq!(view.read(cx).sessions.order.len(), count + 1));
+        cx.update(|_, cx| assert_eq!(view.read(cx).sessions.order.len(), count));
         std::fs::remove_dir_all(root).unwrap();
     }
 }

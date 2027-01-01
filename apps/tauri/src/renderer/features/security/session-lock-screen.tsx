@@ -1,3 +1,4 @@
+import { InlineNotice } from '../../components/common/inline-notice/inline-notice'
 import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { t } from '../../i18n'
@@ -124,9 +125,9 @@ export function SessionLockScreen({
               </button>
             </div>
             {errorMessage ? (
-              <p className="session-lock-card__error" role="alert">
+              <InlineNotice as="p" tone="error" className="session-lock-card__error" role="alert">
                 {errorMessage}
-              </p>
+              </InlineNotice>
             ) : null}
           </form>
         ) : (

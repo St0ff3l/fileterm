@@ -87,6 +87,15 @@ impl Render for Route {
         let zh = self.zh;
         let p = *cx.global::<crate::Palette>();
         let busy = self.saving;
+        let feedback = |color: gpui_kit::Hsla| {
+            crate::ui::inline_notice(div())
+                .px(unit(12.))
+                .py(unit(10.))
+                .border_color(p.border.blend(color.opacity(0.28)))
+                .bg(color.opacity(0.08))
+                .text_color(color)
+                .whitespace_normal()
+        };
         let ssh = self.tunnel && selected(&self.kind, cx) == "ssh";
         let input = |label: &'static str, state: &Text| {
             crate::ui::form_input(state, p, w, cx)
@@ -171,8 +180,12 @@ impl Render for Route {
                         value(&self.host, cx),
                         value(&self.port, cx)
                     ))
-                    .when(busy, |d| d.child(tr(zh, "测试中…", "Testing…")))
-                    .children(self.probe.clone()),
+                    .when(busy, |d| {
+                        d.child(feedback(p.info).child(tr(zh, "测试中…", "Testing…")))
+                    })
+                    .when_some(self.probe.clone(), |d, message| {
+                        d.child(feedback(p.success).child(message))
+                    }),
             );
         } else {
             let name = if self.tunnel {
@@ -194,12 +207,10 @@ impl Render for Route {
                 )));
             if ssh {
                 base = base.child(
-                    row()
+                    crate::ui::inline_notice(row())
                         .gap(unit(8.))
                         .p(unit(11.))
-                        .rounded(unit(6.))
                         .bg(p.cyan.opacity(0.06))
-                        .border_1()
                         .border_color(p.cyan.opacity(0.22))
                         .text_size(font(12.))
                         .text_color(p.muted)
@@ -407,7 +418,7 @@ impl Render for Route {
                         p,
                     )))
                     .when_some(self.error.clone(), |d, e| {
-                        d.child(div().px(unit(26.)).text_color(p.danger).child(e))
+                        d.child(feedback(p.danger).mx(unit(26.)).child(e))
                     }),
             )
     }

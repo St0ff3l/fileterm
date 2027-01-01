@@ -1,3 +1,4 @@
+import { InlineNotice } from '../../components/common/inline-notice/inline-notice'
 import { useMemo, useRef, useState, type PointerEvent, type ComponentProps, type SyntheticEvent } from 'react'
 import type { RemoteFileItem } from '@fileterm/core'
 import { Button } from '../../components/common/button/button'
@@ -100,9 +101,9 @@ export function TransferPane({
         onClear={() => setFilter((current) => ({ ...current, query: '' }))}
       />
       {pane.error ? (
-        <p className="file-transfer-error" role="alert">
+        <InlineNotice as="p" tone="error" className="file-transfer-error" role="alert">
           {pane.error}
-        </p>
+        </InlineNotice>
       ) : null}
       <div className="file-transfer-pane__header" ref={setHeaderContainer} />
       <div className="file-transfer-pane__list">

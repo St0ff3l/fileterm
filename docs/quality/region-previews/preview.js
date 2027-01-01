@@ -6,7 +6,7 @@ const state = {
   shape: query.get('shape') === 'classic' ? 'classic' : 'pill'
 }
 
-const controls = document.querySelector('#native-controls')
+const controls = document.querySelector('#radius-examples')
 const search = document.querySelector('#preview-search')
 if (search) search.value = query.get('q') ?? ''
 const cards = document.querySelectorAll('[data-preview-id]')
@@ -24,10 +24,19 @@ const samples = [
 
 // Crop coordinates use the Tauri logical viewport, shared by the 125% GPUI captures.
 const radiusGroups = [
+  ['表单与设置控件', samples],
   [
     '提示与反馈',
     [
-      ['auth-vnc-proxy', '网络与代理 · 信息提示条 · 8px', [860, 205, 54, 638, 58]],
+      ['settings-security-actions', '远程备份密码 · 使用说明'],
+      ['home-keys-duplicate', '密钥管理器 · 重复导入'],
+      ['settings-agent-full', 'MCP / CLI · 完全访问警告'],
+      ['security-lock-invalid', '会话锁定 · 密码错误'],
+      ['profile-alias-auth', 'SSH 配置 · 多行认证说明'],
+      ['profile-ftp-auth', 'FTP · 协议说明'],
+      ['auth-ssh-legacy', '私钥路径 · 带操作按钮'],
+      ['home-proxy-failed', '代理与隧道 · 运行失败'],
+      ['auth-vnc-proxy', '网络与代理 · 信息提示条 · 4px', [860, 205, 54, 638, 58]],
       ['file-editor-failure', '文件编辑器 · 保存失败 · 4px', [1200, 0, 44, 1200, 66]],
       ['ssh-login-missing-password', 'SSH 登录 · 密码必填 · 4px', [704, 45, 600, 614, 70]]
     ]
@@ -37,7 +46,10 @@ const radiusGroups = [
     [
       ['connection-test-error', '连接测试 · 错误气泡 · 8px'],
       ['connection-saved', '连接配置 · 保存成功'],
-      ['ssh-login-duplicate', '私钥导入 · 重复文件提示 · 8px'],
+      ['ssh-login-duplicate', '私钥导入 · 重复文件提示 · 4px'],
+      ['home-proxy-saved', '代理分配 · 保存成功'],
+      ['settings-ai-testing', 'AI 服务 · 测试中'],
+      ['version-svn-cli-failed', 'SVN · 安装失败与重试'],
       ['tasks-warning', '传输任务 · 警告']
     ]
   ],
@@ -73,17 +85,14 @@ const radiusGroups = [
 ]
 
 function updateRadiusExamples(url) {
-  const root = document.querySelector('#radius-examples')
-  if (!root) return
   radiusGroups.forEach(([group, entries], index) => {
-    let details = root.querySelectorAll('details')[index]
+    let details = controls.querySelectorAll('details')[index]
     if (!details) {
       details = document.createElement('details')
-      details.open = index === 0
       const summary = document.createElement('summary')
       summary.textContent = group + ' · ' + entries.length
       details.append(summary)
-      root.append(details)
+      controls.append(details)
     }
     entries.forEach(([id, title, crop], i) => {
       let article = details.querySelectorAll('article')[i]
@@ -178,32 +187,7 @@ function updatePreview() {
       button.setAttribute('aria-pressed', String(button.dataset[key + 'Option'] === state[key]))
     })
   }
-  if (controls) {
-    updateRadiusExamples(url)
-    const native = state.client !== 'tauri'
-    document.querySelectorAll('main > section').forEach((section) => {
-      section.hidden = native
-    })
-    controls.hidden = !native
-    controls.replaceChildren()
-    if (!native) return
-    const note = document.createElement('p')
-    note.className = 'description'
-    note.textContent = compare
-      ? '左侧为 Tauri，右侧为 GPUI。点击图片查看原图。'
-      : '以下为 GPUI 原生窗口截图。点击图片查看原图，切回 Tauri 可操作原版示例。'
-    controls.append(note)
-    for (const [id, title] of samples) {
-      const section = document.createElement('section')
-      section.className = 'preview-section'
-      const heading = document.createElement('h2')
-      heading.textContent = title
-      section.append(heading)
-      showImages(section, id, title, url)
-      controls.append(section)
-    }
-    return
-  }
+  if (controls) return updateRadiusExamples(url)
   let count = 0
   const term = search.value.trim().toLowerCase()
   for (const card of cards) {

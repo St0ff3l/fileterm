@@ -20,6 +20,10 @@ use gpui_kit::{
 use serde_json::Value;
 pub use terminal::TerminalColors;
 
+pub(crate) fn inline_notice(base: Div) -> Div {
+    base.border_1().rounded(unit(4.))
+}
+
 pub(crate) fn compact_tip(value: impl Into<SharedString>, w: &mut Window, cx: &mut App) -> AnyView {
     let p = *cx.global::<Palette>();
     let value = value.into();

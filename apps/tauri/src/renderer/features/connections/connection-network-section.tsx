@@ -1,3 +1,4 @@
+import { InlineNotice } from '../../components/common/inline-notice/inline-notice'
 import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import type { ConnectionProfile, CreateProfileInput, SshProfile } from '@fileterm/core'
 import { SegmentedControl } from '../../components/common/segmented-control/segmented-control'
@@ -91,10 +92,10 @@ export function ConnectionNetworkSection({
 
   return (
     <div className="ssh-form-page network-form-page">
-      <div className="network-overview-tip">
+      <InlineNotice tone="info" className="network-overview-tip">
         <AppIcon name="info" size={14} className="network-overview-tip__icon" />
         <p className="network-overview-tip__text">{t.networkProfilesLocationHint}</p>
-      </div>
+      </InlineNotice>
 
       {desktop && (
         <fieldset className="ssh-fieldset">

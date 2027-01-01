@@ -1,4 +1,5 @@
 import React from 'react'
+import { DesktopPreview } from './desktop-preview'
 import { version } from '../../../../../package.json'
 import { HomeWorkspace } from '../../../src/renderer/features/workspace/home-workspace'
 import { SessionLockScreen } from '../../../src/renderer/features/security/session-lock-screen'
@@ -243,6 +244,7 @@ function ProfilePreview() {
 }
 
 function renderContent(id, theme) {
+  if (id.startsWith('desktop-')) return <DesktopPreview key={id} id={id} />
   if (authRegions.scenes.includes(id)) return <AuthPreview id={id} />
   if (editorRegions.scenes.includes(id)) return <ProfilePreview />
   if (id.startsWith('tool-') || id.startsWith('tasks-')) return <ToolPreview id={id} />
@@ -294,6 +296,7 @@ function renderContent(id, theme) {
     )
   }
   if (id.startsWith('version-')) return <VersionPreview id={id} variant={theme.endsWith('light') ? 'light' : 'dark'} />
+  if (id.startsWith('security-lock-')) return <SessionLockScreen mode="locked" onUnlock={async () => false} />
   if (id === 'custom-lock') return <SessionLockScreen mode="locked" />
   if (id.startsWith('server-'))
     return (

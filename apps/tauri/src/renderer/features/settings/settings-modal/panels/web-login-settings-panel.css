@@ -170,7 +170,6 @@
   margin: 0;
   padding: 9px 12px;
   border: 1px solid color-mix(in srgb, var(--status-danger) 35%, transparent);
-  border-radius: var(--radius-sm);
   background: var(--status-danger-bg);
   color: var(--status-danger);
   font-size: var(--font-size-sm);

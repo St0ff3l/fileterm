@@ -312,7 +312,8 @@ impl Panel<'_> {
             )
             .when(conflict, |d| {
                 d.child(
-                    div()
+                    crate::ui::inline_notice(div())
+                        .border(unit(0.))
                         .id("vc-conflict")
                         .test_support()
                         .role(Role::Alert)

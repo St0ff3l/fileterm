@@ -1,3 +1,4 @@
+import { InlineNotice } from '../../components/common/inline-notice/inline-notice'
 import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import { useEffect, useRef, useState } from 'react'
 import type { SshCredentialsInput, SshCredentialsPromptRequest } from '@fileterm/core'
@@ -131,9 +132,9 @@ export function SshCredentialsModal({
               </div>
             </fieldset>
             {errorMessage ? (
-              <div className="modal-error" role="alert">
+              <InlineNotice tone="error" className="modal-error" role="alert">
                 {errorMessage}
-              </div>
+              </InlineNotice>
             ) : null}
           </div>
           <VerticalScrollbar scrollRef={scrollRef} />

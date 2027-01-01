@@ -5,12 +5,10 @@ use gpui_kit::component::{Sizable, spinner::Spinner};
 use gpui_kit::{AnyElement, Context, Div, Role, TestSupportExt, div, prelude::*};
 
 pub(super) fn tunnel_error(p: crate::Palette) -> Div {
-    div()
+    crate::ui::inline_notice(div())
         .ml(unit(21.))
         .py(unit(5.))
         .px(unit(9.))
-        .border_1()
-        .rounded(unit(6.))
         .border_color(p.danger.opacity(0.24))
         .bg(p.panel.blend(p.danger.opacity(0.08)))
         .text_color(p.danger)

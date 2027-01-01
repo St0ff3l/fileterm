@@ -536,7 +536,8 @@ impl Board {
             .child(filter.capture_any_mouse_down(activate()))
             .when_some(error, |d, error| {
                 d.child(
-                    div()
+                    crate::ui::inline_notice(div())
+                        .border(unit(0.))
                         .id(("transfer-error", i))
                         .capture_any_mouse_down(activate())
                         .test_support()

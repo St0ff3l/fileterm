@@ -1,3 +1,4 @@
+import { InlineNotice } from '../../components/common/inline-notice/inline-notice'
 import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import { FeedbackBubble } from '../../components/common/feedback-bubble/feedback-bubble'
 import { useEffect, useRef, useState } from 'react'
@@ -540,10 +541,10 @@ export function SecuritySettingsPanel({
             </span>
           </div>
 
-          <div className="security-callout">
+          <InlineNotice tone="info" className="security-callout">
             <AppIcon name="shield" size={14} />
             <span>{t.securityBackupPasswordUsage}</span>
-          </div>
+          </InlineNotice>
 
           <div
             aria-busy={isLoading || isSecurityMutationInFlight}

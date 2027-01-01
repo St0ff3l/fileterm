@@ -1,3 +1,4 @@
+import { InlineNotice } from '../../components/common/inline-notice/inline-notice'
 import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import {
   ManagerSortHeader,
@@ -210,7 +211,11 @@ export function SshKeyManagerMain({
               <span>{t.actions}</span>
             </div>
             <div className="manager-body connection-manager-body">
-              {errorMessage ? <div className="ssh-key-manager-error">{errorMessage}</div> : null}
+              {errorMessage ? (
+                <InlineNotice tone="error" className="ssh-key-manager-error">
+                  {errorMessage}
+                </InlineNotice>
+              ) : null}
               {isCreatingFolder && activeFolderId === 'all' ? (
                 <ManagerInlineFolderRow
                   afterNameCells={['--', '--', '--', '--', null]}

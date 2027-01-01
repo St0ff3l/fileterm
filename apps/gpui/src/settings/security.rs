@@ -380,6 +380,12 @@ impl Workspace {
     }
 
     fn apply_security_flags(&mut self, flags: &SecuritySettings) {
+        // Changing the timeout starts a fresh idle period. Replayed settings do not.
+        if self.store.has_lock_password != flags.has_lock_password
+            || (flags.has_lock_password && self.store.idle_lock_minutes != flags.idle_lock_minutes)
+        {
+            self.last_input = std::time::Instant::now();
+        }
         self.store.has_lock_password = flags.has_lock_password;
         self.store.idle_lock_minutes = if flags.has_lock_password {
             flags.idle_lock_minutes

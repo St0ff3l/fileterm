@@ -1,3 +1,4 @@
+import { InlineNotice } from '../../components/common/inline-notice/inline-notice'
 import { FormDialogBody } from '../../components/common/dialog/form-dialog-body'
 import { useEffect, useState } from 'react'
 import type { BackupPasswordRequest } from '@fileterm/core'
@@ -90,10 +91,16 @@ export function BackupPasswordModal({
             ) : null}
             <p className="file-action-hint">{t.backupPasswordPolicy}</p>
             {requiresConfirmation && confirmation && !isMatching ? (
-              <div className="modal-error">{t.backupPasswordMismatch}</div>
+              <InlineNotice tone="error" className="modal-error">
+                {t.backupPasswordMismatch}
+              </InlineNotice>
             ) : null}
             <p className="file-action-hint">{t.backupPasswordPrivacy}</p>
-            {errorMessage ? <div className="modal-error">{errorMessage}</div> : null}
+            {errorMessage ? (
+              <InlineNotice tone="error" className="modal-error">
+                {errorMessage}
+              </InlineNotice>
+            ) : null}
           </fieldset>
         </FormDialogBody>
         <div className="form-actions">

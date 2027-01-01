@@ -1,3 +1,4 @@
+import { InlineNotice } from '../../../../components/common/inline-notice/inline-notice'
 import { AlignedLabel } from '../../../../components/common/icon-label/icon-label'
 import './updates-settings-panel.css'
 import { UpdateRouteSettings } from './update-route-settings'
@@ -80,7 +81,11 @@ export function UpdatesSettingsPanel() {
             ]}
           />
         </div>
-        {updatePreferenceLoadError ? <p className="modal-error">{updatePreferenceLoadError}</p> : null}
+        {updatePreferenceLoadError ? (
+          <InlineNotice as="p" tone="error" className="modal-error">
+            {updatePreferenceLoadError}
+          </InlineNotice>
+        ) : null}
         <FeedbackBubble message={updatePreferenceError} sourceKey="settings.updates.preferences" tone="error" />
         {desktopApi?.isDesktop && (updateStatus?.updateMode === 'in-app' || updateStatus?.routeReport) ? (
           <UpdateRouteSettings />

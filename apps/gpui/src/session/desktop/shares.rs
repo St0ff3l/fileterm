@@ -2,10 +2,7 @@ use super::*;
 use crate::ui::PanelButton as _;
 use crate::ui::unit;
 use fileterm_lib::services::rdp_shared_folders;
-use gpui_kit::component::{
-    Disableable, WindowExt,
-    button::{ButtonVariant, ButtonVariants},
-};
+use gpui_kit::component::{Disableable, button::ButtonVariants};
 
 fn status_label(zh: bool, connected: bool, status: Option<(&str, Option<u32>)>) -> String {
     if !connected {
@@ -40,6 +37,7 @@ impl Workspace {
             return false;
         };
         !self.store.locked
+            && self.sessions.share_task.is_none()
             && self
                 .sessions
                 .tabs
@@ -51,11 +49,6 @@ impl Workspace {
                 .profiles
                 .iter()
                 .any(|p| p["id"] == profile && p["rdpStandardSecurity"] != true)
-            && !self
-                .sessions
-                .desktop_settings
-                .get(tab)
-                .is_some_and(|o| o.read_only)
     }
     fn apply_shares(
         &mut self,
@@ -74,9 +67,19 @@ impl Workspace {
         }
         let app = self.store.app.clone();
         let profile = profile.to_owned();
-        self.store.runtime.spawn(async move {
+        let job = self.store.runtime.spawn(async move {
             native_desktop::notify_session_shared_folders(&app, &profile).await;
         });
+        if let Some(tab) = self.sessions.active.clone() {
+            let task = cx.spawn(async move |view, cx| {
+                let _ = job.await;
+                let _ = view.update(cx, |ws, cx| {
+                    ws.sessions.share_task = None;
+                    cx.notify();
+                });
+            });
+            self.sessions.share_task = Some((tab, task));
+        }
         cx.notify();
     }
     fn pick_share(&mut self, profile: String, cx: &mut Context<Self>) {
@@ -89,33 +92,49 @@ impl Workspace {
             multiple: true,
             prompt: None,
         });
-        cx.spawn(async move |view, cx| {
+        let Some(tab) = self.sessions.active.clone() else {
+            return;
+        };
+        let task = cx.spawn(async move |view, cx| {
             let paths = selected.await;
             let _ = view.update(cx, |ws, cx| {
+                ws.sessions.share_task = None;
+                cx.notify();
                 if !ws.can_change_shares(&profile) {
                     return;
                 }
                 match paths {
-                    Ok(Ok(Some(paths))) => {
+                    Ok(Ok(Some(paths))) if !paths.is_empty() => {
                         let result =
                             rdp_shared_folders::add_folders(&ws.store.app, &profile, paths);
                         ws.apply_shares(&profile, result, cx);
                     }
                     Ok(Err(error)) => ws.show_error(error.to_string(), cx),
-                    _ => {}
+                    Ok(Ok(_)) => {
+                        match rdp_shared_folders::list_for_profile(&ws.store.app, &profile) {
+                            Ok(items) => {
+                                if let Some((_, folders)) = &mut ws.sessions.open_shares {
+                                    *folders = items;
+                                }
+                            }
+                            Err(e) => ws.show_error(e.to_string(), cx),
+                        }
+                    }
+                    Err(_) => {}
                 }
             });
-        })
-        .detach();
+        });
+        self.sessions.share_task = Some((tab, task));
+        cx.notify();
     }
     pub(super) fn desktop_shares(
         &self,
         tab: &Value,
-        read_only: bool,
         cx: &Context<Self>,
     ) -> impl IntoElement + use<> {
         let tab_id = tab["id"].as_str().unwrap_or_default().to_owned();
         let profile = tab["profileId"].as_str().unwrap_or_default().to_owned();
+        let busy = self.sessions.share_task.is_some();
         let owner = cx.weak_entity();
         let zh = self.zh;
         let p = self.palette;
@@ -138,7 +157,7 @@ impl Workspace {
             .map(|(_, folders)| folders.clone());
         gpui_kit::base::Popover::new(format!("desktop-shares-{tab_id}"))
             .anchor(Anchor::TopRight)
-            .offset(unit(4.))
+            .offset(unit(6.))
             .trigger_with(move |_, _, _| {
                 p.icon_button("desktop-shares")
                     .ghost()
@@ -178,7 +197,7 @@ impl Workspace {
                     folders,
                     zh,
                     p,
-                    read_only,
+                    busy,
                     connected,
                     title,
                 }
@@ -193,7 +212,7 @@ struct ShareCard {
     folders: Option<Vec<rdp_shared_folders::RdpSharedFolder>>,
     zh: bool,
     p: crate::Palette,
-    read_only: bool,
+    busy: bool,
     connected: bool,
     title: &'static str,
 }
@@ -206,7 +225,7 @@ impl ShareCard {
             folders,
             zh,
             p,
-            read_only,
+            busy,
             connected,
             title,
         } = self;
@@ -215,14 +234,15 @@ impl ShareCard {
         let mut card = div()
             .flex()
             .flex_col()
-            .w(unit(340.).min((w.viewport_size().width - unit(42.)).max(unit(160.))))
-            .p(unit(10.))
+            .w(unit(320.).min((w.viewport_size().width - unit(24.)).max(unit(160.))))
+            .p(unit(8.))
             .gap(unit(6.))
             .rounded(unit(8.))
             .bg(p.context_menu)
             .border_1()
             .border_color(p.menu_border)
             .text_size(crate::ui::text(12.))
+            .line_height(crate::ui::text(16.))
             .text_color(p.text)
             .child(
                 div()
@@ -233,7 +253,7 @@ impl ShareCard {
                     .child(div().flex_1().truncate().child(title))
                     .child(
                         p.action_button("desktop-share-add")
-                            .disabled(read_only || folders.is_none())
+                            .disabled(busy || folders.is_none())
                             .h(unit(26.))
                             .px(unit(8.))
                             .child(icon("app-plus", 12., p.text))
@@ -251,7 +271,11 @@ impl ShareCard {
                 .as_ref()
                 .map(Surface::share_statuses)
                 .unwrap_or_default();
-            let mut list = div().flex().flex_col().gap(unit(4.)).pr(unit(10.));
+            let mut list = div()
+                .flex()
+                .flex_col()
+                .gap(unit(4.))
+                .when(folders.len() > 1, |d| d.pr(unit(10.)));
             for folder in folders {
                 let status = status_label(
                     zh,
@@ -301,7 +325,7 @@ impl ShareCard {
                     id: format!("share-access-{id}").into(),
                     label: format!("{ro}: {}", folder.name).into(),
                     checked: folder.read_only,
-                    disabled: read_only,
+                    disabled: busy,
                     p,
                 }
                 .on_change(move |next, _, cx| {
@@ -323,38 +347,19 @@ impl ShareCard {
                     .ghost()
                     .size(unit(26.))
                     .p_0()
-                    .disabled(read_only)
+                    .disabled(busy)
                     .map(crate::ui::button_tip(remove))
                     .child(icon("app-trash", 13., p.muted))
-                    .on_click(move |_, w, cx| {
-                        let view = view.clone();
-                        let key = key.clone();
-                        let folder = folder.clone();
-                        w.open_alert_dialog(cx, move |dialog, w, cx| {
-                            let view = view.clone();
-                            let key = key.clone();
-                            let id = folder.id.clone();
-                            crate::ui::confirm::action(
-                                dialog,
-                                cx,
-                                remove,
-                                Some(folder.path.clone()),
-                            )
-                            .cancel_text(tr(zh, "取消", "Cancel"))
-                            .in_window(w)
-                            .ok_text(remove)
-                            .ok_variant(ButtonVariant::Danger)
-                            .on_ok(move |_, _, cx| {
-                                let _ = view.update(cx, |ws, cx| {
-                                    if !ws.can_change_shares(&key) {
-                                        return;
-                                    }
-                                    let result =
-                                        rdp_shared_folders::remove_folder(&ws.store.app, &key, &id);
-                                    ws.apply_shares(&key, result, cx);
-                                });
-                                true
-                            })
+                    .on_click(move |_, _, cx| {
+                        let _ = view.update(cx, |ws, cx| {
+                            if ws.can_change_shares(&key) {
+                                let result = rdp_shared_folders::remove_folder(
+                                    &ws.store.app,
+                                    &key,
+                                    &folder.id,
+                                );
+                                ws.apply_shares(&key, result, cx);
+                            }
                         });
                     });
                 list = list.child(
@@ -368,7 +373,10 @@ impl ShareCard {
                         .border_1()
                         .border_color(p.border)
                         .rounded(unit(4.))
-                        .bg(p.chip)
+                        .bg(p
+                            .bg
+                            .blend(p.context_menu.opacity(0.35))
+                            .blend(p.accent.opacity(0.045)))
                         .child(copy)
                         .child(div().text_color(p.muted).child(ro))
                         .child(toggle)
@@ -398,6 +406,97 @@ mod tests {
                 ws.sync_desktop(w, cx);
                 assert!(ws.sessions.open_shares.is_none());
             });
+        });
+        std::fs::remove_dir_all(root).unwrap();
+    }
+    #[gpui_kit::test]
+    fn picker_cancel_reloads_and_late_reply_cannot_share_after_lock(
+        cx: &mut gpui_kit::TestAppContext,
+    ) {
+        use super::rdp_shared_folders;
+        let (view, cx, root) = crate::visual::open_workspace(cx);
+        let folder = root.join("Projects");
+        std::fs::create_dir_all(&folder).unwrap();
+        cx.update(|w, cx| {
+            view.update(cx, |ws, cx| {
+                ws.desktop_fixture("rdp", w, cx);
+                ws.sessions.open_shares = Some(("terminal-demo".into(), vec![]));
+                ws.pick_share("id0".into(), cx);
+                assert!(!ws.can_change_shares("id0"));
+                rdp_shared_folders::add_folders(&ws.store.app, "id0", vec![folder.clone()])
+                    .unwrap();
+            })
+        });
+        cx.simulate_path_prompt_response(|options| {
+            assert!(!options.files && options.directories && options.multiple);
+            None
+        });
+        cx.run_until_parked();
+        cx.update(|_, cx| {
+            view.update(cx, |ws, cx| {
+                assert!(ws.can_change_shares("id0"));
+                assert_eq!(ws.sessions.open_shares.as_ref().unwrap().1.len(), 1);
+                ws.pick_share("id0".into(), cx);
+            })
+        });
+        cx.simulate_path_prompt_response(|_| Some(vec![root.clone()]));
+        cx.update(|w, cx| {
+            view.update(cx, |ws, cx| {
+                ws.store.locked = true;
+                ws.sync_desktop(w, cx);
+                assert!(ws.sessions.share_task.is_none());
+                assert!(ws.sessions.open_shares.is_none());
+            })
+        });
+        cx.run_until_parked();
+        cx.update(|_, cx| {
+            let ws = view.read(cx);
+            assert_eq!(
+                rdp_shared_folders::list_for_profile(&ws.store.app, "id0")
+                    .unwrap()
+                    .len(),
+                1
+            );
+        });
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[gpui_kit::test]
+    fn removing_share_only_removes_mapping(cx: &mut gpui_kit::TestAppContext) {
+        use super::rdp_shared_folders;
+        use gpui_kit::{component::WindowExt, test::TestWindowExt};
+        let (view, cx, root) = crate::visual::open_workspace(cx);
+        let folder = root.join("Projects");
+        std::fs::create_dir_all(&folder).unwrap();
+        let key = cx.update(|w, cx| {
+            view.update(cx, |ws, cx| {
+                ws.desktop_fixture("rdp", w, cx);
+                ws.sessions
+                    .desktop_settings
+                    .get_mut("terminal-demo")
+                    .unwrap()
+                    .read_only = true;
+                let items =
+                    rdp_shared_folders::add_folders(&ws.store.app, "id0", vec![folder.clone()])
+                        .unwrap();
+                cx.notify();
+                format!("remove-share-{}", items[0].id)
+            })
+        });
+        cx.run_until_parked();
+        cx.update(|w, cx| {
+            w.render_frame(cx);
+            w.click("desktop-shares", cx);
+            w.render_frame(cx);
+            w.render_frame(cx);
+            w.click(key, cx);
+            assert!(!w.has_active_dialog(cx));
+            assert!(
+                rdp_shared_folders::list_for_profile(&view.read(cx).store.app, "id0")
+                    .unwrap()
+                    .is_empty()
+            );
+            assert!(folder.is_dir());
         });
         std::fs::remove_dir_all(root).unwrap();
     }

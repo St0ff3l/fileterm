@@ -1,3 +1,4 @@
+import { InlineNotice } from '../../components/common/inline-notice/inline-notice'
 import { MaterialIcon } from '../../components/common/material-icon/material-icon'
 import { useEffect, useId, useMemo, useState } from 'react'
 import type { PermissionChangeOptions } from '@fileterm/core'
@@ -222,7 +223,11 @@ export function FilePermissionModal({
               ) : null}
             </fieldset>
 
-            {effectiveError ? <div className="modal-error">{effectiveError}</div> : null}
+            {effectiveError ? (
+              <InlineNotice tone="error" className="modal-error">
+                {effectiveError}
+              </InlineNotice>
+            ) : null}
           </div>
 
           <div className="form-actions file-permission-dialog__actions">

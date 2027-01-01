@@ -1,3 +1,4 @@
+import { InlineNotice } from '../../components/common/inline-notice/inline-notice'
 import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import { useEffect, useState, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
@@ -344,12 +345,15 @@ export function ProxyEditDialog({
 
                     <div className="span-2 proxy-test-result-wrapper">
                       {isTesting ? (
-                        <div className="proxy-testing-banner">
+                        <InlineNotice tone="loading" className="proxy-testing-banner">
                           <span className="button-spinner" />
                           <span>{t.testingProxy}</span>
-                        </div>
+                        </InlineNotice>
                       ) : testResult ? (
-                        <div className={`proxy-result-card ${testResult.success ? 'is-success' : 'is-error'}`}>
+                        <InlineNotice
+                          tone={testResult.success ? 'success' : 'error'}
+                          className={`proxy-result-card ${testResult.success ? 'is-success' : 'is-error'}`}
+                        >
                           <AppIcon name={testResult.success ? 'check' : 'info'} size={18} />
                           <div className="proxy-result-detail">
                             <strong>{testResult.success ? t.proxyTestSuccess : t.proxyTestFailed}</strong>
@@ -359,7 +363,7 @@ export function ProxyEditDialog({
                                 : testResult.error || '无法连接到该代理服务器'}
                             </span>
                           </div>
-                        </div>
+                        </InlineNotice>
                       ) : (
                         <div className="proxy-test-empty-guide">
                           <AppIcon name="shield" size={24} />

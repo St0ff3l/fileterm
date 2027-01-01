@@ -86,6 +86,8 @@ function loadComponent(path, dependencies) {
       exports: moduleExports,
       require: (name) => {
         if (name === 'react/jsx-runtime') return jsxRuntime
+        if (name === '../../components/common/inline-notice/inline-notice')
+          return loadComponent('../../src/renderer/components/common/inline-notice/inline-notice.tsx', {})
         if (name.endsWith('.css')) return {}
         assert.ok(name in dependencies, `Unexpected dependency: ${name}`)
         return dependencies[name]

@@ -320,10 +320,10 @@ impl Form<'_, '_> {
         let scale = self.window.scale_factor();
         let gap = gpui_kit::px((f32::from(unit(14.)) * scale).round() / scale);
         let mut body = div().flex().flex_col().gap(gap)
-            .child(row().w_auto().ml(unit(-2.)).mr(unit(2.)).gap(unit(10.))
-                .px(unit(13.)).py(unit(9.)).min_h(unit(38.)).rounded(unit(8.))
+            .child(crate::ui::inline_notice(row()).w_auto().ml(unit(-2.)).mr(unit(2.)).gap(unit(10.))
+                .px(unit(13.)).py(unit(9.)).min_h(unit(38.))
                 .bg(p.panel.blend(p.cyan.opacity(0.07)))
-                .border_1().border_color(p.border.blend(p.cyan.opacity(0.22)))
+                .border_color(p.border.blend(p.cyan.opacity(0.22)))
                 .child(icon("app-info", 14., p.cyan))
                 .child(self.hint(tr(zh,
                     "代理和隧道请前往首页左侧边栏的「代理与隧道」中配置；此处仅选择已保存的配置。",

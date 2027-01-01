@@ -1,0 +1,117 @@
+use crate::Workspace;
+use crate::visual::region_previews::{capture, park_mouse, render_regions};
+use gpui_kit::{AppContext, Context, Entity, Window, div, prelude::*, px, size};
+use gpui_kit::{HeadlessAppContext, test::TestWindowExt};
+use std::path::Path;
+use std::time::Duration;
+
+struct Toolbar(Entity<Workspace>);
+impl Render for Toolbar {
+    fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.0.update(cx, |ws, cx| {
+            div()
+                .flex()
+                .flex_col()
+                .size_full()
+                .font(crate::ui::ui_font(&ws.store.preferences))
+                .text_size(crate::ui::text(13.))
+                .line_height(crate::ui::text(20.))
+                .text_color(ws.palette.text)
+                .bg(ws.palette.bg)
+                .child(ws.desktop_toolbar("terminal-demo", &ws.sessions.tabs[0], w, cx))
+        })
+    }
+}
+
+#[test]
+#[ignore = "renders desktop popovers with Metal"]
+fn mac_region_previews_desktop() {
+    render_regions(Some(record));
+}
+
+fn record(app: &mut HeadlessAppContext, view: &Entity<Workspace>, dir: &Path) {
+    for name in [
+        "desktop-rdp-folders-empty",
+        "desktop-rdp-folders",
+        "desktop-rdp-folders-busy",
+        "desktop-rdp-clipboard",
+        "desktop-vnc-readonly",
+        "desktop-rdp-reconnecting",
+    ] {
+        let folders = name.contains("folders");
+        let busy = name.ends_with("reconnecting");
+        let id = "terminal-demo";
+        let region = app
+            .open_window(size(px(1060.), px(340.)), |w, cx| {
+                cx.set_reduce_motion(true);
+                view.update(cx, |ws, cx| {
+                    ws.desktop_fixture(if name.contains("vnc") { "vnc" } else { "rdp" }, w, cx);
+                    let o = ws.sessions.desktop_settings.get_mut(id).unwrap();
+                    o.connection_busy = busy;
+                    o.sync_clipboard = true;
+                    o.read_only = name.ends_with("readonly");
+                });
+                let scene = cx.new(|_| Toolbar(view.clone()));
+                cx.new(|cx| gpui_kit::base::Root::new(scene, w, cx))
+            })
+            .unwrap();
+        app.simulate_window_scale_factor_change(region.into(), 1.25);
+        app.run_until_parked();
+        app.update_window(region.into(), |_, w, cx| {
+            w.render_frame(cx);
+            if !busy {
+                w.click(
+                    if folders {
+                        "desktop-shares"
+                    } else {
+                        "desktop-clipboard"
+                    },
+                    cx,
+                );
+                if folders {
+                    view.update(cx, |ws, cx| {
+                        let items = if name.ends_with("empty") {
+                            vec![]
+                        } else {
+                            vec![
+                                fileterm_lib::services::rdp_shared_folders::RdpSharedFolder {
+                                    id: "folder".into(),
+                                    name: "Projects".into(),
+                                    path: "/demo/Projects".into(),
+                                    short_name: "Projects".into(),
+                                    read_only: true,
+                                },
+                            ]
+                        };
+                        ws.sessions.open_shares = Some((id.into(), items));
+                        if name.ends_with("busy") {
+                            ws.sessions.share_task = Some((
+                                id.into(),
+                                cx.spawn(async |_, _| std::future::pending().await),
+                            ));
+                        }
+                        cx.notify();
+                    });
+                }
+            }
+            park_mouse(w, cx);
+            w.render_frame(cx);
+        })
+        .unwrap();
+        app.run_until_parked();
+        app.advance_clock(Duration::from_millis(300));
+        app.update_window(region.into(), |_, w, cx| {
+            w.render_frame(cx);
+            if !busy {
+                w.find(if folders {
+                    "desktop-share-add"
+                } else {
+                    "desktop-clipboard-panel"
+                });
+            }
+            capture(dir, name, w, cx);
+            w.remove_window();
+        })
+        .unwrap();
+    }
+}

@@ -18,6 +18,8 @@ function loadComponent(path, dependencies) {
       exports,
       require(name) {
         if (name === 'react') return dependencies.react ?? react
+        if (name === '../../components/common/inline-notice/inline-notice')
+          return loadComponent('../../src/renderer/components/common/inline-notice/inline-notice.tsx', {})
         if (name.endsWith('.css')) return {}
         if (name === 'react/jsx-runtime') return jsxRuntime
         if (name === '../../components/common/icon-label/icon-label')

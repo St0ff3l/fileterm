@@ -1,6 +1,8 @@
 mod audio;
 mod clipboard_sync;
 mod fullscreen;
+#[cfg(all(test, target_os = "macos"))]
+mod previews;
 pub(super) use fullscreen::Fullscreen;
 mod input;
 mod resize;
@@ -116,6 +118,10 @@ pub(super) struct Desktop {
 }
 
 impl Desktop {
+    fn owns_surface(&self, id: &str, generation: u32) -> bool {
+        self.id == id && self.surface.as_ref().map(Surface::generation) == Some(generation)
+    }
+
     fn show_toast(&mut self, message: String, cx: &mut Context<Workspace>) {
         let task = cx.spawn(async move |view, cx| {
             cx.background_executor()
@@ -172,7 +178,7 @@ impl Workspace {
         }
     }
 
-    #[cfg(all(test, any(windows, target_os = "linux")))]
+    #[cfg(test)]
     pub(crate) fn desktop_fixture(
         &mut self,
         protocol: &str,
@@ -198,7 +204,7 @@ impl Workspace {
         self.sessions.desktop_settings.clear();
         state["workspaceRevision"] = (self.sessions.snapshot["workspaceRevision"]
             .as_u64()
-            .unwrap()
+            .unwrap_or_default()
             + 1)
         .into();
         self.sessions.apply(state, cx);
@@ -240,6 +246,15 @@ impl Workspace {
                 .is_some_and(|(tab, _)| Some(tab) != self.sessions.active.as_ref())
         {
             self.sessions.open_shares = None;
+        }
+        if self.store.locked
+            || self
+                .sessions
+                .share_task
+                .as_ref()
+                .is_some_and(|(tab, _)| Some(tab) != self.sessions.active.as_ref())
+        {
+            self.sessions.share_task = None;
         }
         let active = self
             .sessions
@@ -367,10 +382,17 @@ impl Workspace {
                     .await;
                 let Some(((size, tiles), bytes, read)) = frame else {
                     let _ = view.update_in(cx, |ws, w, cx| {
-                        if let Some(d) = &mut ws.sessions.desktop {
+                        if let Some(d) = ws
+                            .sessions
+                            .desktop
+                            .as_mut()
+                            .filter(|d| d.owns_surface(&attach_id, surface.generation()))
+                        {
+                            d.release();
                             d.clear(w);
+                            d.size = (0, 0);
+                            cx.notify();
                         }
-                        cx.notify();
                     });
                     break;
                 };
@@ -380,10 +402,7 @@ impl Workspace {
                         let Some(d) = &mut ws.sessions.desktop else {
                             return None;
                         };
-                        if d.id != attach_id
-                            || d.surface.as_ref().map(Surface::generation)
-                                != Some(surface.generation())
-                        {
+                        if !d.owns_surface(&attach_id, surface.generation()) {
                             return None;
                         }
                         d.stats.record(bytes, read, cx);
@@ -470,12 +489,12 @@ impl Workspace {
             .overflow_hidden()
             .bg(p.bg)
             .child(self.desktop_toolbar(id, tab, w, cx));
-        let Some(d) = self
-            .sessions
-            .desktop
-            .as_ref()
-            .filter(|d| session["connected"] == true && d.size.0 > 0 && d.id == id)
-        else {
+        let Some(d) = self.sessions.desktop.as_ref().filter(|d| {
+            session["connected"] == true
+                && d.size.0 > 0
+                && d.id == id
+                && !self.sessions.desktop_settings[id].connection_busy
+        }) else {
             return panel.child(self.desktop_status(session, tab));
         };
         let options = &self.sessions.desktop_settings[id];

@@ -1,3 +1,4 @@
+import { InlineNotice } from '../../components/common/inline-notice/inline-notice'
 import { t } from '../../i18n'
 import { DropdownSelect } from '../common/dropdown-select'
 import { EDITOR_ENCODINGS, getEditorEncodingLabel } from './file-editor-config'
@@ -12,7 +13,7 @@ export function FileEditorReadError({
   retry(encoding: string): void
 }) {
   return (
-    <div className="modal-error file-editor-error">
+    <InlineNotice tone="error" className="modal-error file-editor-error">
       <div role="alert">{message}</div>
       <DropdownSelect
         ariaLabel={t.fileEditorReloadEncoding}
@@ -25,6 +26,6 @@ export function FileEditorReadError({
           ...EDITOR_ENCODINGS.map(({ value }) => ({ value, label: getEditorEncodingLabel(value) }))
         ]}
       />
-    </div>
+    </InlineNotice>
   )
 }

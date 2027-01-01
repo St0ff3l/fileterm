@@ -195,14 +195,12 @@ impl Form<'_, '_> {
 
     fn auth_hint(&self, message: &'static str) -> Div {
         let p = self.palette;
-        row()
+        crate::ui::inline_notice(row())
             .items_start()
             .gap(unit(10.))
             .px(unit(14.))
             .py(unit(10.))
-            .border_1()
             .border_color(p.border.blend(p.info.opacity(0.22)))
-            .rounded(unit(6.))
             .bg(p.panel.blend(p.info.opacity(0.07)))
             .child(
                 div()
@@ -282,8 +280,21 @@ impl Form<'_, '_> {
                 "HostName, Port, User, IdentityFile, IdentitiesOnly, IdentityAgent and ProxyJump are read from ~/.ssh/config when connecting. IdentityFile may point to a .pub public key; the private key stays in the SSH agent (for example Bitwarden), which signs the login, so no private key content is needed.",
             )));
         }
-        if matches!(kind, "ssh" | "sftp") && form["authType"] == "privateKey" {
-            body = body.child(self.private_key());
+        if matches!(kind, "ssh" | "sftp") {
+            body = match form["authType"].as_str() {
+                Some("privateKey") => body.child(self.private_key()),
+                Some("keyboard-interactive" | "jumpserver-koko-mfa") => body.child(self.auth_hint(tr(
+                    zh,
+                    "JumpServer：主机填堡垒机/跳板机地址，用户名填堡垒机账号@目标机账号@目标机IP（亦支持末尾追加 @堡垒机Host）。\n示例　主机 = jump.example.com；用户名 = alice@root@192.168.1.100",
+                    "JumpServer: Enter the bastion address in Host and bastion-user@target-account@target-ip in Username. A trailing @bastion-host is also supported.\nExample: Host = jump.example.com; Username = alice@root@192.168.1.100",
+                ))),
+                Some("kubernetes") => body.child(self.auth_hint(tr(
+                    zh,
+                    "Kubernetes 模式：按 ssh -l <容器ID> <主机> -p <端口> 填写主机、端口和用户名；进入容器后的 shell 用户可能显示为 root。\n文件面板使用 SFTP，Exec 仅用于后台命令和资源监控。",
+                    "Kubernetes mode: enter Host, Port, and Username as in ssh -l <container-id> <host> -p <port>. The shell user inside the container may appear as root.\nThe file panel uses SFTP; Exec is reserved for background commands and resource monitoring.",
+                ))),
+                _ => body,
+            };
         }
         match kind {
             "ftp" => body

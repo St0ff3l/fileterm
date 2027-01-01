@@ -2,6 +2,8 @@
 
 ## 2027-01-01 深层入口复核
 
+第 37 批核对[远程桌面重连与共享目录](../../quality/gpui-parity/desktop-session.md)、[锁屏重试与原生菜单](../../quality/gpui-parity/lock-screen.md)，补八组四外观预览。系统托盘和远端挂载待实机。
+
 第 36 批核对[模型能力](../../quality/gpui-parity/providers.md)和[协议草稿、远程桌面代理切换](../../quality/gpui-parity/editor-drafts.md)。真实模型请求和远端转发待实机。
 
 第 35 批核对[AI 服务商与审批](../../quality/gpui-parity/providers.md)，更新[九组清单和优先顺序](../../quality/gpui-parity/paths.md)，补充凭据清除、测试和删除状态。

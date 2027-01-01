@@ -469,6 +469,37 @@ impl Workspace {
         });
     }
 
+    pub(crate) fn close_active_item(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        if !self.can_navigate() || w.has_active_dialog(cx) {
+            return;
+        }
+        if self.sessions.host_tools_open {
+            return self.toggle_host_tools(w, cx);
+        }
+        let index = self.sessions.selected();
+        if self.sessions.pending_opens != 0 {
+            return;
+        }
+        match self.sessions.order.get(index) {
+            Some(Tab::Monitor(..) | Tab::Home(Page::Transfers | Page::VersionControl(_))) => {
+                self.close_tab(index, w, cx)
+            }
+            Some(Tab::Home(_))
+                if self.server_mode()
+                    || self.sessions.visible_tabs(self.server_mode()).len() <= 1 =>
+            {
+                self.request_close(false, w, cx)
+            }
+            Some(Tab::Home(_)) => self.close_tab(index, w, cx),
+            Some(Tab::Session(_)) if self.has_split() => self.close_current_pane(w, cx),
+            Some(Tab::Session(id)) => {
+                let last = self.sessions.tabs.len() == 1;
+                self.close_session_tab(id.clone(), last, w, cx);
+            }
+            None => self.request_close(!self.server_mode(), w, cx),
+        }
+    }
+
     pub fn tab_shortcut(&mut self, event: &KeyDownEvent, w: &mut Window, cx: &mut Context<Self>) {
         if w.default_prevented() || !self.can_navigate() || w.has_active_dialog(cx) {
             return;
@@ -495,29 +526,11 @@ impl Workspace {
             self.request_close(true, w, cx);
             return;
         }
+        if action == "close" {
+            return self.close_active_item(w, cx);
+        }
         let index = self.sessions.selected();
         let visible = self.sessions.visible_tabs(self.server_mode());
-        if action == "close" {
-            if self.sessions.pending_opens != 0 {
-                return;
-            }
-            match self.sessions.order.get(index) {
-                Some(Tab::Monitor(..) | Tab::Home(Page::Transfers | Page::VersionControl(_))) => {
-                    self.close_tab(index, w, cx)
-                }
-                Some(Tab::Home(_)) if self.server_mode() || visible.len() <= 1 => {
-                    self.request_close(false, w, cx)
-                }
-                Some(Tab::Home(_)) => self.close_tab(index, w, cx),
-                Some(Tab::Session(_)) if self.has_split() => self.close_current_pane(w, cx),
-                Some(Tab::Session(id)) => {
-                    let last = self.sessions.tabs.len() == 1;
-                    self.close_session_tab(id.clone(), last, w, cx);
-                }
-                None => self.request_close(!self.server_mode(), w, cx),
-            }
-            return;
-        }
         let count = visible.len();
         if count == 0 {
             return;

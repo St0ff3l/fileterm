@@ -1,3 +1,4 @@
+import { InlineNotice } from '../../components/common/inline-notice/inline-notice'
 import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import {
   ManagerSortHeader,
@@ -486,9 +487,9 @@ export function ProxyManagerPage({
       )}
 
       {tunnelActionError ? (
-        <p className="proxy-manager-tunnel-error" role="alert">
+        <InlineNotice as="p" tone="error" className="proxy-manager-tunnel-error" role="alert">
           {tunnelActionError}
-        </p>
+        </InlineNotice>
       ) : null}
       {assignmentProxy ? (
         <SshProxyAssignmentDialog
@@ -848,10 +849,10 @@ function ManagerRow({
         </button>
       </span>
       {localizedTunnelError ? (
-        <div className="proxy-manager-tunnel-error" role="status" title={localizedTunnelError}>
+        <InlineNotice tone="error" className="proxy-manager-tunnel-error" role="status" title={localizedTunnelError}>
           <AppIcon name="info" size={13} />
           <span>{localizedTunnelError}</span>
-        </div>
+        </InlineNotice>
       ) : null}
     </div>
   )

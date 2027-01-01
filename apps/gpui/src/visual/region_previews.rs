@@ -310,6 +310,145 @@ fn mac_region_previews_tmux() {
     render_regions(Some(tools::capture_tmux));
 }
 
+#[test]
+#[ignore = "renders the network notice with Metal"]
+fn mac_region_previews_network() {
+    render_regions(Some(|app, view, dir| {
+        let main = app.update(|cx| view.read(cx).main_window);
+        app.update_window(main, |_, w, cx| {
+            view.update(cx, |ws, cx| ws.edit_profile(None, false, w, cx))
+        })
+        .unwrap();
+        app.run_until_parked();
+        let editor = app.update(|cx| view.read(cx).editor_window.unwrap());
+        capture_connection_forms(app, view, editor, dir);
+        app.update_window(editor, |_, w, _| w.resize(size(px(900.), px(672.))))
+            .unwrap();
+        app.simulate_window_scale_factor_change(editor, 1.25);
+        app.run_until_parked();
+        app.update_window(editor, |_, w, cx| {
+            w.render_frame(cx);
+            w.click("editor-section-network", cx);
+            w.render_frame(cx);
+        })
+        .unwrap();
+        app.run_until_parked();
+        app.advance_clock(Duration::from_millis(300));
+        app.update_window(editor, |_, w, cx| {
+            park_mouse(w, cx);
+            w.render_frame(cx);
+            w.find("editor-select-proxyMode");
+            capture(dir, "connection-network", w, cx);
+        })
+        .unwrap();
+    }));
+}
+
+fn capture_connection_forms(
+    app: &mut HeadlessAppContext,
+    view: &Entity<Workspace>,
+    editor: gpui_kit::AnyWindowHandle,
+    dir: &Path,
+) {
+    app.update_window(editor, |_, w, _| {
+        w.resize(crate::editor_window::EDITOR_SIZE)
+    })
+    .unwrap();
+    app.simulate_window_scale_factor_change(editor, 1.25);
+    app.run_until_parked();
+    crate::editor::profile_previews::capture(app, view, editor, |name, w, cx| {
+        park_mouse(w, cx);
+        w.render_frame(cx);
+        if matches!(
+            name,
+            "profile-alias-auth" | "profile-ftp-auth" | "profile-ftps"
+        ) {
+            scroll(w, cx, px(-1600.));
+        }
+        capture(dir, name, w, cx);
+        if matches!(
+            name,
+            "profile-alias-auth" | "profile-ftp-auth" | "profile-ftps" | "profile-paths"
+        ) {
+            scroll(w, cx, px(1600.));
+        }
+    });
+    crate::editor::profile_previews::auth::capture(app, view, editor, |name, w, cx| {
+        if name != "auth-ssh-hover" {
+            park_mouse(w, cx);
+        }
+        capture(dir, name, w, cx);
+    });
+}
+
+#[test]
+#[ignore = "renders security and execution policy notices with Metal"]
+fn mac_region_previews_notices() {
+    render_regions(Some(|app, view, dir| {
+        let main = app.update(|cx| view.read(cx).main_window);
+        app.update_window(main, |_, w, cx| {
+            view.update(cx, |ws, cx| ws.open_settings_window(w, cx))
+        })
+        .unwrap();
+        app.run_until_parked();
+        let child = app.update(|cx| {
+            view.read(cx)
+                .forms
+                .iter()
+                .find(|f| f.kind == "settings")
+                .and_then(|f| f.handle)
+                .unwrap()
+        });
+        app.update_window(child, |_, w, _| w.resize(size(px(1040.), px(680.))))
+            .unwrap();
+        app.simulate_window_scale_factor_change(child, 1.25);
+        app.run_until_parked();
+        app.update_window(child, |_, w, cx| {
+            w.render_frame(cx);
+            w.render_frame(cx);
+            w.click("settings-security", cx);
+            let fixture = serde_json::from_str(include_str!("server_regions.json")).unwrap();
+            view.update(cx, |ws, cx| {
+                ws.settings.preview_tab("security", &fixture);
+                cx.notify();
+            });
+            w.render_frame(cx);
+        })
+        .unwrap();
+        app.advance_clock(Duration::from_millis(400));
+        app.update_window(child, |_, w, cx| {
+            park_mouse(w, cx);
+            capture(dir, "settings-security", w, cx);
+            scroll(w, cx, px(-4000.));
+            capture(dir, "settings-security-actions", w, cx);
+            scroll(w, cx, px(4000.));
+            crate::settings::agent::previews::capture(view, w, cx, |name, w, cx| {
+                capture(dir, name, w, cx)
+            });
+        })
+        .unwrap();
+        app.simulate_window_scale_factor_change(main, 1.25);
+        app.update_window(main, |_, w, cx| {
+            cx.set_reduce_motion(true);
+            view.update(cx, |ws, cx| {
+                ws.store.preferences["compactTabBar"] = false.into();
+                ws.preview_key_manager();
+                ws.preview_key_form("duplicate", w, cx);
+                cx.notify();
+            });
+            w.render_frame(cx);
+        })
+        .unwrap();
+        app.advance_clock(Duration::from_millis(350));
+        app.update_window(main, |_, w, cx| {
+            park_mouse(w, cx);
+            w.find("key-choose-file");
+            capture(dir, "home-keys-duplicate", w, cx);
+        })
+        .unwrap();
+    }));
+}
+
 type Capture = fn(&mut HeadlessAppContext, &Entity<Workspace>, &Path);
 pub(crate) fn render_regions(focused: Option<Capture>) {
     for variant in ["dark", "light", "dark-classic", "light-classic"] {
@@ -660,35 +799,7 @@ pub(crate) fn render_regions(focused: Option<Capture>) {
         .unwrap();
         app.run_until_parked();
         let editor = app.update(|cx| view.read(cx).editor_window.unwrap());
-        app.update_window(editor, |_, w, _| {
-            w.resize(crate::editor_window::EDITOR_SIZE)
-        })
-        .unwrap();
-        app.simulate_window_scale_factor_change(editor, 1.25);
-        app.run_until_parked();
-        crate::editor::profile_previews::capture(&mut app, &view, editor, |name, w, cx| {
-            park_mouse(w, cx);
-            w.render_frame(cx);
-            if matches!(
-                name,
-                "profile-alias-auth" | "profile-ftp-auth" | "profile-ftps"
-            ) {
-                scroll(w, cx, px(-1600.));
-            }
-            capture(&dir, name, w, cx);
-            if matches!(
-                name,
-                "profile-alias-auth" | "profile-ftp-auth" | "profile-ftps" | "profile-paths"
-            ) {
-                scroll(w, cx, px(1600.));
-            }
-        });
-        crate::editor::profile_previews::auth::capture(&mut app, &view, editor, |name, w, cx| {
-            if name != "auth-ssh-hover" {
-                park_mouse(w, cx);
-            }
-            capture(&dir, name, w, cx);
-        });
+        capture_connection_forms(&mut app, &view, editor, &dir);
         app.update_window(editor, |_, w, cx| {
             crate::editor::feedback::capture(&view, w, cx, |name, w, cx| {
                 capture(&dir, name, w, cx)

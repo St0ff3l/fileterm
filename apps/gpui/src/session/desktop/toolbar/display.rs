@@ -77,7 +77,10 @@ impl Workspace {
         let Some(d) = self.sessions.desktop.as_mut().filter(|d| d.id == id) else {
             return;
         };
-        if o.display_busy || !can_apply(action, o.read_only || d.resize.waiting()) {
+        if o.display_busy
+            || o.connection_busy
+            || !can_apply(action, o.read_only || d.resize.waiting())
+        {
             return;
         }
         let configured_dual = self
@@ -179,7 +182,8 @@ impl Workspace {
                 let Some(o) = ws.sessions.desktop_settings.get_mut(&id) else {
                     return;
                 };
-                if ws.sessions.active.as_ref() != Some(&id)
+                if o.connection_busy
+                    || ws.sessions.active.as_ref() != Some(&id)
                     || !can_apply(action, o.read_only || d.resize.waiting())
                 {
                     return;
@@ -190,10 +194,9 @@ impl Workspace {
                     d.resize.clear_feedback();
                 }
                 if reconnect(action, legacy) {
-                    d.release();
-                    ws.snapshot_task(
+                    ws.desktop_connection_task(
+                        &id,
                         commands::app_reconnect_tab(ws.store.app.clone(), id.clone()),
-                        false,
                         w,
                         cx,
                     );

@@ -1,3 +1,4 @@
+import { InlineNotice } from '../../../../components/common/inline-notice/inline-notice'
 import { AlignedLabel } from '../../../../components/common/icon-label/icon-label'
 import { FeedbackBubble } from '../../../../components/common/feedback-bubble/feedback-bubble'
 import { MaterialIcon } from '../../../../components/common/material-icon/material-icon'
@@ -541,9 +542,9 @@ export function AiSettingsPanel() {
         </fieldset>
 
         {aiDraft.allowInsecureHttp ? (
-          <p className="ai-settings-warning" role="alert">
+          <InlineNotice as="p" tone="warning" className="ai-settings-warning" role="alert">
             {t.aiSettingsInsecureHttpWarning}
-          </p>
+          </InlineNotice>
         ) : null}
 
         <div className="ai-settings-privacy-card">

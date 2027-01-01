@@ -58,6 +58,7 @@ impl Workspace {
         write: bool,
     ) -> Option<&Surface> {
         let d = self.sessions.desktop.as_ref()?;
+        let options = self.sessions.desktop_settings.get(id)?;
         let session = &self.sessions.snapshot["sessions"][id];
         if self.store.locked
             || self.sessions.active.as_deref() != Some(id)
@@ -65,7 +66,8 @@ impl Workspace {
             || d.size.0 == 0
             || session["connected"] != true
             || session["rdpStandardSecurity"] == true
-            || (write && self.sessions.desktop_settings.get(id)?.read_only)
+            || options.connection_busy
+            || (write && options.read_only)
         {
             return None;
         }
@@ -159,11 +161,12 @@ impl Workspace {
                 Ok(0)
             };
             let _ = view.update(cx, |ws, cx| {
+                let current = ws.clipboard_surface(&id, generation, write).is_some();
                 if let Some(d) = ws.sessions.desktop.as_mut().filter(|d| {
                     d.id == id && d.surface.as_ref().map(Surface::generation) == generation
                 }) {
                     d.clipboard.file_busy = false;
-                    if !ws.store.locked && ws.sessions.active.as_ref() == Some(&id) {
+                    if current {
                         match result {
                             Ok(count) if dropped && count > 0 => {
                                 d.show_toast(ready_message(ws.zh, count), cx)
@@ -205,7 +208,7 @@ impl Workspace {
         let label = tr(zh, "剪贴板", "Clipboard");
         gpui_kit::base::Popover::new("desktop-clipboard-popover")
             .anchor(Anchor::TopRight)
-            .offset(unit(4.))
+            .offset(unit(6.))
             .trigger_with(move |_, _, _| {
                 p.icon_button("desktop-clipboard")
                     .ghost()
@@ -265,15 +268,15 @@ impl Workspace {
                     .test_support()
                     .flex()
                     .flex_col()
-                    .gap(unit(8.))
-                    .w(unit(260.).min(w.viewport_size().width - unit(42.)))
-                    .p(unit(10.))
+                    .gap(unit(6.))
+                    .w(unit(278.).min(w.viewport_size().width - unit(24.)))
+                    .p(unit(8.))
                     .bg(p.context_menu)
                     .rounded(unit(8.))
                     .border_1()
                     .border_color(p.menu_border)
                     .text_color(p.text)
-                    .text_size(text(12.))
+                    .text_size(text(12.)).line_height(text(16.))
                     .child(
                         div()
                             .flex()

@@ -1,3 +1,4 @@
+import { InlineNotice } from '../../../../components/common/inline-notice/inline-notice'
 import { AlignedLabel } from '../../../../components/common/icon-label/icon-label'
 import type { AppUpdateStatus, FileTermDesktopApi, UpdateRouteReport, UpdateRoutes } from '@fileterm/core'
 import { useRef, useState } from 'react'
@@ -234,9 +235,9 @@ export function UpdateRouteSettings() {
           </button>
         )}
         {error ? (
-          <p className="modal-error update-route-feedback" role="alert">
+          <InlineNotice as="p" tone="error" className="modal-error update-route-feedback" role="alert">
             {error}
-          </p>
+          </InlineNotice>
         ) : null}
         {message ? (
           <span className="update-route-status" role="status">

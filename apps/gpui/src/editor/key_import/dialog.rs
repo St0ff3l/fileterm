@@ -118,7 +118,7 @@ impl FileField<'_> {
         let notice=self.existing.map(|note|{
             let title=tr(zh,"该私钥已经导入","This private key is already imported");
             let body=tr(zh,"当前备注“{note}”，保存后将直接使用已有密钥，不会重复创建。","The current note is “{note}”. Saving will use the existing key without creating a duplicate.").replace("{note}",note);
-            div().flex().items_start().px(unit(12.)).py(unit(10.)).gap(unit(10.)).rounded(unit(8.)).border_1().border_color(p.border).bg(p.hover)
+            crate::ui::inline_notice(div()).flex().items_start().px(unit(12.)).py(unit(10.)).gap(unit(10.)).border_color(p.border).bg(p.hover)
                 .child(icon("material-info",19.,p.cyan))
                 .child(div().flex().flex_1().min_w_0().flex_col().gap(unit(3.))
                     .child(label(title)).child(hint(p,body)))

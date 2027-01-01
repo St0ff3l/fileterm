@@ -76,16 +76,14 @@ impl KeyField<'_> {
             );
         if let Some(path) = self.legacy {
             field = field.child(
-                div()
+                crate::ui::inline_notice(div())
                     .flex()
                     .min_w_0()
                     .items_center()
                     .gap(unit(12.))
                     .px(unit(12.))
                     .py(unit(10.))
-                    .border_1()
                     .border_color(p.border)
-                    .rounded(unit(8.))
                     .bg(p.hover)
                     .child(
                         div()

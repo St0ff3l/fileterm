@@ -72,7 +72,15 @@ const COMBOS: [(&str, &[&str]); 10] = [
 
 impl Workspace {
     fn desktop_action(&mut self, id: &str, action: Action, w: &mut Window, cx: &mut Context<Self>) {
-        if self.store.locked || self.sessions.active.as_deref() != Some(id) {
+        if self.store.locked
+            || self.sessions.active.as_deref() != Some(id)
+            || self
+                .sessions
+                .desktop_settings
+                .get(id)
+                .is_some_and(|o| o.connection_busy)
+                && !matches!(action, Action::Fullscreen)
+        {
             return;
         }
         if let Action::Screenshot(save) = action {
@@ -203,10 +211,10 @@ impl Workspace {
                 .as_bool()
                 .unwrap_or_else(|| profile.is_some_and(|v| v["rdpStandardSecurity"] == true));
         let connected = self.sessions.snapshot["sessions"][id]["connected"] == true;
-        let ready = connected && d.is_some_and(|d| d.id == id && d.size.0 > 0);
         let settings = self.sessions.desktop_settings.get(id);
         let connecting =
             tab["status"] == "connecting" || settings.is_some_and(|o| o.connection_busy);
+        let ready = connected && !connecting && d.is_some_and(|d| d.id == id && d.size.0 > 0);
         let read_only = settings.is_some_and(|o| o.read_only);
         let capture = settings.is_some_and(|o| o.capture);
 
@@ -478,7 +486,7 @@ impl Workspace {
             .child(div().flex_1())
             .child(self.desktop_stats(id, is_rdp, standard, ready, w, cx))
             .when(is_rdp && !standard && profile.is_some(), |d| {
-                d.child(self.desktop_shares(tab, read_only, cx))
+                d.child(self.desktop_shares(tab, cx))
             })
             .when(is_rdp && !standard, |d| {
                 if let (Some(control), Some(o)) = (
@@ -881,6 +889,16 @@ pub(super) mod tests {
         cx.update(|w, cx| {
             w.render_frame(cx);
             assert!(w.try_find("desktop-text-panel").is_none());
+            assert!(
+                view.read(cx)
+                    .sessions
+                    .desktop
+                    .as_ref()
+                    .unwrap()
+                    .entry
+                    .trigger
+                    .is_focused(w)
+            );
             w.click("desktop-type-text", cx);
             assert_eq!(field.read(cx).value().len(), 258);
             field.update(cx, |input, cx| {

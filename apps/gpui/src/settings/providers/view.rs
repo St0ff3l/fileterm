@@ -421,10 +421,10 @@ impl Workspace {
         }
         panel().flex_none().gap(unit(14.)).child(url).child(key).child(toggles)
             .when(self.settings.draft["allowInsecureHttp"]==true,|d|d.child(
-                hint(p,tr(zh,"HTTP 传输可能被窃听或篡改。仅在你明确确认风险时使用。","HTTP traffic can be intercepted or altered. Use it only when you explicitly accept the risk."))
+                crate::ui::inline_notice(hint(p,tr(zh,"HTTP 传输可能被窃听或篡改。仅在你明确确认风险时使用。","HTTP traffic can be intercepted or altered. Use it only when you explicitly accept the risk.")))
                 .id("ai-http-warning").test_support().role(Role::Alert)
-                .px(unit(11.)).py(unit(9.)).border_1().border_color(p.warning.opacity(0.55))
-                .rounded(unit(9.)).bg(p.warning.opacity(0.1)).text_color(p.muted)
+                .px(unit(11.)).py(unit(9.)).border_color(p.warning.opacity(0.55))
+                .bg(p.warning.opacity(0.1)).text_color(p.muted)
             ))
             .child(line().border_1().border_color(p.border).rounded(unit(12.)).p(unit(14.)).bg(p.card)
                 .child(icon("app-key",16.,p.text))

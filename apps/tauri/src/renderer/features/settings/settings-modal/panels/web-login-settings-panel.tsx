@@ -1,3 +1,4 @@
+import { InlineNotice } from '../../../../components/common/inline-notice/inline-notice'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { saveWebLogin, type WebLoginStatus } from '../../../../../bridge/web-login'
 import { Button } from '../../../../components/common/button/button'
@@ -253,9 +254,9 @@ export function WebLoginSettingsPanel({
       )}
 
       {error && (
-        <p className="web-login-error" role="alert">
+        <InlineNotice as="p" tone="error" className="web-login-error" role="alert">
           {error}
-        </p>
+        </InlineNotice>
       )}
 
       <div className="web-login-actions">

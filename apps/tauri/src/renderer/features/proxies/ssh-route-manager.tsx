@@ -1,3 +1,4 @@
+import { InlineNotice } from '../../components/common/inline-notice/inline-notice'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type {
   ConnectionProfile,
@@ -357,10 +358,10 @@ export function SshRouteManager({
                   <p className="ssh-route-hint">{t.sshRouteTagScopeHint}</p>
                 </div>
               ) : (
-                <div className="ssh-route-callout">
+                <InlineNotice tone="info" className="ssh-route-callout">
                   <AppIcon className="ssh-route-callout-icon" name="info" size={14} />
                   <p>{t.sshRouteNoTagsHint}</p>
-                </div>
+                </InlineNotice>
               )
             ) : null}
 
@@ -382,10 +383,10 @@ export function SshRouteManager({
                   />
                 </label>
               ) : (
-                <div className="ssh-route-callout">
+                <InlineNotice tone="info" className="ssh-route-callout">
                   <AppIcon className="ssh-route-callout-icon" name="info" size={14} />
                   <p>{t.sshRouteNoServersHint}</p>
-                </div>
+                </InlineNotice>
               )
             ) : null}
 

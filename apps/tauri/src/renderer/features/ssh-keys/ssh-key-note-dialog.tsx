@@ -1,3 +1,4 @@
+import { InlineNotice } from '../../components/common/inline-notice/inline-notice'
 import { MaterialIcon } from '../../components/common/material-icon/material-icon'
 import { useEffect, useState } from 'react'
 import type { SshKeyFileSelection, SshKeyImportSource } from '@fileterm/core'
@@ -164,7 +165,7 @@ export function SshKeyNoteDialog({
                     </button>
                   </div>
                   {selectedFile?.existingKey ? (
-                    <div className="ssh-key-import-dialog__duplicate-notice">
+                    <InlineNotice tone="neutral" className="ssh-key-import-dialog__duplicate-notice">
                       <MaterialIcon name="info" aria-hidden="true" className="material-symbols-outlined" />
                       <div>
                         <strong>{t.sshKeyNoteDuplicateTitle}</strong>
@@ -172,7 +173,7 @@ export function SshKeyNoteDialog({
                           {formatMessage(t.sshKeyNoteDuplicateBody, { note: selectedFile.existingKey.note || '—' })}
                         </span>
                       </div>
-                    </div>
+                    </InlineNotice>
                   ) : null}
                   <small>{t.sshKeyNoteFileHint}</small>
                 </div>

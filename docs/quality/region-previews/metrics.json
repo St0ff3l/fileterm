@@ -206,9 +206,9 @@
     "shape": "pill",
     "target": ".ssh-modal",
     "x": 150,
-    "y": 105.75,
+    "y": 113.75,
     "width": 900,
-    "height": 688.484375,
+    "height": 672.484375,
     "background": "rgb(30, 30, 30)",
     "borderRadius": "16px",
     "headerBackground": "rgb(36, 36, 36)",
@@ -906,9 +906,9 @@
     "shape": "classic",
     "target": ".ssh-modal",
     "x": 150,
-    "y": 105.75,
+    "y": 113.75,
     "width": 900,
-    "height": 688.484375,
+    "height": 672.484375,
     "background": "rgb(30, 30, 30)",
     "borderRadius": "16px",
     "headerBackground": "rgb(36, 36, 36)",
@@ -1606,14 +1606,14 @@
     "shape": "pill",
     "target": ".ssh-modal",
     "x": 150,
-    "y": 98.75,
+    "y": 106.75,
     "width": 900,
-    "height": 702.484375,
-    "background": "rgb(255, 255, 255)",
+    "height": 686.484375,
+    "background": "rgb(250, 250, 250)",
     "borderRadius": "16px",
-    "headerBackground": "rgb(255, 255, 255)",
+    "headerBackground": "rgb(240, 240, 242)",
     "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
-    "titleColor": "rgb(24, 24, 27)",
+    "titleColor": "rgb(46, 46, 50)",
     "viewport": {
       "width": 1200,
       "height": 900
@@ -2306,14 +2306,14 @@
     "shape": "classic",
     "target": ".ssh-modal",
     "x": 150,
-    "y": 98.75,
+    "y": 106.75,
     "width": 900,
-    "height": 702.484375,
-    "background": "rgb(255, 255, 255)",
+    "height": 686.484375,
+    "background": "rgb(250, 250, 250)",
     "borderRadius": "16px",
-    "headerBackground": "rgb(255, 255, 255)",
+    "headerBackground": "rgb(240, 240, 242)",
     "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
-    "titleColor": "rgb(24, 24, 27)",
+    "titleColor": "rgb(46, 46, 50)",
     "viewport": {
       "width": 1200,
       "height": 900
@@ -2848,7 +2848,7 @@
     "x": 70,
     "y": 64,
     "width": 1060,
-    "height": 1974.390625,
+    "height": 3020.5625,
     "background": "rgb(31, 31, 31)",
     "viewport": {
       "width": 1200,
@@ -2904,7 +2904,7 @@
     "x": 70,
     "y": 64,
     "width": 1060,
-    "height": 1974.390625,
+    "height": 3020.5625,
     "background": "rgb(31, 31, 31)",
     "viewport": {
       "width": 1200,
@@ -2960,7 +2960,7 @@
     "x": 70,
     "y": 64,
     "width": 1060,
-    "height": 1974.390625,
+    "height": 3020.5625,
     "background": "rgb(255, 255, 255)",
     "viewport": {
       "width": 1200,
@@ -3016,7 +3016,7 @@
     "x": 70,
     "y": 64,
     "width": 1060,
-    "height": 1974.390625,
+    "height": 3020.5625,
     "background": "rgb(255, 255, 255)",
     "viewport": {
       "width": 1200,
@@ -5496,7 +5496,7 @@
     "background": "rgb(30, 30, 30)",
     "borderRadius": "16px",
     "headerBackground": "rgb(36, 36, 36)",
-    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
     "titleColor": "rgb(231, 231, 231)",
     "viewport": {
       "width": 1440,
@@ -5516,7 +5516,7 @@
     "background": "rgb(30, 30, 30)",
     "borderRadius": "16px",
     "headerBackground": "rgb(36, 36, 36)",
-    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
     "titleColor": "rgb(231, 231, 231)",
     "viewport": {
       "width": 1440,
@@ -5676,7 +5676,7 @@
     "background": "rgb(30, 30, 30)",
     "borderRadius": "16px",
     "headerBackground": "rgb(36, 36, 36)",
-    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
     "titleColor": "rgb(231, 231, 231)",
     "viewport": {
       "width": 1440,
@@ -5696,7 +5696,7 @@
     "background": "rgb(30, 30, 30)",
     "borderRadius": "16px",
     "headerBackground": "rgb(36, 36, 36)",
-    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
     "titleColor": "rgb(231, 231, 231)",
     "viewport": {
       "width": 1440,
@@ -5856,7 +5856,7 @@
     "background": "rgb(250, 250, 250)",
     "borderRadius": "16px",
     "headerBackground": "rgb(240, 240, 242)",
-    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
     "titleColor": "rgb(46, 46, 50)",
     "viewport": {
       "width": 1440,
@@ -5876,7 +5876,7 @@
     "background": "rgb(250, 250, 250)",
     "borderRadius": "16px",
     "headerBackground": "rgb(240, 240, 242)",
-    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
     "titleColor": "rgb(46, 46, 50)",
     "viewport": {
       "width": 1440,
@@ -6036,7 +6036,7 @@
     "background": "rgb(250, 250, 250)",
     "borderRadius": "16px",
     "headerBackground": "rgb(240, 240, 242)",
-    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
     "titleColor": "rgb(46, 46, 50)",
     "viewport": {
       "width": 1440,
@@ -6056,7 +6056,7 @@
     "background": "rgb(250, 250, 250)",
     "borderRadius": "16px",
     "headerBackground": "rgb(240, 240, 242)",
-    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
     "titleColor": "rgb(46, 46, 50)",
     "viewport": {
       "width": 1440,
@@ -31981,6 +31981,646 @@
     "viewport": {
       "width": 860,
       "height": 680
+    }
+  },
+  {
+    "id": "desktop-rdp-clipboard",
+    "title": "远程桌面 · RDP 文件剪贴板",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".remote-desktop",
+    "x": 0,
+    "y": 0,
+    "width": 1060,
+    "height": 340,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "desktop-rdp-folders",
+    "title": "远程桌面 · RDP 共享目录",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".remote-desktop",
+    "x": 0,
+    "y": 0,
+    "width": 1060,
+    "height": 340,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "desktop-rdp-folders-busy",
+    "title": "远程桌面 · RDP 选择目录中",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".remote-desktop",
+    "x": 0,
+    "y": 0,
+    "width": 1060,
+    "height": 340,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "desktop-rdp-folders-empty",
+    "title": "远程桌面 · RDP 无共享目录",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".remote-desktop",
+    "x": 0,
+    "y": 0,
+    "width": 1060,
+    "height": 340,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "desktop-rdp-reconnecting",
+    "title": "远程桌面 · RDP 重连中",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".remote-desktop",
+    "x": 0,
+    "y": 0,
+    "width": 1060,
+    "height": 340,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "desktop-vnc-readonly",
+    "title": "远程桌面 · VNC 只读剪贴板",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".remote-desktop",
+    "x": 0,
+    "y": 0,
+    "width": 1060,
+    "height": 340,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "desktop-rdp-clipboard",
+    "title": "远程桌面 · RDP 文件剪贴板",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".remote-desktop",
+    "x": 0,
+    "y": 0,
+    "width": 1060,
+    "height": 340,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "desktop-rdp-folders",
+    "title": "远程桌面 · RDP 共享目录",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".remote-desktop",
+    "x": 0,
+    "y": 0,
+    "width": 1060,
+    "height": 340,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "desktop-rdp-folders-busy",
+    "title": "远程桌面 · RDP 选择目录中",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".remote-desktop",
+    "x": 0,
+    "y": 0,
+    "width": 1060,
+    "height": 340,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "desktop-rdp-folders-empty",
+    "title": "远程桌面 · RDP 无共享目录",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".remote-desktop",
+    "x": 0,
+    "y": 0,
+    "width": 1060,
+    "height": 340,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "desktop-rdp-reconnecting",
+    "title": "远程桌面 · RDP 重连中",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".remote-desktop",
+    "x": 0,
+    "y": 0,
+    "width": 1060,
+    "height": 340,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "desktop-vnc-readonly",
+    "title": "远程桌面 · VNC 只读剪贴板",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".remote-desktop",
+    "x": 0,
+    "y": 0,
+    "width": 1060,
+    "height": 340,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "desktop-rdp-clipboard",
+    "title": "远程桌面 · RDP 文件剪贴板",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".remote-desktop",
+    "x": 0,
+    "y": 0,
+    "width": 1060,
+    "height": 340,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "desktop-rdp-folders",
+    "title": "远程桌面 · RDP 共享目录",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".remote-desktop",
+    "x": 0,
+    "y": 0,
+    "width": 1060,
+    "height": 340,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "desktop-rdp-folders-busy",
+    "title": "远程桌面 · RDP 选择目录中",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".remote-desktop",
+    "x": 0,
+    "y": 0,
+    "width": 1060,
+    "height": 340,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "desktop-rdp-folders-empty",
+    "title": "远程桌面 · RDP 无共享目录",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".remote-desktop",
+    "x": 0,
+    "y": 0,
+    "width": 1060,
+    "height": 340,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "desktop-rdp-reconnecting",
+    "title": "远程桌面 · RDP 重连中",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".remote-desktop",
+    "x": 0,
+    "y": 0,
+    "width": 1060,
+    "height": 340,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "desktop-vnc-readonly",
+    "title": "远程桌面 · VNC 只读剪贴板",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".remote-desktop",
+    "x": 0,
+    "y": 0,
+    "width": 1060,
+    "height": 340,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "desktop-rdp-clipboard",
+    "title": "远程桌面 · RDP 文件剪贴板",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".remote-desktop",
+    "x": 0,
+    "y": 0,
+    "width": 1060,
+    "height": 340,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "desktop-rdp-folders",
+    "title": "远程桌面 · RDP 共享目录",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".remote-desktop",
+    "x": 0,
+    "y": 0,
+    "width": 1060,
+    "height": 340,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "desktop-rdp-folders-busy",
+    "title": "远程桌面 · RDP 选择目录中",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".remote-desktop",
+    "x": 0,
+    "y": 0,
+    "width": 1060,
+    "height": 340,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "desktop-rdp-folders-empty",
+    "title": "远程桌面 · RDP 无共享目录",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".remote-desktop",
+    "x": 0,
+    "y": 0,
+    "width": 1060,
+    "height": 340,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "desktop-rdp-reconnecting",
+    "title": "远程桌面 · RDP 重连中",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".remote-desktop",
+    "x": 0,
+    "y": 0,
+    "width": 1060,
+    "height": 340,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "desktop-vnc-readonly",
+    "title": "远程桌面 · VNC 只读剪贴板",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".remote-desktop",
+    "x": 0,
+    "y": 0,
+    "width": 1060,
+    "height": 340,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "security-lock-focused",
+    "title": "会话锁屏 · 密码聚焦",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".session-lock-screen",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "security-lock-focused",
+    "title": "会话锁屏 · 密码聚焦",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".session-lock-screen",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "security-lock-focused",
+    "title": "会话锁屏 · 密码聚焦",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".session-lock-screen",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "security-lock-focused",
+    "title": "会话锁屏 · 密码聚焦",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".session-lock-screen",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "security-lock-invalid",
+    "title": "会话锁屏 · 密码错误与重试",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".session-lock-screen",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "security-lock-invalid",
+    "title": "会话锁屏 · 密码错误与重试",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".session-lock-screen",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "security-lock-invalid",
+    "title": "会话锁屏 · 密码错误与重试",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".session-lock-screen",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "security-lock-invalid",
+    "title": "会话锁屏 · 密码错误与重试",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".session-lock-screen",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
     }
   }
 ]

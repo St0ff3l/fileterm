@@ -1,3 +1,4 @@
+import { InlineNotice } from '../../components/common/inline-notice/inline-notice'
 import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import './command-editor-modal.css'
 import { VerticalScrollbar } from '../common/vertical-scrollbar'
@@ -322,7 +323,11 @@ export function CommandEditorModal({
           <div className="command-form-standalone-body">
             <div className="command-form-standalone-page scrollbar-scroll">
               {editorFields}
-              {submitError ? <div className="modal-error">{submitError}</div> : null}
+              {submitError ? (
+                <InlineNotice tone="error" className="modal-error">
+                  {submitError}
+                </InlineNotice>
+              ) : null}
             </div>
             {footerActions}
           </div>
@@ -335,7 +340,11 @@ export function CommandEditorModal({
     <CommandDialogShell title={title} isSubmitting={submitLocked} onClose={onClose} footer={footerActions}>
       <div className="command-editor-dialog-form">
         {editorFields}
-        {submitError ? <div className="modal-error">{submitError}</div> : null}
+        {submitError ? (
+          <InlineNotice tone="error" className="modal-error">
+            {submitError}
+          </InlineNotice>
+        ) : null}
       </div>
     </CommandDialogShell>
   )

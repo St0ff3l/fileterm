@@ -43,7 +43,8 @@ impl Workspace {
         let d = self.sessions.desktop.as_mut()?;
         let o = self.sessions.desktop_settings.get(&d.id)?;
         let session = &self.sessions.snapshot["sessions"][&d.id];
-        if !o.sync_clipboard
+        if o.connection_busy
+            || !o.sync_clipboard
             || self.store.locked
             || !w.is_window_active()
             || self.sessions.active.as_ref() != Some(&d.id)

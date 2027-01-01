@@ -244,7 +244,6 @@
   gap: 8px;
   padding: 10px 12px;
   border: 1px solid var(--border-light);
-  border-radius: 6px;
   background: color-mix(in srgb, var(--accent-highlight) 6%, var(--bg-card));
   color: var(--text-muted);
   font-size: var(--ui-font-size-12px, 12px);
@@ -613,7 +612,6 @@
   margin: 2px 0 0;
   padding: 6px 12px;
   border: 1px solid color-mix(in srgb, var(--status-danger) 25%, transparent);
-  border-radius: 8px;
   background: color-mix(in srgb, var(--status-danger) 10%, transparent);
   color: var(--status-danger);
   font-size: var(--ui-font-size-12px, 12px);

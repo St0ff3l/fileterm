@@ -137,7 +137,7 @@ impl Workspace {
                 {
                     return;
                 }
-                if o.display_busy || d.resize.waiting() {
+                if o.connection_busy || o.display_busy || d.resize.waiting() {
                     // Retry this pending size on the first frame after the display change.
                     d.resize.target.set(None);
                     return;

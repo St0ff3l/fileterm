@@ -70,6 +70,11 @@ function loadTsxModule(relativePath, dependencies) {
     module: { exports },
     require: (name) => {
       if (name === '../../components/common/icon-label/icon-label') return { AlignedLabel: ({ children }) => children }
+      if (name === '../../components/common/inline-notice/inline-notice')
+        return loadTsxModule('../../src/renderer/components/common/inline-notice/inline-notice.tsx', {
+          'react/jsx-runtime': jsx,
+          './inline-notice.css': {}
+        })
       if (name in dependencies) {
         return dependencies[name]
       }

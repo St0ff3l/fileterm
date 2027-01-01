@@ -50,6 +50,7 @@ pub struct Sessions {
     desktop: Option<desktop::Desktop>,
     desktop_fullscreen: desktop::Fullscreen,
     desktop_settings: HashMap<String, desktop::Options>,
+    share_task: Option<(String, Task<()>)>,
     open_shares: Option<(
         String,
         Vec<fileterm_lib::services::rdp_shared_folders::RdpSharedFolder>,
@@ -310,6 +311,7 @@ impl Sessions {
             desktop: None,
             desktop_fullscreen: Default::default(),
             desktop_settings: HashMap::new(),
+            share_task: None,
             open_shares: None,
             insights: insights::Insights::new(&store.app),
             order: vec![Tab::Home(Page::Overview)],

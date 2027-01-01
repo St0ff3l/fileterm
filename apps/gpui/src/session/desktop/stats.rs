@@ -133,11 +133,12 @@ impl Workspace {
         };
         let color = if ready {
             p.success
-        } else if self
-            .sessions
-            .tabs
-            .iter()
-            .any(|t| t["id"] == id && t["status"] == "connecting")
+        } else if self.sessions.snapshot["sessions"][id]["connected"] == true
+            || self
+                .sessions
+                .tabs
+                .iter()
+                .any(|t| t["id"] == id && t["status"] == "connecting")
         {
             p.warning
         } else {

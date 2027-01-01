@@ -1,3 +1,4 @@
+import { InlineNotice } from '../../components/common/inline-notice/inline-notice'
 import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import { MaterialIcon } from '../../components/common/material-icon/material-icon'
 import type { ConnectionFormMode, CreateProfileInput, FtpSecurityMode, SshConnectionDefaults } from '@fileterm/core'
@@ -169,16 +170,16 @@ export function ConnectionSshAuthSection({
           />
         ) : null}
         {form.type === 'ssh' && form.authType === 'sshConfig' ? (
-          <div className="span-2 ssh-auth-hint">
+          <InlineNotice tone="info" className="span-2 ssh-auth-hint">
             <AppIcon name="info" size={15} className="ssh-auth-hint__icon" />
             <div className="ssh-auth-hint__content">
               <div className="ssh-auth-hint__item">{t.sshConfigAuthHint}</div>
             </div>
-          </div>
+          </InlineNotice>
         ) : null}
         {(form.type === 'ssh' || form.type === 'sftp') &&
         (isKeyboardInteractiveAuth || form.authType === 'kubernetes') ? (
-          <div className="span-2 ssh-auth-hint">
+          <InlineNotice tone="info" className="span-2 ssh-auth-hint">
             <AppIcon name="info" size={15} className="ssh-auth-hint__icon" />
             <div className="ssh-auth-hint__content">
               {isKeyboardInteractiveAuth ? (
@@ -212,7 +213,7 @@ export function ConnectionSshAuthSection({
                 </div>
               ) : null}
             </div>
-          </div>
+          </InlineNotice>
         ) : form.type === 'ftp' ? (
           <>
             <div className="ssh-form-field">
@@ -278,12 +279,12 @@ export function ConnectionSshAuthSection({
                 <div className="ssh-field-hint">{t.ftpCertificateFingerprintHint}</div>
               </div>
             ) : null}
-            <div className="span-2 ssh-auth-hint">
+            <InlineNotice tone="info" className="span-2 ssh-auth-hint">
               <AppIcon name="info" size={15} className="ssh-auth-hint__icon" />
               <div className="ssh-auth-hint__content">
                 <div className="ssh-auth-hint__item">{t.ftpAuthHint}</div>
               </div>
-            </div>
+            </InlineNotice>
           </>
         ) : null}
         {isSshTransport && !isNetworkDevice ? (

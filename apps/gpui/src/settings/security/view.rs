@@ -349,7 +349,7 @@ zh,
         );
         let backup=section(p,title).gap(unit(12.)).child(hint(p,detail).mb(unit(4.)))
             .child(card(title,detail,has_backup)
-                .child(line().px(unit(12.)).py(unit(10.)).rounded(unit(6.)).bg(p.highlight.opacity(0.06)).border_1().border_color(p.border)
+                .child(crate::ui::inline_notice(line()).px(unit(12.)).py(unit(10.)).bg(p.highlight.opacity(0.06)).border_color(p.border)
                     .child(icon("app-shield",14.,p.highlight))
                     .child(hint(p,tr(
 zh,

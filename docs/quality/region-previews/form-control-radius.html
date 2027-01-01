@@ -17,6 +17,7 @@
       rel="stylesheet"
       href="../../../apps/tauri/src/renderer/components/common/segmented-control/segmented-control.css"
     />
+    <link rel="stylesheet" href="../../../apps/tauri/src/renderer/components/common/inline-notice/inline-notice.css" />
     <style>
       :root {
         color-scheme: dark;
@@ -302,6 +303,74 @@
         color: inherit;
         margin-left: auto;
       }
+      #notice-demo {
+        display: grid;
+        gap: 12px;
+        min-width: 0;
+        --status-success: #34d399;
+        --status-warning: #fbbf24;
+        --status-danger: var(--danger-text);
+        --status-info: #38bdf8;
+        --danger-text: #ff5f57;
+        --danger-surface: color-mix(in srgb, var(--danger-text) 8%, transparent);
+        --danger-border: color-mix(in srgb, var(--danger-text) 28%, transparent);
+      }
+
+      :root[data-theme='light'] #notice-demo {
+        --status-success: #047857;
+        --status-warning: #a16207;
+        --status-info: #0284c7;
+        --danger-text: var(--action-danger-bg);
+        --danger-surface: #fef2f2;
+        --danger-border: var(--danger-text);
+      }
+
+      #notice-demo .modal-error {
+        margin: 0;
+      }
+      #notice-demo .notice-body {
+        min-width: 0;
+        flex: 1;
+      }
+      #notice-demo strong {
+        color: var(--text-primary);
+      }
+      #notice-demo button,
+      #notice-demo summary {
+        color: inherit;
+        font: inherit;
+        cursor: pointer;
+      }
+      #notice-demo button {
+        border: 0;
+        background: transparent;
+        padding: 0 4px;
+        white-space: nowrap;
+      }
+      #notice-demo button:hover,
+      #notice-demo summary:hover {
+        text-decoration: underline;
+      }
+      #notice-demo .spinner {
+        width: 14px;
+        height: 14px;
+        margin-top: 2px;
+        border: 2px solid currentColor;
+        border-right-color: transparent;
+        border-radius: 50%;
+        animation: notice-spin 900ms linear infinite;
+      }
+      @keyframes notice-spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #notice-demo .spinner {
+          animation: none;
+        }
+      }
+
       #radius-examples details {
         border-bottom: 1px solid var(--border-subtle);
         padding: 16px 0;
@@ -310,7 +379,7 @@
         cursor: pointer;
         font-weight: 600;
       }
-      #radius-examples h2 {
+      #radius-examples article h2 {
         font-size: 14px;
         color: var(--text-secondary);
         margin: 18px 0 8px;
@@ -349,12 +418,6 @@
         left: var(--x);
         top: var(--y);
       }
-      #native-controls img {
-        max-width: 100%;
-        height: auto;
-        display: block;
-        margin-inline: auto;
-      }
       [hidden] {
         display: none !important;
       }
@@ -386,16 +449,10 @@
         <p class="eyebrow">设置 / 连接表单</p>
         <h1>表单与设置控件圆角预览</h1>
         <p class="description">
-          圆角以 CSS 像素计。输入框、文本区域和下拉框使用
+          以下控件使用 Tauri 样式实时渲染。输入框、文本区域、下拉框和提示条使用
           4px（--radius-sm）；公共按钮跟随设置中的按钮圆角开关，在胶囊形与经典小圆角之间切换。
         </p>
       </header>
-      <div id="radius-examples" aria-label="提示、弹窗和交互状态">
-        <p class="description">
-          下方为实际界面截图，点击可看原图。标注为两端共用的逻辑圆角值。提示条和气泡的圆角不随按钮形状切换。
-        </p>
-      </div>
-      <div id="native-controls" hidden aria-label="客户端控件截图"></div>
       <section class="controls-grid" aria-label="基础表单控件">
         <div class="field">
           <label for="file-name">文本输入框 <span class="token">--radius-sm · 4px</span></label>
@@ -431,6 +488,65 @@
             <button class="ft-btn ft-btn--md ft-btn--primary" type="button">保存自定义主题</button>
             <button class="ft-btn ft-btn--md ft-btn--secondary" type="button">测试连接</button>
             <button class="ft-btn ft-btn--md ft-btn--danger" type="button">删除</button>
+          </div>
+        </div>
+        <div class="field field--full">
+          <label>行内提示 · 六种状态 <span class="token">--radius-sm · 4px</span></label>
+          <div id="notice-demo">
+            <div class="inline-notice network-overview-tip" data-tone="info">
+              <svg
+                class="network-overview-tip__icon"
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                aria-hidden="true"
+              >
+                <circle cx="12" cy="12" r="10" />
+                <path d="M12 7v2m0 2v6" />
+              </svg>
+              <p class="network-overview-tip__text">
+                代理和隧道请前往首页左侧边栏的「代理与隧道」中配置，此处仅选择已保存的配置。
+              </p>
+            </div>
+            <div class="inline-notice inline-notice--row" data-tone="success">
+              <span aria-hidden="true">✓</span>
+              <div class="notice-body"><strong>代理测试成功</strong><br />目标握手延迟 32 ms</div>
+              <button type="button" id="dismiss-success" aria-label="关闭成功提示">×</button>
+            </div>
+            <div class="inline-notice inline-notice--row" data-tone="warning">
+              <span aria-hidden="true">⚠︎</span>
+              <div class="notice-body">
+                <strong>已开启完全访问</strong><br />MCP 和 CLI 共用执行权限。请确认已授权的连接和允许执行的操作。
+              </div>
+            </div>
+            <div class="inline-notice modal-error" data-tone="error">保存失败</div>
+            <div class="inline-notice modal-error" data-tone="error">请输入远程主机的 SSH 登录密码。</div>
+            <div class="inline-notice inline-notice--row" data-tone="error" id="retry-example">
+              <span aria-hidden="true">⊗</span>
+              <div class="notice-body" aria-live="polite">
+                <strong>无法连接到代理服务器</strong>
+                <details>
+                  <summary>错误详情</summary>
+                  连接超时。请检查代理地址、端口和网络设置。<br />proxy.example.com:1080 · ETIMEDOUT
+                </details>
+              </div>
+              <button type="button" id="retry-demo">重试</button>
+            </div>
+            <div class="inline-notice inline-notice--row" data-tone="neutral">
+              <span aria-hidden="true">ⓘ</span>
+              <div class="notice-body">
+                <strong>该私钥已经导入</strong><br />保存后将直接使用已有密钥，不会重复创建。
+              </div>
+            </div>
+            <div class="inline-notice inline-notice--row" data-tone="loading">
+              <span class="spinner" aria-hidden="true"></span><span>正在测试代理连接…</span>
+            </div>
+            <div class="description">
+              操作仅用于演示，不发起网络请求。<button type="button" id="reset-notices">重置示例</button>
+            </div>
           </div>
         </div>
       </section>
@@ -671,6 +787,10 @@
           </label>
         </div>
       </section>
+      <div id="radius-examples" class="preview-section">
+        <h2>实际截图</h2>
+        <p class="description">展开分组查看截图。顶部可切换 Tauri、GPUI 或左右对比，点击图片可查看原图。</p>
+      </div>
     </main>
     <script>
       document.querySelector('#native-select').addEventListener('change', (event) => {
@@ -690,6 +810,30 @@
           option.classList.toggle('is-selected', option.contains(event.target))
         })
       })
+    </script>
+    <script>
+      const success = document.querySelector('#notice-demo [data-tone="success"]')
+      const retry = document.querySelector('#retry-example')
+      const initial = retry.innerHTML
+      let pending
+      document.querySelector('#dismiss-success').onclick = () => {
+        success.hidden = true
+      }
+      retry.addEventListener('click', (event) => {
+        if (event.target.id !== 'retry-demo') return
+        retry.dataset.tone = 'loading'
+        retry.innerHTML = '<span class="spinner" aria-hidden="true"></span><span role="status">正在重试…</span>'
+        pending = setTimeout(() => {
+          retry.dataset.tone = 'success'
+          retry.innerHTML = '<span aria-hidden="true">✓</span><span role="status">已重新连接</span>'
+        }, 900)
+      })
+      document.querySelector('#reset-notices').onclick = () => {
+        clearTimeout(pending)
+        success.hidden = false
+        retry.dataset.tone = 'error'
+        retry.innerHTML = initial
+      }
     </script>
     <script src="preview.js"></script>
   </body>

@@ -13,7 +13,7 @@
 ## 按等级统计
 
 - 违规 0 处
-- 复核 1176 处
+- 复核 1166 处
 - 正常 1868 处
 
 ## 按模块统计
@@ -24,18 +24,18 @@
 | chrome      |        2 |        6 |          0 |       42 |
 | close       |        2 |        0 |          0 |        0 |
 | commands    |       17 |        4 |          0 |       95 |
-| editor      |       37 |        4 |          0 |      306 |
+| editor      |       37 |        4 |          0 |      302 |
 | file_editor |        6 |        2 |          0 |       27 |
 | form_window |        4 |        0 |          0 |       10 |
-| interaction |        5 |        0 |          0 |       50 |
-| library     |       41 |        0 |          0 |      230 |
-| lock_screen |        2 |        1 |          0 |       17 |
+| interaction |        5 |        0 |          0 |       48 |
+| library     |       41 |        0 |          0 |      229 |
+| lock_screen |        2 |        1 |          0 |       16 |
 | main        |        0 |        0 |          0 |        2 |
 | manager     |       30 |        7 |          0 |      217 |
 | overview    |        0 |        0 |          0 |       30 |
 | prompts     |        2 |        1 |          0 |       17 |
-| session     |      148 |       21 |          0 |      945 |
-| settings    |       79 |        3 |          0 |      429 |
+| session     |      147 |       21 |          0 |      947 |
+| settings    |       79 |        3 |          0 |      426 |
 | status      |        1 |        0 |          0 |        6 |
 | tabs        |        3 |        0 |          0 |        0 |
 | topology    |       25 |        0 |          0 |       63 |
@@ -43,7 +43,7 @@
 | ui          |        3 |        1 |         15 |       39 |
 | updates     |        1 |        0 |          0 |        6 |
 | visual      |        0 |        0 |          0 |        7 |
-| 总计        |      412 |       51 |         15 |     2566 |
+| 总计        |      411 |       51 |         15 |     2557 |
 
 ## 按符号统计
 
@@ -68,7 +68,7 @@
 | `Tree::new`              |        0 |        5 |          0 |        0 |
 | `action_button`          |      138 |        0 |          2 |        0 |
 | `close_button`           |       16 |        0 |          2 |        0 |
-| `confirm::action`        |       34 |        0 |          0 |        0 |
+| `confirm::action`        |       33 |        0 |          0 |        0 |
 | `confirm::dialog_button` |        9 |        0 |          0 |        0 |
 | `form_input`             |       30 |        0 |          1 |        0 |
 | `gap`                    |        0 |        0 |          0 |      642 |
@@ -81,10 +81,10 @@
 | `pr`                     |        0 |        0 |          0 |       47 |
 | `pt`                     |        0 |        0 |          0 |       80 |
 | `px`                     |        0 |        0 |          0 |      318 |
-| `py`                     |        0 |        0 |          0 |      151 |
+| `py`                     |        0 |        0 |          0 |      152 |
 | `rgb`                    |        0 |        0 |          0 |       19 |
 | `rgba`                   |        0 |        0 |          0 |        9 |
-| `rounded`                |        0 |        0 |          0 |      253 |
+| `rounded`                |        0 |        0 |          0 |      239 |
 | `select`                 |       58 |        0 |          0 |        0 |
 | `select::form_field`     |        5 |        0 |          0 |        0 |
-| `text`                   |        0 |        0 |          0 |      861 |
+| `text`                   |        0 |        0 |          0 |      865 |

@@ -293,7 +293,7 @@ impl Settings {
         self.select(tabs[index].key);
         true
     }
-    #[cfg(all(test, windows))]
+    #[cfg(all(test, any(windows, target_os = "macos")))]
     pub(crate) fn preview_tab(&mut self, tab: &'static str, data: &Value) {
         self.select(tab);
         self.draft = match tab {

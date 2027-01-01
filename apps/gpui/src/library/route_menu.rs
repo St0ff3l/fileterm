@@ -293,7 +293,7 @@ impl Workspace {
 #[cfg(test)]
 mod tests {
     use super::{Action, Page, TestState};
-    use gpui_kit::{MouseButton, component::WindowExt, px, size, test::TestWindowExt};
+    use gpui_kit::{component::WindowExt, px, size, test::TestWindowExt};
     use serde_json::json;
     use std::rc::Rc;
 
@@ -395,7 +395,8 @@ mod tests {
     fn context_menu_and_running_tunnel_guards(cx: &mut gpui_kit::TestAppContext) {
         let (view, cx, root) = crate::visual::open_workspace(cx);
         cx.simulate_resize(size(px(1522.), px(797.)));
-        let pos = cx.update(|w, cx| {
+        cx.update(|w, cx| {
+            cx.set_reduce_motion(true);
             view.update(cx, |ws, cx| {
                 ws.set_library_fixture(Page::Proxies);
                 ws.library.items = vec![json!({
@@ -411,10 +412,8 @@ mod tests {
                 w.find("library-0-EditRoute").bounds().left() - test.right(),
                 super::unit(6.)
             );
-            w.find("library-0-cell-0").bounds().center()
+            w.right_click("library-0-cell-0", cx);
         });
-        cx.simulate_mouse_down(pos, MouseButton::Right, Default::default());
-        cx.simulate_mouse_up(pos, MouseButton::Right, Default::default());
         cx.run_until_parked();
         cx.update(|w, cx| {
             w.render_frame(cx);

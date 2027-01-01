@@ -1,3 +1,4 @@
+import { InlineNotice } from '../../../../components/common/inline-notice/inline-notice'
 import { useEffect, useRef, useState } from 'react'
 import {
   DIAGNOSTIC_LOG_CATEGORIES,
@@ -112,9 +113,9 @@ export function DiagnosticLogSettings({
       </div>
       <p className="diagnostic-log-help">{t.diagnosticLogTroubleshootingHint}</p>
       {loadError ? (
-        <p className="modal-error" role="alert">
+        <InlineNotice as="p" tone="error" className="modal-error" role="alert">
           {t.diagnosticLogSettingsFailed}
-        </p>
+        </InlineNotice>
       ) : null}
       <FeedbackBubble
         message={saveError ? t.diagnosticLogSettingsFailed : null}

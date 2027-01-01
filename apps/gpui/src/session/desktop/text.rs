@@ -44,6 +44,7 @@ impl Workspace {
             || self.sessions.active.as_ref() != Some(&d.id)
             || d.entry.field != *field
             || d.size.0 == 0
+            || self.sessions.desktop_settings[&d.id].connection_busy
             || self.sessions.desktop_settings[&d.id].read_only
             || self.sessions.snapshot["sessions"][&d.id]["connected"] != true
         {

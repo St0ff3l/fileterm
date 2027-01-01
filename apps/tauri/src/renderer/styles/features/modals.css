@@ -577,28 +577,6 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
   min-height: 0;
 }
 
-.network-overview-tip {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 9px 13px;
-  border: 1px solid color-mix(in srgb, var(--status-info) 22%, var(--border-subtle));
-  border-radius: var(--radius-md, 8px);
-  background: color-mix(in srgb, var(--status-info) 7%, var(--surface-panel));
-  color: var(--text-secondary);
-  font-size: var(--ui-font-size-12px, 12px);
-  line-height: 1.5;
-}
-
-.network-overview-tip__icon {
-  flex: 0 0 auto;
-  color: var(--status-info);
-}
-
-.network-overview-tip__text {
-  margin: 0;
-}
-
 .network-card__body {
   display: flex;
   flex-direction: column;
@@ -1494,24 +1472,12 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
   border: 1px solid var(--border-dark);
 }
 
-.modal-error {
-  margin-top: 12px;
-  padding: 12px 14px;
-  background: var(--danger-surface);
-  border: 1px solid var(--danger-border);
-  border-radius: var(--radius-sm, 4px);
-  color: var(--danger-text);
-  font-size: var(--ui-font-size-13px, 13px);
-  line-height: 1.5;
-}
-
 .ssh-auth-hint {
   display: flex;
   align-items: flex-start;
   gap: 10px;
   padding: 10px 14px;
   border: 1px solid color-mix(in srgb, var(--status-info) 22%, var(--border-subtle));
-  border-radius: var(--radius-md, 6px);
   background: color-mix(in srgb, var(--status-info) 7%, var(--surface-panel));
   color: var(--text-secondary);
   font-size: var(--ui-font-size-12px, 12px);

@@ -186,3 +186,26 @@ fn startup_lock_follows_unsaved_master_password(cx: &mut gpui_kit::TestAppContex
     cx.run_until_parked();
     crate::settings::tests::cleanup(root);
 }
+
+#[gpui_kit::test]
+fn changing_idle_timeout_restarts_once(cx: &mut gpui_kit::TestAppContext) {
+    use std::time::{Duration, Instant};
+    let (view, cx, root) = open_workspace(cx);
+    cx.update(|_, cx| {
+        view.update(cx, |ws, _| {
+            let mut settings = flags();
+            ws.apply_security_flags(&settings);
+            let before = Instant::now() - Duration::from_secs(300);
+            ws.last_input = before;
+            ws.apply_security_flags(&settings);
+            assert_eq!(ws.last_input, before);
+            settings.idle_lock_minutes = 3;
+            ws.apply_security_flags(&settings);
+            assert!(ws.last_input > before);
+            let started = ws.last_input;
+            ws.apply_security_flags(&settings);
+            assert_eq!(ws.last_input, started);
+        })
+    });
+    std::fs::remove_dir_all(root).unwrap();
+}

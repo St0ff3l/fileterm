@@ -1,3 +1,4 @@
+import { InlineNotice } from '../../components/common/inline-notice/inline-notice'
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type {
   FileTermDesktopApi,
@@ -522,9 +523,9 @@ export function WorkingCopy({
           />
         </div>
         {conflict && (
-          <div className="svn-conflict" role="alert">
+          <InlineNotice tone="error" className="svn-conflict" role="alert">
             {t.vcConflictHint}
-          </div>
+          </InlineNotice>
         )}
         <SvnScroll label={t.vcChanges}>
           {git && renderGroup(true)}

@@ -178,15 +178,13 @@ impl Panel<'_> {
             .text_color(p.faint);
         if let Some(error) = &b.error {
             return footer.py(unit(6.)).child(
-                row()
+                crate::ui::inline_notice(row())
                     .flex_1()
                     .py(unit(7.))
                     .pl(unit(10.))
                     .pr(unit(8.))
                     .gap(unit(8.))
                     .bg(p.danger_surface)
-                    .rounded(unit(6.))
-                    .border(unit(1.))
                     .border_color(p.border.blend(p.danger.opacity(0.28)))
                     .items_start()
                     .child(icon("app-circle-x", 14., p.danger).mt(unit(2.)))

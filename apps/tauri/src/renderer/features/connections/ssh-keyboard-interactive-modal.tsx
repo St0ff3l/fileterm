@@ -1,3 +1,4 @@
+import { InlineNotice } from '../../components/common/inline-notice/inline-notice'
 import { FormDialogBody } from '../../components/common/dialog/form-dialog-body'
 import { useEffect, useState } from 'react'
 import type { SshKeyboardInteractiveRequest } from '@fileterm/core'
@@ -67,7 +68,11 @@ export function SshKeyboardInteractiveModal({
                 />
               </label>
             ))}
-            {errorMessage ? <div className="modal-error">{errorMessage}</div> : null}
+            {errorMessage ? (
+              <InlineNotice tone="error" className="modal-error">
+                {errorMessage}
+              </InlineNotice>
+            ) : null}
           </fieldset>
         </FormDialogBody>
         <div className="form-actions">

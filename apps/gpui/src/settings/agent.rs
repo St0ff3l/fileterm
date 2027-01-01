@@ -538,13 +538,11 @@ impl Workspace {
                 "MCP 和 CLI 共用此设置。只能在已授权的连接上执行该协议支持的操作。",
                 "MCP and CLI share this setting. They can only use authorized connections and operations supported by each protocol."
             )).line_height(text(15.)));
-        let warning = line()
+        let warning = crate::ui::inline_notice(line())
             .items_start()
             .gap(unit(7.))
             .px(unit(9.))
             .py(unit(7.))
-            .border_1()
-            .rounded(unit(7.))
             .border_color(
                 p.border
                     .blend(notice.opacity(if full { 0.38 } else { 0.25 })),

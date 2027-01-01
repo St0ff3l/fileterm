@@ -1,3 +1,4 @@
+import { InlineNotice } from '../../components/common/inline-notice/inline-notice'
 import { MaterialIcon } from '../../components/common/material-icon/material-icon'
 import { useEffect, useState } from 'react'
 import { CloseButton } from '../common/close-button'
@@ -153,9 +154,9 @@ export function RootAccessModal({
             </div>
           </div>
           {errorMessage ? (
-            <div className="modal-error" role="alert">
+            <InlineNotice tone="error" className="modal-error" role="alert">
               {errorMessage}
-            </div>
+            </InlineNotice>
           ) : null}
         </div>
 

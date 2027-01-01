@@ -1,3 +1,4 @@
+import { InlineNotice } from '../../components/common/inline-notice/inline-notice'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { PathBookmark, RemoteFileItem } from '@fileterm/core'
@@ -187,9 +188,9 @@ export function PathBookmarksButton({
                 </div>
               </div>
               {error && (
-                <p role="alert" className="modal-error path-bookmarks-error">
+                <InlineNotice as="p" tone="error" role="alert" className="modal-error path-bookmarks-error">
                   {error}
-                </p>
+                </InlineNotice>
               )}
               <div className="path-bookmarks-region">
                 <div className="path-bookmarks-list" ref={scrollRef} aria-busy={busy}>

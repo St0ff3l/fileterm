@@ -1,3 +1,4 @@
+import { InlineNotice } from '../../components/common/inline-notice/inline-notice'
 import { useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { ConnectionProfile, FileTermDesktopApi, ProxyProfile, SshProxySource } from '@fileterm/core'
@@ -187,9 +188,9 @@ export function SshProxyAssignmentDialog({
         />
       </div>
       {error ? (
-        <div className="modal-error" role="alert">
+        <InlineNotice tone="error" className="modal-error" role="alert">
           {error}
-        </div>
+        </InlineNotice>
       ) : null}
       <div className="proxy-assignment-table">
         <div aria-hidden="true" className="proxy-assignment-columns">
