@@ -596,6 +596,27 @@ function renderContent(id, theme) {
         onClose={noop}
       />
     )
+  if (id === 'batch-preview-resolved')
+    return (
+      <ServerCommandBatchDialog
+        mode={{
+          type: 'run',
+          targets: [{ profileId: 'p', tabId: 't', sessionRevision: 'rev', name: 'Host', address: 'masked' }]
+        }}
+        folders={[]}
+        templates={[
+          {
+            id: 'template',
+            name: 'Example',
+            type: 'command-template',
+            command: 'echo [p#3]|[p#1]|[p#0]|[p#3]',
+            order: 0,
+            appendCarriageReturn: true
+          }
+        ]}
+        onClose={noop}
+      />
+    )
   if (id === 'batch-history')
     return <ServerCommandBatchDialog mode={{ type: 'history' }} folders={[]} templates={[]} onClose={noop} />
   if (

@@ -276,6 +276,28 @@ fn mac_region_previews() {
 }
 
 #[test]
+#[ignore = "renders resolved batch command with Metal"]
+fn mac_region_previews_batch_resolved() {
+    render_regions(Some(|app, view, dir| {
+        let main = app.update(|cx| view.read(cx).main_window);
+        app.simulate_window_scale_factor_change(main, 1.25);
+        app.update_window(main, |_, w, cx| {
+            cx.set_reduce_motion(true);
+            Workspace::preview_batch_resolved(view, w, cx);
+        })
+        .unwrap();
+        app.run_until_parked();
+        app.update_window(main, |_, w, cx| {
+            park_mouse(w, cx);
+            w.render_frame(cx);
+            w.find("batch-preview");
+            capture(dir, "batch-preview-resolved", w, cx);
+        })
+        .unwrap();
+    }));
+}
+
+#[test]
 #[ignore = "renders key manager states with Metal"]
 fn mac_region_previews_keys() {
     render_regions(Some(capture_keys));

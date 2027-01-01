@@ -52,11 +52,7 @@ impl Dialog {
             })
             .collect::<Vec<_>>();
         let empty = choices.is_empty();
-        let template = self
-            .template()
-            .and_then(|row| row["command"].as_str())
-            .unwrap_or_default();
-        let preview = parameters::batch_preview(template, &self.args(cx));
+        let preview = self.preview(cx);
         let mut form = column()
             .child(
                 line()
@@ -341,10 +337,7 @@ impl Render for Dialog {
                     );
                 }
                 body = body.child(self.picker(hosts, p, zh, w, cx));
-                let empty = self
-                    .template()
-                    .and_then(|t| t["command"].as_str())
-                    .is_none_or(|s| s.trim().is_empty());
+                let empty = self.preview(cx).trim().is_empty();
                 footer = footer
                     .child(
                         p.action_button("batch-cancel")

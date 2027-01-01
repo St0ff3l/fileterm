@@ -245,6 +245,15 @@ mod command_batch_tests {
     }
 
     #[test]
+    fn resolved_batch_command_keeps_literal_parameter_text() {
+        let args = BTreeMap::from([(1, "$1 [p#3]".to_owned()), (3, "three".to_owned())]);
+        assert_eq!(
+            render_batch_command("echo [p#3]|[p#1]|[p#0]|[p#3]", &args).unwrap(),
+            "echo three|$1 [p#3]||three"
+        );
+    }
+
+    #[test]
     fn mixed_results_keep_real_exit_codes_and_history_omits_live_details() {
         let test_output = |exit_code, timed_out, input_required| RemoteExecResult {
             output: "private remote output".to_string(),

@@ -1569,6 +1569,10 @@ with sync_playwright() as playwright:
                     page.locator(".mcp-call-log-row").wait_for(state="visible")
                     page.locator(".mcp-call-log-row").click()
                     page.locator(".mcp-call-log-dialog").wait_for(state="visible")
+                elif case_id == "batch-preview-resolved":
+                    inputs = page.locator(".server-command-batch-field input")
+                    inputs.nth(0).fill("$1 [p#3]")
+                    inputs.nth(1).fill("three")
                 elif case_id == "batch-history":
                     page.locator(".server-command-batch-results").wait_for(state="visible")
                 elif case_id.startswith("sockets-"):

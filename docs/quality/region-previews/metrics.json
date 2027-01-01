@@ -40382,5 +40382,85 @@
       "width": 1200,
       "height": 900
     }
+  },
+  {
+    "id": "batch-preview-resolved",
+    "title": "批量命令 · 已替换参数的实际预览",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".server-command-batch-dialog",
+    "x": 280,
+    "y": 84.703125,
+    "width": 720,
+    "height": 650.59375,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "14px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "batch-preview-resolved",
+    "title": "批量命令 · 已替换参数的实际预览",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".server-command-batch-dialog",
+    "x": 280,
+    "y": 84.703125,
+    "width": 720,
+    "height": 650.59375,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "14px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "batch-preview-resolved",
+    "title": "批量命令 · 已替换参数的实际预览",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".server-command-batch-dialog",
+    "x": 280,
+    "y": 84.703125,
+    "width": 720,
+    "height": 650.59375,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "14px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "batch-preview-resolved",
+    "title": "批量命令 · 已替换参数的实际预览",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".server-command-batch-dialog",
+    "x": 280,
+    "y": 84.703125,
+    "width": 720,
+    "height": 650.59375,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "14px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
   }
 ]

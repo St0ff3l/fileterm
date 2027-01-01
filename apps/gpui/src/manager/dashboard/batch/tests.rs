@@ -62,6 +62,7 @@ fn run_requires_explicit_submit_and_rechecks_selection_template_and_revision(
     cx.run_until_parked();
     cx.update(|w,cx|{
         assert_eq!(panel.read(cx).args(cx)[&2],"sample");
+        assert_eq!(panel.read(cx).preview(cx),"demo  sample  sample");
         assert!(panel.read(cx).pending.is_none());
         owner.update(cx,|ws,_|ws.sessions.snapshot["sessions"]["t"]["aiSessionRevision"]=json!("after"));
         panel.update(cx,|d,cx|d.start(w,cx));
@@ -175,5 +176,56 @@ impl crate::Workspace {
             let dialog = owner.update(cx, |ws, cx| ws.open_batch(Mode::History, w, cx).unwrap());
             dialog.update(cx,|d,cx|{let token=d.begin();d.finish(token,Ok(json!([{"id":"demo","templateName":"docker ps","startedAt":1795228026000i64,"results":[{"name":"开发主机","status":"error","exitCode":1}]}])),cx);});
         }
+    }
+}
+
+#[gpui_kit::test]
+fn batch_preview_and_submit_use_the_resolved_command(cx: &mut gpui_kit::TestAppContext) {
+    let (owner, cx, root) = open_workspace(cx);
+    let panel = cx.update(|w, cx| {
+        dashboard(&owner, w, cx);
+        owner.update(cx, |ws, _| {
+            ws.commands.templates[0]["command"] = json!("[p#3]")
+        });
+        let panel = review(&owner, w, cx);
+        w.render_frame(cx);
+        panel.update(cx, |dialog, cx| {
+            assert_eq!(dialog.preview(cx), "");
+            dialog.start(w, cx);
+            assert!(dialog.pending.is_none());
+            dialog.params[&3].update(cx, |input, cx| input.replace_all("$1 [p#1]", w, cx));
+        });
+        panel
+    });
+    cx.run_until_parked();
+    cx.update(|w, cx| {
+        panel.update(cx, |dialog, cx| {
+            assert_eq!(dialog.preview(cx), "$1 [p#1]");
+            dialog.start(w, cx);
+            assert!(dialog.pending.is_some());
+        });
+    });
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[cfg(target_os = "macos")]
+impl crate::Workspace {
+    pub(crate) fn preview_batch_resolved(owner: &Entity<Self>, w: &mut Window, cx: &mut App) {
+        owner.update(cx, |ws, cx| {
+            ws.store.preferences["workspaceMode"] = json!("server-management");
+            ws.store.folders.clear();
+            ws.store.profiles = vec![json!({"id":"a","name":"Host","type":"ssh","host":"host.example.test","username":"tester"})];
+            ws.sessions.tabs = vec![json!({"id":"t","sessionType":"ssh","profileId":"a","status":"connected"})];
+            ws.sessions.snapshot["sessions"] = json!({"t":{"profileId":"a","connected":true,"capabilities":{"shellIntegration":true},"aiSessionRevision":"before"}});
+            ws.commands.templates = vec![json!({"id":"one","name":"Example","command":"echo [p#3]|[p#1]|[p#0]|[p#3]"})];
+            ws.page = Page::Overview;
+            cx.notify();
+        });
+        w.render_frame(cx);
+        let panel = review(owner, w, cx);
+        panel.update(cx, |dialog, cx| {
+            dialog.params[&1].update(cx, |input, cx| input.replace_all("$1 [p#3]", w, cx));
+            dialog.params[&3].update(cx, |input, cx| input.replace_all("three", w, cx));
+        });
     }
 }

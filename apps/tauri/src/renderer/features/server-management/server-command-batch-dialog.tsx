@@ -11,7 +11,7 @@ import { MaterialIcon } from '../../components/common/material-icon/material-ico
 import { formatMessage, t } from '../../i18n'
 import { CommandCodeEditor } from '../commands/command-code-editor'
 import { CommandTemplateLibrary } from '../commands/command-template-library'
-import { commandTemplatesForFolder, extractCommandParams } from '../commands/command-utils'
+import { commandTemplatesForFolder, extractCommandParams, renderCommandPreview } from '../commands/command-utils'
 import { AppIcon } from '../common/app-icon'
 import './server-command-batch-dialog.css'
 
@@ -47,10 +47,9 @@ export function ServerCommandBatchDialog({
   const selectedRun = browsing ? history?.find(({ id }) => id === historyId) : run
   const visibleTemplates = commandTemplatesForFolder(templates, folderId)
   const template = visibleTemplates.find(({ id }) => id === templateId) ?? visibleTemplates[0]
-  const preview =
-    template?.command.replace(/\[p#(\d+)\]/g, (token, index: string) => args[Number(index)] ?? token) ?? ''
+  const preview = template ? renderCommandPreview(template.command, args, false) : ''
   const params = template ? extractCommandParams(template.command).filter((i) => Number.isSafeInteger(i) && i > 0) : []
-  const canRun = mode.type === 'run' && Boolean(template?.command.trim()) && Boolean(desktopApi) && !run
+  const canRun = mode.type === 'run' && Boolean(preview.trim()) && Boolean(desktopApi) && !run
   const title = browsing ? t.serverBatchHistory : run ? t.serverBatchResults : t.serverBatchRun
 
   useEffect(() => {

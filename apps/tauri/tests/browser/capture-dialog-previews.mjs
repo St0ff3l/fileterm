@@ -194,6 +194,7 @@ const captureTargets = {
   'tunnel-profile': '.tunnel-edit-modal',
   'command-editor': '.command-dialog',
   'batch-command': '.server-command-batch-dialog',
+  'batch-preview-resolved': '.server-command-batch-dialog',
   'batch-history': '.server-command-batch-dialog',
   'connection-editor': '.ssh-modal',
   'connection-saved': '.ssh-modal',

@@ -305,6 +305,13 @@ impl Dialog {
             .map(|(n, v)| (*n, v.read(cx).value().to_string()))
             .collect()
     }
+    fn preview(&self, cx: &App) -> String {
+        let command = self
+            .template()
+            .and_then(|template| template["command"].as_str())
+            .unwrap_or_default();
+        parameters::render(command, &self.args(cx), false)
+    }
     fn begin(&mut self) -> u64 {
         self.serial += 1;
         self.pending = Some(self.serial);
@@ -381,6 +388,9 @@ impl Dialog {
         let id = self.selected.clone();
         let raw = raw.to_owned();
         let args = self.args(cx);
+        if parameters::render(&raw, &args, false).trim().is_empty() {
+            return;
+        }
         let targets = match serde_json::from_value::<Vec<fileterm_lib::commands::CommandBatchTarget>>(
             json!(hosts.iter().map(|h| h.target.request()).collect::<Vec<_>>()),
         ) {
