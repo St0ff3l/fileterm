@@ -1,5 +1,5 @@
 use crate::{Page, visual::open_workspace};
-use gpui_kit::{SharedString, px, size, test::TestWindowExt};
+use gpui_kit::{Focusable, SharedString, px, size, test::TestWindowExt};
 
 #[gpui_kit::test]
 fn svn_rows_and_host_tree_share_the_repository_summary(cx: &mut gpui_kit::TestAppContext) {
@@ -320,11 +320,21 @@ fn standalone_managers_do_not_navigate_the_main_window(cx: &mut gpui_kit::TestAp
     cx.update(|w, cx| {
         workspace.update(cx, |ws, cx| ws.open_manager_window(Page::Commands, w, cx));
         assert_eq!(workspace.read(cx).forms.len(), 2);
-        for action in ["新建连接", "新建命令"] {
+        for (page, action) in [
+            (Page::Connections, "新建连接"),
+            (Page::Commands, "新建命令"),
+        ] {
             let child = workspace.read(cx).forms[0].handle.unwrap();
             child
                 .update(cx, |_, w, cx| {
                     w.render_frame(cx);
+                    w.click("manager-search", cx);
+                    let search = workspace.read(cx).manager_at(page, child).search.clone();
+                    assert!(search.focus_handle(cx).is_focused(w));
+                    w.input("filter", cx);
+                    w.render_frame(cx);
+                    assert_eq!(search.read(cx).value().as_ref(), "filter");
+                    assert!(search.focus_handle(cx).is_focused(w));
                     w.click("manager-actions", cx);
                     assert!(w.try_find(action).is_some());
                     w.click("manager-close", cx);

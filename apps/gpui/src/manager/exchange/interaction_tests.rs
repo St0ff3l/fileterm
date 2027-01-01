@@ -7,7 +7,9 @@ use gpui_kit::{component::WindowExt, px, size, test::TestWindowExt};
 use std::{fs, time::Duration};
 
 #[gpui_kit::test]
-fn submit_holds_dialog_then_reloads_only_the_checked_profiles(cx: &mut gpui_kit::TestAppContext) {
+fn submit_retries_unspent_plan_and_reloads_only_the_checked_profiles(
+    cx: &mut gpui_kit::TestAppContext,
+) {
     let (view, cx, root) = open_workspace(cx);
     cx.simulate_resize(size(px(1040.), px(680.)));
     cx.update(|w, cx| {
@@ -30,6 +32,19 @@ fn submit_holds_dialog_then_reloads_only_the_checked_profiles(cx: &mut gpui_kit:
         })
     });
     cx.run_until_parked();
+    // Fail transfer hydration before the import service consumes the plan.
+    let journal = root.join("transfers.db");
+    let backup = root.join("fixture-backup.db");
+    cx.update(|_, cx| {
+        let app = &view.read(cx).store.app;
+        assert_eq!(fileterm_lib::storage::storage_root(app).unwrap(), root);
+        let state = app.state::<super::WorkspaceState>();
+        *state.transfer_journal_loaded.try_lock().unwrap() = false;
+    });
+    if journal.exists() {
+        fs::rename(&journal, &backup).unwrap();
+    }
+    fs::create_dir(&journal).unwrap();
     cx.update(|w, cx| {
         w.render_frame(cx);
         w.click(("import-detail", 1usize), cx);
@@ -41,6 +56,25 @@ fn submit_holds_dialog_then_reloads_only_the_checked_profiles(cx: &mut gpui_kit:
         }
         w.press("escape", cx);
         assert!(w.has_active_dialog(cx));
+    });
+    run_until(&view, cx, Duration::from_secs(5), |_, cx| {
+        !view.read(cx).manager.exchanging
+    });
+    fs::remove_dir(&journal).unwrap();
+    if backup.exists() {
+        fs::rename(&backup, &journal).unwrap();
+    }
+    cx.update(|w, cx| {
+        w.render_frame(cx);
+        w.find("import-error");
+        assert_eq!(view.read(cx).store.profiles.len(), 3);
+        assert_eq!(
+            w.find(("connection-import-item", 1usize)).checked(),
+            Some(false)
+        );
+        assert_ne!(w.find("ok").disabled(), Some(true));
+        w.click("ok", cx);
+        assert!(view.read(cx).manager.exchanging);
     });
     run_until(&view, cx, Duration::from_secs(5), |w, cx| {
         !w.has_active_dialog(cx)

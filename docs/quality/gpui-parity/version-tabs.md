@@ -1,5 +1,10 @@
 # Git 与 SVN 版本控制工具页
 
+## 第 63 批 SVN 工作副本与安装重试
+
+- 本机 svn 和 svnadmin 均为 1.15.0。[共享运行时的临时仓库测试](../../../crates/fileterm-runtime/src/sessions/svn/client/tests.rs)单独带 `--nocapture` 运行，确认没有跳过。覆盖两份本机工作副本、选择性提交、历史、更新、还原和删除。未据此推断两端窗口操作已通过。
+- Tauri 的 [SvnCliInstaller](../../../apps/tauri/src/renderer/features/svn/svn-cli-installer.tsx) 在安装失败后允许重试。GPUI 的 [Metal 用例](../../../apps/gpui/src/visual/region_previews/versions.rs)在失败提示出现后再次点击安装，检查错误与安装按钮消失，重连入口仍在。四种外观的五个安装状态共 20 张图与[图库](../region-previews/index.html?client=compare&q=version-svn-cli-)中 GPUI 原图逐字节一致。安装结果由夹具提供，没有调用包管理器。
+
 基线为 `origin/main` 的 `321d4f8f`。本轮核对从首页、本机文件菜单和 SSH 文件面板进入工具页，切换、关闭及重建标签的行为。SVN 仓库连接仍以会话 ID 为键，独立于本机和 SSH 工作副本。
 
 ## 标签与工作副本

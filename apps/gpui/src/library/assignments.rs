@@ -174,6 +174,20 @@ fn rows(
 }
 
 impl Workspace {
+    fn finish_assignment_save(&mut self, refreshed: bool, cx: &mut Context<Self>) {
+        if self.store.locked {
+            return;
+        }
+        let refreshed = self.store.reload().is_ok() && refreshed;
+        if self.page == Page::Proxies {
+            self.library.assignment_notice = Some(refreshed);
+            self.load_library(cx);
+        } else if !refreshed {
+            self.show_error(notice(self.zh, false).into(), cx);
+        }
+        cx.notify();
+    }
+
     pub(super) fn assignment_link(
         &self,
         index: usize,
@@ -359,19 +373,7 @@ impl Assignments {
                 .map_err(|e| e.to_string())
                 .and_then(|r| r.map_err(|e| e.to_string()));
             if let Ok(Outcome::Saved(refreshed)) = &result {
-                owner.update(cx, |ws, cx| {
-                    if ws.store.locked {
-                        return;
-                    }
-                    let refreshed = ws.store.reload().is_ok() && *refreshed;
-                    if ws.page == Page::Proxies {
-                        ws.library.assignment_notice = Some(refreshed);
-                        ws.load_library(cx);
-                    } else if !refreshed {
-                        ws.show_error(notice(ws.zh, false).into(), cx);
-                    }
-                    cx.notify();
-                });
+                owner.update(cx, |ws, cx| ws.finish_assignment_save(*refreshed, cx));
             }
             let _ = form.update_in(cx, |f, w, cx| {
                 f.busy = false;
@@ -857,6 +859,43 @@ mod tests {
             .unwrap();
         assert!(!latest.names.contains_key(id));
         drop(store);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[gpui_kit::test]
+    fn saved_assignment_reports_refresh_failure_in_the_current_context(
+        cx: &mut gpui_kit::TestAppContext,
+    ) {
+        cx.executor().allow_parking();
+        let (view, cx, root) = crate::visual::open_workspace(cx);
+        cx.update(|_, cx| {
+            view.update(cx, |ws, cx| {
+                ws.set_library_fixture(Page::Proxies);
+                ws.finish_assignment_save(false, cx);
+            });
+        });
+        crate::visual::run_until(&view, cx, std::time::Duration::from_secs(10), |_, cx| {
+            !view.read(cx).library.loading
+        });
+        cx.update(|w, cx| {
+            w.render_frame(cx);
+            w.find("assignment-notice");
+            view.update(cx, |ws, cx| {
+                assert_eq!(ws.library.assignment_notice, Some(false));
+                assert!(ws.error.is_none());
+                ws.navigate(Page::Overview, cx);
+                ws.finish_assignment_save(true, cx);
+                assert!(ws.error.is_none());
+                ws.finish_assignment_save(false, cx);
+                assert_eq!(
+                    ws.error.take().as_deref(),
+                    Some(super::notice(ws.zh, false))
+                );
+                ws.store.locked = true;
+                ws.finish_assignment_save(false, cx);
+                assert!(ws.error.is_none());
+            });
+        });
         std::fs::remove_dir_all(root).unwrap();
     }
 

@@ -1,5 +1,11 @@
 # 代理与隧道
 
+## 第 63 批保存后的刷新结果
+
+[复核弹窗](../../../apps/tauri/src/renderer/features/proxies/ssh-proxy-assignment-dialog.tsx)把 assignSshProxy 的返回值交给代理页 onSaved。共享命令在写入完成、推送快照失败时返回 Ok(false)。[GPUI 回调与回归](../../../apps/gpui/src/library/assignments.rs)按该结果刷新本地库，等列表重载后检查 assignment-notice 仍在且状态为失败。已切回主页时只有刷新失败才显示全局错误，锁屏后不显示迟到的消息。
+
+测试直接传入回调结果，未制造真实推送故障。已有[保存成功](../region-previews/index.html?client=compare&q=home-proxy-saved)与[刷新失败](../region-previews/index.html?client=compare&q=home-proxy-stale)对照。
+
 基准为 Tauri `321d4f8f` 的[管理器](../../../apps/tauri/src/renderer/features/proxies/proxy-manager-page.tsx)、[关联连接](../../../apps/tauri/src/renderer/features/proxies/ssh-proxy-assignment-dialog.tsx)和[样式](../../../apps/tauri/src/renderer/features/proxies/ssh-proxy-assignment-dialog.css)。
 
 - 首页 → 代理与隧道 → 搜索、行双击与键盘激活。[行](../../../apps/gpui/src/library/rows.rs)和[菜单](../../../apps/gpui/src/library/route_menu.rs)使用类型、用户名、端口、脚本和转发规则，遮罩时限制搜索。嵌套按钮阻止行编辑。

@@ -1,5 +1,11 @@
 # 连接和命令管理器的独立窗口
 
+## 第 63 批导入重试与独立搜索焦点
+
+[Tauri 提交](../../../apps/tauri/src/renderer/hooks/use-app-shell-state.ts)在成功后关闭预览，失败时保留计划。GPUI 还会核对计划是否已被消费。[导入回归](../../../apps/gpui/src/manager/exchange/interaction_tests.rs)用隔离目录阻止传输数据库打开，令提交在获取连接库写锁之前失败。检查未写入、取消勾选仍有效、提交按钮恢复。恢复数据库后在原弹窗重试，仅导入选中的一项。已消费的计划由另一测试验证不能重复提交。
+
+连接和命令管理器分别由 React 搜索输入框更新本窗口的 searchQuery。GPUI 的 search_field 点击后聚焦对应窗口的 InputState。[独立窗口回归](../../../apps/gpui/src/manager/tests.rs)同时打开两种管理器，重复打开命令窗口后依次点击搜索，核对输入前和重新渲染后焦点、输入值及窗口关闭后的主页。此处验证点击聚焦，未假设弹窗打开时自动聚焦。
+
 基准为 `321d4f8f`。原版的[连接管理器](../../../apps/tauri/src/renderer/features/connections/connection-manager-modal.tsx#L592)和[命令管理器](../../../apps/tauri/src/renderer/features/commands/command-manager-modal.tsx#L615)都区分独立窗口、弹窗和内嵌页。GPUI [开窗](../../../apps/gpui/src/form_window.rs#L148)后进入[管理器](../../../apps/gpui/src/manager.rs)并按窗口选择搜索框、选中组和菜单状态。
 
 | 路径                                                                     | 核对和修改                                                                                                                                                                                                                                                                                                                                                                     |
