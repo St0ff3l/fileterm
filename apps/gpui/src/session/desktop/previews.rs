@@ -62,6 +62,11 @@ fn record(app: &mut HeadlessAppContext, view: &Entity<Workspace>, dir: &Path) {
         "desktop-rdp-status-waiting",
         "desktop-rdp-status-stats",
         "desktop-rdp-stats-standard",
+        "desktop-rdp-settings",
+        "desktop-rdp-settings-standard",
+        "desktop-rdp-settings-readonly",
+        "desktop-rdp-settings-graphics",
+        "desktop-vnc-settings",
         "desktop-rdp-audio",
         "desktop-rdp-audio-muted",
         "desktop-rdp-audio-zero",
@@ -76,6 +81,7 @@ fn record(app: &mut HeadlessAppContext, view: &Entity<Workspace>, dir: &Path) {
         let status = name.strip_prefix("desktop-rdp-status-");
         let id = "terminal-demo";
         let stats = name.contains("stats");
+        let settings = name.contains("settings");
         let audio = name.contains("audio");
         let display = status == Some("display");
         let region = app
@@ -116,6 +122,11 @@ fn record(app: &mut HeadlessAppContext, view: &Entity<Workspace>, dir: &Path) {
                         let o = ws.sessions.desktop_settings.get_mut(id).unwrap();
                         if name.ends_with("-push") {
                             o.pending.insert(super::toolbar::Key::Send);
+                        }
+                        if settings {
+                            o.retina = true;
+                            o.map_cmd = true;
+                            o.rate = 60;
                         }
                         if audio {
                             o.volume = if name.ends_with("-zero") { 0 } else { 63 };
@@ -166,7 +177,13 @@ fn record(app: &mut HeadlessAppContext, view: &Entity<Workspace>, dir: &Path) {
             if display {
                 w.click("desktop-display", cx);
             }
-            if audio {
+            if settings {
+                w.click("desktop-settings", cx);
+                w.render_frame(cx);
+                if name.ends_with("-graphics") {
+                    w.click("desktop-graphics", cx);
+                }
+            } else if audio {
                 w.click("desktop-audio", cx);
             } else if stats {
                 w.click("desktop-stats", cx);
@@ -215,7 +232,12 @@ fn record(app: &mut HeadlessAppContext, view: &Entity<Workspace>, dir: &Path) {
         app.advance_clock(Duration::from_millis(300));
         app.update_window(region.into(), |_, w, cx| {
             w.render_frame(cx);
-            if audio {
+            if settings {
+                w.find("desktop-settings-retina");
+                if name.ends_with("-graphics") {
+                    w.find("dropdown-checked");
+                }
+            } else if audio {
                 w.find("desktop-mute");
             } else if stats {
                 w.find("desktop-stats-card");

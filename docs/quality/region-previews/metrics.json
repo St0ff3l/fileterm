@@ -34382,5 +34382,405 @@
       "width": 1200,
       "height": 900
     }
+  },
+  {
+    "id": "desktop-rdp-settings",
+    "title": "远程桌面 · RDP 设置",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".remote-desktop",
+    "x": 0,
+    "y": 0,
+    "width": 1060,
+    "height": 340,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "desktop-rdp-settings-graphics",
+    "title": "远程桌面 · RDP 画质下拉",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".remote-desktop",
+    "x": 0,
+    "y": 0,
+    "width": 1060,
+    "height": 340,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "desktop-rdp-settings-readonly",
+    "title": "远程桌面 · RDP 只读设置",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".remote-desktop",
+    "x": 0,
+    "y": 0,
+    "width": 1060,
+    "height": 340,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "desktop-rdp-settings-standard",
+    "title": "远程桌面 · 传统安全模式设置",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".remote-desktop",
+    "x": 0,
+    "y": 0,
+    "width": 1060,
+    "height": 340,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "desktop-vnc-settings",
+    "title": "远程桌面 · VNC 设置",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".remote-desktop",
+    "x": 0,
+    "y": 0,
+    "width": 1060,
+    "height": 340,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "desktop-rdp-settings",
+    "title": "远程桌面 · RDP 设置",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".remote-desktop",
+    "x": 0,
+    "y": 0,
+    "width": 1060,
+    "height": 340,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "desktop-rdp-settings-graphics",
+    "title": "远程桌面 · RDP 画质下拉",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".remote-desktop",
+    "x": 0,
+    "y": 0,
+    "width": 1060,
+    "height": 340,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "desktop-rdp-settings-readonly",
+    "title": "远程桌面 · RDP 只读设置",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".remote-desktop",
+    "x": 0,
+    "y": 0,
+    "width": 1060,
+    "height": 340,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "desktop-rdp-settings-standard",
+    "title": "远程桌面 · 传统安全模式设置",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".remote-desktop",
+    "x": 0,
+    "y": 0,
+    "width": 1060,
+    "height": 340,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "desktop-vnc-settings",
+    "title": "远程桌面 · VNC 设置",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".remote-desktop",
+    "x": 0,
+    "y": 0,
+    "width": 1060,
+    "height": 340,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "desktop-rdp-settings",
+    "title": "远程桌面 · RDP 设置",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".remote-desktop",
+    "x": 0,
+    "y": 0,
+    "width": 1060,
+    "height": 340,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "desktop-rdp-settings-graphics",
+    "title": "远程桌面 · RDP 画质下拉",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".remote-desktop",
+    "x": 0,
+    "y": 0,
+    "width": 1060,
+    "height": 340,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "desktop-rdp-settings-readonly",
+    "title": "远程桌面 · RDP 只读设置",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".remote-desktop",
+    "x": 0,
+    "y": 0,
+    "width": 1060,
+    "height": 340,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "desktop-rdp-settings-standard",
+    "title": "远程桌面 · 传统安全模式设置",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".remote-desktop",
+    "x": 0,
+    "y": 0,
+    "width": 1060,
+    "height": 340,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "desktop-vnc-settings",
+    "title": "远程桌面 · VNC 设置",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".remote-desktop",
+    "x": 0,
+    "y": 0,
+    "width": 1060,
+    "height": 340,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "desktop-rdp-settings",
+    "title": "远程桌面 · RDP 设置",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".remote-desktop",
+    "x": 0,
+    "y": 0,
+    "width": 1060,
+    "height": 340,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "desktop-rdp-settings-graphics",
+    "title": "远程桌面 · RDP 画质下拉",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".remote-desktop",
+    "x": 0,
+    "y": 0,
+    "width": 1060,
+    "height": 340,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "desktop-rdp-settings-readonly",
+    "title": "远程桌面 · RDP 只读设置",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".remote-desktop",
+    "x": 0,
+    "y": 0,
+    "width": 1060,
+    "height": 340,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "desktop-rdp-settings-standard",
+    "title": "远程桌面 · 传统安全模式设置",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".remote-desktop",
+    "x": 0,
+    "y": 0,
+    "width": 1060,
+    "height": 340,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "desktop-vnc-settings",
+    "title": "远程桌面 · VNC 设置",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".remote-desktop",
+    "x": 0,
+    "y": 0,
+    "width": 1060,
+    "height": 340,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
   }
 ]

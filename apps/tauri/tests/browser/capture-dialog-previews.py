@@ -537,6 +537,11 @@ with sync_playwright() as playwright:
                 page.evaluate("async () => { await document.fonts.ready; return true; }")
                 page.wait_for_timeout(100)
 
+                if case_id == "desktop-rdp-settings-graphics":
+                    page.locator(".remote-desktop-display-controls .dropdown-select-trigger").nth(1).click()
+                    page.locator("[role=menu]").wait_for()
+                    page.mouse.move(1, 1)
+
                 if case_id == "dropdown-last-visible":
                     page.locator("#long-menu").click()
                     page.locator(".dropdown-select-menu button:first-child:focus").wait_for()

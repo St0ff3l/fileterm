@@ -1108,3 +1108,5 @@ Page::Transfers 提供两侧独立目录、来源选择、路径输入、筛选�
 第 44 批补充[双屏视图、显示请求与会话统计](../../quality/gpui-parity/desktop-session.md#621-匹配本机显示器)。Linux 枚举、失败重试与实机验证保留在[路径清单](../../quality/gpui-parity/paths.md)。
 
 第 45 批补充[显示器枚举、弹层回焦与音量](../../quality/gpui-parity/desktop-session.md#623-linux-显示器枚举)，嵌套下拉与三端实机继续见[路径清单](../../quality/gpui-parity/paths.md)。
+
+第 46 批核对[桌面设置与重连队列](../../quality/gpui-parity/desktop-session.md#626-设置中的下拉菜单)，补充编辑器二级菜单到[路径清单](../../quality/gpui-parity/paths.md)。

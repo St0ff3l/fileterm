@@ -16,6 +16,15 @@ pub(in crate::session::desktop) enum Key {
     Receive,
 }
 
+impl Action {
+    pub(super) fn settings_change(self) -> bool {
+        matches!(
+            self,
+            Self::Map | Self::Retina | Self::Rate(_) | Self::Scale(_) | Self::Graphics(_)
+        )
+    }
+}
+
 impl Workspace {
     pub(super) fn desktop_action(
         &mut self,
@@ -30,7 +39,10 @@ impl Workspace {
         let Some(o) = self.sessions.desktop_settings.get_mut(id) else {
             return;
         };
-        if o.connection_busy && !matches!(action, Action::Fullscreen) {
+        if o.connection_busy
+            && !action.settings_change()
+            && !matches!(action, Action::Fullscreen | Action::ReadOnly)
+        {
             return;
         }
         let key = match action {
@@ -96,6 +108,38 @@ impl Workspace {
 mod tests {
     use super::{Action, Duration, Key};
     const ID: &str = "terminal-demo";
+
+    #[gpui_kit::test]
+    fn queued_settings_do_not_follow_a_replaced_profile(cx: &mut gpui_kit::TestAppContext) {
+        let (view, cx, root) = crate::visual::open_workspace(cx);
+        let turn = cx.update(|w, cx| {
+            view.update(cx, |ws, cx| {
+                ws.desktop_fixture("rdp", w, cx);
+                let turn = ws.sessions.desktop_settings[ID]
+                    .actions
+                    .clone()
+                    .try_lock_owned()
+                    .unwrap();
+                ws.desktop_action(ID, Action::Rate(15), w, cx);
+                assert!(
+                    ws.sessions.desktop_settings[ID]
+                        .pending
+                        .contains(&Key::Rate)
+                );
+                ws.sessions.tabs[0]["profileId"] = "replacement".into();
+                turn
+            })
+        });
+        drop(turn);
+        cx.run_until_parked();
+        cx.update(|_, cx| {
+            let ws = view.read(cx);
+            assert!(ws.sessions.desktop_settings[ID].pending.is_empty());
+            assert_ne!(ws.sessions.desktop_settings[ID].rate, 15);
+            assert!(ws.error.is_none());
+        });
+        std::fs::remove_dir_all(root).unwrap();
+    }
 
     #[gpui_kit::test]
     fn queued_actions_deduplicate_and_recheck_lock(cx: &mut gpui_kit::TestAppContext) {

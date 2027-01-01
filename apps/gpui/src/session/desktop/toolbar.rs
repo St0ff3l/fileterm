@@ -244,19 +244,29 @@ impl Workspace {
         };
         let capture_id = id.to_owned();
         let owner = cx.weak_entity();
-        let selects = self.display_selects(id, is_rdp, profile, ready, cx);
+        let selects = self.display_selects(id, is_rdp, standard, profile, connected && !ready, cx);
         let settings_id = id.to_owned();
         let busy = d.is_none() || settings.is_none() || profile.is_none();
         let switches = [
             (
                 "desktop-readonly",
+                "app-eye",
                 tr(zh, "只读模式", "Read-only mode"),
                 read_only,
-                !ready,
+                settings.is_none(),
                 Action::ReadOnly,
             ),
             (
+                "desktop-settings-retina",
+                "app-monitor",
+                tr(zh, "Retina 高清缩放", "Retina HiDPI scaling"),
+                settings.is_some_and(|o| o.retina),
+                busy || settings.is_some_and(|o| o.pending.contains(&Key::Retina)),
+                Action::Retina,
+            ),
+            (
                 "desktop-map",
+                "app-keyboard",
                 tr(zh, "Cmd 映射为 Ctrl", "Map Cmd to Ctrl"),
                 settings.is_some_and(|o| o.map_cmd),
                 busy || settings.is_some_and(|o| o.pending.contains(&Key::Map)),
@@ -477,7 +487,7 @@ impl Workspace {
             .child(
                 gpui_kit::base::Popover::new("desktop-settings-popover")
                     .anchor(Anchor::TopRight)
-                    .offset(unit(4.))
+                    .offset(unit(6.))
                     .trigger_with(move |open, _, _| {
                         let button = p
                             .icon_button("desktop-settings")
@@ -505,39 +515,49 @@ impl Workspace {
                             .flex()
                             .flex_col()
                             .min_w(unit(212.))
-                            .gap(unit(8.))
-                            .p(unit(10.))
+                            .gap(unit(6.))
+                            .p(unit(8.))
                             .rounded(unit(8.))
                             .bg(p.context_menu)
                             .border_1()
                             .border_color(p.menu_border)
-                            .children(switches.into_iter().map(
-                                |(id, label, checked, disabled, action)| {
+                            .children(switches.into_iter().flat_map(
+                                |(id, glyph, label, checked, disabled, action)| {
                                     let view = owner.clone();
                                     let tab = settings_id.clone();
-                                    div()
-                                        .flex()
-                                        .items_center()
-                                        .justify_between()
-                                        .gap(unit(10.))
-                                        .min_h(unit(22.))
-                                        .text_size(crate::ui::text(12.))
-                                        .text_color(p.text)
-                                        .child(label)
-                                        .child(
-                                            crate::ui::toggle::Toggle {
-                                                id: id.into(),
-                                                label: label.into(),
-                                                checked,
-                                                disabled,
-                                                p,
-                                            }
-                                            .on_change(move |_, w, cx| {
-                                                let _ = view.update(cx, |ws, cx| {
-                                                    ws.desktop_action(&tab, action, w, cx)
-                                                });
-                                            }),
-                                        )
+                                    [
+                                        div()
+                                            .flex()
+                                            .items_center()
+                                            .justify_between()
+                                            .gap(unit(10.))
+                                            .min_h(unit(22.))
+                                            .text_size(crate::ui::text(11.))
+                                            .text_color(p.text)
+                                            .child(
+                                                div()
+                                                    .flex()
+                                                    .items_center()
+                                                    .gap(unit(6.))
+                                                    .child(icon(glyph, 14., p.muted))
+                                                    .child(label),
+                                            )
+                                            .child(
+                                                crate::ui::toggle::Toggle {
+                                                    id: id.into(),
+                                                    label: label.into(),
+                                                    checked,
+                                                    disabled,
+                                                    p,
+                                                }
+                                                .on_change(move |_, w, cx| {
+                                                    let _ = view.update(cx, |ws, cx| {
+                                                        ws.desktop_action(&tab, action, w, cx)
+                                                    });
+                                                }),
+                                            ),
+                                        div().flex_none().h(unit(1.)).bg(p.border),
+                                    ]
                                 },
                             ))
                             .child(selects)

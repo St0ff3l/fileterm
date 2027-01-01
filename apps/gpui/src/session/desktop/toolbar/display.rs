@@ -138,9 +138,16 @@ impl Workspace {
         let Some(d) = self.sessions.desktop.as_mut().filter(|d| d.id == id) else {
             return;
         };
-        if o.pending.contains(&key)
-            || o.connection_busy
-            || !can_apply(action, o.read_only || d.resize.waiting())
+        if o.pending.contains(&key) || !can_apply(action, o.read_only || d.resize.waiting()) {
+            return;
+        }
+        if let Action::Graphics(mode) = action
+            && self
+                .store
+                .profiles
+                .iter()
+                .find(|p| p["id"] == profile)
+                .is_some_and(|p| p["rdpGraphicsMode"].as_str().unwrap_or("quality") == mode)
         {
             return;
         }
@@ -182,7 +189,9 @@ impl Workspace {
             _ => return,
         }
         let saved_resolution = change.resolution.clone();
-        let generation = d.surface.as_ref().map(Surface::generation);
+        let mut generation = d.surface.as_ref().map(Surface::generation);
+        let queued_for_connection =
+            action.settings_change() && (o.connection_busy || o.connection_pending);
         o.pending.insert(key);
         cx.notify();
         let next = o.next_action();
@@ -193,12 +202,28 @@ impl Workspace {
             let job = view
                 .update(cx, |ws, cx| {
                     let o = ws.sessions.desktop_settings.get_mut(&id)?;
+                    if !std::sync::Arc::ptr_eq(
+                        &o.actions,
+                        tokio::sync::OwnedMutexGuard::mutex(&turn),
+                    ) {
+                        return None;
+                    }
+                    let current = ws.sessions.desktop.as_ref().filter(|d| d.id == id);
+                    if queued_for_connection {
+                        generation = current
+                            .and_then(|d| d.surface.as_ref())
+                            .map(Surface::generation);
+                    }
                     if ws.store.locked
+                        || !ws
+                            .sessions
+                            .tabs
+                            .iter()
+                            .any(|t| t["id"] == id && t["profileId"] == profile)
                         || ws.sessions.active.as_ref() != Some(&id)
                         || o.connection_busy
-                        || !ws.sessions.desktop.as_ref().is_some_and(|d| {
-                            d.id == id
-                                && d.surface.as_ref().map(Surface::generation) == generation
+                        || !current.is_some_and(|d| {
+                            d.surface.as_ref().map(Surface::generation) == generation
                                 && can_apply(action, o.read_only || d.resize.waiting())
                         })
                     {
@@ -211,7 +236,7 @@ impl Workspace {
                     }
                     Some(ws.store.runtime.spawn(native_desktop::set_display(
                         ws.store.app.clone(),
-                        profile,
+                        profile.clone(),
                         change,
                     )))
                 })
@@ -228,9 +253,18 @@ impl Workspace {
                 let Some(o) = ws.sessions.desktop_settings.get_mut(&id) else {
                     return;
                 };
+                if !std::sync::Arc::ptr_eq(&o.actions, tokio::sync::OwnedMutexGuard::mutex(&turn)) {
+                    return;
+                }
                 o.pending.remove(&key);
                 cx.notify();
-                if ws.store.locked {
+                if ws.store.locked
+                    || !ws
+                        .sessions
+                        .tabs
+                        .iter()
+                        .any(|t| t["id"] == id && t["profileId"] == profile)
+                {
                     return;
                 }
                 let snapshot = match result {
@@ -358,8 +392,9 @@ impl Workspace {
         &self,
         id: &str,
         rdp: bool,
+        standard: bool,
         profile: Option<&Value>,
-        ready: bool,
+        awaiting_frame: bool,
         cx: &Context<Self>,
     ) -> Div {
         let zh = self.zh;
@@ -383,17 +418,26 @@ impl Workspace {
                     ws.desktop_action(&tab, a, w, cx)
                 }
             })
-            .compact(disabled);
+            .menu_panel(disabled);
             div()
                 .flex()
-                .flex_col()
-                .gap(unit(4.))
+                .items_center()
+                .gap(unit(14.))
                 .text_size(crate::ui::text(12.))
-                .text_color(p.text)
-                .child(label)
-                .child(div().flex().w_full().child(field))
+                .text_color(p.muted)
+                .child(
+                    div()
+                        .flex_none()
+                        .w(unit(if zh { 72. } else { 126. }))
+                        .child(label),
+                )
+                .child(div().flex().flex_1().min_w_0().child(field))
         };
-        let mut panel = div().flex().flex_col().gap(unit(8.)).w(unit(232.));
+        let mut panel = div()
+            .flex()
+            .flex_col()
+            .gap(unit(6.))
+            .w(unit(if zh { 240. } else { 302. }));
         if rdp {
             let scale = settings.and_then(|s| s.rdp_scale).unwrap_or_default();
             panel = panel.child(row(
@@ -415,7 +459,7 @@ impl Workspace {
                     .collect(),
                 busy || settings.is_some_and(|o| o.pending.contains(&Key::Scale))
                     || waiting
-                    || !ready
+                    || awaiting_frame
                     || settings.is_some_and(|s| s.read_only),
                 |v| Some(Action::Scale(v.as_u64()?.try_into().ok()?)),
             ));
@@ -440,6 +484,8 @@ impl Workspace {
                         )),
                 );
             }
+        }
+        if rdp && !standard {
             let graphics = profile
                 .and_then(|v| v["rdpGraphicsMode"].as_str())
                 .unwrap_or("quality");
@@ -492,6 +538,70 @@ impl Workspace {
 mod tests {
     use super::{Action, can_apply, reconnect};
 
+    #[gpui_kit::test]
+    fn settings_nested_escape_and_protocol_fields(cx: &mut gpui_kit::TestAppContext) {
+        use gpui_kit::test::TestWindowExt;
+        let (view, cx, root) = crate::visual::open_workspace(cx);
+        for (protocol, standard) in [("rdp", false), ("rdp", true), ("vnc", false)] {
+            cx.update(|w, cx| {
+                view.update(cx, |ws, cx| {
+                    ws.desktop_fixture(protocol, w, cx);
+                    ws.sessions.snapshot["sessions"]["terminal-demo"]["rdpStandardSecurity"] =
+                        standard.into();
+                    ws.sessions.snapshot["sessions"]["terminal-demo"]["connected"] = false.into();
+                    cx.notify();
+                });
+                w.render_frame(cx);
+                w.click("desktop-settings", cx);
+                w.render_frame(cx);
+                w.find("desktop-settings-retina");
+                assert_eq!(
+                    w.try_find("desktop-graphics").is_some(),
+                    protocol == "rdp" && !standard
+                );
+                assert_eq!(w.try_find("desktop-scale").is_some(), protocol == "rdp");
+                w.find("desktop-refresh");
+                let field = if protocol == "rdp" {
+                    "desktop-scale"
+                } else {
+                    "desktop-refresh"
+                };
+                w.click(field, cx);
+                w.render_frame(cx);
+                w.find("dropdown-checked");
+                w.press("escape", cx);
+                w.render_frame(cx);
+                assert!(w.try_find("dropdown-checked").is_none());
+                w.find(field);
+                if protocol == "rdp" && !standard {
+                    view.update(cx, |ws, cx| {
+                        ws.desktop_action("terminal-demo", Action::Graphics("quality"), w, cx);
+                        assert!(
+                            ws.sessions.desktop_settings["terminal-demo"]
+                                .pending
+                                .is_empty()
+                        );
+                    });
+                    w.click("desktop-readonly", cx);
+                    w.render_frame(cx);
+                    assert!(view.read(cx).sessions.desktop_settings["terminal-demo"].read_only);
+                    w.click(field, cx);
+                    w.render_frame(cx);
+                    assert!(w.try_find("dropdown-checked").is_none());
+                    w.click("desktop-graphics", cx);
+                    w.render_frame(cx);
+                    w.find("dropdown-checked");
+                    w.press("escape", cx);
+                    w.render_frame(cx);
+                }
+                w.press("escape", cx);
+                w.render_frame(cx);
+                assert_eq!(w.find("desktop-settings").focused(), Some(true));
+            });
+        }
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
     #[test]
     fn mac_layout_preserves_negative_offsets_and_per_display_scale() {
         let external = super::mac_monitor((-1920., -120.), (1920, 1080), 1., false);
@@ -517,8 +627,10 @@ mod tests {
         use crate::visual::{open_workspace, run_until};
         use serde_json::json;
         for (action, field, value) in [
-            (Action::Layout("dual"), "rdpMonitorLayout", "dual"),
-            (Action::Mode("actual"), "desktopViewMode", "actual"),
+            (Action::Scale(125), "rdpDesktopScale", json!(125)),
+            (Action::Rate(15), "desktopFrameRate", json!(15)),
+            (Action::Layout("dual"), "rdpMonitorLayout", json!("dual")),
+            (Action::Mode("actual"), "desktopViewMode", json!("actual")),
         ] {
             let (view, cx, root) = open_workspace(cx);
             let id = cx.update(|w, cx| {
@@ -542,6 +654,16 @@ mod tests {
                     ws.sessions.snapshot["sessions"]["terminal-demo"]["connected"] = false.into();
                     ws.sessions.desktop_settings.clear();
                     ws.sync_desktop(w, cx);
+                    if matches!(action, Action::Rate(_)) {
+                        ws.desktop_connection_task(
+                            "terminal-demo",
+                            async {
+                                Err(fileterm_lib::AppError::Command("reconnect failed".into()))
+                            },
+                            w,
+                            cx,
+                        );
+                    }
                     ws.desktop_action("terminal-demo", action, w, cx);
                     assert!(
                         !ws.sessions.desktop_settings["terminal-demo"]
@@ -560,7 +682,15 @@ mod tests {
             });
             cx.update(|_, cx| {
                 view.update(cx, |ws, _| {
-                    assert!(ws.error.is_none(), "{:?}", ws.error);
+                    if matches!(action, Action::Rate(_)) {
+                        assert!(
+                            ws.error
+                                .as_deref()
+                                .is_some_and(|e| e.contains("reconnect failed"))
+                        );
+                    } else {
+                        assert!(ws.error.is_none(), "{:?}", ws.error);
+                    }
                     ws.store.reload().unwrap();
                     let profile = ws.store.profiles.iter().find(|p| p["id"] == id).unwrap();
                     assert_eq!(profile[field], value);

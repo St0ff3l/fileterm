@@ -31,7 +31,9 @@ export function DesktopPreview({ id }) {
           : busy
             ? null
             : 'clipboard'
-  const [open, setOpen] = React.useState(audio ? 'audio' : stats ? 'stats' : panel)
+  const [open, setOpen] = React.useState(
+    id.includes('settings') ? 'controls' : audio ? 'audio' : stats ? 'stats' : panel
+  )
   return (
     <div
       className="remote-desktop"

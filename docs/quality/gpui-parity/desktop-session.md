@@ -87,6 +87,12 @@ Tao 通过 GDK 读取每屏位置与缩放。GPUI 的 [Wayland 输出](../../../
 
 [原版音频菜单](../../../apps/tauri/src/renderer/features/workspace/remote-desktop-toolbar-menus.tsx) → [音量状态](../../../apps/tauri/src/renderer/features/workspace/remote-desktop-workspace.tsx)对应 [GPUI 滑块](../../../apps/gpui/src/session/desktop/toolbar/volume.rs)和[事件分派](../../../apps/gpui/src/session/desktop/toolbar.rs)。仅非传统安全模式 RDP 可见。对齐标题、等宽百分比、按钮、打开态和尺寸。静音保留之前的值，调至零不自动设静音，静音中向右一步恢复到 1%。验证连续静音、取消、再次静音、键盘调节及返回焦点。未打开音频设备。[三种并排预览](../region-previews/index.html?client=compare&q=desktop-rdp-audio)分别展示 63%、静音、零音量。
 
-### 6.26 设置中的下拉菜单（待续）
+### 6.26 设置中的下拉菜单
 
-继续核对工具栏设置中的远端 DPI、画质和帧率下拉，嵌套菜单 Escape、取消、关闭后焦点、只读与重连期间的禁用条件。
+[Tauri 工具栏](../../../apps/tauri/src/renderer/features/workspace/remote-desktop-toolbar.tsx) → [设置](../../../apps/tauri/src/renderer/features/workspace/remote-desktop-settings-menu.tsx) → [通用下拉](../../../apps/tauri/src/renderer/components/common/dropdown-select/dropdown-select.tsx)。[GPUI 工具栏](../../../apps/gpui/src/session/desktop/toolbar.rs) → [显示选项](../../../apps/gpui/src/session/desktop/toolbar/display.rs) → [通用下拉](../../../apps/gpui/src/ui/select.rs)。补回设置入口的 Retina 开关、三个图标和分隔线。标签与控件横排，菜单按文字宽度展开，避免 H.264 说明被截断。普通 RDP 有三项，传统安全模式隐藏画质，VNC 仅帧率。只读可离线切换，禁用 DPI，保留画质和帧率。等待缩放及已连接未就绪也禁用 DPI。断线可保存 DPI。重复选择当前画质不重连。
+
+交互测试覆盖三种协议分支、离线保存 125%、只读拦截缩放、画质仍可选、两次 Escape 分层关闭并回焦。四套外观各五组[设置并排预览](../region-previews/index.html?client=compare&q=desktop-rdp-settings)含只读、传统安全、画质菜单和[独立 VNC 对照](../region-previews/index.html?client=compare&q=desktop-vnc-settings)。选中底色、边框、阴影与字重仍需最终视觉验收。
+
+### 6.27 重连期间的设置队列
+
+[Tauri 工作区](../../../apps/tauri/src/renderer/features/workspace/remote-desktop-workspace.tsx)按操作去重后串行处理。[GPUI 连接](../../../apps/gpui/src/session/opening.rs)持有队列期间，[设置分派](../../../apps/gpui/src/session/desktop/toolbar/queue.rs)原来直接丢弃变更。现允许设置排队，执行时检查队列身份、目标配置、锁定及活动标签，保存返回时复查归属。模拟重连失败后帧率落盘为 15 FPS，排队时更换配置则取消。实际服务端重连成功、混合屏幕和长延迟尚待实机。
