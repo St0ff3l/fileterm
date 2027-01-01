@@ -320,12 +320,14 @@ pub async fn app_test_connection(
     window: WebviewWindow,
     profile_id: Option<String>,
     input: serde_json::Value,
+    test_id: Option<String>,
 ) -> Result<(), AppError> {
-    shared::app_test_connection(
+    shared::app_test_connection_with_id(
         crate::runtime_app(&app),
         window.label().to_string(),
         profile_id,
         input,
+        test_id,
     )
     .await
 }

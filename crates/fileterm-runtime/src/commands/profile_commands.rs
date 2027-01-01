@@ -117,6 +117,17 @@ pub async fn app_test_connection(
     profile_id: Option<String>,
     input: serde_json::Value,
 ) -> Result<(), AppError> {
+    app_test_connection_with_id(app, window_label, profile_id, input, None).await
+}
+
+pub async fn app_test_connection_with_id(
+    app: AppHandle,
+    window_label: String,
+    profile_id: Option<String>,
+    input: serde_json::Value,
+    test_id: Option<String>,
+) -> Result<(), AppError> {
+    let test_tab_id = connection_test_tab_id(test_id)?;
     let library_guard = lock_library_after_transfer_hydration(&app).await?;
     let profile = crate::services::profile_ops::profile_for_connection_test(
         &app,
@@ -188,7 +199,6 @@ pub async fn app_test_connection(
         return Err(AppError::Command(error));
     }
 
-    let test_tab_id = format!("connection-test-{}", uuid::Uuid::new_v4());
     let profile_type = resolved_profile
         .get("type")
         .and_then(serde_json::Value::as_str)
@@ -225,9 +235,7 @@ pub async fn app_test_connection(
         }
         "rdp" | "vnc" => Err("Remote desktop requires FileTerm desktop".into()),
         #[cfg(feature = "desktop-tools")]
-        "svn" if !app.is_web() => {
-            crate::sessions::svn::test_connection(&resolved_profile).await
-        }
+        "svn" if !app.is_web() => crate::sessions::svn::test_connection(&resolved_profile).await,
         "svn" => Err("SVN requires FileTerm desktop".into()),
         "ftp" => crate::sessions::ftp::test_connection(&resolved_profile).await,
         "telnet" => crate::sessions::telnet::test_connection(&resolved_profile).await,
@@ -258,6 +266,26 @@ pub async fn app_test_connection(
     }
     connection_tests_in_flight.lock().await.remove(&test_key);
     result.map_err(AppError::Command)
+}
+
+fn connection_test_tab_id(test_id: Option<String>) -> Result<String, AppError> {
+    match test_id {
+        None => Ok(format!("connection-test-{}", uuid::Uuid::new_v4())),
+        Some(id)
+            if id.len() <= 100
+                && id.strip_prefix("connection-test-").is_some_and(|suffix| {
+                    !suffix.is_empty()
+                        && suffix
+                            .bytes()
+                            .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+                }) =>
+        {
+            Ok(id)
+        }
+        Some(_) => Err(AppError::Command(
+            "Invalid connection test identifier".into(),
+        )),
+    }
 }
 
 pub async fn app_delete_profile(
@@ -510,4 +538,32 @@ fn render_command_template_with<'a>(
                 .unwrap_or_default()
         })
         .into_owned()
+}
+
+#[cfg(test)]
+mod connection_test_id_tests {
+    use super::connection_test_tab_id;
+
+    #[test]
+    fn test_identifier_is_scoped_and_old_callers_get_a_fresh_id() {
+        let first = connection_test_tab_id(None).unwrap();
+        let second = connection_test_tab_id(None).unwrap();
+        assert!(first.starts_with("connection-test-"));
+        assert_ne!(first, second);
+        assert_eq!(
+            connection_test_tab_id(Some("connection-test-client-12".into())).unwrap(),
+            "connection-test-client-12"
+        );
+        for invalid in [
+            "connection-test-",
+            "session-1",
+            "connection-test-../../x",
+            "connection-test-a b",
+        ] {
+            assert!(connection_test_tab_id(Some(invalid.into())).is_err());
+        }
+        assert!(
+            connection_test_tab_id(Some(format!("connection-test-{}", "x".repeat(100)))).is_err()
+        );
+    }
 }

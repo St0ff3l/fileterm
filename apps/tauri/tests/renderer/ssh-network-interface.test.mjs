@@ -78,10 +78,15 @@ test('Tauri bridge enumerates adapters and passes an explicit clear to the conne
   const api = await createTauriApi()
   assert.strictEqual(await api.listSshNetworkInterfaces(), rows)
   await api.testConnection({ sshNetworkInterface: null }, 'profile')
+  await api.testConnection({ sshNetworkInterface: null }, 'profile', 'connection-test-fixture')
   await api.discardConnectionJsonImport('fixture-plan')
   assert.deepEqual(JSON.parse(JSON.stringify(calls)), [
     ['app_list_ssh_network_interfaces'],
     ['app_test_connection', { input: { sshNetworkInterface: null }, profileId: 'profile' }],
+    [
+      'app_test_connection',
+      { input: { sshNetworkInterface: null }, profileId: 'profile', testId: 'connection-test-fixture' }
+    ],
     ['app_discard_connection_json_import', { planId: 'fixture-plan' }]
   ])
 })

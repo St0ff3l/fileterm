@@ -276,6 +276,29 @@ fn mac_region_previews() {
 }
 
 #[test]
+#[ignore = "renders connection test confirmation feedback with Metal"]
+fn mac_region_previews_connection_confirmation_timeout() {
+    render_regions(Some(|app, view, dir| {
+        let main = app.update(|cx| view.read(cx).main_window);
+        app.update_window(main, |_, w, cx| {
+            view.update(cx, |ws, cx| ws.edit_profile(None, false, w, cx))
+        })
+        .unwrap();
+        app.run_until_parked();
+        let editor = app.update(|cx| view.read(cx).editor_window.unwrap());
+        app.simulate_window_scale_factor_change(editor, 1.25);
+        app.update_window(editor, |_, w, cx| {
+            crate::editor::feedback::capture(view, w, cx, |name, w, cx| {
+                if name == "connection-confirmation-timeout" {
+                    capture(dir, name, w, cx);
+                }
+            });
+        })
+        .unwrap();
+    }));
+}
+
+#[test]
 #[ignore = "renders resolved batch command with Metal"]
 fn mac_region_previews_batch_resolved() {
     render_regions(Some(|app, view, dir| {

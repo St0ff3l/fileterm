@@ -171,6 +171,7 @@ mod tests {
             assert!(view.read(cx).editor.is_some());
             assert_eq!(view.read(cx).editor_window, Some(child));
             view.update(cx, |ws, cx| {
+                ws.editor.as_mut().unwrap().test_id = Some("connection-test-demo".into());
                 let test = serde_json::json!({"tabId":"connection-test-demo"});
                 let session = serde_json::json!({"tabId":"demo","kind":"host-verification","requestId":"one"});
                 assert_eq!(ws.interaction_owner(&test), Some(child));

@@ -50,6 +50,8 @@ pub(crate) struct Editor {
     revision: String,
     feedback: Option<Result<String, String>>,
     testing: bool,
+    pub(crate) test_id: Option<String>,
+    pending_test_result: Option<(String, Result<String, String>)>,
     pin_clearing: bool,
     saved_rdp_pin: Option<String>,
     cooldown: bool,
@@ -111,6 +113,7 @@ impl Editor {
             return;
         };
         if !self.testing
+            || request["tabId"].as_str() != self.test_id.as_deref()
             || request["kind"] != "host-verification"
             || !matches!(
                 request["protocol"].as_str(),
@@ -157,6 +160,7 @@ impl Editor {
             return false;
         }
         self.testing = false;
+        self.test_id = None;
         self.cooldown = !locked;
         self.feedback = (!locked).then_some(result);
         true
@@ -366,6 +370,8 @@ impl Workspace {
             revision: storage::new_id("draft"),
             feedback,
             testing: false,
+            test_id: None,
+            pending_test_result: None,
             pin_clearing: false,
             saved_rdp_pin,
             cooldown: false,
@@ -498,6 +504,8 @@ impl Workspace {
             }
         };
         editor.testing = true;
+        let test_id = storage::new_id("connection-test");
+        editor.test_id = Some(test_id.clone());
         editor.feedback = None;
         let revision = editor.revision.clone();
         // The test harness drives the same busy, completion and retry paths
@@ -507,7 +515,7 @@ impl Workspace {
         let task = (!cfg!(test)).then(|| {
             let app = self.store.app.clone();
             self.store.runtime.spawn(async move {
-                commands::app_test_connection(app, "main".into(), id, input)
+                commands::app_test_connection_with_id(app, "main".into(), id, input, Some(test_id))
                     .await
                     .map_err(|error| error.to_string())
             })
@@ -537,48 +545,126 @@ impl Workspace {
                 None => Ok(()),
             };
             let _ = view.update(cx, |view, cx| {
-                if let Some(editor) = &mut view.editor
-                    && editor.finish_test(
-                        &revision,
-                        view.store.locked,
-                        result.map(|_| success.to_owned()).map_err(|error| {
-                            if serial {
-                                draft::serial::test_failure(
-                                    &error,
-                                    zh,
-                                    view.store.preferences["maskConnectionAddresses"] == true,
-                                )
-                            } else {
-                                diagnostics::test_failure(&error, zh, svn)
-                            }
-                        }),
-                    )
-                {
-                    // The SSH worker saves trust for an existing profile
-                    // before authentication completes, even if login fails.
-                    if !view.store.locked
-                        && editor.editing_id().is_some()
-                        && matches!(editor.form["type"].as_str(), Some("ssh" | "sftp"))
-                        && editor.form["trustedHostFingerprint"]
-                            .as_str()
-                            .is_some_and(|pin| !pin.is_empty())
-                        && view.store.reload().is_err()
-                        && matches!(editor.feedback, Some(Ok(_)))
-                    {
-                        editor.feedback = Some(Err(tr(
+                let result = result.map(|_| success.to_owned()).map_err(|error| {
+                    if serial {
+                        draft::serial::test_failure(
+                            &error,
                             zh,
-                            "无法刷新主机指纹，请重新打开连接配置。",
-                            "Could not refresh the host fingerprint. Reopen the connection settings.",
-                        ).into()));
+                            view.store.preferences["maskConnectionAddresses"] == true,
+                        )
+                    } else {
+                        diagnostics::test_failure(&error, zh, svn)
                     }
-                    if editor.cooldown {
-                        Self::reset_test_cooldown(editor.focus.clone(), cx);
-                    }
-                    cx.notify();
-                }
+                });
+                view.finish_editor_test(revision, result, cx);
             });
         })
         .detach();
+        cx.notify();
+    }
+
+    pub(crate) fn editor_test_finishing(&self, test_id: &str) -> bool {
+        self.editor.as_ref().is_some_and(|editor| {
+            editor.test_id.as_deref() == Some(test_id) && editor.pending_test_result.is_some()
+        })
+    }
+
+    pub(crate) fn finish_pending_editor_test(&mut self, cx: &mut Context<Self>) {
+        if let Some((revision, result)) = self
+            .editor
+            .as_mut()
+            .and_then(|e| e.pending_test_result.take())
+        {
+            self.finish_editor_test(revision, result, cx);
+        }
+    }
+
+    fn finish_editor_test(
+        &mut self,
+        revision: String,
+        result: Result<String, String>,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(editor) = self.editor.as_ref() else {
+            return;
+        };
+        if !editor.testing || editor.revision != revision {
+            return;
+        }
+        let test_id = editor.test_id.clone();
+        if test_id
+            .as_deref()
+            .is_some_and(|id| self.interactions.iter().any(|item| item.busy_for_test(id)))
+        {
+            self.editor.as_mut().unwrap().pending_test_result = Some((revision, result));
+            let id = test_id.expect("a busy test has an identifier");
+            let owner = self.editor_window.unwrap_or(self.main_window);
+            cx.spawn(async move |view, cx| {
+                cx.background_executor()
+                    .timer(Duration::from_secs(30))
+                    .await;
+                let _ = view.update(cx, |ws, cx| {
+                    if !ws.editor_test_finishing(&id) {
+                        return;
+                    }
+                    if let Some((_, result)) = ws
+                        .editor
+                        .as_mut()
+                        .and_then(|editor| editor.pending_test_result.as_mut())
+                    {
+                        *result = Err(tr(
+                            ws.zh,
+                            "连接确认未能及时完成，请重试。",
+                            "Connection confirmation did not complete in time. Please try again.",
+                        )
+                        .into());
+                    }
+                    let weak = cx.weak_entity();
+                    cx.defer(move |cx| {
+                        let _ = owner.update(cx, |_, w, cx| {
+                            let _ = weak.update(cx, |ws, cx| ws.end_test_interactions(&id, w, cx));
+                        });
+                    });
+                });
+            })
+            .detach();
+            return;
+        }
+        let editor = self.editor.as_mut().unwrap();
+        if !editor.finish_test(&revision, self.store.locked, result) {
+            return;
+        }
+        // The worker may save trust for an existing profile before authentication fails.
+        if !self.store.locked
+            && editor.editing_id().is_some()
+            && matches!(editor.form["type"].as_str(), Some("ssh" | "sftp"))
+            && editor.form["trustedHostFingerprint"]
+                .as_str()
+                .is_some_and(|pin| !pin.is_empty())
+            && self.store.reload().is_err()
+            && matches!(editor.feedback, Some(Ok(_)))
+        {
+            editor.feedback = Some(Err(tr(
+                self.zh,
+                "无法刷新主机指纹，请重新打开连接配置。",
+                "Could not refresh the host fingerprint. Reopen the connection settings.",
+            )
+            .into()));
+        }
+        if editor.cooldown {
+            Self::reset_test_cooldown(editor.focus.clone(), cx);
+        }
+        if let Some(test_id) = test_id {
+            let owner = self.editor_window.unwrap_or(self.main_window);
+            let weak = cx.weak_entity();
+            cx.defer(move |cx| {
+                let _ = owner.update(cx, |_, w, cx| {
+                    let _ = weak.update(cx, |ws, cx| {
+                        ws.end_test_interactions(&test_id, w, cx);
+                    });
+                });
+            });
+        }
         cx.notify();
     }
 

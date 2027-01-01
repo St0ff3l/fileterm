@@ -150,3 +150,15 @@ export function getActiveSshInteraction(state: SshInteractionQueueState): SshInt
   }
   return null
 }
+
+/** Drop only requests owned by a completed or closed connection test. */
+export function clearSshInteractionsForTab(state: SshInteractionQueueState, tabId: string): SshInteractionQueueState {
+  const flows = new Map<string, SshInteractionRequest[]>()
+  let changed = false
+  for (const [flowId, requests] of state.flows) {
+    const keep = requests.filter((request) => request.tabId !== tabId)
+    if (keep.length !== requests.length) changed = true
+    if (keep.length) flows.set(flowId, keep)
+  }
+  return changed ? normalizeQueue(flows, state.readyFlowIds, state.activeRequestId) : state
+}

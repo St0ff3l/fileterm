@@ -58,7 +58,7 @@ test('successful tests survive fingerprint writeback but never a changed destina
 })
 
 // Execute the production hooks with deterministic state and IPC boundaries.
-function hookHarness(file, dependencies) {
+function hookHarness(file, dependencies, timers = { setTimeout, clearTimeout }) {
   const state = []
   let cursor = 0
   let effects = []
@@ -96,8 +96,8 @@ function hookHarness(file, dependencies) {
     {
       exports,
       console,
-      setTimeout,
-      clearTimeout,
+      setTimeout: timers.setTimeout,
+      clearTimeout: timers.clearTimeout,
       Error,
       require(name) {
         if (name === 'react') return react
@@ -155,8 +155,12 @@ async function interactionFixture({
     }
   }
   await render('useSshInteractions', options).waitForSshInteractionListener()
-  listener(prompt)
+  const tabId = prompt.tabId.startsWith('connection-test-')
+    ? render('useSshInteractions', options).beginConnectionTest()
+    : prompt.tabId
+  listener({ ...prompt, tabId })
   return {
+    tabId,
     hook: render('useSshInteractions', options),
     canceledTabs,
     responses,
@@ -411,7 +415,7 @@ test('existing connection: newly accepted key replaces the stale form key on upd
 test('only a resolved credential cancellation reports the originating tab', async () => {
   const fixture = await interactionFixture({ prompt: credentialsPrompt })
   await fixture.hook.cancelCredentials()
-  assert.deepEqual(fixture.canceledTabs, [credentialsPrompt.tabId])
+  assert.deepEqual(fixture.canceledTabs, [fixture.tabId])
   const failed = await interactionFixture({ prompt: credentialsPrompt, failure: 'IPC failed' })
   await failed.hook.cancelCredentials()
   assert.deepEqual(failed.canceledTabs, [])
@@ -421,7 +425,7 @@ for (const action of ['acceptHostOnce', 'rejectHost']) {
   test(action + ' does not save trust', async () => {
     const fixture = await interactionFixture()
     await fixture.hook[action]()
-    assert.deepEqual(fixture.canceledTabs, action === 'rejectHost' ? [request.tabId] : [])
+    assert.deepEqual(fixture.canceledTabs, action === 'rejectHost' ? [fixture.tabId] : [])
     assert.equal(fixture.acceptedCount, 0)
     assert.equal((await saveForm(fixture.form)).trustedHostFingerprint, '')
   })
@@ -622,4 +626,244 @@ test('template dispatch keeps a focused split leaf out of SSH broadcasts', async
   await hook.executeCommandTemplate('template', [], {}, 'all-ssh', [])
   assert.deepEqual(sent.splice(0), [['root', 'rev-root']])
   assert.equal(failures.length, 1)
+})
+
+test('connection test challenges belong only to the active test, including Web overlays', async () => {
+  const render = hookHarness('use-ssh-interactions', { './ssh-interaction-queue': queue })
+  let listener
+  const accepted = []
+  const options = {
+    isMainWorkspaceWindow: true,
+    isConnectionFormOpen: false,
+    desktopApi: {
+      onSshInteraction: async (callback) => {
+        listener = callback
+        return () => {}
+      },
+      showCurrentWindow: async () => {},
+      resolveSshInteraction: async () => {}
+    }
+  }
+  const current = () => render('useSshInteractions', options)
+  await current().waitForSshInteractionListener()
+  const old = current().beginConnectionTest(() => accepted.push('old'))
+  await current().endConnectionTest(old)
+  const active = current().beginConnectionTest(() => accepted.push('overlay'))
+  listener({ ...request, tabId: old })
+  assert.equal(current().request, null)
+  listener({ ...request, tabId: active })
+  assert.equal(current().request.tabId, active)
+  await current().acceptHostAndSave()
+  assert.deepEqual(accepted, ['overlay'])
+  await current().endConnectionTest(active)
+  listener({ ...request, requestId: 'late', tabId: active })
+  assert.equal(current().request, null)
+})
+
+test('a test completion waits for an accepted host decision before releasing its owner', async () => {
+  const render = hookHarness('use-ssh-interactions', { './ssh-interaction-queue': queue })
+  let listener, release
+  const accepted = []
+  const gate = new Promise((resolve) => {
+    release = resolve
+  })
+  const options = {
+    isMainWorkspaceWindow: true,
+    desktopApi: {
+      onSshInteraction: async (callback) => {
+        listener = callback
+        return () => {}
+      },
+      showCurrentWindow: async () => {},
+      resolveSshInteraction: async () => gate
+    }
+  }
+  const current = () => render('useSshInteractions', options)
+  await current().waitForSshInteractionListener()
+  const id = current().beginConnectionTest(() => accepted.push('owner'))
+  listener({ ...request, tabId: id })
+  const resolving = current().acceptHostAndSave()
+  let ended = false
+  const ending = current()
+    .endConnectionTest(id)
+    .then(() => {
+      ended = true
+    })
+  await Promise.resolve()
+  assert.equal(ended, false)
+  release()
+  await resolving
+  await ending
+  assert.deepEqual(accepted, ['owner'])
+  assert.equal(ended, true)
+  assert.equal(current().request, null)
+})
+
+test('closing the owner discards its queued request and any late trust acknowledgement', async () => {
+  const render = hookHarness('use-ssh-interactions', { './ssh-interaction-queue': queue })
+  let listener, release
+  const accepted = []
+  const gate = new Promise((resolve) => {
+    release = resolve
+  })
+  const options = {
+    isMainWorkspaceWindow: true,
+    desktopApi: {
+      onSshInteraction: async (callback) => {
+        listener = callback
+        return () => {}
+      },
+      showCurrentWindow: async () => {},
+      resolveSshInteraction: async () => gate
+    }
+  }
+  const current = () => render('useSshInteractions', options)
+  await current().waitForSshInteractionListener()
+  const id = current().beginConnectionTest(() => accepted.push('closed'))
+  listener({ ...request, tabId: id })
+  const resolving = current().acceptHostAndSave()
+  const ending = current().endConnectionTest(id)
+  current().cancelConnectionTest(id)
+  assert.equal(await ending, false)
+  assert.equal(current().request, null)
+  release()
+  await resolving
+  assert.deepEqual(accepted, [])
+})
+
+test('ending one concurrent test preserves the other test and normal session queue', async () => {
+  const render = hookHarness('use-ssh-interactions', { './ssh-interaction-queue': queue })
+  let listener
+  const options = {
+    isMainWorkspaceWindow: true,
+    desktopApi: {
+      onSshInteraction: async (callback) => {
+        listener = callback
+        return () => {}
+      },
+      showCurrentWindow: async () => {}
+    }
+  }
+  const current = () => render('useSshInteractions', options)
+  await current().waitForSshInteractionListener()
+  const first = current().beginConnectionTest()
+  const second = current().beginConnectionTest()
+  listener({ ...credentialsPrompt, requestId: 'first', flowId: 'flow-first', tabId: first })
+  listener({ ...credentialsPrompt, requestId: 'second', flowId: 'flow-second', tabId: second })
+  listener({ ...credentialsPrompt, requestId: 'session', flowId: 'flow-session', tabId: 'session-tab' })
+  await current().endConnectionTest(first)
+  assert.equal(current().request.requestId, 'second')
+  current().cancelConnectionTest(second)
+  assert.equal(current().request.requestId, 'session')
+})
+
+test('a stuck host acknowledgement cannot keep a completed test busy indefinitely', async () => {
+  let expire
+  const timers = {
+    setTimeout(callback, delay) {
+      assert.equal(delay, 30_000)
+      expire = callback
+      return 1
+    },
+    clearTimeout() {}
+  }
+  const render = hookHarness('use-ssh-interactions', { './ssh-interaction-queue': queue }, timers)
+  let listener, release
+  const accepted = []
+  const gate = new Promise((resolve) => {
+    release = resolve
+  })
+  const options = {
+    isMainWorkspaceWindow: true,
+    desktopApi: {
+      onSshInteraction: async (callback) => {
+        listener = callback
+        return () => {}
+      },
+      showCurrentWindow: async () => {},
+      resolveSshInteraction: async () => gate
+    }
+  }
+  const current = () => render('useSshInteractions', options)
+  await current().waitForSshInteractionListener()
+  const id = current().beginConnectionTest(() => accepted.push('expired'))
+  listener({ ...request, tabId: id })
+  const resolving = current().acceptHostAndSave()
+  const ending = current().endConnectionTest(id)
+  expire()
+  assert.equal(await ending, false)
+  assert.equal(current().request, null)
+  release()
+  await resolving
+  assert.deepEqual(accepted, [])
+})
+
+test('desktop connection test forwards its owner and remains busy until ownership cleanup', async () => {
+  const calls = [],
+    busy = []
+  let release
+  const gate = new Promise((resolve) => {
+    release = resolve
+  })
+  const render = hookHarness('use-app-data-operations', {
+    '../app/app-utils': {},
+    '../features/common/session-send-targets': {},
+    './use-workspace-data-ops': { useWorkspaceDataOps: () => ({}) }
+  })
+  const hook = render('useAppDataOperations', {
+    form: draft,
+    editingProfileId: 'profile',
+    isBusy: false,
+    setIsBusy: (value) => busy.push(value),
+    setFormError: () => {},
+    waitForSshInteractionListener: async () => {},
+    beginConnectionTest: () => 'connection-test-fixture',
+    endConnectionTest: async (id) => {
+      calls.push(['end', id])
+      await gate
+      return true
+    },
+    desktopApi: {
+      testConnection: async (_form, profile, id) => {
+        calls.push(['test', profile, id])
+      }
+    }
+  })
+  const running = hook.handleTestConnection()
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.deepEqual(calls, [
+    ['test', 'profile', 'connection-test-fixture'],
+    ['end', 'connection-test-fixture']
+  ])
+  assert.deepEqual(busy, [true])
+  assert.equal(await hook.handleTestConnection(), false)
+  release()
+  assert.equal(await running, true)
+  assert.deepEqual(busy, [true, false])
+})
+
+test('desktop connection test reports an unconfirmed response as failure', async () => {
+  const errors = [],
+    busy = []
+  const render = hookHarness('use-app-data-operations', {
+    '../app/app-utils': {},
+    '../features/common/session-send-targets': {},
+    './use-workspace-data-ops': { useWorkspaceDataOps: () => ({}) },
+    '../i18n': { t: { connectionTestConfirmationTimeout: 'confirmation timed out' } }
+  })
+  const hook = render('useAppDataOperations', {
+    form: draft,
+    editingProfileId: null,
+    isBusy: false,
+    setIsBusy: (value) => busy.push(value),
+    setFormError: (value) => errors.push(value),
+    formatError: (_scope, error) => error.message,
+    waitForSshInteractionListener: async () => {},
+    beginConnectionTest: () => 'connection-test-fixture',
+    endConnectionTest: async () => false,
+    desktopApi: { testConnection: async () => {} }
+  })
+  assert.equal(await hook.handleTestConnection(), false)
+  assert.equal(errors.at(-1), 'confirmation timed out')
+  assert.deepEqual(busy, [true, false])
 })

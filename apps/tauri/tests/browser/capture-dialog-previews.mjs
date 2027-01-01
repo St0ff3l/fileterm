@@ -202,6 +202,7 @@ const captureTargets = {
     inventory.filter((id) => id.startsWith('profile-') || id.startsWith('auth-')).map((id) => [id, '.ssh-modal'])
   ),
   'connection-test-error': '.ssh-modal',
+  'connection-confirmation-timeout': '.ssh-modal',
   'connection-network': '.ssh-modal',
   'connection-import': '.connection-manager-modal',
   'connection-import-overwrite': '.connection-manager-modal',

@@ -42,11 +42,13 @@ fn profile<'a>(ws: &'a Workspace, id: &str) -> &'a Value {
 fn accept(ws: &mut Workspace, id: &str, kind: &str) {
     let e = ws.editor.as_mut().unwrap();
     e.testing = true;
+    e.test_id = Some("connection-test-1".into());
     e.accept_test_fingerprint(&json!({
         "kind":"host-verification","protocol":kind, "tabId":"connection-test-1",
         "profileId":id,"host":e.form["host"], "port":e.form["port"], "fingerprint":"second",
     }));
     e.testing = false;
+    e.test_id = None;
     assert_eq!(pin(ws), Some("second"));
 }
 

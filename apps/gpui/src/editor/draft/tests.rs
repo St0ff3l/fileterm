@@ -153,12 +153,14 @@ fn test_trust_checks_the_effective_port_without_accepting_another_endpoint(
                 });
                 assert_eq!(e.payload(false).unwrap()["port"], port);
                 e.testing = true;
+                e.test_id = Some("connection-test-7".into());
                 e.accept_test_fingerprint(&request);
                 assert!(e.form[field].is_null());
                 request["port"] = port.into();
                 e.accept_test_fingerprint(&request);
                 assert_eq!(e.form[field], "fixture-pin");
                 e.testing = false;
+                e.test_id = None;
                 e.change("port", port.into());
                 e.change("host", "::1".into());
                 assert_eq!(e.form[field], "fixture-pin");

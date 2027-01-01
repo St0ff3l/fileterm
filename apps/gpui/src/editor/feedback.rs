@@ -249,6 +249,10 @@ pub(crate) fn capture(
     for (name, result) in [
         ("connection-saved", Ok("连接已保存".into())),
         (
+            "connection-confirmation-timeout",
+            Err("连接确认未能及时完成，请重试。".into()),
+        ),
+        (
             "connection-test-error",
             Err(super::diagnostics::test_failure(
                 "command error: SSH hop 1 (Production): SSH connect failed: Connection refused",

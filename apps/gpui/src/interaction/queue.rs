@@ -26,7 +26,10 @@ impl Workspace {
         }
         if text(payload, "tabId").starts_with("connection-test-") {
             // A late test challenge must not become a workspace login after the form closes.
-            self.editor.as_ref()?;
+            let editor = self.editor.as_ref()?;
+            if editor.test_id.as_deref() != Some(text(payload, "tabId")) {
+                return None;
+            }
             return Some(self.editor_window.unwrap_or(self.main_window));
         }
         Some(self.main_window)
@@ -64,6 +67,15 @@ impl Workspace {
         self.remove_interactions(|i| flow_id(i) == flow, window, cx);
     }
 
+    pub(crate) fn end_test_interactions(
+        &mut self,
+        test_id: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.remove_interactions(|item| item.belongs_to_test(test_id), window, cx);
+    }
+
     pub(super) fn remove_interactions(
         &mut self,
         remove: impl Fn(&Interaction) -> bool,
@@ -75,7 +87,11 @@ impl Workspace {
             .active_prompt(owner)
             .filter(|i| remove(i))
             .map(|i| (flow_id(i).to_owned(), i.previous.clone()));
+        let before = self.interactions.len();
         self.interactions.retain(|i| i.owner != owner || !remove(i));
+        if self.interactions.len() != before {
+            self.finish_pending_editor_test(cx);
+        }
         let Some((flow, previous)) = active else {
             return;
         };
@@ -380,6 +396,9 @@ fn detached_editor_and_main_keep_independent_jump_challenges(cx: &mut gpui_kit::
     cx.run_until_parked();
     cx.update(|w, cx| {
         let child = view.read(cx).editor_window.unwrap();
+        view.update(cx, |ws, _| {
+            ws.editor.as_mut().unwrap().test_id = Some("connection-test-a".into())
+        });
         let main = w.window_handle();
         let prompt = |id: &str, flow: &str, tab: &str| {
             json!({
@@ -450,6 +469,28 @@ fn detached_editor_and_main_keep_independent_jump_challenges(cx: &mut gpui_kit::
             ws.end_interaction_flow("login", w, cx);
             assert!(ws.interactions.is_empty());
             assert!(ws.can_navigate());
+        });
+    });
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[gpui_kit::test]
+fn reopened_editor_does_not_receive_a_previous_test_challenge(cx: &mut gpui_kit::TestAppContext) {
+    use serde_json::json;
+    let (view, cx, root) = crate::visual::open_workspace(cx);
+    cx.update(|w, cx| {
+        view.update(cx, |ws, cx| {
+            ws.edit_profile(None, false, w, cx);
+            ws.close_editor(w, cx);
+            ws.edit_profile(None, false, w, cx);
+            let late =
+                json!({"requestId":"old", "tabId":"connection-test-old", "kind":"credentials"});
+            assert_eq!(ws.interaction_owner(&late), None);
+            ws.editor.as_mut().unwrap().test_id = Some("connection-test-new".into());
+            assert_eq!(ws.interaction_owner(&late), None);
+            let current =
+                json!({"requestId":"new", "tabId":"connection-test-new", "kind":"credentials"});
+            assert_eq!(ws.interaction_owner(&current), Some(w.window_handle()));
         });
     });
     std::fs::remove_dir_all(root).unwrap();

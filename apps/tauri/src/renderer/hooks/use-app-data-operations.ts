@@ -34,6 +34,8 @@ export type AppDataOperationsOptions = {
   formatError: ErrorFormatter
   onError: ErrorReporter
   waitForSshInteractionListener(): Promise<void>
+  beginConnectionTest(): string
+  endConnectionTest(testId: string): Promise<boolean>
   activePaneTab: WorkspaceTab | null
   sessions: WorkspaceSnapshot['sessions']
   sessionSendTargets: SessionSendTarget[]
@@ -64,6 +66,8 @@ export function useAppDataOperations({
   formatError,
   onError,
   waitForSshInteractionListener,
+  beginConnectionTest,
+  endConnectionTest,
   activePaneTab,
   sessions,
   sessionSendTargets
@@ -220,19 +224,25 @@ export function useAppDataOperations({
       return false
     }
 
+    let testId: string | undefined
     try {
       profileTestInFlightRef.current = true
       setIsBusy(true)
       // Wait until the standalone form has registered its SSH interaction
       // listener so a first-time host-key prompt cannot be emitted into void.
       await waitForSshInteractionListener()
-      await desktopApi.testConnection(payload, omitSaved ? undefined : (editingProfileId ?? undefined))
+      testId = beginConnectionTest()
+      await desktopApi.testConnection(payload, omitSaved ? undefined : (editingProfileId ?? undefined), testId)
+      const confirmed = await endConnectionTest(testId)
+      testId = undefined
+      if (!confirmed) throw new Error(t.connectionTestConfirmationTimeout)
       setFormError(null)
       return true
     } catch (error) {
       reportFormError(setFormError, formatError, '测试连接', error)
       return false
     } finally {
+      if (testId) await endConnectionTest(testId)
       profileTestInFlightRef.current = false
       setIsBusy(false)
     }

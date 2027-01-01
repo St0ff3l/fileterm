@@ -40462,5 +40462,85 @@
       "width": 1280,
       "height": 820
     }
+  },
+  {
+    "id": "connection-confirmation-timeout",
+    "title": "连接 · 测试确认超时",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "connection-confirmation-timeout",
+    "title": "连接 · 测试确认超时",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "connection-confirmation-timeout",
+    "title": "连接 · 测试确认超时",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
+  },
+  {
+    "id": "connection-confirmation-timeout",
+    "title": "连接 · 测试确认超时",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".ssh-modal",
+    "x": 0,
+    "y": 0,
+    "width": 860,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "14px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 860,
+      "height": 680
+    }
   }
 ]

@@ -627,7 +627,8 @@ function renderContent(id, theme) {
       'connection-svn',
       'connection-svn-edit',
       'connection-saved',
-      'connection-test-error'
+      'connection-test-error',
+      'connection-confirmation-timeout'
     ].includes(id)
   ) {
     const svn = id.startsWith('connection-svn')
@@ -635,13 +636,15 @@ function renderContent(id, theme) {
     return (
       <ConnectionModal
         errorMessage={
-          id === 'connection-test-error'
-            ? formatAppError(
-                '测试连接',
-                'command error: SSH hop 1 (Production): SSH connect failed: Connection refused',
-                'zhCN'
-              )
-            : null
+          id === 'connection-confirmation-timeout'
+            ? formatAppError('测试连接', new Error('连接确认未能及时完成，请重试。'), 'zhCN')
+            : id === 'connection-test-error'
+              ? formatAppError(
+                  '测试连接',
+                  'command error: SSH hop 1 (Production): SSH connect failed: Connection refused',
+                  'zhCN'
+                )
+              : null
         }
         groupOptions={svn ? [t.defaultGroup] : ['Production', 'Staging']}
         connectionDefaults={{}}
@@ -651,7 +654,11 @@ function renderContent(id, theme) {
         hasSavedPassword={editing}
         editingProfileId={editing ? svnProfile.id : null}
         standalone={
-          svn || id === 'connection-standalone' || id === 'connection-test-error' || id === 'connection-saved'
+          svn ||
+          id === 'connection-standalone' ||
+          id === 'connection-test-error' ||
+          id === 'connection-confirmation-timeout' ||
+          id === 'connection-saved'
         }
         form={
           svn
@@ -1226,7 +1233,8 @@ window.renderPreview = (id, mode, shape) => {
     id.startsWith('connection-import') ||
     id.startsWith('connection-svn') ||
     id === 'connection-saved' ||
-    id === 'connection-test-error'
+    id === 'connection-test-error' ||
+    id === 'connection-confirmation-timeout'
   ) {
     window.fileterm = { ...previewFileterm, platform: 'darwin' }
   }

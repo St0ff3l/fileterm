@@ -72,7 +72,7 @@ def viewport_for(case_id):
         return {"width": 1040, "height": 680}
     if case_id.startswith("auth-"):
         return {"width": 660 if case_id.endswith("-narrow") else 860, "height": 680}
-    if case_id.startswith("profile-") or case_id in {"connection-saved", "connection-test-error", "connection-svn", "connection-svn-edit"}:
+    if case_id.startswith("profile-") or case_id in {"connection-saved", "connection-test-error", "connection-confirmation-timeout", "connection-svn", "connection-svn-edit"}:
         return {"width": 860, "height": 680}
     if case_id.startswith(("home-", "tool-", "tasks-")):
         return {"width": 1280, "height": 820}
@@ -1564,7 +1564,7 @@ with sync_playwright() as playwright:
                     page.locator(".ssh-actions .primary-button").click()
                     page.mouse.move(0, 0)
                     page.locator(".connection-test-feedback").wait_for()
-                elif case_id == "connection-test-error":
+                elif case_id in {"connection-test-error", "connection-confirmation-timeout"}:
                     page.locator(".connection-error-bubble").wait_for()
                 elif case_id == "connection-network":
                     page.locator(".ssh-modal-nav button").filter(has_text="网络与代理").click()

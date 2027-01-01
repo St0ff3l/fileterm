@@ -3428,7 +3428,7 @@ export interface FileTermDesktopApi {
   setProfileFilePaneMode(profileId: string, mode: FilePaneMode): Promise<WorkspaceSnapshot>
   setProfileDefaultDirectory(profileId: string, pane: 'local' | 'remote', path: string): Promise<WorkspaceSnapshot>
   clearTrustedHostFingerprint(profileId: string): Promise<WorkspaceSnapshot>
-  testConnection(input: CreateProfileInput, profileId?: string): Promise<void>
+  testConnection(input: CreateProfileInput, profileId?: string, testId?: string): Promise<void>
   versionControl<T extends VersionControlRequest>(
     target: VersionControlTarget,
     kind: VersionControlKind | 'detect',

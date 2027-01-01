@@ -95,6 +95,19 @@ pub(crate) fn modal_error(p: crate::Palette, message: String) -> gpui_kit::State
 }
 
 impl Interaction {
+    pub(crate) fn belongs_to_test(&self, test_id: &str) -> bool {
+        text(&self.request, "tabId") == test_id
+    }
+
+    pub(crate) fn busy_for_test(&self, test_id: &str) -> bool {
+        self.busy && self.belongs_to_test(test_id)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn hold_response_for_test(&mut self) {
+        self.busy = true;
+    }
+
     pub(crate) fn lock(&self, w: &mut Window, cx: &mut App) {
         if self.request["kind"] == "credentials"
             && let Some((_, input)) = self.fields.last()
@@ -390,6 +403,11 @@ impl Workspace {
                 {
                     view.close_canceled_temporary_tab(tab, window, cx);
                 }
+                let finishing_test = view
+                    .interactions
+                    .iter()
+                    .find(|i| i.owner == window.window_handle())
+                    .is_some_and(|i| view.editor_test_finishing(text(&i.request, "tabId")));
                 let Some(item) = view
                     .interactions
                     .iter_mut()
@@ -409,6 +427,7 @@ impl Workspace {
                 }
                 if let Err(message) = result
                     && !stale_error(&message)
+                    && !finishing_test
                 {
                     item.busy = false;
                     item.error = Some(message);

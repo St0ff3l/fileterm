@@ -29,3 +29,11 @@
 双窗口测试模拟请求、流程结束与重新入队。[跳板、导入与目标机预览](../region-previews/index.html?client=compare&q=ssh-login)使用独立样例。真实取消后重连、编辑器关闭后的迟到事件、重复标识更新与后台请求超时仍待核验。
 
 第 32 批按 Tauri 的 connectionFormOpenRef 过滤规则修正迟到请求。测试窗口关闭且无内嵌表单时，跳过迟到的测试挑战和找不到归属的结束事件。双窗口回归确认原主会话仍能继续。关闭后迅速打开另一份表单时的事件归属仍待验证。
+
+## 第 112 批连接测试的表单归属
+
+连接测试发起前由当前表单生成一次性 ID，通过 [renderer bridge](../../../apps/tauri/src/bridge/shared-api.ts)、[Tauri IPC](../../../apps/tauri/src-tauri/src/commands/tauri_ipc/profiles_and_local.rs)、[Web RPC](../../../apps/tauri/src-tauri/src/web/rpc/profiles.rs) 或 [GPUI 编辑器](../../../apps/gpui/src/editor.rs)交给[共享服务](../../../crates/fileterm-runtime/src/commands/profile_commands.rs)，并用于挑战事件中的临时 tab ID。原调用不提供 ID 时仍由服务生成，新增输入在服务入口校验。测试事件只交给持有该 ID 的活动表单；完成、关闭或过期后清理对应请求，不影响其他会话和并发测试。
+
+此前 GPUI 在旧测试完成、编辑器关闭并重开后仍可能把迟到挑战交给新表单；Tauri 的 Web 连接浮层不属于内嵌表单标志，测试挑战可能被过滤，接受后也没有写回浮层自己的草稿。现在 Web 按测试 ID 接收，接受结果回写发起测试的浮层；测试及保存期间 Escape 不再关闭该浮层。确认回执与测试完成交错时，两端等待对应确认处理后再释放表单；回执卡住超过 30 秒则提示失败、释放并忽略迟到结果，丢弃或结束请求只清理相应测试。
+
+[GPUI 窗口测试](../../../apps/gpui/src/interaction/queue.rs)覆盖关闭重开及新测试中的旧事件，[回执测试](../../../apps/gpui/src/editor/tests.rs)覆盖测试先完成、确认后返回和旧挑战清理。[Tauri renderer 测试](../../../apps/tauri/tests/renderer/connection-host-trust.test.mjs)覆盖并发测试、回执先后及关闭后结果；[Web 浏览器回归](../../../apps/tauri/tests/browser/web-connection-test-ownership.mjs)操作真实浮层、确认、保存与重开。共享服务的本地合成 SSH 测试核对事件 ID，未使用真实账户。[确认超时双端图](../region-previews/index.html?client=compare&q=connection-confirmation-timeout)使用合成失败提示；[跳板认证双端图](../region-previews/index.html?client=compare&q=ssh-login-jump)展示对应弹窗外观。这些截图不能代替事件归属和三平台实机验证。

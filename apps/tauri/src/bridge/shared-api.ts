@@ -420,8 +420,8 @@ export function createSharedDesktopApi(
       invoke<WorkspaceSnapshot>('app_set_profile_default_directory', { profileId, pane, path }),
     clearTrustedHostFingerprint: (profileId: string) =>
       invoke<WorkspaceSnapshot>('app_clear_trusted_host_fingerprint', { profileId }),
-    testConnection: (input: CreateProfileInput, profileId?: string) =>
-      invoke<void>('app_test_connection', { input, profileId: profileId ?? null }),
+    testConnection: (input: CreateProfileInput, profileId?: string, testId?: string) =>
+      invoke<void>('app_test_connection', { input, profileId: profileId ?? null, ...(testId ? { testId } : {}) }),
     deleteProfile: (profileId: string) => invoke<WorkspaceSnapshot>('app_delete_profile', { profileId }),
     updateFolder: (folderId: string, updates: unknown) =>
       invoke<WorkspaceSnapshot>('app_update_folder', { folderId, updates }),
