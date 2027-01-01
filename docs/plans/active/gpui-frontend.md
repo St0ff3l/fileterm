@@ -1112,3 +1112,5 @@ Page::Transfers 提供两侧独立目录、来源选择、路径输入、筛选�
 第 46 批核对[桌面设置与重连队列](../../quality/gpui-parity/desktop-session.md#626-设置中的下拉菜单)，补充编辑器二级菜单到[路径清单](../../quality/gpui-parity/paths.md)。
 
 第 47 批核对[文件编辑器菜单与快捷键](../../quality/gpui-parity/file-editor.md)，偏移跳转和查找选项单列到[路径清单](../../quality/gpui-parity/paths.md)。
+
+第 48 批沿编辑器搜索菜单核对行列和字符偏移跳转，见[入口及验证范围](../../quality/gpui-parity/file-editor.md)。高级搜索和跨平台回归仍待查。

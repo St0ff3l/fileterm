@@ -1,6 +1,7 @@
 mod controls;
 mod conversion;
 mod languages;
+mod location;
 mod model;
 #[cfg(test)]
 mod regression;
@@ -37,6 +38,7 @@ pub(crate) struct Document {
     endings: Endings,
     crlf: bool,
     encoding: &'static str,
+    jump_row: Option<usize>,
     open_menu: Option<&'static str>,
     loading: bool,
     loaded: bool,
@@ -95,6 +97,7 @@ impl Workspace {
                     let input = cx.new(|cx| {
                         EditorState::new(w, cx)
                             .line_number(true)
+                            .tab_size(location::indentation(&contents))
                             .searchable(true)
                             .replaceable(true)
                             .language(language)
@@ -143,6 +146,7 @@ impl Workspace {
                         baseline,
                         crlf,
                         encoding,
+                        jump_row: None,
                         open_menu: None,
                         loading: false,
                         loaded: error.is_none(),

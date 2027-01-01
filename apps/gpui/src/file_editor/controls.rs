@@ -405,49 +405,195 @@ impl Document {
         cx.notify();
     }
 
+    fn preview_jump(
+        &mut self,
+        field: &Entity<InputState>,
+        zero: bool,
+        original: Point<Pixels>,
+        cx: &mut Context<Self>,
+    ) {
+        let value = field.read(cx).value();
+        self.jump_row = self.input.update(cx, |state, cx| {
+            let (row, _) = location::resolve(
+                state.text(),
+                self.crlf,
+                state.indent_tab_size().tab_size,
+                value.trim().strip_prefix(':').unwrap_or(&value),
+                zero,
+            )?;
+            let bounds = state.input_bounds();
+            let mut pos = original;
+            if let Some(rect) = state.row_bounds(row) {
+                pos.y = state.scroll_offset().y + bounds.center().y - rect.center().y;
+            } else if let Some(height) = state.line_height() {
+                pos.y = bounds.size.height / 2. - height * (row as f32 + 0.5);
+            }
+            pos.y = pos.y.min(px(0.));
+            state.set_scroll_offset(pos, cx);
+            Some(row)
+        });
+        cx.notify();
+    }
+
     fn go_to(&self, zh: bool, w: &mut Window, cx: &mut Context<Self>) {
+        const ZERO: &str = "gotoLine.useZeroBasedOffset";
+        let Some(app) = self.owner.upgrade().map(|ws| ws.read(cx).store.app.clone()) else {
+            return;
+        };
+        let zero = Rc::new(Cell::new(
+            commands::app_get_ui_state_item(app.clone(), ZERO.into())
+                .ok()
+                .flatten()
+                .as_deref()
+                == Some("true"),
+        ));
         let title = tr(zh, "跳转到行", "Go to Line");
-        let lines = self.counts(cx).0;
-        let current = self.cursor(cx).0;
-        let entry = cx.new(|cx| InputState::new(w, cx).default_value(current.to_string()));
-        let owner = cx.weak_entity();
+        let entry = cx.new(|cx| InputState::new(w, cx).default_value(":"));
         let field = entry.clone();
-        w.open_alert_dialog(cx, move |dialog, w, cx| {
-            let entry = field.clone();
+        let owner = cx.weak_entity();
+        let input = self.input.clone();
+        let crlf = self.crlf;
+        let original = input.read(cx).scroll_offset();
+        let preview = input.clone();
+        let basis = zero.clone();
+        cx.subscribe_in(&entry, w, move |doc, field, event: &InputEvent, w, cx| {
+            if matches!(event, InputEvent::Change) {
+                doc.preview_jump(field, basis.get(), original, cx);
+                w.refresh();
+            }
+        })
+        .detach();
+        w.open_dialog(cx, move |dialog, w, cx| {
+            let p = *cx.global::<Palette>();
+            let value = field.read(cx).value();
+            let query = value.trim().strip_prefix(':').unwrap_or(&value);
+            let state = input.read(cx);
+            let target = location::resolve(
+                state.text(),
+                crlf,
+                state.indent_tab_size().tab_size,
+                query,
+                zero.get(),
+            );
+            let hint = location::hint(
+                state.text(),
+                crlf,
+                state.indent_tab_size().tab_size,
+                query,
+                zero.get(),
+                target,
+            );
             let owner = owner.clone();
-            let valid = location(&entry.read(cx).value(), lines).is_some();
-            crate::ui::confirm::action(
-                dialog,
-                cx,
-                title,
-                Some(format!(
-                    "{} 1–{lines}  ({})",
-                    tr(zh, "行", "Line"),
-                    tr(zh, "行:列", "line:column")
-                )),
-            )
-            .child(crate::ui::form_input(&entry, *cx.global::<Palette>(), w, cx).aria_label(title))
-            .when(!valid, |d| {
-                d.child(div().text_color(cx.global::<Palette>().danger).child(tr(
-                    zh,
-                    "行号超出范围",
-                    "Line number out of range",
-                )))
-            })
-            .ok_text(title)
-            .cancel_text(tr(zh, "取消", "Cancel"))
-            .on_ok(move |_, w, cx| {
-                let Some((row, col)) = location(&entry.read(cx).value(), lines) else {
-                    return false;
-                };
-                let _ = owner.update(cx, |doc, cx| doc.jump(row, col, w, cx));
-                true
-            })
+            let clicked = owner.clone();
+            let zero = zero.clone();
+            let app = app.clone();
+            let preview = preview.clone();
+            let focus = field.clone();
+            let toggle_owner = owner.clone();
+            let closing = owner.clone();
+            let color = |dark, light| rgb(if p.dark { dark } else { light });
+            dialog
+                .margin_top(unit(42.))
+                .min_h_0()
+                .width(unit(600.).min(w.viewport_size().width - unit(24.)))
+                .overlay(false)
+                .close_button(false)
+                .p(unit(6.))
+                .gap(unit(6.))
+                .bg(color(0x252526, 0xf0f0f0))
+                .rounded_none()
+                .border_0()
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .h(unit(26.))
+                        .bg(color(0x3c3c3c, 0xffffff))
+                        .border_1()
+                        .border_color(color(0x007fd4, 0x0087e1))
+                        .child(
+                            gpui_kit::component::input::Input::new(&field)
+                                .appearance(false)
+                                .bordered(false)
+                                .aria_label(title)
+                                .flex_1()
+                                .h_full(),
+                        )
+                        .when(query.starts_with(':'), |d| {
+                            d.child(
+                                p.action_button("editor-zero-based")
+                                    .ghost()
+                                    .label("[0]")
+                                    .tooltip("Toggle Zero-Based Offset")
+                                    .h(unit(22.))
+                                    .when(zero.get(), |b| b.bg(p.highlight.opacity(0.25)))
+                                    .on_click(move |_, w, cx| {
+                                        let next = !zero.get();
+                                        zero.set(next);
+                                        if let Err(e) = commands::app_set_ui_state_item(
+                                            app.clone(),
+                                            ZERO.into(),
+                                            next.to_string(),
+                                        ) {
+                                            eprintln!("Unable to save offset preference: {e}");
+                                        }
+                                        let _ = toggle_owner.update(cx, |doc, cx| {
+                                            doc.preview_jump(&focus, next, original, cx)
+                                        });
+                                        focus.update(cx, |s, cx| s.focus(w, cx));
+                                        w.refresh();
+                                    }),
+                            )
+                        }),
+                )
+                .child(
+                    div()
+                        .id("editor-goto-target")
+                        .mt(unit(6.))
+                        .h(unit(22.))
+                        .flex()
+                        .items_center()
+                        .pl(unit(11.))
+                        .rounded(unit(3.))
+                        .bg(color(0x04395e, 0x0060c0))
+                        .text_color(rgb(0xffffff))
+                        .text_size(unit(13.))
+                        .overflow_hidden()
+                        .whitespace_nowrap()
+                        .child(hint)
+                        .when_some(target, |d, (row, col)| {
+                            d.cursor_pointer().on_click(move |_, w, cx| {
+                                w.close_dialog(cx);
+                                let _ = clicked.update(cx, |doc, cx| {
+                                    doc.jump_row = None;
+                                    doc.jump(row, col, w, cx);
+                                    cx.notify();
+                                });
+                            })
+                        }),
+                )
+                .on_close(move |_, _, cx| {
+                    let _ = closing.update(cx, |doc, cx| {
+                        doc.jump_row = None;
+                        cx.notify();
+                    });
+                })
+                .on_cancel(move |_, _, cx| {
+                    preview.update(cx, |input, cx| input.set_scroll_offset(original, cx));
+                    true
+                })
+                .on_ok(move |_, w, cx| {
+                    let Some((row, col)) = target else {
+                        return false;
+                    };
+                    let _ = owner.update(cx, |doc, cx| doc.jump(row, col, w, cx));
+                    true
+                })
         });
         w.defer(cx, move |w, cx| {
             entry.update(cx, |s, cx| {
                 s.focus(w, cx);
-                s.select_all(w, cx);
+                s.set_selected_range(1..1, cx);
             })
         });
     }
@@ -630,23 +776,11 @@ impl Document {
     }
 }
 
-fn location(s: &str, lines: usize) -> Option<(usize, usize)> {
-    let (line, col) = s.trim().split_once(':').unwrap_or((s, "1"));
-    let row = line.trim().parse::<usize>().ok()?.checked_sub(1)?;
-    let column = col.trim().parse::<usize>().ok()?.checked_sub(1)?;
-    (row < lines).then_some((row, column))
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{ENCODINGS, encoding_label, location};
+    use super::{ENCODINGS, encoding_label};
     #[test]
-    fn go_to_validation_and_encoding_families() {
-        assert_eq!(location(" 2:3 ", 2), Some((1, 2)));
-        assert_eq!(location("1", 1), Some((0, 0)));
-        for value in ["", "0", "3", "2:0", "1:1:2", "-1", "1:"] {
-            assert_eq!(location(value, 2), None);
-        }
+    fn encoding_families() {
         assert_eq!(encoding_label("gbk", true), "简体中文 (GBK)");
         assert_eq!(
             encoding_label("utf-8-bom", false),

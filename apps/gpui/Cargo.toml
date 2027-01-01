@@ -5,6 +5,7 @@ publish = false
 
 [dependencies]
 similar = "2.7"
+unicode-segmentation = "1.14"
 fileterm-core = { path = "../../crates/fileterm-core" }
 chrono = "0.4.46"
 gpui-kit = "1.2.0"

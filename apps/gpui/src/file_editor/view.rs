@@ -289,6 +289,21 @@ impl Render for Document {
                                     .line_height(text(20.))
                                     .h(relative(1.)),
                             )
+                            .when_some(self.jump_row, |d, row| {
+                                let input = self.input.clone();
+                                d.child(
+                                    canvas(
+                                        |_, _, _| (),
+                                        move |_, _, w, cx| {
+                                            if let Some(rect) = input.read(cx).row_bounds(row) {
+                                                w.paint_quad(fill(rect, p.text.opacity(0.06)));
+                                            }
+                                        },
+                                    )
+                                    .absolute()
+                                    .inset_0(),
+                                )
+                            })
                             .when(self.whitespace, |d| {
                                 d.child(marker(self.input.clone(), self.crlf, p))
                             }),

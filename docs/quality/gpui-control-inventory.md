@@ -12,9 +12,9 @@
 
 ## 按等级统计
 
-- 违规 0 处
-- 复核 1187 处
-- 正常 1892 处
+- 违规 1 处
+- 复核 1190 处
+- 正常 1895 处
 
 ## 按模块统计
 
@@ -25,7 +25,7 @@
 | close       |        2 |        0 |          0 |        0 |
 | commands    |       17 |        4 |          0 |       95 |
 | editor      |       37 |        4 |          0 |      302 |
-| file_editor |        7 |        3 |          0 |       33 |
+| file_editor |        7 |        4 |          0 |       39 |
 | form_window |        4 |        0 |          0 |       10 |
 | interaction |        5 |        0 |          0 |       48 |
 | library     |       41 |        0 |          0 |      229 |
@@ -43,7 +43,7 @@
 | ui          |        3 |        1 |         15 |       39 |
 | updates     |        1 |        0 |          0 |        6 |
 | visual      |        0 |        0 |          0 |        7 |
-| 总计        |      413 |       53 |         15 |     2598 |
+| 总计        |      413 |       54 |         15 |     2604 |
 
 ## 按符号统计
 
@@ -55,7 +55,7 @@
 | `Editor::new`            |        0 |        1 |          0 |        0 |
 | `FileField::filter`      |        1 |        0 |          0 |        0 |
 | `FileField::path`        |        1 |        0 |          0 |        0 |
-| `Input::new`             |        0 |        8 |          2 |        0 |
+| `Input::new`             |        0 |        9 |          2 |        0 |
 | `Menu::new`              |        0 |        6 |          0 |        0 |
 | `Popover::new`           |        0 |       12 |          0 |        0 |
 | `Radio::new`             |        0 |        2 |          1 |        0 |
@@ -66,25 +66,26 @@
 | `Textarea::new`          |        0 |        4 |          1 |        0 |
 | `Toggle`                 |        6 |        0 |          0 |        0 |
 | `Tree::new`              |        0 |        5 |          0 |        0 |
-| `action_button`          |      139 |        0 |          2 |        0 |
-| `close_button`           |       16 |        0 |          2 |        0 |
-| `confirm::action`        |       33 |        0 |          0 |        0 |
+| `action_button`          |      140 |        0 |          2 |        0 |
+| `close_button`           |       17 |        0 |          2 |        0 |
+| `confirm::action`        |       32 |        0 |          0 |        0 |
 | `confirm::dialog_button` |        9 |        0 |          0 |        0 |
-| `form_input`             |       30 |        0 |          1 |        0 |
-| `gap`                    |        0 |        0 |          0 |      651 |
+| `form_input`             |       29 |        0 |          1 |        0 |
+| `gap`                    |        0 |        0 |          0 |      652 |
 | `icon_button`            |       51 |        0 |          1 |        0 |
 | `menu_item`              |        4 |        0 |          0 |        0 |
-| `p`                      |        0 |        0 |          0 |       73 |
+| `p`                      |        0 |        0 |          0 |       74 |
 | `panel_button`           |       11 |        0 |          0 |        0 |
 | `pb`                     |        0 |        0 |          0 |       63 |
-| `pl`                     |        0 |        0 |          0 |       53 |
+| `pl`                     |        0 |        0 |          0 |       54 |
 | `pr`                     |        0 |        0 |          0 |       47 |
 | `pt`                     |        0 |        0 |          0 |       80 |
 | `px`                     |        0 |        0 |          0 |      323 |
 | `py`                     |        0 |        0 |          0 |      157 |
-| `rgb`                    |        0 |        0 |          0 |       19 |
+| `rgb`                    |        0 |        0 |          0 |       20 |
 | `rgba`                   |        0 |        0 |          0 |        9 |
-| `rounded`                |        0 |        0 |          0 |      249 |
+| `rounded`                |        0 |        0 |          0 |      250 |
 | `select`                 |       58 |        0 |          0 |        0 |
 | `select::form_field`     |        5 |        0 |          0 |        0 |
 | `text`                   |        0 |        0 |          0 |      874 |
+| `text_size`              |        0 |        0 |          0 |        1 |

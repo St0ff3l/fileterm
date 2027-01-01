@@ -21,6 +21,38 @@ fn child(
 }
 
 #[gpui_kit::test]
+fn jump_previews_without_moving_then_accepts(cx: &mut gpui_kit::TestAppContext) {
+    let (ws, cx, root) = open_workspace(cx);
+    cx.update(|w, cx| {
+        ws.update(cx, |ws, cx| {
+            ws.open_file_editor(None, "file.txt".into(), Ok("one\ntwo\nthree".into()), w, cx)
+        })
+    });
+    cx.run_until_parked();
+    for key in ["escape", "enter"] {
+        child(&ws, cx, |_, w, cx| w.press("ctrl-g", cx));
+        cx.run_until_parked();
+        child(&ws, cx, |_, w, cx| w.input("3:2", cx));
+        cx.run_until_parked();
+        child(&ws, cx, |doc, w, cx| {
+            assert_eq!(doc.read(cx).jump_row, Some(2));
+            assert_eq!(doc.read(cx).input.read(cx).cursor_position().line, 0);
+            w.press(key, cx);
+        });
+        cx.run_until_parked();
+        child(&ws, cx, |doc, w, cx| {
+            assert!(!w.has_active_dialog(cx));
+            assert_eq!(doc.read(cx).jump_row, None);
+            assert_eq!(
+                doc.read(cx).input.read(cx).cursor_position().line,
+                if key == "escape" { 0 } else { 2 }
+            );
+        });
+    }
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[gpui_kit::test]
 fn status_menus_guard_dirty_content_and_apply_endings(cx: &mut gpui_kit::TestAppContext) {
     let (ws, cx, root) = open_workspace(cx);
     cx.update(|w, cx| {
@@ -312,6 +344,9 @@ pub(crate) fn capture_states(
         "read-options",
         "read-busy",
         "dirty",
+        "goto",
+        "goto-line",
+        "goto-offset",
         "menu-file",
         "menu-edit",
         "menu-search",
@@ -328,6 +363,7 @@ pub(crate) fn capture_states(
                 w.press("escape",cx);
                 w.render_frame(cx);
             }
+            if state.starts_with("goto"){w.press("ctrl-g",cx);}
             if let Some(menu)=state.strip_prefix("menu-"){
                 w.click(match menu {"file"=>"file","edit"=>"edit","search"=>"search","preferences"=>"preferences","encoding"=>"file-encoding","ending"=>"file-ending",_=>"file-language"},cx);
             }
@@ -361,11 +397,22 @@ pub(crate) fn capture_states(
             });
         })
         .unwrap();
+        if matches!(state, "goto-line" | "goto-offset") {
+            app.run_until_parked();
+            app.update_window(handle, |_, w, cx| {
+                w.render_frame(cx);
+                w.input(if state == "goto-line" { "3:5" } else { ":10" }, cx);
+            })
+            .unwrap();
+        }
         app.advance_clock(std::time::Duration::from_millis(350));
         app.update_window(handle, |_, w, cx| {
             w.render_frame(cx);
             assert_eq!(doc.read(cx).dirty(cx), !state.starts_with("read-"));
-            assert_eq!(w.has_active_dialog(cx), state == "discard");
+            assert_eq!(
+                w.has_active_dialog(cx),
+                state == "discard" || state.starts_with("goto")
+            );
             assert_eq!(
                 w.try_find("file-read-encoding").is_some(),
                 state.starts_with("read-")
@@ -431,6 +478,9 @@ pub(crate) fn capture_states(
             }
             img.save(dir.join(format!("file-editor-{state}.png")))
                 .unwrap();
+            if state.starts_with("goto") {
+                w.press("escape", cx);
+            }
             if state == "discard" {
                 w.click("cancel", cx);
             }

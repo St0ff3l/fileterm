@@ -70,3 +70,13 @@
 ## 4.16–4.17 新发现的二级路径
 
 Monaco 的 gotoLineQuickAccess.js 支持负行列、逗号和井号分隔、可见列、偏移量和零基准按钮。GPUI 当前使用独立行列弹窗，严格解析正数行列，缺少上述能力与定位预览。继续比对选区查找、正则、整词、历史、无匹配回退与快捷键焦点。两条暂未勾选。
+
+## 第 48 批 · 跳转到行和字符偏移
+
+[搜索菜单](../../../apps/tauri/src/renderer/features/files/file-editor-modal.tsx) → `editor.action.gotoLine` → Monaco 的 `contrib/quickAccess/browser/gotoLineQuickAccess.js`。对照 `common/core/cursorColumns.js` 和 `common/model/indentationGuesser.js`，在 [打开](../../../apps/gpui/src/file_editor.rs)和[重读](../../../apps/gpui/src/file_editor/model.rs)时检测缩进。[位置计算](../../../apps/gpui/src/file_editor/location.rs)区分屏幕列和 UTF-16 偏移，支持冒号、逗号、井号、负数回数和边界裁剪。偏移按 LF 或 CRLF 计算。
+
+[搜索 → 跳转到行或 Ctrl+G](../../../apps/gpui/src/file_editor/controls.rs)打开顶部输入框。输入行列时预览目标行，保留原光标。第二个冒号显示偏移基准按钮，设置写入 GPUI 状态。Enter 或点击结果定位，Esc 恢复滚动。[按键测试](../../../apps/gpui/src/file_editor/regression.rs)覆盖预览、取消和确认。[并排预览](../region-previews/index.html?client=compare&q=file-editor-goto)覆盖初始、3:5 和 ::10。未验证折叠或长行折行后屏外目标的居中精度、跨进程恢复偏移设置及三端原生焦点。屏外位置依赖逻辑行高估算。
+
+### 待查 4.17 和 4.18
+
+Monaco 的 `contrib/find/browser/findController.js` 分别处理 `toggleSearchScope` 和 `togglePreserveCase`。GPUI 经 `controls.rs` 进入 gpui-base 1.2.0 的 `input/editor/search.rs`，`open_search` 用选中文本填充查询，`replace_all_search_matches` 使用匹配器返回的全部区间。仍需检查上层面板有无额外范围限制，分别验证选区内外同名文本、大小写替换、捕获组和撤销。选区填充查询不能作为选区内替换的验证证据。

@@ -169,7 +169,9 @@ impl Document {
             match result {
                 Ok(text) => {
                     self.input.update(cx, |input, cx| {
-                        input.set_value(normalized(&text), w, cx);
+                        let contents = normalized(&text);
+                        input.set_tab_size(location::indentation(&contents), cx);
+                        input.set_value(contents, w, cx);
                         input.focus(w, cx);
                     });
                     self.baseline = self.input.read(cx).text().clone();

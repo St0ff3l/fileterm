@@ -1235,6 +1235,17 @@ with sync_playwright() as playwright:
                         assert options.count() == 16
                 elif case_id.startswith("file-editor"):
                     page.locator(".file-editor-modal .monaco-editor").wait_for(state="visible")
+                    if case_id.startswith("file-editor-goto"):
+                        page.locator(".file-editor-menubar-button").nth(2).click()
+                        page.locator(".file-editor-menubar .file-editor-menu button").last.click()
+                        field = page.locator(".quick-input-widget input").first
+                        field.wait_for()
+                        if case_id.endswith("-line"):
+                            field.fill(":3:5")
+                        if case_id.endswith("-offset"):
+                            field.fill("::10")
+                        page.mouse.move(1, 1)
+                        page.wait_for_timeout(250)
                     if case_id in ("file-editor-menu-file", "file-editor-menu-edit", "file-editor-menu-search", "file-editor-menu-preferences"):
                         kind = case_id.split("-")[-1]
                         page.locator(".file-editor-menubar-button").nth(["file", "edit", "search", "preferences"].index(kind)).click()
