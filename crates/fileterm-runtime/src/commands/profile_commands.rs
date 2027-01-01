@@ -400,6 +400,22 @@ pub async fn app_update_command_template(
     get_workspace_snapshot_and_emit(&app).await
 }
 
+pub async fn app_update_command_template_checked(
+    app: AppHandle,
+    command_id: String,
+    input: serde_json::Value,
+    expected: serde_json::Value,
+) -> Result<serde_json::Value, AppError> {
+    let _guard = lock_library_after_transfer_hydration(&app).await?;
+    crate::services::profile_ops::update_command_template_checked(
+        &app,
+        &command_id,
+        input,
+        Some(&expected),
+    )?;
+    get_workspace_snapshot_and_emit(&app).await
+}
+
 pub async fn app_delete_command_template(
     app: AppHandle,
     command_id: String,

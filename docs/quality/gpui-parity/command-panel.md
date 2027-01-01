@@ -16,7 +16,6 @@
 
 ## 尚未对齐
 
-- GPUI 发送前检查实际文本和会话修订。Tauri 远程模板按钮条件较宽，空值和编辑态的实际发送结果尚待独立验证。保留保护，未向真实设备试发。
 - [临时命令历史](../../../apps/gpui/src/commands/center/history.rs)清空会弹二次确认，Tauri 直接清空。继续核对取消、写入失败和两个窗口同时修改。未删除保护。
 - 参数宽度动画、细小字号渲染、编辑区行号和窄窗滚动待实机核对。
 
@@ -37,3 +36,9 @@
 [Tauri 底栏发送](../../../apps/tauri/src/renderer/hooks/workspace-tabs-session-actions.ts)在指定目标已失效时拒绝提交，[输入栏](../../../apps/tauri/src/renderer/features/terminal/terminal-dock.tsx)不再误写历史或清除草稿。成功回调只清除提交后没有修改的输入，与 GPUI 底栏一致。
 
 [分屏预览](../region-previews/index.html?client=compare&q=workspace-send-split)由 Chrome 和 Metal 实际渲染。浏览器断言两个终端只列一个目标，模拟拒绝、延迟完成和正常清空。[Tauri 调用测试](../../../apps/tauri/tests/renderer/connection-host-trust.test.mjs)与 [GPUI 请求测试](../../../apps/gpui/src/commands/center/tests.rs)核对三种范围的目标 ID。[失效目标测试](../../../apps/tauri/tests/renderer/workspace-tab-navigation.test.mjs)核对提示和零写入。测试没有向真实 SSH 会话发送命令。
+
+## 模板编辑与并发保存
+
+两端发送按钮均检查实际替换后的命令和编辑状态；此前的 Tauri 空值与编辑态疑问已由[浏览器回归](../../../apps/tauri/tests/browser/command-template-delivery.mjs)覆盖。编辑模板时，Tauri/Web 收到其他窗口更新会保留草稿，保存带上开始编辑时的完整模板；保存期间禁用切换和编辑，失败后恢复草稿并提示。GPUI 原有草稿保护现在也通过[共享条件更新](../../../crates/fileterm-runtime/src/commands/profile_commands.rs)在库锁内再次核对，避免检查后被并发写入覆盖。旧调用保留无条件接口。
+
+浏览器覆盖外部更新、旧版本提交、保存失败及切换；共享运行时新增[并发用例](../../../crates/fileterm-runtime/src/commands/tests/command_template_edit_race.rs)。未发送真实命令。保存冲突的独立双端截图、原生窗口测试和实际跨窗口验证仍待补；[命令列表预览](../region-previews/index.html?client=compare&q=session-command-list)仅展示常规状态。

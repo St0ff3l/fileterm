@@ -7,6 +7,9 @@ mod command_template_sparse;
 #[cfg(test)]
 mod ui_state_compare_and_set;
 
+#[cfg(test)]
+mod command_template_edit_race;
+
 // Command contract and behavior tests.
 #[cfg(test)]
 mod ui_state_storage_tests {

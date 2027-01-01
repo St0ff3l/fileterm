@@ -61,7 +61,11 @@ export function CommandCenter({
     selectedTabIds: string[]
   ): Promise<void>
   onSaveTemporaryCommand(command: string, appendCarriageReturn: boolean): Promise<boolean> | boolean | void
-  onUpdateCommand(commandId: string, input: CommandTemplateInput): Promise<boolean> | boolean | void
+  onUpdateCommand(
+    commandId: string,
+    input: CommandTemplateInput,
+    expected?: CommandTemplate
+  ): Promise<boolean> | boolean | void
   paneWidth: number
   onPaneWidthChange(width: number): void
 }) {
@@ -79,6 +83,8 @@ export function CommandCenter({
   const [temporaryEditorVersion, setTemporaryEditorVersion] = useState(0)
   const [paramValues, setParamValues] = useState<Record<number, string>>({})
   const [isEditingTemplate, setIsEditingTemplate] = useState(false)
+  const [isSavingTemplate, setIsSavingTemplate] = useState(false)
+  const [templateSaveError, setTemplateSaveError] = useState<string | null>(null)
   const [templateDraftCommand, setTemplateDraftCommand] = useState('')
   const [appendCarriageReturn, setAppendCarriageReturn] = useState(true)
   const [preferencesLoaded, setPreferencesLoaded] = useState(false)
@@ -90,6 +96,8 @@ export function CommandCenter({
   const sendScope = isLocal ? 'current' : preferredSendScope
 
   const splitRef = useRef<HTMLDivElement | null>(null)
+  const editSource = useRef<CommandTemplate | null>(null)
+  const templateSaveInFlight = useRef(false)
   const isResizingCommandSplit = useRef(false)
   const temporaryHistoryRef = useRef<TemporaryHistoryEntry[]>([])
   const historyWriter = useRef(new CommandHistoryWriter())
@@ -132,10 +140,11 @@ export function CommandCenter({
     return (
       visibleTemplates.find((template) => template.id === selectedCommandId) ??
       commandTemplates.find((template) => template.id === selectedCommandId) ??
+      (isEditingTemplate && editSource.current?.id === selectedCommandId ? editSource.current : null) ??
       visibleTemplates[0] ??
       null
     )
-  }, [commandTemplates, isTemporaryEditor, selectedCommandId, visibleTemplates])
+  }, [commandTemplates, isEditingTemplate, isTemporaryEditor, selectedCommandId, visibleTemplates])
   const paramIndexes = selectedTemplate ? extractCommandParams(selectedTemplate.command) : []
   const previewCommand = isEditingTemplate
     ? templateDraftCommand
@@ -163,7 +172,7 @@ export function CommandCenter({
   )
 
   useEffect(() => {
-    if (isTemporaryEditor) return
+    if (isTemporaryEditor || isEditingTemplate) return
     if (!visibleTemplates.length) {
       setSelectedCommandId(null)
       return
@@ -171,9 +180,10 @@ export function CommandCenter({
     if (!selectedCommandId || !visibleTemplates.some((template) => template.id === selectedCommandId)) {
       setSelectedCommandId(visibleTemplates[0].id)
     }
-  }, [isTemporaryEditor, visibleTemplates, selectedCommandId])
+  }, [isEditingTemplate, isTemporaryEditor, visibleTemplates, selectedCommandId])
 
   useEffect(() => {
+    if (isEditingTemplate) return
     if (isTemporaryEditor) {
       setAppendCarriageReturn(true)
       return
@@ -182,7 +192,13 @@ export function CommandCenter({
     setAppendCarriageReturn(selectedTemplate?.appendCarriageReturn ?? true)
     setTemplateDraftCommand(selectedTemplate?.command ?? '')
     setIsEditingTemplate(false)
-  }, [isTemporaryEditor, selectedTemplate?.command, selectedTemplate?.id])
+  }, [
+    isEditingTemplate,
+    isTemporaryEditor,
+    selectedTemplate?.appendCarriageReturn,
+    selectedTemplate?.command,
+    selectedTemplate?.id
+  ])
 
   useEffect(() => {
     setSelectedTabIds((prev) => prev.filter((tabId) => sendTargets.some((target) => target.tabId === tabId)))
@@ -446,25 +462,41 @@ export function CommandCenter({
 
   const handleTemplateEdit = () => {
     if (!selectedTemplate) return
+    editSource.current = JSON.parse(JSON.stringify(selectedTemplate)) as CommandTemplate
+    setTemplateSaveError(null)
     setTemplateDraftCommand(selectedTemplate.command)
     setIsEditingTemplate(true)
   }
 
   const handleTemplateSave = () => {
-    if (!selectedTemplate || !isEditingTemplate) return
+    const source = editSource.current
+    if (!source || !isEditingTemplate || isBusy || templateSaveInFlight.current || !templateDraftCommand.trim()) return
     const input: CommandTemplateInput = {
-      name: selectedTemplate.name,
+      name: source.name,
       command: templateDraftCommand,
-      description: selectedTemplate.description,
-      parentId: selectedTemplate.parentId,
-      order: selectedTemplate.order,
+      description: source.description,
+      parentId: source.parentId,
+      order: source.order,
       appendCarriageReturn
     }
-    void Promise.resolve(onUpdateCommand(selectedTemplate.id, input)).then((saved) => {
-      if (saved !== false) {
-        setIsEditingTemplate(false)
-      }
-    })
+    templateSaveInFlight.current = true
+    setIsSavingTemplate(true)
+    setTemplateSaveError(null)
+    void Promise.resolve()
+      .then(() => onUpdateCommand(source.id, input, source))
+      .then((saved) => {
+        if (saved !== false && editSource.current === source) {
+          editSource.current = null
+          setIsEditingTemplate(false)
+        } else if (saved === false) {
+          setTemplateSaveError(t.commandTemplateSaveFailed)
+        }
+      })
+      .catch(() => setTemplateSaveError(t.commandTemplateSaveFailed))
+      .finally(() => {
+        templateSaveInFlight.current = false
+        setIsSavingTemplate(false)
+      })
   }
 
   const handleTemporaryRun = () => {
@@ -615,14 +647,35 @@ export function CommandCenter({
               <button
                 className={`command-folder-tab-temporary ${isTemporaryEditor ? 'active' : ''}`}
                 type="button"
-                onClick={() => setActiveFolderId(TEMPORARY_EDITOR_ID)}
+                disabled={isSavingTemplate}
+                onClick={() => {
+                  editSource.current = null
+                  setIsEditingTemplate(false)
+                  setTemplateSaveError(null)
+                  setActiveFolderId(TEMPORARY_EDITOR_ID)
+                }}
               >
                 <MaterialIcon name="edit_note" className="material-symbols-outlined" aria-hidden="true" />
                 <AlignedLabel alignTo="button">{t.commandTemporaryEditor}</AlignedLabel>
               </button>
             }
-            onFolderChange={setActiveFolderId}
-            onSelect={setSelectedCommandId}
+            onFolderChange={(id) => {
+              if (id !== activeFolderId) {
+                editSource.current = null
+                setIsEditingTemplate(false)
+                setTemplateSaveError(null)
+              }
+              setActiveFolderId(id)
+            }}
+            onSelect={(id) => {
+              if (id !== selectedCommandId) {
+                editSource.current = null
+                setIsEditingTemplate(false)
+                setTemplateSaveError(null)
+              }
+              setSelectedCommandId(id)
+            }}
+            disabled={isSavingTemplate}
             selectedId={selectedTemplate?.id}
             templates={commandTemplates}
             visibleTemplates={visibleTemplates}
@@ -733,7 +786,8 @@ export function CommandCenter({
             rememberSelection={rememberSelection}
             selectedTemplate={selectedTemplate}
             isEditingTemplate={isEditingTemplate}
-            isBusy={isBusy}
+            templateSaveError={templateSaveError}
+            isBusy={isBusy || isSavingTemplate}
             previewCommand={previewCommand}
             paramIndexes={paramIndexes}
             paramValues={paramValues}

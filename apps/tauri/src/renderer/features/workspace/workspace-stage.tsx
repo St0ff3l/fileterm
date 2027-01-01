@@ -254,7 +254,11 @@ function WorkspaceStageContent({
     selectedTabIds?: string[]
   ): Promise<void>
   onSaveTemporaryCommand(command: string, appendCarriageReturn: boolean): Promise<boolean> | boolean | void
-  onUpdateCommand(commandId: string, input: CommandTemplateInput): Promise<boolean> | boolean | void
+  onUpdateCommand(
+    commandId: string,
+    input: CommandTemplateInput,
+    expected?: CommandTemplate
+  ): Promise<boolean> | boolean | void
   onTerminalDockSendScopeChange(scope: SendScope, rememberSelection: boolean): void
   onTerminalDockSelectedTabIdsChange(tabIds: string[], rememberSelection: boolean): void
   onOpenCommandManager(): void
@@ -302,7 +306,11 @@ function WorkspaceStageContent({
   onImportConnections(source?: 'files' | 'folder'): void
   onExportConnections(): void
   onCreateCommand(input: CommandTemplateInput): Promise<boolean> | boolean | void
-  onUpdateCommand(commandId: string, input: CommandTemplateInput): Promise<boolean> | boolean | void
+  onUpdateCommand(
+    commandId: string,
+    input: CommandTemplateInput,
+    expected?: CommandTemplate
+  ): Promise<boolean> | boolean | void
   onDeleteCommand(commandId: string): Promise<boolean> | boolean | void
   onCreateCommandFolder(name: string): Promise<boolean> | boolean | void
   onDeleteCommandFolder(folderId: string): Promise<boolean> | boolean | void

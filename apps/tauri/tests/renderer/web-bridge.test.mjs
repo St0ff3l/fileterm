@@ -220,6 +220,12 @@ test('web bridge bootstraps metadata, handles RPC, dispatches WS events & acks t
   const uiStateCall = fetchCalls.find((call) => call.body?.command === 'app_compare_and_set_ui_state_item')
   assert.deepEqual(uiStateCall.body.args, { key: 'ssh-key-manager-ui', expected: null, value: '{}' })
 
+  const expectedTemplate = { id: 'cmd', type: 'command-template', name: 'Example', command: 'old', order: 1 }
+  const nextTemplate = { name: 'Example', command: 'new', order: 1 }
+  await api.updateCommandTemplateChecked('cmd', nextTemplate, expectedTemplate)
+  const updateCall = fetchCalls.find((call) => call.body?.command === 'app_update_command_template_checked')
+  assert.deepEqual(updateCall.body.args, { commandId: 'cmd', input: nextTemplate, expected: expectedTemplate })
+
   const commandOptions = {
     appendCarriageReturn: false,
     expectedTemplate: 'echo [p#3] [p#1]',

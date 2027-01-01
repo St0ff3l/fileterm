@@ -809,6 +809,7 @@ pub fn run() {
             crate::commands::tauri_ipc::app_delete_command_folder,
             crate::commands::tauri_ipc::app_update_command_order,
             crate::commands::tauri_ipc::app_update_command_template,
+            crate::commands::tauri_ipc::app_update_command_template_checked,
             crate::commands::tauri_ipc::app_delete_command_template,
             crate::commands::tauri_ipc::app_execute_command_template,
             crate::commands::tauri_ipc::app_run_command_batch,

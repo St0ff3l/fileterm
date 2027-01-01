@@ -171,7 +171,19 @@ impl Commands {
             )
             .into());
         }
-        self.save(store, id, input)
+        if let (Some(id), Some(expected)) = (id, expected) {
+            self.apply(
+                store,
+                commands::app_update_command_template_checked(
+                    store.app.clone(),
+                    id.into(),
+                    input,
+                    expected.clone(),
+                ),
+            )
+        } else {
+            self.save(store, id, input)
+        }
     }
 
     fn save(&mut self, store: &Store, id: Option<&str>, input: Value) -> Result<(), String> {

@@ -3383,6 +3383,11 @@ export interface FileTermDesktopApi {
   updateCommandOrder(id: string, newParentId: string | undefined, newOrder: number): Promise<WorkspaceSnapshot>
   createCommandTemplate(input: CommandTemplateInput): Promise<WorkspaceSnapshot>
   updateCommandTemplate(commandId: string, input: CommandTemplateInput): Promise<WorkspaceSnapshot>
+  updateCommandTemplateChecked(
+    commandId: string,
+    input: CommandTemplateInput,
+    expected: CommandTemplate
+  ): Promise<WorkspaceSnapshot>
   deleteCommandTemplate(commandId: string): Promise<WorkspaceSnapshot>
   executeCommandTemplate(
     tabId: string,

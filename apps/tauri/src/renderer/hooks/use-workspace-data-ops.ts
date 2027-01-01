@@ -1,5 +1,6 @@
 import {
   type CommandTemplateInput,
+  type CommandTemplate,
   type ConnectionFolder,
   type FileTermDesktopApi,
   type WorkspaceSnapshot
@@ -58,11 +59,15 @@ export function useWorkspaceDataOps({
     }
   }
 
-  const saveCommandTemplate = (commandId: string | null, input: CommandTemplateInput) =>
+  const saveCommandTemplate = (commandId: string | null, input: CommandTemplateInput, expected?: CommandTemplate) =>
     withAtomicOp({
       scope: '保存命令模板',
       action: () =>
-        commandId ? desktopApi!.updateCommandTemplate(commandId, input) : desktopApi!.createCommandTemplate(input),
+        commandId
+          ? expected
+            ? desktopApi!.updateCommandTemplateChecked(commandId, input, expected)
+            : desktopApi!.updateCommandTemplate(commandId, input)
+          : desktopApi!.createCommandTemplate(input),
       onAfter: isCommandFormWindow ? onCloseCurrentWindow : undefined
     })
 

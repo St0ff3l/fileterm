@@ -841,6 +841,36 @@ async fn history_compare_and_set_rpc_preserves_newer_entries() {
 }
 
 #[tokio::test]
+async fn checked_command_update_rpc_rejects_stale_template() {
+    let temp = TempDirGuard::new("fileterm-web-command-edit-cas");
+    let state = test_state(&temp);
+    let original = json!({"id":"cmd", "type":"command-template", "name":"Example", "command":"old", "order":1, "appendCarriageReturn":true});
+    fileterm_runtime::storage::write_json_array(
+        &state.app,
+        "commands.json",
+        std::slice::from_ref(&original),
+    )
+    .unwrap();
+    let router = build_router(state);
+    let request = |command: &str| {
+        Request::builder()
+        .method("POST")
+        .uri("/api/rpc")
+        .header(HOST, "127.0.0.1:18420")
+        .header(ORIGIN, "http://127.0.0.1:18420")
+        .header("content-type", "application/json")
+        .body(Body::from(serde_json::to_vec(&json!({"command":"app_update_command_template_checked", "args":{
+            "commandId":"cmd", "expected":original, "input":{"name":"Example", "command":command, "order":1, "appendCarriageReturn":true}
+        }})).unwrap()))
+        .unwrap()
+    };
+    let first = router.clone().oneshot(request("first")).await.unwrap();
+    assert_eq!(first.status(), StatusCode::OK);
+    let stale = router.oneshot(request("stale")).await.unwrap();
+    assert_ne!(stale.status(), StatusCode::OK);
+}
+
+#[tokio::test]
 async fn ui_state_compare_and_set_rpc_rejects_stale_value() {
     let temp = TempDirGuard::new("fileterm-web-ui-state-cas");
     let router = build_router(test_state(&temp));

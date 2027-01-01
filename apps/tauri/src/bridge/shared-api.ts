@@ -457,6 +457,8 @@ export function createSharedDesktopApi(
       }),
     updateCommandTemplate: (commandId: string, input: unknown) =>
       invoke<WorkspaceSnapshot>('app_update_command_template', { commandId, input }),
+    updateCommandTemplateChecked: (commandId: string, input: unknown, expected: unknown) =>
+      invoke<WorkspaceSnapshot>('app_update_command_template_checked', { commandId, input, expected }),
     deleteCommandTemplate: (commandId: string) =>
       invoke<WorkspaceSnapshot>('app_delete_command_template', { commandId }),
     executeCommandTemplate: (

@@ -296,6 +296,23 @@ pub(super) async fn dispatch(
             }
             .await
         }
+        "app_update_command_template_checked" => {
+            async {
+                let command_id = required_arg(args, "commandId")?;
+                let input = required_arg(args, "input")?;
+                let expected = required_arg(args, "expected")?;
+                serialize(
+                    shared::app_update_command_template_checked(
+                        app.clone(),
+                        command_id,
+                        input,
+                        expected,
+                    )
+                    .await,
+                )
+            }
+            .await
+        }
         "app_delete_command_template" => match required_arg(args, "commandId") {
             Ok(command_id) => {
                 serialize(shared::app_delete_command_template(app.clone(), command_id).await)

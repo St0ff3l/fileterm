@@ -144,7 +144,11 @@ export function FileManager({
     selectedTabIds: string[]
   ): Promise<void>
   onSaveTemporaryCommand(command: string, appendCarriageReturn: boolean): Promise<boolean> | boolean | void
-  onUpdateCommand(commandId: string, input: CommandTemplateInput): Promise<boolean> | boolean | void
+  onUpdateCommand(
+    commandId: string,
+    input: CommandTemplateInput,
+    expected?: CommandTemplate
+  ): Promise<boolean> | boolean | void
   onOpenCommandManager(): void
   onOpenFileTransfers(): void
   onOpenVersionControl?(): void

@@ -29,6 +29,12 @@ window.renderCenter = (command) => flushSync(() => root.render(<CommandCenter ke
  commandFolders={[]} commandTemplates={[{id:'template',name:'Example',command}]} isBusy={false}
  sendTargets={[{tabId:'tab',index:1,title:'Server',label:'Server',isCurrent:true}]}
  onExecute={(...args)=>window.executions.push(args)} onSendTerminalCommand={async()=>{}} onSaveTemporaryCommand={()=>true} onUpdateCommand={()=>true} paneWidth={600} onPaneWidthChange={()=>{}} />))
+window.saved = []
+window.renderLive = (command,append=true) => flushSync(() => root.render(<CommandCenter key="live"
+ activeTab={{id:'tab',profileId:'profile',sessionType:'ssh',status:'connected',title:'Server'}}
+ commandFolders={[]} commandTemplates={[...(command===null?[]:[{id:'template',type:'command-template',name:'Example',command,order:1,appendCarriageReturn:append}]),{id:'other',type:'command-template',name:'Other',command:'other',order:2}]} isBusy={false}
+ sendTargets={[{tabId:'tab',index:1,title:'Server',label:'Server',isCurrent:true}]}
+ onSendTerminalCommand={async()=>{}} onSaveTemporaryCommand={()=>true} onUpdateCommand={(...args)=>{window.saved.push(args);return new Promise(resolve=>{window.finishSave=resolve})}} paneWidth={600} onPaneWidthChange={()=>{}} />))
 `
   },
   bundle: true,
@@ -72,6 +78,33 @@ try {
     true,
     'resolved empty command must not send'
   )
+  await page.evaluate(() => window.renderLive('echo original'))
+  await page.evaluate(() => window.renderLive('echo original', false))
+  assert.equal(
+    await page.locator('.command-template-pane-head .command-toggle input').isChecked(),
+    false,
+    'external carriage return changes refresh the control'
+  )
+  await page.evaluate(() => window.renderLive('echo original', true))
+  await page.locator('.command-template-pane-head .command-pane-edit-actions button').first().click()
+  const editor = page.locator('.command-template-preview textarea')
+  await editor.fill('echo local draft')
+  await page.evaluate(() => window.renderLive('echo changed elsewhere'))
+  assert.equal(await editor.inputValue(), 'echo local draft', 'external updates preserve the draft')
+  const save = page.locator('.command-template-pane-head .command-pane-edit-actions button').nth(1)
+  await save.click()
+  const sent = await page.evaluate(() => window.saved[0])
+  assert.equal(sent[2].command, 'echo original', 'save carries the editing snapshot')
+  assert.equal(await editor.isEditable(), false, 'the draft is locked while saving')
+  assert.equal(await page.getByRole('button', { name: 'Other' }).isDisabled(), true)
+  await page.evaluate(() => window.finishSave(false))
+  await page.getByRole('alert').waitFor()
+  assert.equal(await editor.inputValue(), 'echo local draft', 'a failed save preserves the draft')
+  assert.equal(await editor.isEditable(), true)
+  await page.evaluate(() => window.renderLive(null))
+  assert.equal(await editor.inputValue(), 'echo local draft', 'deleting the source does not discard the draft')
+  await page.getByRole('button', { name: 'Other' }).click()
+  assert.equal(await editor.inputValue(), 'other', 'choosing another command discards the previous draft')
   console.log('command template delivery passed')
 } finally {
   await browser.close()

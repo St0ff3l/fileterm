@@ -404,6 +404,22 @@ pub async fn app_update_command_template(
 }
 
 #[tauri::command]
+pub async fn app_update_command_template_checked(
+    app: AppHandle,
+    command_id: String,
+    input: serde_json::Value,
+    expected: serde_json::Value,
+) -> Result<serde_json::Value, AppError> {
+    shared::app_update_command_template_checked(
+        crate::runtime_app(&app),
+        command_id,
+        input,
+        expected,
+    )
+    .await
+}
+
+#[tauri::command]
 pub async fn app_delete_command_template(
     app: AppHandle,
     command_id: String,
