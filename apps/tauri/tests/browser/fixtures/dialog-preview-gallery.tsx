@@ -774,7 +774,7 @@ function renderContent(id, theme) {
     )
   if (id === 'settings' || id.startsWith('settings-file-icons')) return settings(theme, 'interface')
   if (id === 'settings-local-terminal') return settings(theme, 'local-terminal')
-  if (id === 'settings-security' || id === 'settings-security-actions') return settings(theme, 'security')
+  if (id.startsWith('settings-security')) return settings(theme, 'security')
   if (id === 'settings-sync') return settings(theme, 'sync')
   if (id === 'settings-updates') return settings(theme, 'updates')
   if (id.startsWith('settings-agent')) {
@@ -923,13 +923,8 @@ window.renderPreview = (id, mode, shape) => {
     id.startsWith('settings-ai') ||
     id.startsWith('settings-agent') ||
     id.startsWith('settings-file-icons') ||
-    [
-      'settings-security',
-      'settings-security-actions',
-      'settings-local-terminal',
-      'settings-updates',
-      'settings-sync'
-    ].includes(id)
+    id.startsWith('settings-security') ||
+    ['settings-local-terminal', 'settings-updates', 'settings-sync'].includes(id)
       ? {
           ...previewFileterm,
           ...serverApi,
@@ -1217,6 +1212,17 @@ window.renderPreview = (id, mode, shape) => {
   // Set the platform before resolving fonts, even when reusing the previous scene's document.
   if (id.startsWith('tool-') || id.startsWith('tasks-')) document.documentElement.dataset.runtime = 'tauri'
   else delete document.documentElement.dataset.runtime
+  if (id.startsWith('settings-security-remove') || id.startsWith('settings-security-reset')) {
+    const rejectOrWait = async () => {
+      if (id.endsWith('-busy')) return new Promise<never>(() => {})
+      throw new Error('SECURITY_CURRENT_LOCK_PASSWORD_INVALID')
+    }
+    window.fileterm = {
+      ...window.fileterm,
+      setSecuritySettings: rejectOrWait,
+      resetSecurityBackupPassword: rejectOrWait
+    }
+  }
   if (window.fileterm?.platform === 'darwin') document.documentElement.dataset.platform = 'darwin'
   else delete document.documentElement.dataset.platform
   applyThemeVariables(theme, createDefaultThemeConfig(mode === 'light' ? 'light' : 'dark'))

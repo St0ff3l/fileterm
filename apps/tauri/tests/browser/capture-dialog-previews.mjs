@@ -26,7 +26,10 @@ const workspaceTargets = Object.fromEntries(
     .filter((id) => /^(workspace|tools|copilot|server)-/.test(id))
     .map((id) => [
       id,
-      id === 'copilot-delete' || id.startsWith('workspace-close-') || id.startsWith('workspace-serial-')
+      id === 'copilot-delete' ||
+      id === 'copilot-delete-message' ||
+      id.startsWith('workspace-close-') ||
+      id.startsWith('workspace-serial-')
         ? '.confirm-action-dialog'
         : '.workspace-preview-region'
     ])
@@ -317,6 +320,12 @@ const captureTargets = {
   'security-lock-invalid': '.session-lock-screen',
   'settings-ai-auto': '.settings-modal',
   'settings-ai-budget': '.settings-modal',
+  'settings-security-remove': '.security-lock-reset-dialog',
+  'settings-security-remove-busy': '.security-lock-reset-dialog',
+  'settings-security-remove-failed': '.security-lock-reset-dialog',
+  'settings-security-reset': '.security-backup-reset-dialog',
+  'settings-security-reset-busy': '.security-backup-reset-dialog',
+  'settings-security-reset-failed': '.security-backup-reset-dialog',
   'settings-security-actions': '.settings-modal',
   'error-dialog': '.error-boundary-dialog',
   'sockets-listeners': '.network-connections-workspace',

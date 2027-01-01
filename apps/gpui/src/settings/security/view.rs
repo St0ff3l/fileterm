@@ -152,10 +152,10 @@ impl Workspace {
                             tr(
                                 zh,
                                 "忘记密码？重置本机备份密码",
-                                "Forgot password? Reset local backup password",
+                                "Forgot the password? Reset local backup password",
                             )
                         } else {
-                            tr(zh, "移除锁屏密码", "Remove master password")
+                            tr(zh, "移除锁屏密码", "Remove lock password")
                         })
                         .on_click(cx.listener(move |ws, _, w, cx| {
                             if ws.settings_current(generation) {

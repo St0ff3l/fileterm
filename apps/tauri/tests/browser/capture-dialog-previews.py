@@ -40,6 +40,12 @@ wide_cases = {
     "settings-ai-testing",
     "settings-ai-delete",
     "settings-ai-deleting",
+    "settings-security-remove",
+    "settings-security-remove-busy",
+    "settings-security-remove-failed",
+    "settings-security-reset",
+    "settings-security-reset-busy",
+    "settings-security-reset-failed",
     "settings-security-actions",
 }
 
@@ -924,6 +930,19 @@ with sync_playwright() as playwright:
                         page.get_by_text("常驻 CLI JSONL 命令已复制", exact=True).scroll_into_view_if_needed()
                     page.mouse.move(0,0)
                     page.wait_for_timeout(320)
+                elif case_id.startswith(("settings-security-remove", "settings-security-reset")):
+                    remove = case_id.startswith("settings-security-remove")
+                    page.locator(".security-reset-password-button").nth(0 if remove else 1).click()
+                    dialog = page.locator(capture_targets[case_id])
+                    dialog.wait_for()
+                    if case_id.endswith(("-busy", "-failed")):
+                        if remove:
+                            dialog.locator("input").fill("fixture")
+                        dialog.locator(".confirm-action-dialog__button--danger").click()
+                        if case_id.endswith("-failed"):
+                            dialog.get_by_role("alert").wait_for()
+                    page.mouse.move(0, 0)
+                    page.wait_for_timeout(450)
                 elif case_id.startswith("server-") or case_id in {"settings-local-terminal","settings-security-actions","settings-sync"}:
                     if case_id in {"server-topology-link-remove", "server-topology-link-failed"}:
                         page.locator(".server-topology__link-hit").first.dispatch_event("click")
@@ -1150,6 +1169,11 @@ with sync_playwright() as playwright:
                         elif case_id != "copilot-history":
                             page.locator(".ai-copilot-conversation-list-item-open").click()
                             page.locator(".ai-copilot-panel pre").first.wait_for()
+                            if case_id == "copilot-delete-current":
+                                page.get_by_role("button", name="删除本地对话", exact=True).first.click()
+                                page.locator(".ai-copilot-conversation-delete-confirm").wait_for()
+                            elif case_id == "copilot-delete-message":
+                                page.locator(".ai-copilot-message-delete-button").first.press("Enter")
                     if case_id not in {"workspace-file-archive", "workspace-file-upload"}:
                         page.mouse.move(800, 0)
                     if case_id == "workspace-file-mode":

@@ -25,6 +25,7 @@ impl Chat {
         self.generation += 1;
         self.cancel_title();
         self.conversation = None;
+        self.deleting = None;
         self.history = None;
         self.rename = None;
         self.error = None;
@@ -80,6 +81,7 @@ impl Chat {
                 self.refresh_providers(Some(&conversation.provider_id));
                 self.cancel_title();
                 self.conversation = Some(conversation);
+                self.deleting = None;
                 self.history = None;
                 self.report = Default::default();
                 self.scroll.scroll_to_bottom();
@@ -89,66 +91,122 @@ impl Chat {
         }
         cx.notify();
     }
+    fn delete_local(&mut self, id: &str, w: &mut Window, cx: &mut Context<Self>) -> bool {
+        if !self.live(cx) || self.pending.is_some() {
+            return false;
+        }
+        if let Err(e) = api::app_delete_ai_conversation(self.app.clone(), id.into()) {
+            self.error = Some(e.to_string());
+            cx.notify();
+            return false;
+        }
+        self.error = None;
+        self.query.update(cx, |s, cx| s.set_value("", w, cx));
+        if let Some(items) = &mut self.history {
+            items.retain(|item| item.id != id);
+        }
+        if self.conversation.as_ref().is_some_and(|c| c.id == id) {
+            self.generation += 1;
+            self.rename = None;
+            self.deleting = None;
+            self.cancel_title();
+            self.conversation = None;
+            self.report = Default::default();
+            self.refresh_providers(None);
+        }
+        cx.notify();
+        true
+    }
+
     fn confirm_delete(&self, id: String, zh: bool, w: &mut Window, cx: &mut Context<Self>) {
-        let view = cx.weak_entity();
-        let generation = self.generation;
-        let list = self.history.is_some();
-        w.open_alert_dialog(cx, move |dialog, _, cx| {
-            let view = view.clone();
-            let id = id.clone();
-            crate::ui::confirm::action(
-                dialog,
-                cx,
+        self.confirm_removal(false, zh, w, cx, move |chat, w, cx| {
+            if !chat
+                .history
+                .as_ref()
+                .is_some_and(|items| items.iter().any(|c| c.id == id))
+            {
+                return true;
+            }
+            chat.delete_local(&id, w, cx)
+        });
+    }
+
+    pub(super) fn confirm_removal(
+        &self,
+        message: bool,
+        zh: bool,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+        remove: impl Fn(&mut Chat, &mut Window, &mut Context<Self>) -> bool + 'static,
+    ) {
+        let (title, warning, confirm) = if message {
+            let title = tr(zh, "删除消息", "Delete message");
+            (
+                title,
+                tr(
+                    zh,
+                    "删除这条消息？此操作无法撤销。",
+                    "Delete this message? This cannot be undone.",
+                ),
+                title,
+            )
+        } else {
+            (
                 tr(zh, "删除本地对话", "Delete local chat"),
-                Some(tr(
+                tr(
                     zh,
                     "删除这段本地对话？此操作无法撤销。",
                     "Delete this local chat? This cannot be undone.",
-                )),
+                ),
+                tr(zh, "删除", "Delete"),
             )
-            .ok_text(tr(zh, "删除", "Delete"))
-            .cancel_text(tr(zh, "取消", "Cancel"))
-            .ok_variant(ButtonVariant::Danger)
-            .on_ok(move |_, _, cx| {
-                let _ = view.update(cx, |chat, cx| {
-                    let still_present = if list {
-                        chat.history
-                            .as_ref()
-                            .is_some_and(|items| items.iter().any(|c| c.id == id))
-                    } else {
-                        chat.history.is_none()
-                            && chat.conversation.as_ref().is_some_and(|c| c.id == id)
-                    };
-                    if chat.pending.is_some()
-                        || !chat.live(cx)
-                        || chat.generation != generation
-                        || !still_present
-                    {
-                        return;
-                    }
-                    match api::app_delete_ai_conversation(chat.app.clone(), id.clone()) {
-                        Ok(()) => {
-                            chat.error = None;
-                            if let Some(items) = &mut chat.history {
-                                items.retain(|c| c.id != id);
-                            }
-                            if chat.conversation.as_ref().is_some_and(|c| c.id == id) {
-                                chat.generation += 1;
-                                chat.rename = None;
-                                chat.cancel_title();
-                                chat.conversation = None;
-                                chat.report = Default::default();
-                                chat.refresh_providers(None);
-                            }
+        };
+        let view = cx.weak_entity();
+        let generation = self.generation;
+        let remove = std::rc::Rc::new(remove);
+        let error = std::rc::Rc::new(std::cell::RefCell::new(None::<String>));
+        w.open_alert_dialog(cx, move |dialog, w, cx| {
+            let view = view.clone();
+            let remove = remove.clone();
+            let error = error.clone();
+            let notice = error.borrow().clone();
+            crate::ui::confirm::action(dialog, cx, title, Some(warning))
+                .in_window(w)
+                .when_some(notice, |d, e| {
+                    d.child(crate::interaction::modal_error(*cx.global::<Palette>(), e))
+                })
+                .ok_text(confirm)
+                .cancel_text(tr(zh, "取消", "Cancel"))
+                .ok_variant(ButtonVariant::Danger)
+                .on_ok(move |_, w, cx| {
+                    view.update(cx, |chat, cx| {
+                        if chat.generation != generation || !chat.live(cx) || chat.pending.is_some()
+                        {
+                            return true;
                         }
-                        Err(e) => chat.error = Some(e.to_string()),
-                    }
-                    cx.notify();
-                });
-                true
-            })
+                        let done = remove(chat, w, cx);
+                        if !done {
+                            *error.borrow_mut() = chat.error.clone();
+                            w.refresh();
+                        }
+                        done
+                    })
+                    .unwrap_or(true)
+                })
         });
     }
+
+    fn confirming_current(&self, id: &str) -> bool {
+        self.history.is_none()
+            && self.conversation.as_ref().is_some_and(|c| {
+                c.id == id
+                    && self
+                        .deleting
+                        .as_ref()
+                        .is_some_and(|(key, title)| key == id && title == &c.title)
+            })
+    }
+
     pub(super) fn history_page(&self, p: Palette, zh: bool, cx: &Context<Self>) -> Div {
         let q = self.query.read(cx).value().trim().to_lowercase();
         let mut list = div().flex().flex_col().gap(unit(6.)).pr(unit(2.));
@@ -501,6 +559,51 @@ impl Chat {
             return row.child(title(tr(zh, "新建对话", "New chat").into()));
         };
         let id = item.id.clone();
+        if self.confirming_current(&id) {
+            return row.child(title(item.title.clone())).child(
+                div()
+                    .flex()
+                    .items_center()
+                    .min_w_0()
+                    .gap(unit(5.))
+                    .child(
+                        div()
+                            .min_w_0()
+                            .text_size(crate::ui::text(10.))
+                            .text_color(p.warning)
+                            .whitespace_normal()
+                            .child(tr(
+                                zh,
+                                "删除这段本地对话？此操作无法撤销。",
+                                "Delete this local chat? This cannot be undone.",
+                            )),
+                    )
+                    .child(
+                        p.action_button("confirm-delete-chat")
+                            .ghost()
+                            .small()
+                            .disabled(busy)
+                            .text_color(p.danger)
+                            .compact_label(tr(zh, "删除", "Delete"))
+                            .on_click(cx.listener(move |chat, _, w, cx| {
+                                if chat.confirming_current(&id) {
+                                    chat.delete_local(&id, w, cx);
+                                }
+                            })),
+                    )
+                    .child(
+                        p.action_button("cancel-delete-chat")
+                            .ghost()
+                            .small()
+                            .disabled(busy)
+                            .compact_label(tr(zh, "取消", "Cancel"))
+                            .on_click(cx.listener(|chat, _, _, cx| {
+                                chat.deleting = None;
+                                cx.notify();
+                            })),
+                    ),
+            );
+        }
         if let Some(field) = &self.rename {
             let current = id.clone();
             let invalid = field.read(cx).value().trim().is_empty();
@@ -574,23 +677,25 @@ impl Chat {
                         },
                     ))
             };
-            row =
-                row.child(title(item.title.clone()))
-                    .child(
-                        button("rename-chat", "app-edit", tr(zh, "重命名", "Rename")).on_click(
-                            cx.listener(move |chat, _, w, cx| chat.edit_title(&key, w, cx)),
-                        ),
+            row = row
+                .child(title(item.title.clone()))
+                .child(
+                    button("rename-chat", "app-edit", tr(zh, "重命名", "Rename"))
+                        .on_click(cx.listener(move |chat, _, w, cx| chat.edit_title(&key, w, cx))),
+                )
+                .child(
+                    button(
+                        "delete-current-chat",
+                        "material-delete",
+                        tr(zh, "删除本地对话", "Delete local chat"),
                     )
-                    .child(
-                        button(
-                            "delete-current-chat",
-                            "material-delete",
-                            tr(zh, "删除本地对话", "Delete local chat"),
-                        )
-                        .on_click(cx.listener(move |chat, _, w, cx| {
-                            chat.confirm_delete(id.clone(), zh, w, cx)
-                        })),
-                    );
+                    .on_click(cx.listener(move |chat, _, _, cx| {
+                        if let Some(c) = chat.conversation.as_ref().filter(|c| c.id == id) {
+                            chat.deleting = Some((id.clone(), c.title.clone()));
+                            cx.notify();
+                        }
+                    })),
+                );
         }
         row
     }

@@ -4,8 +4,8 @@ use crate::ui::unit;
 use fileterm_lib::services::{ai::AiMessageRole, external_links::validate_url};
 use gpui_kit::{
     component::{
-        Sizable, WindowExt,
-        button::{Button, ButtonVariant, ButtonVariants},
+        Sizable,
+        button::{Button, ButtonVariants},
         text::{TextView, TextViewStyle},
     },
     prelude::*,
@@ -193,52 +193,28 @@ impl Chat {
         let Some(conversation) = self.conversation.as_ref().map(|c| c.id.clone()) else {
             return;
         };
-        let view = cx.weak_entity();
-        let generation = self.generation;
-        w.open_alert_dialog(cx, move |dialog, _, cx| {
-            let view = view.clone();
-            let conversation = conversation.clone();
-            let id = id.clone();
-            crate::ui::confirm::action(
-                dialog,
-                cx,
-                tr(zh, "删除消息", "Delete message"),
-                Some(tr(
-                    zh,
-                    "删除这条消息？此操作无法撤销。",
-                    "Delete this message? This cannot be undone.",
-                )),
-            )
-            .ok_text(tr(zh, "删除", "Delete"))
-            .cancel_text(tr(zh, "取消", "Cancel"))
-            .ok_variant(ButtonVariant::Danger)
-            .on_ok(move |_, _, cx| {
-                let _ = view.update(cx, |chat, cx| {
-                    if chat.pending.is_some()
-                        || !chat.live(cx)
-                        || chat.generation != generation
-                        || !chat.conversation.as_ref().is_some_and(|c| {
-                            c.id == conversation && c.messages.iter().any(|m| m.id == id)
-                        })
-                    {
-                        return;
-                    }
-                    let input = fileterm_lib::services::ai::DeleteAiMessageInput {
-                        conversation_id: conversation.clone(),
-                        message_id: id.clone(),
-                    };
-                    match super::api::app_delete_ai_message(chat.app.clone(), input) {
-                        Ok(c) => {
-                            chat.generation += 1;
-                            chat.conversation = Some(c);
-                            chat.error = None;
-                        }
-                        Err(e) => chat.error = Some(e.to_string()),
-                    }
-                    cx.notify();
-                });
-                true
-            })
+        self.confirm_removal(true, zh, w, cx, move |chat, _, cx| {
+            if !chat
+                .conversation
+                .as_ref()
+                .is_some_and(|c| c.id == conversation && c.messages.iter().any(|m| m.id == id))
+            {
+                return true;
+            }
+            let input = fileterm_lib::services::ai::DeleteAiMessageInput {
+                conversation_id: conversation.clone(),
+                message_id: id.clone(),
+            };
+            match super::api::app_delete_ai_message(chat.app.clone(), input) {
+                Ok(c) => {
+                    chat.generation += 1;
+                    chat.conversation = Some(c);
+                    chat.error = None;
+                }
+                Err(e) => chat.error = Some(e.to_string()),
+            }
+            cx.notify();
+            chat.error.is_none()
         });
     }
     pub(super) fn messages(&self, p: Palette, zh: bool, cx: &Context<Self>) -> Div {

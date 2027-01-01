@@ -24,3 +24,9 @@
 - 内置服务商恢复自动识别提示。手动声明提供图片输入开关、模式和参数选择器。关闭推理时禁用参数，按强度、思考开关和预算模式分别设置默认参数。七档可多选，预算仅对已选且非 none 的档位开放。主模型为空时回退到保存列表首项。
 - [回归](../../../apps/gpui/src/settings/providers/tests.rs)验证本地保存读回、清空、上下界、非数字与主模型回退。Metal 点击切换图片输入、档位和两个模型，验证低档 64.9 取整为 64。见[自动](../region-previews/index.html?client=compare&q=settings-ai-auto)和[预算](../region-previews/index.html?client=compare&q=settings-ai-budget)。
 - 仍需验证真实服务商请求和窄窗口键盘操作。Tauri 边输入边更新数值，GPUI 在切换和提交时检查文本，非法值会提示并阻止操作。
+
+## 第 56 批 · 7.11
+
+[标题](../../../apps/tauri/src/renderer/features/ai/ai-copilot-chat-meta.tsx)与[列表和消息确认](../../../apps/tauri/src/renderer/features/ai/ai-copilot-panel.tsx) → [GPUI 历史](../../../apps/gpui/src/session/copilot/history.rs)和[消息](../../../apps/gpui/src/session/copilot/messages.rs)。当前对话在标题旁确认，绑定对话 ID 和标题。历史列表和消息仍弹窗，失败显示错误且保留原内容，删除对话成功清空筛选。[回归](../../../apps/gpui/src/session/copilot/tests.rs)覆盖本地历史、取消与失败。[两种预览](../region-previews/index.html?client=compare&q=copilot-delete-)仅展示标题和消息确认。GPUI 删除仍同步，生成期间其他会话的操作另列 7.12。
+
+7.12 的入口限制已核实。两端生成时均禁用打开历史的按钮。若列表已打开，[原版列表](../../../apps/tauri/src/renderer/features/ai/ai-copilot-conversation-list.tsx)和[删除回调](../../../apps/tauri/src/renderer/features/ai/use-ai-copilot.ts)只保护生成中的当前会话，GPUI 仍拦截所有删除。并发状态的实际可达性和异步返回尚待验证。

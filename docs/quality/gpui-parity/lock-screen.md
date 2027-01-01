@@ -45,3 +45,7 @@ macOS 隔离数据实测，修复前连接编辑器和管理器无法用 ⌘W �
 [首页](../../../apps/tauri/src/renderer/components/common/sidebar-update-hint/sidebar-update-hint.tsx)和[设置](../../../apps/tauri/src/renderer/features/settings/settings-modal/panels/updates-settings-panel.tsx)调用 installUpdate → [Windows 便携版](../../../crates/fileterm-runtime/src/services/updates.rs)先保存传输、停止会话，再确认安装。[GPUI](../../../apps/gpui/src/updates.rs)之前在退出检查前就确认安装。现将准备任务绑定锁屏生命周期，经[退出流程](../../../apps/gpui/src/close.rs)保存传输并复核弹窗、锁和草稿后才确认。GPUI 在主窗口关闭时停会话，辅助进程等待应用退出。回归用回调验证正常确认一次、保存失败或锁屏后不确认。Windows 二进制未执行。
 
 [真实 OpenSSH 夹具](../../../crates/fileterm-runtime/src/sessions/ssh/tests/archive_transfer.rs)等待 SFTP 就绪，读取任务实际临时路径，32 MiB 下载尚未完成时发起退出。关闭会话，新建运行时从同目录加载暂停任务，重连原配置并恢复，检查完整文件逐字节相等和临时文件消失。首次单测及两轮 OpenSSH 套件均通过。此测试不计量网络实际重传字节数。8.09 待核独立进程重启后首页、物理磁盘写满与真实安装。
+
+## 第 56 批 · 7.08 和 7.09
+
+[安全设置](../../../apps/tauri/src/renderer/features/security/security-settings-panel.tsx) → [GPUI](../../../apps/gpui/src/settings/security.rs) → [回归](../../../apps/gpui/src/settings/security/tests.rs)。以 main 321d4f8f 为准。移除主密码输入当前密码，空值禁用，提交时阻止取消和重复操作。失败留在原弹窗，修改后清错重试。重置本机备份密码单独提示已有备份仍需原密码，不直接发起同步。成功按请求和窗口关闭对应确认框。隔离测试与[六种预览](../region-previews/index.html?client=compare&q=settings-security-)使用模拟响应。真实密码、锁定时迟到响应及后续云端恢复待实机。

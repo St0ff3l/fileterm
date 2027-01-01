@@ -209,3 +209,165 @@ fn changing_idle_timeout_restarts_once(cx: &mut gpui_kit::TestAppContext) {
     });
     std::fs::remove_dir_all(root).unwrap();
 }
+
+#[gpui_kit::test]
+fn destructive_security_actions_wait_for_success_and_retry_in_place(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    let (view, cx, root) = open_workspace(cx);
+    for change in [Change::Remove, Change::Reset] {
+        cx.update(|w, cx| {
+            view.update(cx, |ws, cx| {
+                ws.page = Page::Settings;
+                ws.settings.select("security");
+                ws.settings.draft = json!(flags());
+                ws.confirm_reset(change, w, cx);
+            });
+        });
+        cx.run_until_parked();
+        cx.executor()
+            .advance_clock(std::time::Duration::from_millis(400));
+        cx.update(|w, cx| {
+            w.render_frame(cx);
+            if change == Change::Remove {
+                w.click("ok", cx);
+                assert!(!view.read(cx).settings.pending());
+                w.click("remove-current", cx);
+                w.input("fixture", cx);
+            }
+        });
+        cx.run_until_parked();
+        cx.update(|w, cx| {
+            w.render_frame(cx);
+            w.click("ok", cx);
+            w.render_frame(cx);
+            assert!(view.read(cx).settings.pending());
+            w.press("escape", cx);
+            assert!(w.has_active_dialog(cx));
+            view.update(cx, |ws, cx| {
+                let ticket = ws.settings.pending["security"];
+                ws.security_reply(
+                    ticket,
+                    change,
+                    Err("SECURITY_CURRENT_LOCK_PASSWORD_INVALID".into()),
+                    cx,
+                );
+            });
+        });
+        cx.run_until_parked();
+        cx.update(|w, cx| {
+            w.render_frame(cx);
+            assert!(w.has_active_dialog(cx));
+            assert!(w.try_find("security-reset-error").is_some());
+            if change == Change::Remove {
+                w.click("remove-current", cx);
+                w.input("2", cx);
+            }
+        });
+        cx.run_until_parked();
+        cx.update(|w, cx| {
+            w.render_frame(cx);
+            if change == Change::Remove {
+                assert!(w.try_find("security-reset-error").is_none());
+            }
+            w.click("ok", cx);
+            view.update(cx, |ws, cx| {
+                let ticket = ws.settings.pending["security"];
+                let mut next = flags();
+                if change == Change::Reset {
+                    next.has_backup_password = false;
+                } else {
+                    next.has_lock_password = false;
+                    next.lock_enabled = false;
+                    next.idle_lock_minutes = 0;
+                }
+                ws.security_reply(ticket, change, Ok(next), cx);
+            });
+        });
+        cx.run_until_parked();
+        cx.update(|w, cx| {
+            w.render_frame(cx);
+            assert!(!w.has_active_dialog(cx));
+            assert!(!view.read(cx).settings.pending());
+        });
+    }
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+#[ignore = "renders security reset confirmation states with Metal"]
+fn mac_security_reset_previews() {
+    crate::visual::region_previews::render_regions(Some(|app, view, dir| {
+        let main = app.update(|cx| view.read(cx).main_window);
+        app.simulate_window_scale_factor_change(main, 1.25);
+        for change in [Change::Remove, Change::Reset] {
+            let id = if change == Change::Remove {
+                "remove"
+            } else {
+                "reset"
+            };
+            app.update_window(main, |_, w, cx| {
+                cx.set_reduce_motion(true);
+                view.update(cx, |ws, cx| {
+                    ws.page = Page::Settings;
+                    ws.settings.select("security");
+                    ws.settings.draft = json!(flags());
+                    ws.confirm_reset(change, w, cx);
+                });
+                w.render_frame(cx);
+            })
+            .unwrap();
+            for suffix in ["", "-busy", "-failed"] {
+                app.run_until_parked();
+                app.advance_clock(std::time::Duration::from_millis(500));
+                app.update_window(main, |_, w, cx| {
+                    w.render_frame(cx);
+                    let bounds = w.find("surface").bounds();
+                    let px = |p: gpui_kit::Pixels| (f32::from(p) * 1.25).round() as u32;
+                    let (x, y) = (px(bounds.left()), px(bounds.top()));
+                    let img = w.render_to_image().unwrap();
+                    image::imageops::crop_imm(
+                        &img,
+                        x,
+                        y,
+                        px(bounds.right()) - x,
+                        px(bounds.bottom()) - y,
+                    )
+                    .to_image()
+                    .save(dir.join(format!("settings-security-{id}{suffix}.png")))
+                    .unwrap();
+                    match suffix {
+                        "" => {
+                            if change == Change::Remove {
+                                w.input("fixture", cx);
+                            }
+                        }
+                        "-busy" => view.update(cx, |ws, cx| {
+                            let ticket = ws.settings.pending["security"];
+                            ws.security_reply(
+                                ticket,
+                                change,
+                                Err("SECURITY_CURRENT_LOCK_PASSWORD_INVALID".into()),
+                                cx,
+                            );
+                        }),
+                        _ => {
+                            assert!(w.try_find("security-reset-error").is_some());
+                            w.click("cancel", cx);
+                        }
+                    }
+                })
+                .unwrap();
+                if suffix.is_empty() {
+                    app.run_until_parked();
+                    app.update_window(main, |_, w, cx| {
+                        w.render_frame(cx);
+                        w.click("ok", cx);
+                    })
+                    .unwrap();
+                }
+            }
+        }
+    }));
+}

@@ -43,6 +43,17 @@ fn history_filters_local_titles_and_requires_confirmation(cx: &mut gpui_kit::Tes
         w.render_frame(cx);
         assert!(w.has_active_dialog(cx));
         assert_eq!(chat.read(cx).history.as_ref().unwrap().len(), 2);
+    });
+    cx.run_until_parked();
+    cx.executor()
+        .advance_clock(std::time::Duration::from_millis(500));
+    cx.update(|w,cx|{
+        let chat = view.read(cx).sessions.chat.clone().unwrap();
+        w.render_frame(cx);
+        w.click("ok",cx);
+        w.render_frame(cx);
+        assert!(chat.read(cx).error.is_some());
+        assert!(w.has_active_dialog(cx));
         w.close_all_dialogs(cx);
         w.render_frame(cx);
         w.click("history-new-chat", cx);
@@ -68,12 +79,26 @@ fn history_filters_local_titles_and_requires_confirmation(cx: &mut gpui_kit::Tes
         w.click("delete-message",cx);
         w.render_frame(cx);
         assert!(w.has_active_dialog(cx));
+    });
+    cx.run_until_parked();
+    cx.executor()
+        .advance_clock(std::time::Duration::from_millis(500));
+    cx.update(|w, cx| {
+        let chat = view.read(cx).sessions.chat.clone().unwrap();
+        w.render_frame(cx);
+        w.click("ok", cx);
+        w.render_frame(cx);
+        assert!(chat.read(cx).error.is_some());
+        assert!(w.has_active_dialog(cx));
         w.close_all_dialogs(cx);
-        assert_eq!(chat.read(cx).conversation.as_ref().unwrap().messages.len(),1);
+        assert_eq!(
+            chat.read(cx).conversation.as_ref().unwrap().messages.len(),
+            1
+        );
         chat.update(cx, super::Chat::use_test_provider);
         w.render_frame(cx);
-        assert_eq!(w.find("chat-model").bounds().size.height,gpui_kit::px(27.));
-        w.click("chat-model",cx);
+        assert_eq!(w.find("chat-model").bounds().size.height, gpui_kit::px(27.));
+        w.click("chat-model", cx);
         w.render_frame(cx);
     });
     cx.simulate_keystrokes("down enter");
@@ -177,8 +202,8 @@ fn title_search_provider_change_and_deletion_are_scoped_to_the_local_chat(
         w.render_frame(cx);
         w.click("delete-current-chat", cx);
         w.render_frame(cx);
-        w.click("cancel", cx);
         assert!(!w.has_active_dialog(cx));
+        w.click("cancel-delete-chat", cx);
         w.render_frame(cx);
         w.click("chat-history", cx);
         w.render_frame(cx);
@@ -210,12 +235,13 @@ fn title_search_provider_change_and_deletion_are_scoped_to_the_local_chat(
         assert_eq!(chat.read(cx).conversation.as_ref().unwrap().id, id);
         w.click("delete-current-chat", cx);
         w.render_frame(cx);
-        assert!(w.has_active_dialog(cx));
+        assert!(!w.has_active_dialog(cx));
+        assert!(w.try_find("confirm-delete-chat").is_some());
     });
     cx.run_until_parked();
     cx.update(|w, cx| {
         w.render_frame(cx);
-        w.click("ok", cx);
+        w.click("confirm-delete-chat", cx);
     });
     cx.run_until_parked();
     cx.update(|w, cx| {
@@ -395,4 +421,60 @@ impl crate::Workspace {
         let chat = view.read(cx).sessions.chat.clone().unwrap();
         chat.update(cx, super::Chat::use_test_provider);
     }
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+#[ignore = "renders the local chat and message deletion controls with Metal"]
+fn mac_chat_deletion_previews() {
+    use gpui_kit::test::TestWindowExt;
+    crate::visual::region_previews::render_regions(Some(|app, view, dir| {
+        let main = app.update(|cx| view.read(cx).main_window);
+        app.simulate_window_scale_factor_change(main, 1.25);
+        app.update_window(main, |_, w, cx| {
+            cx.set_reduce_motion(true);
+            let chat = ready(view, w, cx);
+            let data: serde_json::Value =
+                serde_json::from_str(include_str!("../../visual/workspace_regions.json")).unwrap();
+            chat.update(cx, |chat, cx| {
+                chat.use_test_provider(cx);
+                chat.conversation =
+                    Some(serde_json::from_value(data["conversation"].clone()).unwrap());
+                cx.notify();
+            });
+            w.render_frame(cx);
+            w.click("delete-current-chat", cx);
+        })
+        .unwrap();
+        for (name, target) in [
+            ("copilot-delete-current", "copilot-panel"),
+            ("copilot-delete-message", "surface"),
+        ] {
+            app.run_until_parked();
+            app.advance_clock(std::time::Duration::from_millis(500));
+            app.update_window(main, |_, w, cx| {
+                w.render_frame(cx);
+                let bounds = w.find(target).bounds();
+                let px = |p: gpui_kit::Pixels| (f32::from(p) * 1.25).round() as u32;
+                let (x, y) = (px(bounds.left()), px(bounds.top()));
+                let img = w.render_to_image().unwrap();
+                image::imageops::crop_imm(
+                    &img,
+                    x,
+                    y,
+                    px(bounds.right()) - x,
+                    px(bounds.bottom()) - y,
+                )
+                .to_image()
+                .save(dir.join(format!("{name}.png")))
+                .unwrap();
+                if target == "copilot-panel" {
+                    w.click("cancel-delete-chat", cx);
+                    w.render_frame(cx);
+                    w.within("message-a").click("delete-message", cx);
+                }
+            })
+            .unwrap();
+        }
+    }));
 }
