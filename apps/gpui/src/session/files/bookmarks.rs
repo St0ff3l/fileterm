@@ -573,7 +573,7 @@ impl Render for Bookmarks {
 
 #[cfg(test)]
 mod tests {
-    use super::Remote;
+    use super::{Local, Remote};
     use gpui_kit::{component::WindowExt, test::TestWindowExt};
     #[gpui_kit::test]
     fn bookmark_dialog_keeps_scopes_and_requires_removal_confirmation(
@@ -665,6 +665,76 @@ mod tests {
             w.close_dialog(cx);
         });
         cx.run_until_parked();
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[gpui_kit::test]
+    fn default_directory_waits_for_write_and_closes_only_on_success(
+        cx: &mut gpui_kit::TestAppContext,
+    ) {
+        let (ws, cx, root) = crate::visual::open_workspace(cx);
+        let (panel, real_profile) = cx.update(|w, cx| {
+            let real_profile = ws.read(cx).store.profiles[0]["id"]
+                .as_str()
+                .unwrap()
+                .to_owned();
+            let panel = super::super::tests::fixture_panel(&ws, w, cx);
+            panel.update(cx, |p, cx| {
+                p.local.path = "/tmp/fileterm-default-fixture".into();
+                p.show_bookmarks(Local, w, cx);
+            });
+            (panel, real_profile)
+        });
+        let settle = |cx: &mut gpui_kit::VisualTestContext| {
+            for _ in 0..100 {
+                cx.update(|_, cx| {
+                    ws.read(cx).store.runtime.block_on(async {
+                        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+                    });
+                });
+                cx.run_until_parked();
+                if cx.update(|_, cx| !panel.read(cx).bookmark_busy) {
+                    return;
+                }
+            }
+            panic!("default directory write did not finish");
+        };
+        cx.run_until_parked();
+        cx.update(|w, cx| {
+            w.render_frame(cx);
+            let dialog = w.active_dialog(cx);
+            w.click("bookmark-default", cx);
+            w.render_frame(cx);
+            assert!(panel.read(cx).bookmark_busy);
+            w.press("escape", cx);
+            assert_eq!(w.active_dialog(cx), dialog);
+        });
+        settle(cx);
+        cx.update(|w, cx| {
+            w.render_frame(cx);
+            assert!(w.has_active_dialog(cx));
+            assert!(panel.read(cx).feedback.as_ref().is_some_and(Result::is_err));
+            ws.update(cx, |ws, _| {
+                ws.sessions.snapshot["sessions"]["terminal-demo"]["profileId"] =
+                    real_profile.clone().into();
+            });
+            panel.update(cx, |p, _| p.profile = real_profile.clone());
+            w.render_frame(cx);
+            w.click("bookmark-default", cx);
+            assert!(panel.read(cx).bookmark_busy);
+            panel.update(cx, |p, _| p.local.listing += 1);
+        });
+        settle(cx);
+        cx.update(|w, cx| {
+            w.render_frame(cx);
+            assert!(!w.has_active_dialog(cx));
+            assert!(!panel.read(cx).bookmark_busy);
+            let profiles =
+                fileterm_lib::storage::read_json_array(&ws.read(cx).store.app, "profiles.json")
+                    .unwrap();
+            let profile = profiles.iter().find(|p| p["id"] == real_profile).unwrap();
+            assert_eq!(profile["localPath"], "/tmp/fileterm-default-fixture");
+        });
         std::fs::remove_dir_all(root).unwrap();
     }
 }
