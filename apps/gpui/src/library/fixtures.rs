@@ -3,6 +3,20 @@ use serde_json::json;
 
 impl Workspace {
     #[cfg(target_os = "macos")]
+    pub(crate) fn preview_assignment_notice(&mut self, refreshed: bool) {
+        self.library.assignment_notice = Some(refreshed);
+    }
+    #[cfg(target_os = "macos")]
+    pub(crate) fn preview_routes(&mut self, data: &serde_json::Value) {
+        self.set_library_fixture(crate::Page::Proxies);
+        self.store.profiles = serde_json::from_value(data["profiles"].clone()).unwrap();
+        self.store.preferences["maskConnectionAddresses"] = false.into();
+        self.library.items = ["tunnels", "proxies"]
+            .into_iter()
+            .flat_map(|k| data[k].as_array().unwrap().iter().cloned())
+            .collect();
+    }
+    #[cfg(target_os = "macos")]
     pub(crate) fn preview_background_sessions(&mut self) {
         self.set_background_fixture();
     }
@@ -43,11 +57,28 @@ impl Workspace {
     }
     #[cfg(target_os = "macos")]
     pub(crate) fn preview_key_manager(&mut self) {
+        self.preview_key_folders(false, false);
+    }
+
+    #[cfg(target_os = "macos")]
+    pub(crate) fn preview_key_folders(&mut self, empty: bool, conflict: bool) {
         self.set_library_fixture(Page::Keys);
         let mut fixture: serde_json::Value =
             serde_json::from_str(include_str!("../visual/key_regions.json")).unwrap();
         self.library.items = serde_json::from_value(fixture["keys"].take()).unwrap();
-        self.library.apply_key_tree(fixture["state"].take());
+        if empty {
+            fixture["state"]["assignments"] = json!({});
+        }
+        self.library.apply_key_tree(fixture["state"].clone());
+        if conflict {
+            fixture["state"]["itemOrder"]["demo"] = 999.into();
+            fileterm_lib::commands::app_set_ui_state_item(
+                self.store.app.clone(),
+                super::keys::UI_KEY.into(),
+                fixture["state"].to_string(),
+            )
+            .unwrap();
+        }
     }
 
     pub(crate) fn set_library_fixture(&mut self, page: Page) {

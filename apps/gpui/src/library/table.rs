@@ -197,6 +197,29 @@ impl Workspace {
                         .child(time),
                 );
         } else {
+            let standalone = data["standalone"]["connectionId"].as_str();
+            let endpoint = if let Some(id) = standalone {
+                self.store
+                    .profiles
+                    .iter()
+                    .find(|profile| profile["id"] == id)
+                    .map(|profile| field(profile, "name"))
+                    .unwrap_or(tr(
+                        zh,
+                        "关联的 SSH 连接已不存在",
+                        "Associated SSH connection is missing",
+                    ))
+                    .to_owned()
+            } else if !data["host"].is_string() && data["type"] == "ssh" {
+                format!(
+                    "{} · {} {}",
+                    tr(zh, "SSH 隧道", "SSH Tunnels"),
+                    data["forwards"].as_array().map_or(0, Vec::len),
+                    tr(zh, "转发规则", "Forwarding Rules")
+                )
+            } else {
+                row.cells[2].clone()
+            };
             let port = if data["host"].is_string() {
                 if self.store.preferences["maskConnectionAddresses"] == true {
                     "••••".into()
@@ -208,6 +231,8 @@ impl Workspace {
                 }
             } else if data["type"] == "http" {
                 format!("{}s", data["timeoutSeconds"].as_u64().unwrap_or(30))
+            } else if standalone.is_none() {
+                "--".into()
             } else {
                 row.cells[2]
                     .split_once(" · ")
@@ -217,7 +242,7 @@ impl Workspace {
             let auth = if !field(data, "username").is_empty() || data["hasPassword"] == true {
                 tr(zh, "已配置", "Configured")
             } else {
-                "—"
+                "--"
             };
             line = line
                 .border_b_1()
@@ -228,12 +253,16 @@ impl Workspace {
                         .child(primary)
                         .test_support(),
                 )
+                .child(cell(false, 1).text_color(p.faint).child(endpoint))
                 .child(
-                    cell(false, 1)
-                        .text_color(p.faint)
-                        .child(row.cells[2].clone()),
+                    cell(false, 2)
+                        .text_color(if standalone.is_some() {
+                            row.color
+                        } else {
+                            p.muted
+                        })
+                        .child(port),
                 )
-                .child(cell(false, 2).text_color(p.muted).child(port))
                 .child(cell(false, 3).text_color(p.muted).child(auth))
                 .child(
                     cell(false, 4)
@@ -262,7 +291,10 @@ impl Workspace {
             let id = row.id.clone();
             let disabled = (action == Action::DeleteKey && !self.can_delete_key(&id))
                 || (matches!(action, Action::EditRoute | Action::DeleteTunnel)
-                    && super::route_menu::active(data));
+                    && super::route_menu::active(data)
+                    || self.library.tunnel_pending.contains_key(&id)
+                    || (action == Action::StopTunnel
+                        && data["standaloneStatus"]["status"] == "stopping"));
             let tip = if disabled && action == Action::DeleteKey {
                 tr(
                     zh,
@@ -317,6 +349,7 @@ impl Workspace {
                             .focus_visible(|s| s.opacity(1.).border_color(p.focus_ring))
                             .hover(|s| s.opacity(1.).bg(p.hover).border_color(color))
                             .on_click(cx.listener(move |ws, _, w, cx| {
+                                cx.stop_propagation();
                                 ws.library_action(action, &id, w, cx)
                             }))
                     })
@@ -335,6 +368,7 @@ impl Workspace {
             cell(keys, refs).child(row.cells[3].clone())
         };
         let button = line.child(usage).child(actions);
+        let button = button.when(!keys, |b| self.interactive_route(b, data, cx));
         let button = button.when(keys, |b| self.key_drag(b, &row.id, &name, false, cx));
         let button = button.when(!keys && self.library.sort.column == "custom", |b| {
             self.proxy_drag(b, data, cx)

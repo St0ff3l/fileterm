@@ -1,5 +1,7 @@
 mod imports;
 mod managers;
+mod paste;
+mod proxies;
 mod tasks;
 mod tools;
 use crate::Workspace;
@@ -337,6 +339,16 @@ fn background_sessions(app: &mut HeadlessAppContext, view: &Entity<Workspace>, d
 #[test]
 #[ignore = "renders the region gallery with Metal"]
 fn mac_region_previews() {
+    render_regions(false);
+}
+
+#[test]
+#[ignore = "renders device paste states with Metal"]
+fn mac_region_previews_paste() {
+    render_regions(true);
+}
+
+fn render_regions(paste_only: bool) {
     for variant in ["dark", "light", "dark-classic", "light-classic"] {
         let mut app = HeadlessAppContext::with_platform(
             Arc::new(gpui_platform_apple::AppleTextSystem::new()),
@@ -352,6 +364,10 @@ fn mac_region_previews() {
         }
         .into();
         store.preferences["pillButtons"] = (!variant.ends_with("classic")).into();
+        if paste_only {
+            store.preferences["compactTabBar"] = true.into();
+            store.preferences["maskConnectionAddresses"] = false.into();
+        }
         app.update(|cx| {
             crate::initialize(cx, &store);
         });
@@ -365,7 +381,10 @@ fn mac_region_previews() {
             .unwrap();
         let view = view.unwrap();
         // With PingFang the English action row needs 599.6 of the available 600 points.
-        if variant == "dark" && crate::ui::ui_font(&Value::Null).family.as_ref() == "PingFang SC" {
+        if !paste_only
+            && variant == "dark"
+            && crate::ui::ui_font(&Value::Null).family.as_ref() == "PingFang SC"
+        {
             for scale in [1., 1.25, 1.5, 2.] {
                 app.simulate_window_scale_factor_change(main.into(), scale);
                 app.update_window(main.into(), |_, w, cx| {
@@ -392,6 +411,13 @@ fn mac_region_previews() {
             .join("target/dialog-previews")
             .join(variant);
         std::fs::create_dir_all(&dir).unwrap();
+        if paste_only {
+            paste::capture_paste(&mut app, &view, &dir);
+            drop(app);
+            fileterm_lib::services::logging::flush();
+            std::fs::remove_dir_all(root).unwrap();
+            continue;
+        }
         app.update_window(main.into(), |_, w, cx| {
             cx.set_reduce_motion(true);
             view.update(cx, |ws, cx| {
@@ -410,6 +436,12 @@ fn mac_region_previews() {
             "failure",
             "folder",
             "rename",
+            "expanded",
+            "empty",
+            "create",
+            "collision",
+            "remove",
+            "conflict",
             "note",
             "import",
             "duplicate",
@@ -444,11 +476,40 @@ fn mac_region_previews() {
                         w.right_click("key-folder-demo", cx);
                     }
                     "rename" => managers::menu_action(w, cx, "重命名文件夹"),
+                    "expanded" | "empty" | "create" | "remove" => {
+                        w.press("escape", cx);
+                        view.update(cx, |ws, cx| {
+                            ws.preview_key_folders(state == "empty", state == "remove");
+                            cx.notify();
+                        });
+                        w.render_frame(cx);
+                        match state {
+                            "create" => {
+                                w.click("manager-actions", cx);
+                                w.render_frame(cx);
+                                w.click("新建文件夹", cx);
+                            }
+                            "remove" => {
+                                w.click("folder-delete-demo", cx);
+                            }
+                            _ => w.click("key-folder-demo", cx),
+                        }
+                    }
+                    "collision" => {
+                        w.input("测试", cx);
+                        w.press("enter", cx);
+                    }
+                    "conflict" => w.click("ok", cx),
                     "note" | "import" | "duplicate" | "text" => {
                         w.press("escape", cx);
                         w.render_frame(cx);
                         assert!(!w.has_active_dialog(cx));
-                        view.update(cx, |ws, cx| ws.preview_key_form(state, w, cx));
+                        view.update(cx, |ws, cx| {
+                            if state == "note" {
+                                ws.preview_key_manager();
+                            }
+                            ws.preview_key_form(state, w, cx)
+                        });
                         w.render_frame(cx);
                         if state == "text" {
                             w.click("key-text-mode", cx);
@@ -466,7 +527,14 @@ fn mac_region_previews() {
                     w.has_active_dialog(cx),
                     matches!(
                         state,
-                        "delete" | "failure" | "note" | "import" | "duplicate" | "text"
+                        "delete"
+                            | "failure"
+                            | "note"
+                            | "import"
+                            | "duplicate"
+                            | "text"
+                            | "remove"
+                            | "conflict"
                     ),
                     "{state}"
                 );
@@ -481,10 +549,14 @@ fn mac_region_previews() {
                         matches!(state, "import" | "duplicate")
                     );
                 }
+                if state == "conflict" {
+                    assert!(w.try_find("ok").is_some());
+                }
                 capture(&dir, &format!("home-keys-{state}"), w, cx);
             })
             .unwrap();
         }
+        proxies::capture_routes(&mut app, &view, &dir);
         for name in ["key-note", "key-import"] {
             app.update_window(main.into(), |_, w, cx| {
                 w.press("escape", cx);

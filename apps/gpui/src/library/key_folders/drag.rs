@@ -83,7 +83,11 @@ impl Tree {
         }
         let order = next["itemOrder"].as_object_mut()?;
         if position == Position::Inside && !parent.is_empty() {
-            let rank = siblings.last().map_or(0, |s| s.1).saturating_add(1000);
+            let rank = siblings
+                .last()
+                .map_or(0, |s| s.1)
+                .max(0)
+                .saturating_add(1000);
             order.insert(source.to_string(), rank.into());
         } else {
             let index = if position == Position::Inside {

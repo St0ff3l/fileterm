@@ -10,7 +10,13 @@
     "home-keys-note",
     "home-keys-import",
     "home-keys-duplicate",
-    "home-keys-text"
+    "home-keys-text",
+    "home-keys-expanded",
+    "home-keys-empty",
+    "home-keys-create",
+    "home-keys-collision",
+    "home-keys-remove",
+    "home-keys-conflict"
   ],
   "keys": [
     {

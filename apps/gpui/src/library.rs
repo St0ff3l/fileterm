@@ -48,6 +48,7 @@ pub(crate) struct Library {
     loading: bool,
     cursor: Option<String>,
     total: usize,
+    assignment_notice: Option<bool>,
     records_error: Option<String>,
     records_loaded: bool,
     key_tree: key_folders::Tree,
@@ -55,6 +56,7 @@ pub(crate) struct Library {
     active: String,
     sort: crate::manager::Sort,
     proxy_order: Vec<String>,
+    tunnel_pending: std::collections::HashMap<String, std::rc::Rc<()>>,
     proxy_tests: std::collections::HashMap<String, route_menu::TestState>,
     pub(crate) drawer: bool,
     pub(crate) routes: bool,
@@ -86,6 +88,8 @@ impl Library {
     fn reset(&mut self, page: Page) {
         self.items.clear();
         self.proxy_tests.clear();
+        self.tunnel_pending.clear();
+        self.assignment_notice = None;
         self.scroll.set_offset(Default::default());
         self.total = 0;
         self.records_error = None;
@@ -181,12 +185,14 @@ impl Library {
             cursor: None,
             total: 0,
             records_error: None,
+            assignment_notice: None,
             records_loaded: false,
             key_tree: Default::default(),
             groups: vec![],
             active: String::new(),
             sort: Default::default(),
             proxy_order: vec![],
+            tunnel_pending: Default::default(),
             proxy_tests: Default::default(),
             drawer: false,
             routes: false,
@@ -566,6 +572,24 @@ impl Workspace {
             .text_color(p.text)
             .text_size(crate::ui::text(13.))
             .child(self.entrance.section(0, title))
+            .when_some(
+                lib.assignment_notice.filter(|_| page == Page::Proxies),
+                |d, refreshed| {
+                    d.child(
+                        div()
+                            .id("assignment-notice")
+                            .role(Role::Status)
+                            .py(unit(8.))
+                            .px(unit(16.))
+                            .border_b_1()
+                            .border_color(p.border)
+                            .text_color(p.muted)
+                            .text_size(crate::ui::text(12.))
+                            .child(assignments::notice(self.zh, refreshed))
+                            .test_support(),
+                    )
+                },
+            )
             .when_some(lib.records_error.clone(), |d, message| {
                 d.child(
                     div()

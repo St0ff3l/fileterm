@@ -605,12 +605,63 @@ with sync_playwright() as playwright:
                 elif case_id.startswith("home-approval-"):
                     page.locator(".external-operation-confirmation").wait_for()
                     page.wait_for_timeout(320)
+                elif case_id.startswith("home-proxy-"):
+                    state = case_id.split("-")[-1]
+                    page.get_by_text("代理与隧道", exact=True).first.click()
+                    rows = page.locator(".proxy-manager-table .manager-row")
+                    rows.nth(3).wait_for()
+                    page.wait_for_timeout(350)
+                    if state in ("menu", "active", "delete", "tunnel", "failure"):
+                        index = 0 if state == "active" else 1 if state == "tunnel" else 2
+                        rows.nth(index).locator(".manager-name-cell").click(button="right")
+                        menu = page.get_by_role("menuitem")
+                        menu.first.wait_for()
+                        if state in ("delete", "tunnel", "failure"):
+                            menu.last.click()
+                            dialog = page.locator(".confirm-action-dialog")
+                            dialog.wait_for()
+                            if state == "failure":
+                                dialog.locator("button").last.click()
+                                dialog.get_by_text("代理仍有关联连接，请先解绑。", exact=False).wait_for()
+                    elif state != "list":
+                        rows.nth(2).locator(".proxy-manager-bound-link").click()
+                        choices = page.locator(".proxy-assignment-row")
+                        choices.nth(5).wait_for()
+                        if state in ("search", "empty"):
+                            page.locator(".proxy-assignment-toolbar input").fill("备用出口" if state == "search" else "no-match")
+                        if state in ("review", "custom", "back", "saved", "stale"):
+                            choices.nth(0).click()
+                            choices.nth(1).click()
+                            if state in ("custom", "back"):
+                                choices.nth(2).click()
+                            page.locator(".proxy-assignment-dialog .ft-dialog__footer button").last.click()
+                            page.locator(".proxy-assignment-review").wait_for()
+                            if state in ("saved", "stale"):
+                                page.locator(".proxy-assignment-review button").last.click()
+                                page.locator(".proxy-assignment-notice").wait_for()
+                            if state == "back":
+                                page.get_by_text("返回选择", exact=True).click()
+                                choices.first.wait_for()
+                    page.mouse.move(0,0)
+                    page.wait_for_timeout(350)
                 elif case_id.startswith("home-keys-"):
                     page.get_by_text("密钥管理器", exact=True).first.click()
                     page.locator(".ssh-key-manager-row").nth(1).wait_for()
                     state = case_id.split("-")[-1]
                     page.wait_for_timeout(350)
-                    if state in ("import", "duplicate", "text"):
+                    if state in ("expanded", "empty"):
+                        page.locator('.manager-row[data-fileterm-sort-id="demo"]').click()
+                        page.locator(".ssh-key-empty-folder" if state == "empty" else ".ssh-key-nested-row").wait_for()
+                    elif state in ("create", "collision"):
+                        page.locator(".connection-manager-floating-drawer .drawer-trigger-btn").click()
+                        page.locator(".drawer-option-btn.secondary-btn").click()
+                        field = page.locator(".ssh-key-folder-create-row input")
+                        field.wait_for()
+                        if state == "collision":
+                            field.fill("测试")
+                            field.press("Enter")
+                            assert field.input_value() == "测试"
+                    elif state in ("import", "duplicate", "text"):
                         page.locator(".ssh-key-manager-main .drawer-trigger-btn, .connection-manager-floating-drawer .drawer-trigger-btn").first.click()
                         page.locator(".drawer-option-btn.primary-btn").first.click()
                         page.locator(".ssh-key-import-dialog").wait_for()
@@ -621,15 +672,15 @@ with sync_playwright() as playwright:
                             page.get_by_text("填写文本", exact=True).click()
                             page.locator(".ssh-key-import-dialog textarea").wait_for()
                     elif state != "list":
-                        target = "demo" if state in ("folder", "rename") else "k1" if state == "used" else "k0"
+                        target = "demo" if state in ("folder", "rename", "remove", "conflict") else "k1" if state == "used" else "k0"
                         page.locator(f'.manager-row[data-fileterm-sort-id="{target}"]').click(button="right")
                         menu = page.get_by_role("menuitem")
                         menu.first.wait_for()
-                        if state in ("delete", "failure"):
+                        if state in ("delete", "failure", "remove", "conflict"):
                             menu.last.click()
                             dialog = page.locator(".confirm-action-dialog")
                             dialog.wait_for()
-                            if state == "failure":
+                            if state in ("failure", "conflict"):
                                 dialog.locator("button").last.click()
                                 dialog.locator('[role="alert"]').wait_for()
                         elif state == "note":
@@ -797,7 +848,22 @@ with sync_playwright() as playwright:
                             state="visible" if case_id == "workspace-connecting" else "hidden"
                         )
                         page.wait_for_timeout(350)
-                        if case_id == "workspace-path-focus":
+                        if case_id.startswith("workspace-paste-"):
+                            page.locator(".xterm-helper-textarea").first.evaluate("""node => {
+                              const data = new DataTransfer()
+                              data.setData('text/plain', 'first\\nsecond')
+                              node.dispatchEvent(new ClipboardEvent('paste', {bubbles:true, cancelable:true, clipboardData:data}))
+                            }""")
+                            dialog = page.locator(".confirm-action-dialog")
+                            dialog.wait_for()
+                            if case_id.endswith("-timed"):
+                                dialog.locator("label").first.click()
+                            elif case_id.endswith("-error"):
+                                dialog.get_by_role("button", name="逐行发送", exact=True).click()
+                                dialog.get_by_text("未识别到交换机提示符", exact=False).wait_for()
+                            page.mouse.move(0, 0)
+                            page.wait_for_timeout(350)
+                        elif case_id == "workspace-path-focus":
                             page.locator(".local-pane .pane-path-bar input").first.focus()
                         elif case_id == "workspace-filter-focus":
                             page.locator(".remote-pane .pane-filter-input").first.focus()

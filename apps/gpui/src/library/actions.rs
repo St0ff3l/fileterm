@@ -1,4 +1,4 @@
-use fileterm_lib::{AppError, commands};
+use fileterm_lib::commands;
 use gpui_kit::{
     Context, Window,
     component::{WindowExt, button::ButtonVariant},
@@ -33,14 +33,7 @@ impl Action {
         use Action::*;
         matches!(
             self,
-            Close
-                | Discard
-                | ForceDiscard
-                | Clear
-                | StopTunnel
-                | DeleteProxy
-                | DeleteTunnel
-                | DeleteKey
+            Close | Discard | ForceDiscard | Clear | DeleteProxy | DeleteTunnel | DeleteKey
         )
     }
     pub(super) fn info(self, zh: bool) -> (&'static str, &'static str) {
@@ -84,6 +77,9 @@ impl Workspace {
         ) {
             return self.transfer_action(action, id, w, cx);
         }
+        if self.page == Page::Proxies && self.library.tunnel_pending.contains_key(id) {
+            return;
+        }
         if matches!(action, Action::EditRoute | Action::DeleteTunnel)
             && self
                 .library
@@ -114,23 +110,31 @@ impl Workspace {
                 "name"
             },
         );
+        if matches!(action, Action::DeleteProxy | Action::DeleteTunnel) {
+            if page == Page::Proxies {
+                self.confirm_library_delete(
+                    action,
+                    id.into(),
+                    name.into(),
+                    super::proxy_order::references(entry),
+                    w,
+                    cx,
+                );
+            }
+            return;
+        }
         if action == Action::DeleteKey {
             if self.can_delete_key(id) {
-                self.confirm_key_delete(id.to_owned(), name.to_owned(), w, cx);
+                self.confirm_library_delete(action, id.into(), name.into(), 0, w, cx);
             }
             return;
         }
         let label = action.info(zh).0;
-        let description = if action == Action::Close {
-            if zh {
-                format!("确定关闭后台会话“{name}”？")
-            } else {
-                format!("Close the background session “{name}”?")
-            }
-        } else if zh {
-            format!("确定要{label}「{name}」吗？")
+        debug_assert_eq!(action, Action::Close);
+        let description = if zh {
+            format!("确定关闭后台会话“{name}”？")
         } else {
-            format!("{label} “{name}”?")
+            format!("Close the background session “{name}”?")
         };
         let view = cx.weak_entity();
         let id = id.to_string();
@@ -149,6 +153,205 @@ impl Workspace {
                         }
                     });
                     true
+                })
+        });
+    }
+
+    fn confirm_library_delete(
+        &self,
+        action: Action,
+        id: String,
+        name: String,
+        count: u64,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        use crate::Palette;
+        use gpui_kit::prelude::*;
+        use std::{cell::RefCell, rc::Rc};
+        #[derive(Default)]
+        struct Request {
+            busy: bool,
+            error: Option<String>,
+        }
+        let state = Rc::new(RefCell::new(Request::default()));
+        let owner = cx.weak_entity();
+        let zh = self.zh;
+        let label = tr(zh, "删除", "Delete");
+        let page = self.page;
+        let key = action == Action::DeleteKey;
+        let proxy = action == Action::DeleteProxy;
+        let kind = if proxy {
+            tr(zh, "代理", "proxy")
+        } else {
+            tr(zh, "隧道", "tunnel")
+        };
+        let warning = if zh {
+            format!("删除后无法恢复；如有连接正在使用，请先在连接设置中解绑该{kind}。")
+        } else {
+            format!("This cannot be undone. Unlink this {kind} in connection settings first.")
+        };
+        let message = if !key {
+            let mut prompt = if zh {
+                format!("确定要删除「{name}」吗？")
+            } else {
+                format!("Delete “{name}”?")
+            };
+            if count > 0 {
+                prompt.push_str(&if zh {
+                    format!("当前正被 {count} 个连接使用。")
+                } else {
+                    format!(" Used by {count} connections.")
+                });
+            }
+            format!("{prompt}\n\n{warning}")
+        } else if zh {
+            format!("确定删除 {name} 吗？此操作不会删除原始文件。")
+        } else {
+            format!("Delete {name}? This does not delete the original file.")
+        };
+        let referenced_error = if proxy {
+            tr(
+                zh,
+                "代理仍有关联连接，请先解绑。",
+                "Unlink connections before deleting the proxy.",
+            )
+        } else if !key {
+            tr(
+                zh,
+                "隧道仍有关联连接，请先解绑。",
+                "Unlink connections before deleting the tunnel.",
+            )
+        } else {
+            tr(
+                zh,
+                "该密钥仍被连接引用，无法删除",
+                "This key is still referenced by a connection and cannot be deleted",
+            )
+        };
+        let changed_error = if !key {
+            tr(
+                zh,
+                "配置已变化，请刷新后重试。",
+                "Configuration changed. Refresh and retry.",
+            )
+        } else {
+            tr(
+                zh,
+                "密钥已变化，请刷新后重试。",
+                "The key changed. Refresh and try again.",
+            )
+        };
+        w.open_alert_dialog(cx, move |dialog, w, cx| {
+            let busy = state.borrow().busy;
+            let mut error = state.borrow().error.clone();
+            let description = if key {
+                message.clone()
+            } else {
+                error
+                    .take()
+                    .map_or_else(|| message.clone(), |error| format!("{error}\n\n{warning}"))
+            };
+            let cancel = state.clone();
+            let request = state.clone();
+            let owner = owner.clone();
+            let id = id.clone();
+            let name = name.clone();
+            crate::ui::confirm::action(dialog, cx, label, Some(description))
+                .in_window(w)
+                .ok_text(label)
+                .cancel_text(tr(zh, "取消", "Cancel"))
+                .ok_variant(gpui_kit::component::button::ButtonVariant::Danger)
+                .submitting(busy)
+                .when_some(error, |d, error| {
+                    d.child(crate::interaction::modal_error(
+                        *cx.global::<Palette>(),
+                        error,
+                    ))
+                })
+                .on_cancel(move |_, _, _| !cancel.borrow().busy)
+                .on_ok(move |_, w, cx| {
+                    let Some(dialog) = w.active_dialog(cx) else {
+                        return false;
+                    };
+                    if request.borrow().busy {
+                        return false;
+                    }
+                    let state = request.clone();
+                    let id = id.clone();
+                    let _ = owner.update(cx, |ws, cx| {
+                        if ws.store.locked || ws.page != page {
+                            return;
+                        }
+                        let current = ws.library.items.iter().find(|item| {
+                            item["id"] == id && (key || item["host"].is_string() == proxy)
+                        });
+                        let referenced =
+                            current.is_some_and(|item| super::proxy_order::references(item) > 0);
+                        if referenced
+                            || ws.library.loading
+                            || ws.library.tunnel_pending.contains_key(&id)
+                            || current.is_none_or(|item| {
+                                item["name"] != name || super::route_menu::active(item)
+                            })
+                            || (key && !ws.can_delete_key(&id))
+                        {
+                            state.borrow_mut().error = Some(
+                                if referenced {
+                                    referenced_error
+                                } else {
+                                    changed_error
+                                }
+                                .into(),
+                            );
+                            w.refresh();
+                            return;
+                        }
+                        *state.borrow_mut() = Request {
+                            busy: true,
+                            error: None,
+                        };
+                        w.refresh();
+                        let app = ws.store.app.clone();
+                        let job = if key {
+                            ws.store
+                                .runtime
+                                .spawn_blocking(move || super::keys::delete(app, id))
+                        } else {
+                            ws.store.runtime.spawn(async move {
+                                if proxy {
+                                    commands::app_delete_proxy_profile(app, id).await
+                                } else {
+                                    commands::app_delete_tunnel_profile(app, id).await
+                                }
+                            })
+                        };
+                        cx.spawn_in(w, async move |view, cx| {
+                            let result = job
+                                .await
+                                .map_err(|e| e.to_string())
+                                .and_then(|r| r.map_err(|e| e.to_string()));
+                            let _ = view.update_in(cx, |ws, w, cx| {
+                                if !ws.store.locked && ws.page == page {
+                                    ws.load_library(cx);
+                                }
+                                match result {
+                                    Ok(()) => {
+                                        w.close_dialog_by_id(dialog, cx);
+                                    }
+                                    Err(error) => {
+                                        *state.borrow_mut() = Request {
+                                            busy: false,
+                                            error: Some(error),
+                                        };
+                                        w.refresh();
+                                    }
+                                }
+                            });
+                        })
+                        .detach();
+                    });
+                    false
                 })
         });
     }
@@ -176,19 +379,10 @@ impl Workspace {
             Pause | Resume | Discard | ForceDiscard | Clear => {
                 self.transfer_action(action, &id, w, cx)
             }
-            StartTunnel | StopTunnel => self.change_library(
-                commands::app_set_standalone_tunnel_running(app, id, action == StartTunnel),
-                cx,
-            ),
-            DeleteProxy => self.change_library(commands::app_delete_proxy_profile(app, id), cx),
-            DeleteTunnel => {
-                if entry().is_some_and(|item| {
-                    !super::route_menu::active(item) && super::proxy_order::references(item) == 0
-                }) {
-                    self.change_library(commands::app_delete_tunnel_profile(app, id), cx)
-                }
+            StartTunnel | StopTunnel => self.toggle_tunnel(id, action == StartTunnel, cx),
+            DeleteProxy | DeleteTunnel | DeleteKey => {
+                unreachable!("deletion owns its confirmation and retry")
             }
-            DeleteKey => unreachable!("key deletion owns its confirmation and retry"),
             TestProxy => self.test_saved_proxy(&id, cx),
             EditRoute => {
                 if let Some(item) = entry().cloned() {
@@ -205,27 +399,56 @@ impl Workspace {
         }
     }
 
-    pub(super) fn change_library<T: Send + 'static>(
-        &mut self,
-        task: impl Future<Output = Result<T, AppError>> + Send + 'static,
-        cx: &mut Context<Self>,
-    ) {
-        let page = self.page;
-        let job = self.store.runtime.spawn(task);
+    fn toggle_tunnel(&mut self, id: String, start: bool, cx: &mut Context<Self>) {
+        use std::rc::Rc;
+        if self.page != Page::Proxies
+            || self.library.loading
+            || !self.library.items.iter().any(|item| {
+                item["id"] == id
+                    && item["type"] == "ssh"
+                    && item["standalone"]["connectionId"].is_string()
+                    && item["standaloneStatus"]["status"] != "stopping"
+                    && super::route_menu::active(item) != start
+            })
+        {
+            return;
+        }
+        let token = Rc::new(());
+        self.library
+            .tunnel_pending
+            .insert(id.clone(), token.clone());
+        cx.notify();
+        let job = self
+            .store
+            .runtime
+            .spawn(commands::app_set_standalone_tunnel_running(
+                self.store.app.clone(),
+                id.clone(),
+                start,
+            ));
         cx.spawn(async move |view, cx| {
             let result = job
                 .await
                 .map_err(|e| e.to_string())
                 .and_then(|r| r.map_err(|e| e.to_string()));
             let _ = view.update(cx, |ws, cx| {
-                if !ws.store.locked
-                    && let Err(message) = result
+                if !ws
+                    .library
+                    .tunnel_pending
+                    .get(&id)
+                    .is_some_and(|current| Rc::ptr_eq(&token, current))
                 {
+                    return;
+                }
+                ws.library.tunnel_pending.remove(&id);
+                cx.notify();
+                if ws.page != Page::Proxies || ws.store.locked {
+                    return;
+                }
+                if let Err(message) = result {
                     ws.show_error(message, cx);
                 }
-                if ws.page == page {
-                    ws.load_library(cx);
-                }
+                ws.load_library(cx);
             });
         })
         .detach();

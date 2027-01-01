@@ -1,0 +1,130 @@
+{
+  "scenes": [
+    "home-proxy-list",
+    "home-proxy-menu",
+    "home-proxy-active",
+    "home-proxy-assign",
+    "home-proxy-search",
+    "home-proxy-empty",
+    "home-proxy-review",
+    "home-proxy-custom",
+    "home-proxy-back",
+    "home-proxy-delete",
+    "home-proxy-tunnel",
+    "home-proxy-failure",
+    "home-proxy-saved",
+    "home-proxy-stale"
+  ],
+  "profiles": [
+    {
+      "id": "s0",
+      "name": "开发主机",
+      "host": "192.0.2.11",
+      "type": "ssh",
+      "port": 22,
+      "group": "示例"
+    },
+    {
+      "id": "s1",
+      "name": "构建节点",
+      "host": "192.0.2.12",
+      "type": "ssh",
+      "port": 22,
+      "group": "示例",
+      "proxyProfileId": "p"
+    },
+    {
+      "id": "s2",
+      "name": "独立出口",
+      "host": "192.0.2.13",
+      "type": "ssh",
+      "port": 22,
+      "group": "示例",
+      "proxy": {
+        "type": "http",
+        "host": "192.0.2.50",
+        "port": 3128
+      }
+    },
+    {
+      "id": "s3",
+      "name": "运维跳板",
+      "host": "192.0.2.14",
+      "type": "ssh",
+      "port": 22,
+      "group": "示例",
+      "proxyProfileId": "q"
+    },
+    {
+      "id": "s4",
+      "name": "固定网卡",
+      "host": "192.0.2.15",
+      "type": "ssh",
+      "port": 22,
+      "group": "示例",
+      "sshNetworkInterface": {
+        "name": "en0"
+      }
+    },
+    {
+      "id": "s5",
+      "name": "多跳连接",
+      "host": "192.0.2.16",
+      "type": "ssh",
+      "port": 22,
+      "group": "示例",
+      "jumpProfileIds": ["s0"]
+    },
+    {
+      "id": "s6",
+      "name": "配置别名",
+      "host": "192.0.2.17",
+      "type": "ssh",
+      "port": 22,
+      "group": "示例",
+      "authType": "sshConfig"
+    }
+  ],
+  "proxies": [
+    {
+      "id": "p",
+      "type": "socks5",
+      "name": "开发代理",
+      "host": "192.0.2.1",
+      "port": 1080,
+      "usageCount": 1,
+      "boundConnectionNames": ["构建节点"],
+      "hasPassword": true
+    },
+    {
+      "id": "q",
+      "type": "http",
+      "name": "备用出口",
+      "host": "192.0.2.2",
+      "port": 8080,
+      "usageCount": 1,
+      "boundConnectionNames": ["运维跳板"]
+    }
+  ],
+  "tunnels": [
+    {
+      "id": "t",
+      "type": "ssh",
+      "name": "数据库转发",
+      "standalone": {
+        "connectionId": "s0"
+      },
+      "standaloneStatus": {
+        "status": "running"
+      },
+      "forwards": []
+    },
+    {
+      "id": "u",
+      "type": "http",
+      "name": "测试隧道",
+      "scriptUrl": "https://example.test/relay",
+      "timeoutSeconds": 30
+    }
+  ]
+}

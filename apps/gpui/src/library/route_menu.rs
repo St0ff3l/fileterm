@@ -1,4 +1,4 @@
-use super::{Library, actions::Action, field, proxy_order::references};
+use super::{Library, actions::Action, field};
 use crate::{Page, Workspace, icon, tr, ui::unit};
 use fileterm_lib::{commands, services::proxies::TestProxyInput};
 use gpui_kit::{
@@ -56,7 +56,59 @@ pub(super) fn active(data: &Value) -> bool {
     )
 }
 
+pub(super) fn matches_filter(data: &Value, query: &str, masked: bool) -> bool {
+    let matches = |v: &Value| match v {
+        Value::String(value) => value.to_lowercase().contains(query),
+        Value::Number(value) => value.to_string().contains(query),
+        _ => false,
+    };
+    if query.is_empty() || matches(&data["name"]) || matches(&data["type"]) {
+        return true;
+    }
+    if masked {
+        return false;
+    }
+    if data["host"].is_string() {
+        return ["host", "port", "username"]
+            .iter()
+            .any(|key| matches(&data[*key]));
+    }
+    matches(&data["scriptUrl"])
+        || data["forwards"].as_array().is_some_and(|rules| {
+            rules.iter().any(|rule| {
+                ["bindHost", "bindPort", "targetHost", "targetPort"]
+                    .iter()
+                    .any(|key| matches(&rule[*key]))
+            })
+        })
+}
+
 impl Workspace {
+    pub(super) fn interactive_route(
+        &self,
+        row: Stateful<Div>,
+        data: &Value,
+        cx: &Context<Self>,
+    ) -> Stateful<Div> {
+        let id = field(data, "id").to_owned();
+        let proxy = data["host"].is_string();
+        row.role(Role::Button)
+            .aria_label(field(data, "name").to_owned())
+            .tab_index(0)
+            .on_click(cx.listener(move |ws, e: &ClickEvent, w, cx| {
+                if (e.is_keyboard() || e.click_count() == 2)
+                    && ws.page == Page::Proxies
+                    && !ws.library.loading
+                    && ws.can_navigate()
+                    && ws.library.items.iter().any(|item| {
+                        item["id"] == id && item["host"].is_string() == proxy && !active(item)
+                    })
+                {
+                    ws.library_action(Action::EditRoute, &id, w, cx);
+                }
+            }))
+    }
+
     pub(super) fn test_saved_proxy(&mut self, id: &str, cx: &mut Context<Self>) {
         if self.page != Page::Proxies
             || !self.can_navigate()
@@ -172,8 +224,8 @@ impl Workspace {
         let owner = cx.weak_entity();
         let testing = self.library.testing(&id);
         let zh = self.zh;
-        let locked = active(data);
-        let used = references(data) > 0;
+        let locked = active(data) || self.library.tunnel_pending.contains_key(&id);
+
         move |mut menu, _, _| {
             let item = |label, action: Option<Action>, disabled: bool| {
                 let owner = owner.clone();
@@ -197,10 +249,7 @@ impl Workspace {
                             else {
                                 return;
                             };
-                            if active(current)
-                                || (action.is_some_and(Action::destructive)
-                                    && references(current) > 0)
-                            {
+                            if active(current) {
                                 return;
                             }
                             if let Some(action) = action {
@@ -230,12 +279,13 @@ impl Workspace {
             } else {
                 Action::DeleteTunnel
             };
-            menu.item(item(
-                tr(zh, "编辑", "Edit"),
-                Some(Action::EditRoute),
-                locked,
-            ))
-            .item(item(tr(zh, "删除", "Delete"), Some(delete), locked || used).danger())
+            menu.min_w(unit(144.))
+                .item(item(
+                    tr(zh, "编辑", "Edit"),
+                    Some(Action::EditRoute),
+                    locked,
+                ))
+                .item(item(tr(zh, "删除", "Delete"), Some(delete), locked).danger())
         }
     }
 }
@@ -280,6 +330,22 @@ mod tests {
             })
         });
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn proxy_and_tunnel_search_uses_configured_fields_not_usage_counts() {
+        let proxy = serde_json::json!({"type":"http","name":"Test","host":"proxy.example","username":"Alice","port":3128,"usageCount":7});
+        let tunnel = serde_json::json!({"type":"ssh","name":"Forward","forwards":[{"bindHost":"localhost","targetHost":"db.example","bindPort":8181,"targetPort":3306}]});
+        for term in ["alice", "3128", "proxy.example"] {
+            assert!(super::matches_filter(&proxy, term, false));
+            assert!(!super::matches_filter(&proxy, term, true));
+        }
+        assert!(!super::matches_filter(&proxy, "7", false));
+        for term in ["localhost", "db.example", "3306", "8181"] {
+            assert!(super::matches_filter(&tunnel, term, false));
+            assert!(!super::matches_filter(&tunnel, term, true));
+        }
+        assert!(super::matches_filter(&tunnel, "forward", true));
     }
 
     #[gpui_kit::test]
@@ -332,7 +398,23 @@ mod tests {
                     })];
                     ws.library_action(Action::DeleteTunnel, "t", w, cx);
                     assert!(!w.has_active_dialog(cx));
+                    if state == "stopping" {
+                        ws.library_action(Action::StopTunnel, "t", w, cx);
+                        assert!(ws.library.tunnel_pending.is_empty());
+                    }
                 }
+                ws.library.items[0]["standaloneStatus"]["status"] = "stopped".into();
+                let request = std::rc::Rc::new(());
+                ws.library
+                    .tunnel_pending
+                    .insert("t".into(), request.clone());
+                ws.library_action(Action::StartTunnel, "t", w, cx);
+                ws.library_action(Action::DeleteTunnel, "t", w, cx);
+                assert!(!w.has_active_dialog(cx));
+                assert!(std::rc::Rc::ptr_eq(
+                    &request,
+                    &ws.library.tunnel_pending["t"]
+                ));
                 cx.notify();
             });
         });

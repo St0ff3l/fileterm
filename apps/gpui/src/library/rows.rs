@@ -173,6 +173,13 @@ impl Workspace {
             })
             .filter_map(|entry| self.library_entry(entry))
             .filter(|row| {
+                if self.page == Page::Proxies {
+                    return super::route_menu::matches_filter(
+                        row.data,
+                        filter,
+                        self.store.preferences["maskConnectionAddresses"] == true,
+                    );
+                }
                 if self.page == Page::Keys {
                     return filter.is_empty()
                         || ["name", "note", "algorithm", "fingerprint"]
@@ -255,13 +262,11 @@ impl Workspace {
             Page::Proxies if data["host"].is_string() => {
                 actions.extend([TestProxy, EditRoute]);
                 let kind = if data["type"] == "socks5" {
-                    "SOCKS5"
+                    tr(zh, "SOCKS5 代理", "SOCKS5 Proxy")
                 } else {
-                    "HTTP CONNECT"
+                    tr(zh, "HTTP 代理", "HTTP Proxy")
                 };
-                if usage == 0 {
-                    actions.push(DeleteProxy);
-                }
+                actions.push(DeleteProxy);
                 (
                     [
                         name.into(),
@@ -287,12 +292,18 @@ impl Workspace {
                                 color = p.success;
                                 tr(zh, "运行中", "Running")
                             }
-                            "starting" => tr(zh, "启动中", "Starting"),
-                            "stopping" => tr(zh, "停止中", "Stopping"),
+                            "starting" => {
+                                actions.push(StopTunnel);
+                                tr(zh, "启动中", "Starting")
+                            }
+                            "stopping" => {
+                                actions.push(StopTunnel);
+                                tr(zh, "停止中", "Stopping")
+                            }
                             "error" => {
                                 actions.push(StartTunnel);
                                 color = p.danger;
-                                tr(zh, "异常", "Error")
+                                tr(zh, "失败", "Failed")
                             }
                             _ => {
                                 actions.push(StartTunnel);
@@ -309,16 +320,23 @@ impl Workspace {
                     field(data, "scriptUrl").into()
                 };
                 actions.push(EditRoute);
-                if usage == 0 {
-                    actions.push(DeleteTunnel);
-                }
+                actions.push(DeleteTunnel);
                 let kind = if ssh {
                     tr(zh, "SSH 隧道", "SSH Tunnel")
                 } else {
                     tr(zh, "HTTP 隧道", "HTTP Tunnel")
                 };
                 (
-                    [name.into(), kind.into(), summary, usage.to_string()],
+                    [
+                        name.into(),
+                        kind.into(),
+                        summary,
+                        if usage == 0 {
+                            "--".into()
+                        } else {
+                            usage.to_string()
+                        },
+                    ],
                     "material-settings_ethernet",
                     color,
                 )
@@ -438,14 +456,18 @@ impl Workspace {
             .accessibility_label(label)
             .disabled(
                 matches!(action, Action::EditRoute | Action::DeleteTunnel)
-                    && super::route_menu::active(row.data),
+                    && super::route_menu::active(row.data)
+                    || self.library.tunnel_pending.contains_key(&id)
+                    || (action == Action::StopTunnel
+                        && row.data["standaloneStatus"]["status"] == "stopping"),
             )
             .map(crate::ui::button_tip(label))
             .when(symbol.is_empty(), |b| b.toolbar_label(label))
             .when(!symbol.is_empty(), |b| b.child(icon(symbol, 15., tint)))
-            .on_click(
-                cx.listener(move |ws, _, window, cx| ws.library_action(action, &id, window, cx)),
-            );
+            .on_click(cx.listener(move |ws, _, window, cx| {
+                cx.stop_propagation();
+                ws.library_action(action, &id, window, cx)
+            }));
             actions = actions.child(button);
         }
         let detail = compact.then(|| row.cells[1..=2].join(" · "));
@@ -531,7 +553,7 @@ impl Workspace {
             .context_menu(self.key_menu(&row.id, false, cx))
             .into_any_element()
         } else if self.page == Page::Proxies {
-            rendered
+            self.interactive_route(rendered.id(format!("library-row-{index}")), row.data, cx)
                 .context_menu(self.route_menu(row.data, cx))
                 .into_any_element()
         } else {

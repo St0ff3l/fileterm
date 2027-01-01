@@ -13,25 +13,29 @@ use serde_json::Value;
 
 fn proxy_groups(zh: bool) -> [(&'static str, &'static str, &'static str); 5] {
     [
-        ("", tr(zh, "全部配置", "All profiles"), "manager-app-shield"),
+        (
+            "",
+            tr(zh, "全部配置", "All Configurations"),
+            "manager-app-shield",
+        ),
         (
             "socks5",
-            tr(zh, "SOCKS5 代理", "SOCKS5 proxies"),
+            tr(zh, "SOCKS5 代理", "SOCKS5 Proxies"),
             "manager-app-terminal",
         ),
         (
             "http-connect",
-            tr(zh, "HTTP CONNECT 代理", "HTTP CONNECT proxies"),
+            tr(zh, "HTTP CONNECT 代理", "HTTP CONNECT Proxies"),
             "manager-app-server",
         ),
         (
             "ssh",
-            tr(zh, "SSH 隧道", "SSH tunnels"),
+            tr(zh, "SSH 隧道", "SSH Tunnels"),
             "manager-app-connections",
         ),
         (
             "http-tunnel",
-            tr(zh, "HTTP 隧道", "HTTP tunnels"),
+            tr(zh, "HTTP 隧道", "HTTP Tunnels"),
             "manager-app-cloud",
         ),
     ]

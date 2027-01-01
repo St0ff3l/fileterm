@@ -98,6 +98,7 @@ export function WorkspacePreview({ id }) {
   const current = {
     ...session.sessions[tab.id],
     aiSessionRevision: target.revision,
+    ...(id.startsWith('workspace-paste-') ? { deviceMode: 'network-device' } : {}),
     ...(id === 'workspace-sftp'
       ? { remoteCapabilities: { ...session.sessions[tab.id].remoteCapabilities, ...regions.sftp } }
       : {}),

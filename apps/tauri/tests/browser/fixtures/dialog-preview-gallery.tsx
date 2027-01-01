@@ -8,6 +8,7 @@ import { VersionPreview, versionApi, svnProfile } from './version-preview'
 import { WorkspacePreview, fileMenuScenes, workspaceApi } from './workspace-preview'
 import { withParentRow } from '../../../src/renderer/app/app-utils'
 import { FileManager } from '../../../src/renderer/features/files/file-manager'
+import proxyRegions from '../../../../gpui/src/visual/proxy_regions.json'
 import keyRegions from '../../../../gpui/src/visual/key_regions.json'
 import backgroundRegions from '../../../../gpui/src/visual/background_regions.json'
 import approvalRegions from '../../../../gpui/src/visual/approval_regions.json'
@@ -246,7 +247,9 @@ function renderContent(id, theme) {
                 ? [...sessionFixture.profiles, { ...svnProfile, lastUsedAt: 122 }]
                 : background
                   ? backgroundRegions.profiles
-                  : []
+                  : id.startsWith('home-proxy-')
+                    ? proxyRegions.profiles
+                    : []
             }
             backgroundTabs={background ? backgroundRegions.tabs : []}
             sessions={background ? backgroundRegions.sessions : {}}
@@ -929,6 +932,19 @@ window.renderPreview = (id, mode, shape) => {
       ...serverApi,
       platform: 'darwin',
       appVersion: version,
+      ...(id.startsWith('home-proxy-')
+        ? {
+            listProxyProfiles: async () => proxyRegions.proxies,
+            assignSshProxy: async () => id === 'home-proxy-saved',
+            listTunnelProfiles: async () => proxyRegions.tunnels,
+            deleteProxyProfile: async () => {
+              throw new Error('代理仍有关联连接，请先解绑。')
+            },
+            onProxiesChanged: () => noop,
+            onTunnelsChanged: () => noop,
+            getUiStateItem: async () => null
+          }
+        : {}),
       ...(id.startsWith('home-keys-')
         ? {
             listSshKeys: async () => keyRegions.keys,
@@ -941,7 +957,14 @@ window.renderPreview = (id, mode, shape) => {
               throw new Error(t.keyStillReferenced)
             },
             onSshKeysChanged: () => noop,
-            getUiStateItem: async (key) => (key === 'ssh-key-manager-ui' ? JSON.stringify(keyRegions.state) : null)
+            getUiStateItem: async (key) =>
+              key === 'ssh-key-manager-ui'
+                ? JSON.stringify(id === 'home-keys-empty' ? { ...keyRegions.state, assignments: {} } : keyRegions.state)
+                : null,
+            setUiStateItem: async (key) => {
+              if (key === 'ssh-key-manager-ui' && id === 'home-keys-conflict')
+                throw new Error('文件夹已变化，请刷新后重试')
+            }
           }
         : {}),
       readMcpCallLog: async () => ({ items: callEntries, total: callEntries.length, hasMore: false, nextCursor: null }),

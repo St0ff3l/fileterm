@@ -2,6 +2,8 @@
 
 ## 2027-01-01 深层入口复核
 
+第 19 批将密钥目录与代理、隧道管理纳入[九组路径跟踪](../../quality/gpui-parity/paths.md)，未枚举分支继续单列。
+
 [覆盖清单](../../quality/gpui-parity/README.md)按实际操作路径记录本轮对照。主线基准为 `321d4f8f`。历史交接批次的测试数只代表当时的范围。
 
 - [密钥管理器右键与引用状态](../../quality/gpui-parity/key-menu.md)核对列表、引用中禁删、删除前再次检查、文件夹重命名和取消、备注编辑与重复私钥导入。[11 组对照](../../quality/region-previews/index.html?client=compare&q=home-keys-)。真实删除、失败重试及跨窗口拖放待验。

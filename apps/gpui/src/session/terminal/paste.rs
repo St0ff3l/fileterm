@@ -19,14 +19,26 @@ use std::{
 struct Target {
     id: String,
     revision: String,
+    serial: bool,
 }
 
 impl Target {
     fn current(&self, ws: &Workspace) -> bool {
-        let session = &ws.sessions.snapshot["sessions"][&self.id];
-        ws.terminal_allowed()
-            && ws.sessions.pane_id() == Some(self.id.as_str())
-            && !ws.sessions.serial_busy(&self.id)
+        ws.terminal_allowed() && self.matches_session(&ws.sessions)
+    }
+
+    fn matches_session(&self, sessions: &super::super::Sessions) -> bool {
+        let session = &sessions.snapshot["sessions"][&self.id];
+        sessions.pane_id() == Some(self.id.as_str())
+            && !sessions.serial_busy(&self.id)
+            && sessions.session_tabs().any(|tab| {
+                tab["id"] == self.id
+                    && if self.serial {
+                        tab["sessionType"] == "serial"
+                    } else {
+                        tab["sessionType"] == "ssh" && session["deviceMode"] == "network-device"
+                    }
+            })
             && session["connected"] == true
             && session["connecting"] != true
             && session["aiSessionRevision"] == self.revision
@@ -64,7 +76,7 @@ impl Reply {
             LazyLock::new(|| Regex::new(r"\x1b\[[0-?]*[ -/]*[@-~]|\x08").unwrap());
         static STOP: LazyLock<Regex> = LazyLock::new(|| {
             Regex::new(
-            r"(?im)\[fileterm: window display skipped|--\s*more\b|(?:^|\r)[ \t]*(?:%[ \t]*(?:invalid|incomplete|ambiguous|unknown|unrecognized|too many parameters|wrong parameter|error|failed|denied|authorization failed)\b|error\s*:)|(?:password|passphrase|username|login|密码|用户名)\s*[:：]\s*$|[\[(]\s*(?:confirm|y/n|yes/no|y/n/q)\s*[\])]\s*[:?]?\s*$").unwrap()
+            r"(?im)\[fileterm: window display skipped|--\s*more(?-u:\b)|(?:^|\r)[ \t]*(?:%[ \t]*(?:invalid|incomplete|ambiguous|unknown|unrecognized|too many parameters|wrong parameter|error|failed|denied|authorization failed)(?-u:\b)|error\s*:)|(?:password|passphrase|username|login|密码|用户名)\s*[:：]\s*(?:\r|$)|[\[(]\s*(?:confirm|y/n|yes/no|y/n/q)\s*[\])]\s*[:?]?\s*(?:\r|$)").unwrap()
         });
         self.tail.push_str(chunk);
         let visible = CSI.replace_all(&self.tail, "");
@@ -112,16 +124,12 @@ fn normalize(text: &str) -> String {
 
 impl super::super::Sessions {
     pub(crate) fn stop_stale_paste(&mut self) {
-        if let Some(paste) = &self.line_paste {
-            let target = &paste.target;
-            let session = &self.snapshot["sessions"][&target.id];
-            if self.pane_id() != Some(target.id.as_str())
-                || session["aiSessionRevision"] != target.revision
-                || session["connected"] != true
-                || session["connecting"] == true
-            {
-                self.line_paste = None;
-            }
+        if self
+            .line_paste
+            .as_ref()
+            .is_some_and(|paste| !paste.target.matches_session(self))
+        {
+            self.line_paste = None;
         }
     }
 }
@@ -156,6 +164,7 @@ impl Workspace {
         let target = Target {
             id: id.into(),
             revision: revision.into(),
+            serial,
         };
         if !target.current(self) {
             return true;
@@ -173,7 +182,7 @@ impl Workspace {
         };
         ui::confirm::open_without_default(title, w, cx, move |dialog, title, w, cx| {
             let check = wait.clone();
-            let warning = error.clone();
+
             let body = div()
                 .flex()
                 .flex_col()
@@ -189,17 +198,10 @@ impl Workspace {
                         .label(tr(zh, "逐行发送时等待交换机提示符，遇到分页、报错或等待超过 10 秒时停止。", "Wait for a switch prompt between lines. Stop on a pager, an error or a 10-second timeout."))
                         .on_change(move |v, w, _| {
                             check.set(*v);
-                            warning.set(false);
+
                             w.refresh();
                         }),
-                )
-                .when(error.get(), |d| {
-                    d.child(
-                        div()
-                            .text_color(cx.global::<ui::Palette>().danger)
-                            .child(tr(zh, "未识别到交换机提示符，未发送。请确认设备状态后重试。", "No switch prompt detected. Nothing sent. Check the device before retrying.")),
-                    )
-                });
+                );
             let (direct, dest, data) = (owner.clone(), target.clone(), text.clone());
             let now = cx
                 .global::<ui::Palette>()
@@ -229,6 +231,7 @@ impl Workspace {
             );
             ui::confirm::action(dialog, cx, title, Some(body))
                 .in_window(w)
+                .when(wait.get() && error.get(),|dialog|dialog.child(crate::interaction::modal_error(*cx.global::<ui::Palette>(),tr(zh,"未识别到交换机提示符，未发送。请确认设备状态后重试。","No switch prompt detected. Nothing sent. Check the device before retrying.").to_owned())))
                 .extra(now)
                 .ok_variant(ButtonVariant::Primary)
                 .ok_text(tr(zh, "逐行发送", "Send line by line"))
@@ -419,6 +422,7 @@ mod tests {
         let target = super::Target {
             id: "terminal-demo".into(),
             revision: "second".into(),
+            serial: false,
         };
         for composing in [true, false] {
             cx.update(|w, cx| {
@@ -466,7 +470,7 @@ mod tests {
             view.update(cx, |ws, cx| {
                 ws.terminal_input("prior".into(), false, cx);
                 ws.start_lines(
-                    target,
+                    target.clone(),
                     std::rc::Rc::new("first\rsecond\rthird".into()),
                     None,
                     cx,
@@ -493,8 +497,15 @@ mod tests {
         let second = rx.try_recv().unwrap();
         assert_eq!(second.data, "second\r");
         cx.update(|_, cx| {
-            view.update(cx, |ws, _| {
+            view.update(cx, |ws, cx| {
                 ws.sessions.stop_stale_paste();
+                assert!(ws.sessions.line_paste.is_some());
+                ws.sessions.snapshot["sessions"]["terminal-demo"]["deviceMode"] = "shell".into();
+                ws.sessions.stop_stale_paste();
+                assert!(ws.sessions.line_paste.is_none());
+                ws.sessions.snapshot["sessions"]["terminal-demo"]["deviceMode"] =
+                    "network-device".into();
+                ws.start_lines(target, std::rc::Rc::new("never".into()), None, cx);
                 assert!(ws.sessions.line_paste.is_some());
                 ws.sessions.select_local(crate::Page::Overview);
                 assert!(ws.sessions.line_paste.is_none());
@@ -528,6 +539,10 @@ mod tests {
             ("\r--More--\rdemo#", false),
             ("\r% Invalid input\rdemo#", false),
             ("\nPassword:\ndemo#", false),
+            ("\rPassword:\rdemo#", false),
+            ("\r[yes/no]?\rdemo#", false),
+            ("\r--More下一页\rdemo#", false),
+            ("\r% Error错误\rdemo#", false),
             ("\rdemo#", true),
         ] {
             let mut r = Reply::default();
