@@ -41,6 +41,7 @@ export function AppStandaloneWindows({ model }: { model: AppViewModel }) {
     formWindowCommandId,
     formWindowFolderId,
     formWindowCommand,
+    formWindowAppendCarriageReturn,
     fileEditorWindowName
   } = route
   const {
@@ -234,6 +235,7 @@ export function AppStandaloneWindows({ model }: { model: AppViewModel }) {
               : {
                   ...emptyCommandForm,
                   command: formWindowCommand,
+                  appendCarriageReturn: formWindowAppendCarriageReturn,
                   parentId: formWindowFolderId || undefined
                 }
           }

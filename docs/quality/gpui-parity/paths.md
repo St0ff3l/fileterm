@@ -196,6 +196,7 @@
 | 3.15 | [视图菜单→缩放锁→滚轮与分屏手势](terminal-controls.md#缩放目标)           | ✓      | —      | ✓      | —      | ✓      |
 | 3.16 | [日志保存→后缀筛选、重名确认与拒绝覆盖](native-save.md)                   | ✓      | ✓      | ✓      | —      | ✓      |
 | 3.17 | [串口线路→断线重连→旧确认、回执与 worker 归属](serial-line-session.md)    | ✓      | ✓      | ✓      | ✓      | ✓      |
+| 3.18 | [临时命令→保存到管理器→回车选项与窗口传递](command-draft-window.md)       | ✓      | ✓      | ✓      | ✓      | ✓      |
 
 ## 4 文件管理、编辑器、传输、冲突及恢复
 
@@ -656,3 +657,7 @@ GPUI 全套 814 通过、29 忽略，另跑同步与反馈定向 7 项通过。T
 ## 第 117 批
 
 补录 [4.27 收藏移除](../region-previews/index.html?client=compare&q=bookmarks-remove-)提交中和失败的四外观双端截图，统一确认标题与按钮文案。以合成数据驱动实际组件，未访问用户收藏；系统窗口和最终视觉对照仍待验。
+
+## 第 118 批
+
+补查 [3.18 临时命令保存到管理器](command-draft-window.md)，修复 Tauri 与 Web 丢失回车选项，保留旧入口默认值；GPUI 沿用原有传递。新增[关闭回车状态的四外观双端预览](../region-previews/index.html?client=compare&q=command-draft-no-cr)，原生实机待验。

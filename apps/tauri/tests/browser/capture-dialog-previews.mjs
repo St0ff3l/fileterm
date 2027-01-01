@@ -195,6 +195,7 @@ const captureTargets = {
   'proxy-test-target': '.proxy-edit-modal',
   'tunnel-profile': '.tunnel-edit-modal',
   'command-editor': '.command-dialog',
+  'command-draft-no-cr': '.command-form-standalone',
   'batch-command': '.server-command-batch-dialog',
   'batch-preview-resolved': '.server-command-batch-dialog',
   'batch-history': '.server-command-batch-dialog',

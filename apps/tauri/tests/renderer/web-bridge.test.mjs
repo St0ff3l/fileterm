@@ -289,6 +289,8 @@ test('web bridge bootstraps metadata, handles RPC, dispatches WS events & acks t
   // Modal overlay events replace native child windows
   await api.openConnectionManagerWindow()
   await api.openConnectionFormWindow('edit', 'prof-1')
+  await api.openCommandFormWindow('create', undefined, undefined, 'printf "a&b"', false)
+  await api.openCommandFormWindow('create', undefined, undefined, 'pwd')
   await api.openFileEditorWindow({ source: 'remote', path: '/etc/hosts', name: 'hosts', tabId: 't1' })
   assert.deepEqual(JSON.parse(JSON.stringify(dispatchedEvents.map((e) => ({ type: e.type, detail: e.detail })))), [
     { type: appEvents.APP_EVENT.webOpenWindow, detail: { kind: 'connection-manager' } },
@@ -296,6 +298,11 @@ test('web bridge bootstraps metadata, handles RPC, dispatches WS events & acks t
       type: appEvents.APP_EVENT.webOpenWindow,
       detail: { kind: 'connection-form', mode: 'edit', profileId: 'prof-1' }
     },
+    {
+      type: appEvents.APP_EVENT.webOpenWindow,
+      detail: { kind: 'command-form', mode: 'create', command: 'printf "a&b"', appendCarriageReturn: false }
+    },
+    { type: appEvents.APP_EVENT.webOpenWindow, detail: { kind: 'command-form', mode: 'create', command: 'pwd' } },
     {
       type: appEvents.APP_EVENT.webOpenWindow,
       detail: { kind: 'file-editor', source: 'remote', path: '/etc/hosts', name: 'hosts', tabId: 't1' }

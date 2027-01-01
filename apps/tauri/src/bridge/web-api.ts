@@ -142,13 +142,14 @@ export async function createWebApi(): Promise<FileTermDesktopApi> {
       openConnectionFormWindow: async (mode, profileId) => {
         dispatchAppEvent(APP_EVENT.webOpenWindow, { kind: 'connection-form', mode, profileId })
       },
-      openCommandFormWindow: async (mode, commandId, folderId, command) => {
+      openCommandFormWindow: async (mode, commandId, folderId, command, appendCarriageReturn) => {
         dispatchAppEvent(APP_EVENT.webOpenWindow, {
           kind: 'command-form',
           mode,
           commandId,
           folderId,
-          command
+          command,
+          appendCarriageReturn
         })
       },
       openProxyFormWindow: async (mode, profileId, proxyType) => {

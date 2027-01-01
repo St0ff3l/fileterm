@@ -566,19 +566,28 @@ function renderContent(id, theme) {
         onSave={asyncNoop}
       />
     )
-  if (id === 'command-editor' || id === 'command-standalone')
+  if (id === 'command-editor' || id === 'command-standalone' || id === 'command-draft-no-cr')
     return (
       <CommandEditorModal
         folders={[{ id: 'ops', name: 'Operations', type: 'command-folder', parentId: undefined, order: 0 }]}
-        initialValue={{
-          name: 'Restart service',
-          description: 'Restart a system service on the remote host.',
-          command: 'sudo systemctl restart [p#1]',
-          parentId: 'ops',
-          appendCarriageReturn: true
-        }}
+        initialValue={
+          id === 'command-draft-no-cr'
+            ? {
+                name: '',
+                description: '',
+                command: "printf 'a&b=中'",
+                appendCarriageReturn: false
+              }
+            : {
+                name: 'Restart service',
+                description: 'Restart a system service on the remote host.',
+                command: 'sudo systemctl restart [p#1]',
+                parentId: 'ops',
+                appendCarriageReturn: true
+              }
+        }
         mode="create"
-        standalone={id === 'command-standalone'}
+        standalone={id === 'command-standalone' || id === 'command-draft-no-cr'}
         onClose={noop}
         onSubmit={asyncNoop}
       />

@@ -81,6 +81,39 @@ fn preview_delivery_and_stale_completion_are_bound_to_the_original_pane(
 }
 
 #[gpui_kit::test]
+fn temporary_command_preserves_append_setting_in_new_form(cx: &mut gpui_kit::TestAppContext) {
+    let (ws, cx, root) = open_workspace(cx);
+    cx.update(|w, cx| {
+        ws.update(cx, |ws, _| seed(ws));
+        let source = Target::current(ws.read(cx)).unwrap();
+        let center = ws.update(cx, |workspace, cx| {
+            cx.new(|cx| Center::new(ws.downgrade(), source, workspace, w, cx))
+        });
+        center.update(cx, |center, cx| {
+            center.change_folder(TEMPORARY.into(), w, cx);
+            center
+                .temporary
+                .update(cx, |input, cx| input.set_value("printf 'a&b=中'", w, cx));
+            center.append = false;
+            center.to_library(w, cx);
+        });
+    });
+    cx.run_until_parked();
+    cx.update(|_, cx| {
+        let handle = ws.read(cx).forms[0].handle.unwrap();
+        handle
+            .update(cx, |_, w, cx| {
+                w.render_frame(cx);
+                assert_eq!(w.find("command-cr").checked(), Some(false));
+                w.remove_window();
+            })
+            .unwrap();
+    });
+    cx.run_until_parked();
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[gpui_kit::test]
 fn command_layout_is_scoped_to_open_root_tabs_and_drops_on_lock(cx: &mut gpui_kit::TestAppContext) {
     use crate::commands::layout::{Layout, Section};
     let (view, cx, root) = open_workspace(cx);

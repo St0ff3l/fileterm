@@ -2,6 +2,8 @@
 //! active terminal pane, independently of the command manager's form.
 mod delivery;
 mod history;
+#[cfg(all(test, target_os = "macos"))]
+mod previews;
 mod targets;
 #[cfg(test)]
 mod tests;

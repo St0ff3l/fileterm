@@ -224,6 +224,7 @@ function WebOverlayContent({
             : {
                 ...emptyCommandForm,
                 command: request.command ?? '',
+                appendCarriageReturn: request.appendCarriageReturn ?? emptyCommandForm.appendCarriageReturn,
                 parentId: request.folderId || undefined
               }
         }

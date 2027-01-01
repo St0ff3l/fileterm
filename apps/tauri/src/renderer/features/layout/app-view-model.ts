@@ -20,6 +20,7 @@ export type AppRouteState = {
   formWindowCommandId: string | null
   formWindowFolderId: string | null
   formWindowCommand: string
+  formWindowAppendCarriageReturn: boolean
   fileEditorWindowSource: FileContentSnapshot['source'] | null
   fileEditorWindowPath: string | null
   fileEditorWindowName: string | null

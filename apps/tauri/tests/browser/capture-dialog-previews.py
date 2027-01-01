@@ -59,6 +59,8 @@ wide_cases = {
 
 
 def viewport_for(case_id):
+    if case_id == "command-draft-no-cr":
+        return {"width": 860, "height": 680}
     if case_id == "dropdown-last-visible":
         return {"width": 360, "height": 440}
     if case_id.startswith("security-lock-"):
@@ -596,6 +598,9 @@ with sync_playwright() as playwright:
                 )
                 page.evaluate("async () => { await document.fonts.ready; return true; }")
                 page.wait_for_timeout(100)
+
+                if case_id == "command-draft-no-cr":
+                    assert not page.locator(".command-editor-checkbox-row input").is_checked()
 
                 if case_id == "serial-transfer-picker":
                     page.locator(".serial-transfer-panel summary").click()

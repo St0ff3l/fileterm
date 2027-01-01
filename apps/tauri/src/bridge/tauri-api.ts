@@ -363,9 +363,15 @@ export async function createTauriApi(): Promise<FileTermDesktopApi> {
       openCommandManagerWindow: () => invoke<void>('app_open_window', { input: { kind: 'command-manager' } }),
       openConnectionFormWindow: (mode: 'create' | 'edit', profileId?: string) =>
         invoke<void>('app_open_window', { input: { kind: 'connection-form', mode, profileId } }),
-      openCommandFormWindow: (mode: 'create' | 'edit', commandId?: string, folderId?: string, command?: string) =>
+      openCommandFormWindow: (
+        mode: 'create' | 'edit',
+        commandId?: string,
+        folderId?: string,
+        command?: string,
+        appendCarriageReturn?: boolean
+      ) =>
         invoke<void>('app_open_window', {
-          input: { kind: 'command-form', mode, commandId, folderId, command }
+          input: { kind: 'command-form', mode, commandId, folderId, command, appendCarriageReturn }
         }),
       openProxyFormWindow: (mode: 'create' | 'edit', profileId?: string, proxyType?: 'socks5' | 'http') =>
         invoke<void>('app_open_window', {

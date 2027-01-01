@@ -41,6 +41,7 @@ export function App({ initialUiPreferences }: { initialUiPreferences?: InitialUi
   const formWindowCommandId = searchParams.get('commandId')
   const formWindowFolderId = searchParams.get('folderId')
   const formWindowCommand = searchParams.get('command') ?? ''
+  const formWindowAppendCarriageReturn = searchParams.get('appendCarriageReturn') !== 'false'
 
   const fileEditorWindowSource = searchParams.get('source') as FileContentSnapshot['source'] | null
   const fileEditorWindowPath = searchParams.get('path')
@@ -209,6 +210,7 @@ export function App({ initialUiPreferences }: { initialUiPreferences?: InitialUi
               formWindowCommandId,
               formWindowFolderId,
               formWindowCommand,
+              formWindowAppendCarriageReturn,
               fileEditorWindowSource,
               fileEditorWindowPath,
               fileEditorWindowName,

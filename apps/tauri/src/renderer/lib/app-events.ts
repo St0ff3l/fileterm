@@ -16,7 +16,14 @@ export type WebWindowRequest =
   | { kind: 'connection-manager' }
   | { kind: 'command-manager' }
   | { kind: 'connection-form'; mode: 'create' | 'edit'; profileId?: string }
-  | { kind: 'command-form'; mode: 'create' | 'edit'; commandId?: string; folderId?: string; command?: string }
+  | {
+      kind: 'command-form'
+      mode: 'create' | 'edit'
+      commandId?: string
+      folderId?: string
+      command?: string
+      appendCarriageReturn?: boolean
+    }
   | { kind: 'proxy-form'; mode: 'create' | 'edit'; profileId?: string; proxyType?: 'socks5' | 'http' }
   | { kind: 'tunnel-form'; mode: 'create' | 'edit'; profileId?: string; tunnelType?: TunnelProfileType }
   | ({ kind: 'file-editor' } & FileEditorWindowInput)

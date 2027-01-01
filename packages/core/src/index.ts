@@ -3277,7 +3277,8 @@ export interface FileTermDesktopApi {
     mode: ConnectionFormMode,
     commandId?: string,
     folderId?: string,
-    command?: string
+    command?: string,
+    appendCarriageReturn?: boolean
   ): Promise<void>
   openFileEditorWindow(input: FileEditorWindowInput): Promise<void>
   openExternalUrl(url: string): Promise<void>

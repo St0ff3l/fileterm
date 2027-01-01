@@ -676,10 +676,10 @@ export function AppMainWorkspace({ model }: { model: AppViewModel }) {
                   void executeCommandTemplate(commandId, args, options, scope, selectedTabIds)
                 }}
                 onSendTerminalCommand={sendTerminalCommand}
-                onSaveTemporaryCommand={(command) => {
+                onSaveTemporaryCommand={(command, appendCarriageReturn) => {
                   if (desktopApi) {
                     return desktopApi
-                      .openCommandFormWindow('create', undefined, undefined, command)
+                      .openCommandFormWindow('create', undefined, undefined, command, appendCarriageReturn)
                       .then(() => true)
                       .catch(() => false)
                   }
