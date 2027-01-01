@@ -10,6 +10,7 @@ import type {
 import { isActiveTransfer, tabStatusClass } from '../../app/app-utils'
 import { TransferBar } from './transfer-bar'
 import { TransferPopover } from './transfer-popover'
+import { useTransferActions } from './use-transfer-actions'
 import { scopeTransfersToSession, type TransferSessionTab } from './transfer-scope'
 import { t } from '../../i18n'
 
@@ -49,6 +50,7 @@ export function TransferCenter({
   visible: boolean
 }) {
   const [showTransfers, setShowTransfers] = useState(false)
+  const transferActions = useTransferActions()
   const previousActiveCountRef = useRef(0)
   const scopedTransfers = showAll
     ? transfers
@@ -120,6 +122,7 @@ export function TransferCenter({
 
       {showTransfers ? (
         <TransferPopover
+          actions={transferActions}
           transfers={scopedTransfers}
           onDiscardTransfer={(transferId) =>
             desktopApi

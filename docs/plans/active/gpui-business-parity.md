@@ -706,3 +706,7 @@ cargo test --locked --manifest-path apps/tauri/src-tauri/Cargo.toml --no-fail-fa
 ### 批量命令模板选择器
 
 第 110 批还原分组标签、计数、模板列表和代码预览，复用命令中心控件；[对照与执行语义](../../quality/gpui-parity/batch-command.md)记录自动化验证和剩余实机缺口。
+
+### 传输弹层请求生命周期
+
+第 111 批核对请求在弹层关闭和重开期间的归属。Tauri 将忙态上移至传输中心，与 GPUI 一样持续锁定正在处理的任务；[记录](../../quality/gpui-parity/transfer-actions.md#第-111-批请求期间关闭与重开)列出自动化结果和实机缺口。

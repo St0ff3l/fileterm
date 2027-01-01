@@ -37,6 +37,9 @@ pub(super) fn capture_popovers(app: &mut HeadlessAppContext, view: &Entity<Works
                     w.click("queue-Pause-up", cx);
                     w.render_frame(cx);
                     w.click("queue-Discard-stream", cx);
+                    w.render_frame(cx);
+                    w.click("close-transfer-center", cx);
+                    w.click("session-transfers", cx);
                 }
                 "resuming" => {
                     w.click("queue-Resume-resume", cx);

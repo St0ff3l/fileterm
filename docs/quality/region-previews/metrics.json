@@ -11765,7 +11765,7 @@
   },
   {
     "id": "tasks-busy",
-    "title": "传输详情 · 收到新快照后仍在暂停和终止",
+    "title": "传输详情 · 关闭重开后仍在暂停和终止",
     "variant": "dark",
     "shape": "pill",
     "target": ".tool-preview",
@@ -12005,7 +12005,7 @@
   },
   {
     "id": "tasks-busy",
-    "title": "传输详情 · 收到新快照后仍在暂停和终止",
+    "title": "传输详情 · 关闭重开后仍在暂停和终止",
     "variant": "dark",
     "shape": "classic",
     "target": ".tool-preview",
@@ -12245,7 +12245,7 @@
   },
   {
     "id": "tasks-busy",
-    "title": "传输详情 · 收到新快照后仍在暂停和终止",
+    "title": "传输详情 · 关闭重开后仍在暂停和终止",
     "variant": "light",
     "shape": "pill",
     "target": ".tool-preview",
@@ -12485,7 +12485,7 @@
   },
   {
     "id": "tasks-busy",
-    "title": "传输详情 · 收到新快照后仍在暂停和终止",
+    "title": "传输详情 · 关闭重开后仍在暂停和终止",
     "variant": "light",
     "shape": "classic",
     "target": ".tool-preview",

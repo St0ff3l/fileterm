@@ -35,3 +35,9 @@
 [十二组并排预览](../region-previews/index.html?client=compare&q=tasks-)共用[任务样本](../../../apps/gpui/src/visual/transfer_regions.json)。[Tauri 预览](../../../apps/tauri/tests/browser/fixtures/tool-preview.tsx)与 [GPUI 预览](../../../apps/gpui/src/visual/region_previews/tasks.rs)通过实际控件进入详情、筛选、确认和忙碌状态，拦截测试命令。MCP 和 CLI 底栏按组件边界截取。合成路径没有指向用户的文件。
 
 GPUI 仍会保留任务锁直到命令返回。原版可在收到进度事件后提前恢复文案。清理按钮预留转圈图标宽度以避免布局跳动。尚未实测网络中断和重新连接、跨机器断点恢复、真实临时文件清理、系统字体差异以及 Windows 和 Linux 原生交互。
+
+## 第 111 批请求期间关闭与重开
+
+传输弹层内暂停、继续、丢弃或清理尚未返回时，关闭弹层后再打开：Tauri 原来随弹层卸载丢失请求锁，允许重复提交。现将请求状态提升到常驻的传输中心，按任务保留忙态，清理使用独立锁；重新打开仍可看到处理状态，失败回调释放锁并允许重试。筛选与确认弹窗仍按弹层生命周期重置。Docker Web 共用同一实现，GPUI 原本在中心维护请求锁。
+
+[Tauri 浏览器回归](../../../apps/tauri/tests/browser/transfer-popover-lifecycle.mjs)用受控 Promise 覆盖暂停失败重试及清理请求重开；[GPUI 窗口回归](../../../apps/gpui/src/library/transfers/interaction.rs)覆盖暂停与清理请求的关闭、重开及失败解锁。[四外观并排预览](../region-previews/index.html?client=compare&q=tasks-busy)由双方实际点击关闭并重开后截取，使用合成任务和拦截回调。未执行真实远端传输或跨平台原生窗口验证。

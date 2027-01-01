@@ -197,3 +197,44 @@ fn clear_retry_preserves_progress_received_before_the_reply(cx: &mut gpui_kit::T
     });
     std::fs::remove_dir_all(root).unwrap();
 }
+
+#[gpui_kit::test]
+fn closing_and_reopening_keeps_inflight_action_locked(cx: &mut gpui_kit::TestAppContext) {
+    let (view, cx, root) = crate::visual::open_workspace(cx);
+    cx.simulate_resize(size(px(1280.), px(820.)));
+    cx.update(|w, cx| {
+        show(&view, "active", w, cx);
+        w.click("queue-Pause-up", cx);
+        w.render_frame(cx);
+        assert_eq!(w.find("queue-Pause-up").disabled(), Some(true));
+        w.click("close-transfer-center", cx);
+        w.click("session-transfers", cx);
+        w.render_frame(cx);
+        assert_eq!(w.find("queue-Pause-up").disabled(), Some(true));
+        assert_eq!(view.read(cx).library.transfers.pending["up"], Action::Pause);
+        view.update(cx, |ws, cx| {
+            ws.finish_transfer_action(vec!["up".into()], Err("synthetic failure".into()), cx);
+        });
+        w.render_frame(cx);
+        assert_ne!(w.find("queue-Pause-up").disabled(), Some(true));
+        w.click("queue-Pause-up", cx);
+        assert_eq!(view.read(cx).library.transfers.pending["up"], Action::Pause);
+        show(&view, "history", w, cx);
+        w.click("clear-transfer-history", cx);
+        w.render_frame(cx);
+        w.click("close-transfer-center", cx);
+        w.click("session-transfers", cx);
+        w.render_frame(cx);
+        assert_eq!(w.find("clear-transfer-history").disabled(), Some(true));
+        assert_eq!(
+            view.read(cx).library.transfers.pending["done"],
+            Action::Clear
+        );
+        view.update(cx, |ws, cx| {
+            ws.finish_transfer_action(vec!["done".into()], Err("synthetic failure".into()), cx);
+        });
+        w.render_frame(cx);
+        assert_ne!(w.find("clear-transfer-history").disabled(), Some(true));
+    });
+    std::fs::remove_dir_all(root).unwrap();
+}

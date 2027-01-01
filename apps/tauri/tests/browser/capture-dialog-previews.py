@@ -664,6 +664,10 @@ with sync_playwright() as playwright:
                         for row in popover.locator(".transfer-row").all():
                             row.locator(".transfer-cancel").first.click()
                         assert popover.locator('.transfer-row[aria-busy="true"]').count() == 2
+                        if case_id == "tasks-busy":
+                            popover.locator(".transfer-popover-head .app-close-button").click()
+                            page.locator(".transfer-summary-button").click()
+                            assert popover.locator('.transfer-row[aria-busy="true"]').count() == 2
                     elif case_id in {"tasks-force", "tasks-discarding"}:
                         popover.locator(".transfer-cancel").click()
                         dialog = page.locator(".confirm-action-dialog")

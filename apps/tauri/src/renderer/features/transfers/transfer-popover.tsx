@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import type { TransferTask } from '@fileterm/core'
 import { CloseButton } from '../common/close-button'
 import { ConfirmActionDialog } from '../common/confirm-action-dialog'
@@ -12,8 +12,10 @@ import {
   transferStatusText
 } from '../../app/app-utils'
 import { t } from '../../i18n'
+import type { useTransferActions } from './use-transfer-actions'
 
 export function TransferPopover({
+  actions,
   onClearTransfers,
   onClose,
   onDiscardTransfer,
@@ -22,6 +24,7 @@ export function TransferPopover({
   onResumeTransfer,
   transfers
 }: {
+  actions: ReturnType<typeof useTransferActions>
   onClearTransfers(transferIds: string[]): Promise<void> | void
   onClose(): void
   onDiscardTransfer(transferId: string): Promise<void> | void
@@ -32,11 +35,8 @@ export function TransferPopover({
 }) {
   const [statusFilter, setStatusFilter] = useState<'running' | 'completed' | 'all'>('all')
   const [directionFilter, setDirectionFilter] = useState<'all' | 'download' | 'upload' | 'copy'>('all')
-  const [pendingActions, setPendingActions] = useState<Record<string, 'pause' | 'resume' | 'discard'>>({})
-  const [isClearing, setIsClearing] = useState(false)
+  const { pendingActions, isClearing, runAction, clearTransfers } = actions
   const [forceDiscardId, setForceDiscardId] = useState<string | null>(null)
-  const pendingTransferIdsRef = useRef(new Set<string>())
-  const isClearingRef = useRef(false)
   const orderedTransfers = transfers
     .map((transfer, index) => ({ index, transfer }))
     .sort((left, right) => {
@@ -65,27 +65,6 @@ export function TransferPopover({
     .filter((transfer) => isCompletedTransfer(transfer) && !transfer.resumable && !transfer.cleanupPending)
     .map((transfer) => transfer.id)
 
-  const runAction = (
-    transferId: string,
-    action: 'pause' | 'resume' | 'discard',
-    handler: (id: string) => Promise<void> | void
-  ) => {
-    if (pendingTransferIdsRef.current.has(transferId)) return
-    pendingTransferIdsRef.current.add(transferId)
-    setPendingActions((current) => ({ ...current, [transferId]: action }))
-    void Promise.resolve()
-      .then(() => handler(transferId))
-      .catch(() => undefined)
-      .finally(() => {
-        pendingTransferIdsRef.current.delete(transferId)
-        setPendingActions((current) => {
-          const next = { ...current }
-          delete next[transferId]
-          return next
-        })
-      })
-  }
-
   const requestDiscard = (transfer: TransferTask) => {
     if (transfer.cleanupPending) {
       // 远端断点清理失败的任务：直接丢弃会静默重跑清理并得到同样的
@@ -94,19 +73,6 @@ export function TransferPopover({
       return
     }
     runAction(transfer.id, 'discard', onDiscardTransfer)
-  }
-
-  const clearTransfers = () => {
-    if (!clearableTransferIds.length || isClearingRef.current) return
-    isClearingRef.current = true
-    setIsClearing(true)
-    void Promise.resolve()
-      .then(() => onClearTransfers(clearableTransferIds))
-      .catch(() => undefined)
-      .finally(() => {
-        isClearingRef.current = false
-        setIsClearing(false)
-      })
   }
 
   const getTransferSizeText = (transfer: TransferTask) => {
@@ -128,7 +94,7 @@ export function TransferPopover({
               aria-busy={isClearing}
               className="transfer-clear-button"
               disabled={!clearableTransferIds.length || isClearing}
-              onClick={clearTransfers}
+              onClick={() => clearTransfers(clearableTransferIds, onClearTransfers)}
               type="button"
             >
               <StableButtonContent
