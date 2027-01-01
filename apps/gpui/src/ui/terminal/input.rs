@@ -157,7 +157,12 @@ impl Workspace {
         match self.shortcuts.model.action(&shortcut) {
             Some("copy") => self.terminal_copy(cx),
             Some("paste") => self.terminal_paste(w, cx),
-            Some("find") => self.terminal_find(w, cx),
+            Some("find") => {
+                w.prevent_default();
+                if !event.is_held {
+                    self.toggle_terminal_find(w, cx);
+                }
+            }
             Some("zoomIn") => self.terminal_zoom(1, cx),
             Some("zoomReset") => self.terminal_zoom(0, cx),
             Some("zoomOut") => self.terminal_zoom(-1, cx),

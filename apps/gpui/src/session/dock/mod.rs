@@ -570,7 +570,9 @@ impl Workspace {
                             )
                             .child(
                                 icon_button("app-search", tr(zh, "查找", "Find"), 16., p.faint)
-                                    .on_click(cx.listener(|ws, _, w, cx| ws.terminal_find(w, cx))),
+                                    .on_click(
+                                        cx.listener(|ws, _, w, cx| ws.toggle_terminal_find(w, cx)),
+                                    ),
                             ),
                     )
                     .children(popup),

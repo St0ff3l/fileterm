@@ -335,6 +335,20 @@ impl Terminal {
 }
 
 impl Workspace {
+    pub(crate) fn toggle_terminal_find(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        if !self.terminal_allowed() {
+            return;
+        }
+        if self
+            .active_terminal()
+            .is_some_and(|term| term.search.is_some())
+        {
+            self.close_terminal_find(w, cx);
+        } else {
+            self.terminal_find(w, cx);
+        }
+    }
+
     pub(crate) fn terminal_find(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         if !self.terminal_allowed() {
             return;

@@ -19,3 +19,11 @@
 [快捷键分支](../../../apps/tauri/src/renderer/hooks/workspace-tabs-context-actions.ts)与[分屏关闭按钮](../../../apps/tauri/src/renderer/features/workspace/split-pane-layout.tsx)进入 [closePane](../../../apps/tauri/src/renderer/hooks/workspace-tabs-pane-actions.ts)。关闭活动窗格后由快照选定下一窗格，关闭非活动窗格不派发聚焦事件。失败交给 onError。
 
 [GPUI 分屏](../../../apps/gpui/src/session/panes.rs) → [任务完成与选择](../../../apps/gpui/src/session/opening.rs)。原先快照即使因修订较旧被忽略，完成回调仍可重新激活终端。现在先同步数据，再检查发起时的激活请求与当前工作区修订。切回首页后迟到结果可以更新窗格树，但不能抢回焦点。回归使用只有前端夹具存在的右侧窗格触发后端关闭失败，检查保留活动窗格，随后模拟重试成功的快照及回调前切回首页。未实测远程断线重试。
+
+## 第 65 批 · 正文快捷键、工具栏与右键
+
+Tauri 的 [正文按键](../../../apps/tauri/src/renderer/components/terminal-lifecycle-input.ts) 忽略重复事件，[工具栏](../../../apps/tauri/src/renderer/components/terminal-dock.tsx) 经 [handleTerminalFind](../../../apps/tauri/src/renderer/components/terminal-lifecycle-interactions.ts) 切换查找栏。右键 runFind 只调用 openFind。
+
+GPUI 的 terminal_key 和 app-search 现在共用 toggle_terminal_find。关闭时复用 close_terminal_find 清除选区并将焦点还给正文。右键继续调用 terminal_find。窗口测试 find_shortcut_toggles_once_per_press 用自定义 F7 打开，重复调用打开入口，返回正文再按 F7 关闭，随后长按不会重开。最后连续点击工具栏查找两次，分别断言打开和关闭。修复前第二次按键的关闭断言失败，修复后通过。
+
+[双端命中预览](../region-previews/index.html?client=compare&q=workspace-find-hit) 沿用现有静态截图，补充入口说明。真实键盘自动重复与跨平台菜单分发仍待实机验证。

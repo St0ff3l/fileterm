@@ -350,3 +350,40 @@ fn search_uses_grid_columns_instead_of_utf8_offsets() {
     assert_eq!(hits[0].anchor, (0, 5));
     assert_eq!(hits[1].head, (0, 14));
 }
+
+#[gpui_kit::test]
+fn find_shortcut_toggles_once_per_press(cx: &mut gpui_kit::TestAppContext) {
+    use gpui_kit::test::TestWindowExt;
+    let (view, cx, _root) = crate::visual::open_workspace(cx);
+    cx.update(|w, cx| {
+        crate::visual::connected_workspace(&view, w, cx);
+        view.update(cx, |ws, cx| {
+            ws.shortcuts.model = ws.shortcuts.model.change("find", "F7".into()).unwrap();
+            ws.sessions.focus.focus(w, cx);
+            let mut key = gpui_kit::KeyDownEvent {
+                keystroke: gpui_kit::Keystroke::parse("f7").unwrap(),
+                is_held: false,
+                prefer_character_input: false,
+            };
+            ws.terminal_key(&key, w, cx);
+            assert!(ws.active_terminal().unwrap().search.is_some());
+            ws.terminal_find(w, cx);
+            assert!(ws.active_terminal().unwrap().search.is_some());
+            ws.sessions.focus.focus(w, cx);
+            ws.terminal_key(&key, w, cx);
+            assert!(ws.active_terminal().unwrap().search.is_none());
+            assert!(ws.terminal_has_focus(w, cx));
+            key.is_held = true;
+            ws.terminal_key(&key, w, cx);
+            assert!(ws.active_terminal().unwrap().search.is_none());
+        });
+        for open in [true, false] {
+            w.render_frame(cx);
+            w.click("app-search", cx);
+            assert_eq!(
+                view.read(cx).active_terminal().unwrap().search.is_some(),
+                open
+            );
+        }
+    });
+}
