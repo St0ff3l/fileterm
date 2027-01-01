@@ -20,6 +20,8 @@
 
 第 67 批补查 [2.14 密钥删除失败后取消与列表刷新](key-menu.md)。新增[关闭后保留错误](../region-previews/index.html?client=compare&q=home-keys-retained)，共 480 组入口。用合成事件覆盖引用变化，不操作真实密钥库。
 
+第 68 批补查 [7.06 工具审批提交期间的交互](providers.md)。新增[三种审批状态](../region-previews/index.html?client=compare&q=copilot-review-)，共 483 组入口。已核对 tmux 接入与设备逐行粘贴预览，清除重复待录项。
+
 ## 路径计数
 
 [返回原清单](README.md) · 第 60 批。每行是一条可复走的路径，链接指向源码与证据。✓ 表示该列有对应证据，— 表示尚未确认或未单独记录。测试与截图仅覆盖链接内列出的状态。待实机涵盖三端，任何单列都不表示整条路径完成。

@@ -1,0 +1,29 @@
+{
+  "proposal": {
+    "id": "tool-demo",
+    "toolName": "fileterm_execute_remote_command",
+    "command": "df -h .",
+    "target": {
+      "tabId": "terminal-demo",
+      "rootTabId": "terminal-demo",
+      "sessionType": "ssh",
+      "sessionRevision": "4",
+      "displayHost": "demo",
+      "connected": true
+    },
+    "risk": "read-only",
+    "approvalRequestId": "demo",
+    "explanation": "查看当前目录所在文件系统的可用空间。"
+  },
+  "approval": {
+    "requestId": "demo",
+    "source": "ai-copilot",
+    "operation": "ai_copilot_execute_remote_command",
+    "title": "检查磁盘空间",
+    "summary": "通过独立 SSH 通道执行。",
+    "target": "demo",
+    "details": "工作目录：~\n风险：只读\n超时：30 秒\n命令：\ndf -h .",
+    "destructive": false,
+    "requiresRiskAcknowledgement": true
+  }
+}

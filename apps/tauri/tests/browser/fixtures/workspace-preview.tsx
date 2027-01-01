@@ -1,4 +1,10 @@
-import { DEFAULT_RESOURCE_MONITORING_METRICS } from '@fileterm/core'
+import { AiCopilotToolActivity } from '../../../src/renderer/features/ai/ai-copilot-tool-activity'
+import review from '../../../../gpui/src/visual/copilot_review.json'
+import {
+  DEFAULT_RESOURCE_MONITORING_METRICS,
+  type ActionApprovalRequest,
+  type AiToolCallProposal
+} from '@fileterm/core'
 import { CloseButton } from '../../../src/renderer/features/common/close-button'
 import { formatAppError } from '../../../src/renderer/app/app-error-utils'
 import { SerialToolbar } from '../../../src/renderer/features/serial/serial-toolbar'
@@ -73,6 +79,24 @@ function Tools({ saved = false }) {
       target={{ ...target, hasSavedSudoPassword: saved }}
       listCache={new Map()}
     />
+  )
+}
+
+function ToolReview() {
+  const [busy, setBusy] = React.useState(false)
+  return (
+    <div
+      className="workspace-preview-region"
+      style={{ width: 340, containerName: 'ai-copilot', containerType: 'inline-size' }}
+    >
+      <AiCopilotToolActivity
+        activity={{ proposal: review.proposal as AiToolCallProposal }}
+        approval={review.approval as ActionApprovalRequest}
+        isResolvingApproval={busy}
+        onResolveApproval={() => setBusy(true)}
+        onExecuteTerminalCommand={async () => {}}
+      />
+    </div>
   )
 }
 
@@ -174,6 +198,7 @@ export function WorkspacePreview({ id }) {
         <Tools />
       </div>
     )
+  if (id.startsWith('copilot-review-')) return <ToolReview />
   if (id.startsWith('copilot-'))
     return (
       <div

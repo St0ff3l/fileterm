@@ -15,7 +15,15 @@
 
 [Tauri 请求与清理](../../../apps/tauri/src/renderer/features/ai/use-ai-copilot.ts)、[工具操作](../../../apps/tauri/src/renderer/features/ai/ai-copilot-tool-activity.tsx)及[流处理](../../../apps/tauri/src/renderer/features/ai/ai-copilot-stream.ts)对应 [GPUI 历史](../../../apps/gpui/src/session/copilot/history.rs)、[审批匹配](../../../apps/gpui/src/session/copilot/review.rs)、[活动卡片](../../../apps/gpui/src/session/copilot/activity.rs)与[取消](../../../apps/gpui/src/session/copilot/request.rs)。
 
-流处理中禁止载入另一段对话。半自动审批关联请求和提议，危险操作需确认，处理中防重入。切换目标、锁屏或关闭会使旧决定失效。未配对事件不能授权，取消流时由[共享后端](../../../crates/fileterm-runtime/src/services/ai/chat_runtime.rs)结束待审批请求。保留 GPUI 对目标、命令和会话修订的严格匹配。[七项测试](../../../apps/gpui/src/session/copilot/tests/review.rs)覆盖乱序、风险确认、失败重试、转交终端、切换与重放等条件。没有执行真实远程命令，未截图验证审批卡片。
+流处理中禁止载入另一段对话。半自动审批关联请求和提议，危险操作需确认，处理中防重入。切换目标、锁屏或关闭会使旧决定失效。未配对事件不能授权，取消流时由[共享后端](../../../crates/fileterm-runtime/src/services/ai/chat_runtime.rs)结束待审批请求。保留 GPUI 对目标、命令和会话修订的严格匹配。[审批测试](../../../apps/gpui/src/session/copilot/tests/review.rs)覆盖乱序、风险确认、失败重试、转交终端、切换与重放等条件。没有执行真实远程命令。
+
+### 第 68 批 · 工具审批提交中
+
+[等待确认、勾选风险和提交中](../region-previews/index.html?client=compare&q=copilot-review-)使用[相同提议和审批事件](../../../apps/gpui/src/visual/copilot_review.json)。Tauri 的 [AiCopilotToolActivity](../../../apps/tauri/src/renderer/features/ai/ai-copilot-tool-activity.tsx) 通过组件回调进入等待状态，GPUI 的 [审批卡](../../../apps/gpui/src/session/copilot/activity.rs) 经过模拟流、事件配对和实际点击进入等待。两个夹具均不连接模型或终端。
+
+GPUI 现在按命令、说明、审批区排列。提交时保留风险复选框和三项操作，全部禁用。提交允许或拒绝时两端按钮显示等待，交给终端时仅中间按钮显示等待。窗口测试检查提交前后允许按钮位置和尺寸不变，再点拒绝和交给终端不会产生第二个决定。失败仍需重新确认风险。审批测试 9 项和独立 Metal 录制通过。
+
+保留安全差异。Tauri 的交给终端按钮根据单行条件和忙碌状态启用。GPUI 在要求确认风险时还需先勾选，并保留目标路径和审批摘要。卡片高度和按钮样式留到统一视觉验收。
 
 ## 7.07 设置 → AI → 当前模型 → 能力声明
 

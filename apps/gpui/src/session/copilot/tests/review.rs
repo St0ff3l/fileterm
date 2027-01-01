@@ -91,7 +91,13 @@ fn review_joins_event_and_proposal_requires_explicit_risk_and_retries_only_after
         w.render_frame(cx);
         w.click("review-risk-one", cx);
         w.render_frame(cx);
+        let before = w.find("review-approve-one").bounds();
         w.click("review-approve-one", cx);
+        w.render_frame(cx);
+        assert_eq!(w.find("review-approve-one").bounds(), before);
+        w.find("review-risk-one");
+        w.click("review-reject-one", cx);
+        w.click("review-handoff-one", cx);
         chat.update(cx, |chat, cx| {
             chat.decide(ticket, "one", Decision::Handoff, cx);
             chat.decide(ticket, "one", Decision::Reject, cx);
@@ -531,4 +537,51 @@ fn tool_result_refreshes_only_the_live_windows_mode(cx: &mut TestAppContext) {
     });
     cx.run_until_parked();
     cleanup(root);
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+#[ignore = "renders pending, acknowledged and submitting tool approvals with Metal"]
+fn mac_copilot_review_previews() {
+    crate::visual::region_previews::render_regions(Some(|app, view, dir| {
+        let main = app.update(|cx| view.read(cx).main_window);
+        app.simulate_window_scale_factor_change(main, 1.25);
+        app.update_window(main, |_, w, cx| {
+            cx.set_reduce_motion(true);
+            let chat = streaming(view, w, cx);
+            let data: Value =
+                serde_json::from_str(include_str!("../../../visual/copilot_review.json")).unwrap();
+            assert!(publish(view, &data["approval"], cx));
+            call(
+                &chat,
+                serde_json::from_value(data["proposal"].clone()).unwrap(),
+                cx,
+            );
+            let part = &chat.read(cx).pending.as_ref().unwrap().transcript.segments[0];
+            let id = format!("tool-{}-tool-demo", part.id);
+            for state in ["pending", "checked", "busy"] {
+                match state {
+                    "checked" => w.click("review-risk-demo", cx),
+                    "busy" => w.click("review-approve-demo", cx),
+                    _ => {}
+                }
+                crate::visual::region_previews::park_mouse(w, cx);
+                w.render_frame(cx);
+                w.find("review-approve-demo");
+                let b = w.find(id.clone()).bounds();
+                let scale = |p: gpui_kit::Pixels| (f32::from(p) * 1.25).round() as u32;
+                let (x, y) = (scale(b.left()), scale(b.top()));
+                let img = w.render_to_image().unwrap();
+                image::imageops::crop_imm(&img, x, y, scale(b.right()) - x, scale(b.bottom()) - y)
+                    .to_image()
+                    .save(dir.join(format!("copilot-review-{state}.png")))
+                    .unwrap();
+            }
+            assert_eq!(
+                chat.read(cx).decisions,
+                [("demo".into(), Decision::Approve)]
+            );
+        })
+        .unwrap();
+    }));
 }

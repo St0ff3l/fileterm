@@ -38382,5 +38382,245 @@
       "width": 1280,
       "height": 820
     }
+  },
+  {
+    "id": "copilot-review-busy",
+    "title": "AI 助手 · 工具审批 · 正在提交",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 340,
+    "height": 182.5,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "copilot-review-checked",
+    "title": "AI 助手 · 工具审批 · 已确认风险",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 340,
+    "height": 182.5,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "copilot-review-pending",
+    "title": "AI 助手 · 工具审批 · 等待风险确认",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 340,
+    "height": 182.5,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "copilot-review-busy",
+    "title": "AI 助手 · 工具审批 · 正在提交",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 340,
+    "height": 182.5,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "copilot-review-checked",
+    "title": "AI 助手 · 工具审批 · 已确认风险",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 340,
+    "height": 182.5,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "copilot-review-pending",
+    "title": "AI 助手 · 工具审批 · 等待风险确认",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 340,
+    "height": 182.5,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "copilot-review-busy",
+    "title": "AI 助手 · 工具审批 · 正在提交",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 340,
+    "height": 182.5,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "copilot-review-checked",
+    "title": "AI 助手 · 工具审批 · 已确认风险",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 340,
+    "height": 182.5,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "copilot-review-pending",
+    "title": "AI 助手 · 工具审批 · 等待风险确认",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 340,
+    "height": 182.5,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "copilot-review-busy",
+    "title": "AI 助手 · 工具审批 · 正在提交",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 340,
+    "height": 182.5,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "copilot-review-checked",
+    "title": "AI 助手 · 工具审批 · 已确认风险",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 340,
+    "height": 182.5,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "copilot-review-pending",
+    "title": "AI 助手 · 工具审批 · 等待风险确认",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 340,
+    "height": 182.5,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
   }
 ]

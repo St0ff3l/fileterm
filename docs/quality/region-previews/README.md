@@ -24,7 +24,7 @@ try {
 
 ## 对照范围
 
-- Tauri 的 480 组场景各有深浅色与胶囊、经典圆角四种组合，共 1920 张。
+- Tauri 的 483 组场景各有深浅色与胶囊、经典圆角四种组合，共 1932 张。
 - [连接身份与凭据](index.html?client=compare&q=auth-)共 43 组。两端用[合成连接](../../../apps/gpui/src/visual/auth_regions.json)展示 SSH 重新验证、窄窗、清除中、清除后、SFTP 草稿、密码与 OTP、RDP 证书与安全模式、VNC 剪贴板、Telnet 和串口密码。SSH 写入等待与完成使用固定状态，显示密码只填入公开示例文本。持久化另见[临时库测试](../gpui-parity/editor-trust.md)。
 - [SSH 运行时隧道](index.html?client=compare&q=session-tunnel-delete-)对比删除确认、提交中和失败。
 - [代理与隧道](index.html?client=compare&q=home-proxy-)共 18 组。含独立隧道停止请求、停止中、操作失败、启动错误、右键菜单、搜索、空结果、关联复核、返回选择与删除失败。
@@ -47,13 +47,15 @@ try {
 - [终端查找](index.html?client=compare&q=workspace-find-)与[分屏](index.html?client=compare&q=workspace-pane-)覆盖右键、匹配、无结果、分隔线与窗格内查找。
 - [长下拉菜单末项](index.html?client=compare&q=dropdown-last-visible)使用 40 项合成选项。Tauri 强制使用自绘菜单，GPUI 打开后切换到 125% 显示缩放。按 End 后底部仍显示原选项，按 Enter 才提交。
 - [快捷键关闭标签](index.html?client=compare&q=workspace-close-)对照连接中、活跃连接和最后一个连接。英文场景中 GPUI 在弹窗打开后切换语言，Tauri 直接渲染对应英文状态。两端保留各自的实际弹窗高度。
+- [AI 工具审批](index.html?client=compare&q=copilot-review-)使用相同的模拟提议和请求，对照风险未勾选、已勾选、正在提交。GPUI 单独录制用 `cargo test --locked mac_copilot_review_previews -- --ignored`，Tauri 使用 `--only copilot-review-pending copilot-review-checked copilot-review-busy`。
+- [接入 tmux](index.html?client=compare&q=tools-tmux-attach)对照确认、等待与写入失败。
 - [网络设备多行粘贴](index.html?client=compare&q=workspace-paste-)对照默认等待、取消等待、未识别提示符和写入失败。只使用合成文本，未写入设备。
 - [SSH 文件菜单](index.html?client=compare&q=workspace-file-)使用合成会话，悬停展开[压缩下载](index.html?client=compare&q=workspace-file-archive)和[打包上传](index.html?client=compare&q=workspace-file-upload)，不会传输文件。菜单截图保留底部 24 个逻辑像素的传输栏，避免裁掉最后一项。
 - [AI 设置八组对比](index.html?client=compare&q=settings-ai)使用本地样例 Local，覆盖自动识别、手动预算与图片输入、模型列表、已保存密钥、清除与撤销、HTTP 警告、测试中、删除确认及提交中。测试和删除请求均由模拟接口接管。
 - [MCP / CLI 八组对比](index.html?client=compare&q=settings-agent)覆盖审批策略、完全访问警告、空列表和指定连接授权、MCP 客户端、注册配置、CLI 调用与复制反馈。两端读取[同一份模拟检测结果](../../../apps/gpui/src/visual/agent_regions.json)，不启动客户端。
 - [连接反馈对比](index.html?client=compare&q=连接%20·)覆盖底栏保存成功和测试失败气泡。使用合成主机与错误，不连接服务器。
 - 在[左右对比](index.html?client=compare)中筛选“SSH 底部区域”，可查看文件、命令预览、临时编辑和隧道。两端共用[合成会话](../../../apps/gpui/src/session/fixture.json)，截取工具栏和面板内容。[列表样本](../../../apps/gpui/src/visual/session_regions.json)覆盖命令分类、选中预览、运行中和已停止的隧道，另有命令库、临时历史及隧道为空时的截图。截图等待切页遮罩消失。两端录制范围为 1048 × 427 逻辑像素，Windows 125% 缩放时原图为 1310 × 534 像素。
-- GPUI 有 479 组直接对应截图，共 1916 张截图。另一个入口为控件圆角合集。GPUI 与对比模式用代理表单作入口，点击可查看 6 类共 41 组控件与交互状态，含编辑器未保存、保存失败和放弃确认。Tauri 模式保留可交互的 HTML 示例。
+- GPUI 有 482 组直接对应截图，共 1928 张截图。另一个入口为控件圆角合集。GPUI 与对比模式用代理表单作入口，点击可查看 6 类共 41 组控件与交互状态，含编辑器未保存、保存失败和放弃确认。Tauri 模式保留可交互的 HTML 示例。
 - 本轮补录备份密码、单项和多项敏感输入、sudo 密码、同名文件处理与错误详情。备份密码采用当前的本机保存流程，保存后手动重试同步。敏感输入多行 JSON 为兼容预览，当前 MCP 请求逐字段提交。错误详情由工作区错误通知打开，重新加载只请求工作区快照。文件冲突使用文件面板已加载的同名文件，保留默认跳过策略和整批确认。
 - 场景计数仅表示有预览。两端的示例数据、语言、焦点、设置条目和滚动位置可能不同。GPUI 的 AI 对话区截取原生侧栏。Tauri 的模板为独立画布。真实协议交互和系统窗口外框需另测。
 - 独立设置窗口和内嵌设置页共用合成的 Windows Shell 检测结果与安全配置标记。MCP 审批预览用模拟请求勾选风险提示，未提交审批。
@@ -72,8 +74,8 @@ try {
 | --------------- | ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | SSH 工作区（6） | 连接中、已连接、收起监控、左右分屏、右侧再上下分屏、同时打开 AI 与工具                                            | 录制标签栏下方和传输栏上方的 1280 × 720 区域。连接中用刷新状态固定 Tauri 遮罩。GPUI 检查终端与文件区边缘、44 像素的收起栏、右侧上下等高及 AI 贴边。           |
 | SSH 交互（8）   | 本地路径聚焦、远程筛选聚焦、SFTP 能力、文件区域模式下拉框、远程目录右键菜单、命令发送范围、选择会话、进程命令悬停 | 两端将 SFTP 场景的文件区拉高至 320 像素，露出全部能力项。命令发送范围向上展开，进入“选择会话”后才出现清单。目录菜单保留 GPUI 的上级目录、全选和默认目录入口。 |
-| 主机工具（10）  | 服务、容器、进程、tmux 的列表和第一行详情，容器 sudo 授权与最近 200 行日志                                        | GPUI 保留进程命令脱敏。详情和日志使用模拟查询结果，未执行服务器操作。                                                                                         |
-| AI 助手（3）    | 模拟已配置模型的两条消息及代码块、会话历史、删除确认                                                              | 两端加载相同对话。历史记录的删除入口可见性、模型选择和部分图标仍有差异。                                                                                      |
+| 主机工具（29）  | 服务、容器、进程、tmux 的列表、筛选和详情，容器授权、日志、工具缺失和 tmux 接入确认                               | GPUI 保留进程命令脱敏。详情和日志使用模拟查询结果，未执行服务器操作。                                                                                         |
+| AI 助手（9）    | 模拟对话与代码块、会话历史、空筛选、删除对话与消息、工具审批三态                                                  | 两端加载相同对话。历史记录的删除入口可见性、模型选择和部分图标仍有差异。                                                                                      |
 
 - [Tauri 布局计算](../../../apps/tauri/src/renderer/app/app-shell-utils.ts)与 [GPUI 侧栏](../../../apps/gpui/src/session/wings.rs)都优先压缩侧栏的额外宽度，监控展开最小 220，AI 最小 340，中央常规宽度下限为 430。Tauri 在紧凑窗口中将中央区下限降到 400。GPUI 的[文件区高度](../../../apps/gpui/src/session/layout.rs)与原版同样支持默认 30%、上限 70% 及吸附。原版按页面元素定位，GPUI 按侧栏预设位置计算，隐藏监控项后仍需实测。
 - 在“SSH 工作区 · 连接中”对照中文和英文标点。Windows 上用原版 xterm 的默认字体栈测得英文为 Consolas，中文为新宋体（NSimSun）。[GPUI 终端](../../../apps/gpui/src/ui/terminal/paint.rs)和[输入法预编辑](../../../apps/gpui/src/ui/terminal/input.rs)共用终端字体。手动指定代码字体后沿用该字体及其回退顺序。
@@ -105,15 +107,13 @@ try {
 
 ## 原索引之外的窗口
 
-从 GPUI 的弹窗调用处反查，以下场景也需要单独的双端基准。它们没有计入上面的 480 组。
+从 GPUI 的弹窗调用处反查，以下场景也需要单独的双端基准。它们没有计入上面的 483 组。
 
-| 入口                                                                                                                     | 待录场景                                                                               |
-| ------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------- |
-| [AI 助手](../../../apps/gpui/src/session/copilot/messages.rs)                                                            | 模型流式中断、工具执行审批、上下文授权、孤立会话历史                                   |
-| [主机工具](../../../apps/gpui/src/session/host_tools/actions.rs)                                                         | 主机操作确认。容器提权已收录为 `container-sudo`                                        |
-| [终端粘贴](../../../apps/gpui/src/session/terminal/paste.rs)与[串口控制](../../../apps/gpui/src/session/serial/lines.rs) | 逐行粘贴。串口清空与复位确认已收录                                                     |
-| [会话安全](../../../apps/gpui/src/settings/security.rs)                                                                  | 锁屏后迟到响应。需使用隔离数据                                                         |
-| [文件复制](../../../apps/gpui/src/session/files/transfer/copy.rs)                                                        | 逐文件冲突策略。整批确认已收录在 tool-transfer-copy-skip 与 tool-transfer-copy-replace |
+| 入口                                                              | 待录场景                                                                               |
+| ----------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| [AI 助手](../../../apps/gpui/src/session/copilot/messages.rs)     | 模型流式中断、上下文授权、孤立会话历史                                                 |
+| [会话安全](../../../apps/gpui/src/settings/security.rs)           | 锁屏后迟到响应。需使用隔离数据                                                         |
+| [文件复制](../../../apps/gpui/src/session/files/transfer/copy.rs) | 逐文件冲突策略。整批确认已收录在 tool-transfer-copy-skip 与 tool-transfer-copy-replace |
 
 ## 配色和尺寸核对
 

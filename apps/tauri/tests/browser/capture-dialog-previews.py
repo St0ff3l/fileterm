@@ -1239,7 +1239,19 @@ with sync_playwright() as playwright:
                                 page.locator(".custom-select-dropdown .custom-select-option").nth(2).click()
                                 page.locator(".session-send-target-item").first.click()
                                 page.locator(".session-send-target-item.is-checked").wait_for()
-                    if case_id.startswith("copilot-") or case_id == "workspace-ai":
+                    if case_id.startswith("copilot-review-"):
+                        actions = page.locator(".ai-copilot-tool-approval-actions button")
+                        approve = actions.last
+                        approve.wait_for()
+                        assert approve.is_disabled()
+                        if not case_id.endswith("-pending"):
+                            page.locator(".ai-copilot-tool-risk-ack").click()
+                            assert approve.is_enabled()
+                        if case_id.endswith("-busy"):
+                            approve.click()
+                            assert actions.count() == 3
+                            assert all(button.is_disabled() for button in actions.all())
+                    elif case_id.startswith("copilot-") or case_id == "workspace-ai":
                         page.locator(".ai-copilot-conversation-back").click()
                         if case_id == "copilot-delete":
                             page.locator(".ai-copilot-conversation-list-item-delete").press("Enter")
