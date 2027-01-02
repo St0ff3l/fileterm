@@ -3,6 +3,7 @@ node_modules/
 /LOCAL_TEST_TOOLS.md
 
 dist/
+/target/
 apps/tauri/dist/
 /apps/tauri/build/
 release/

@@ -17,7 +17,7 @@ FileTerm 第一版要解决的是“桌面端远程工作台”的核心闭环�
 
 ### Tauri 与 GPUI 共存
 
-根目录的 `npm run dev`、`npm run build`、`npm test` 和现有发布流程保留 Tauri。GPUI 使用 `npm run dev:gpui`、`npm run build:gpui` 和 `npm run test:gpui`，这些命令先生成终端补全资源。两端通过 `desktop-tools` 复用 Git、SVN 和打包传输服务，Web 不启用这些桌面能力。
+根目录的 `npm run dev`、`npm run build`、`npm test` 和现有发布流程保留 Tauri。GPUI 使用 `cargo run`、`npm run build:gpui` 和 `npm run test:gpui`，这些命令先生成终端补全资源。两端通过 `desktop-tools` 复用 Git、SVN 和打包传输服务，Web 不启用这些桌面能力。
 
 GPUI 使用 `com.fileterm.gpui`，默认数据目录和 MCP 连接信息独立于 Tauri，便携模式使用单独的 `gpui` 子目录。GPUI 不自动迁入旧版数据。显式设置 `FILETERM_DATA_DIR` 时请给两端指定不同目录，避免并发写入同一份配置。
 

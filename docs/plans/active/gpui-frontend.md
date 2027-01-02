@@ -62,7 +62,7 @@
 - [后台会话](../../quality/gpui-parity/background.md)对齐筛选、排序、重连和关闭确认。[外部审批](../../quality/gpui-parity/approval.md)补齐风险、忙态与危险操作。新增[后台五组](../../quality/region-previews/index.html?client=compare&q=home-background)和[审批四组](../../quality/region-previews/index.html?client=compare&q=home-approval)同数据对照。
 - [独立管理器](../../quality/gpui-parity/manager-windows.md)对齐标题图标、搜索焦点、排序箭头和分组页脚。连接与命令预览使用共同的目录和条目。
 
-Tauri 和 GPUI 独立维护，默认开发、构建和发布入口保留 Tauri。根目录执行 `npm run dev:gpui`、`npm run build:gpui` 和 `npm run test:gpui` 分别启动、构建和测试 GPUI。两端共用 Rust 服务与数据格式，默认数据目录隔离，详见[架构](../../architecture.md)。
+Tauri 和 GPUI 独立维护，默认开发、构建和发布入口保留 Tauri。根目录执行 `cargo run`、`npm run build:gpui` 和 `npm run test:gpui` 分别启动、构建和测试 GPUI。两端共用 Rust 服务与数据格式，默认数据目录隔离，详见[架构](../../architecture.md)。
 
 本轮将本地与 SSH 版本控制、SVN 连接和打包传输接入 GPUI。优先验收首页和成功连接后的工作区。原生代码对比视图、历史图、键盘操作与 React 版的视觉和交互一致性仍需逐项验收。下文记录各阶段工作。
 

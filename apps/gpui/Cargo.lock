@@ -2704,7 +2704,7 @@ dependencies = [
 
 [[package]]
 name = "fileterm-runtime"
-version = "2.3.6-beta.5"
+version = "2.3.6-beta.6"
 dependencies = [
  "aes-gcm",
  "argon2",

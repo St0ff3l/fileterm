@@ -113,7 +113,7 @@ theme system   -> tokens -> vars -> skins -> terminal colors
 
 ## 架构原则
 
-默认桌面端仍为 Tauri（`npm run dev`、`npm run build`）。[GPUI 客户端](./docs/plans/active/gpui-frontend.md)使用 `npm run dev:gpui` 独立启动，使用 `npm run build:gpui` 构建。两端在各自进程中调用共享的 Rust 服务，默认使用独立数据目录。下图描述 Tauri。
+默认桌面端仍为 Tauri（`npm run dev`、`npm run build`）。[GPUI 客户端](./docs/plans/active/gpui-frontend.md)在仓库根目录使用 `cargo run` 独立启动，使用 `npm run build:gpui` 构建。两端在各自进程中调用共享的 Rust 服务，默认使用独立数据目录。下图描述 Tauri。
 
 ```txt
 Renderer UI
@@ -156,8 +156,9 @@ sudo apt install libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev
 
 ```bash
 npm install
+cargo run
+# GPUI 测试和发布构建：
 cd apps/gpui
-cargo run --locked
 cargo test --locked
 cargo build --release --locked
 ```

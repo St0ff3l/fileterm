@@ -1853,7 +1853,7 @@ dependencies = [
 
 [[package]]
 name = "fileterm"
-version = "2.3.6-beta.5"
+version = "2.3.6-beta.6"
 dependencies = [
  "arboard",
  "argon2",
@@ -1900,7 +1900,7 @@ version = "0.0.0"
 
 [[package]]
 name = "fileterm-runtime"
-version = "2.3.6-beta.5"
+version = "2.3.6-beta.6"
 dependencies = [
  "aes-gcm",
  "arboard",

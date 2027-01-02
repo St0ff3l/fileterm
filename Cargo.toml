@@ -1,0 +1,9 @@
+[package]
+name = "fileterm-gpui-launcher"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[[bin]]
+name = "fileterm-gpui-launcher"
+path = "scripts/gpui-launcher.rs"
