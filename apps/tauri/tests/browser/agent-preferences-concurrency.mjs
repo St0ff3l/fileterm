@@ -44,12 +44,13 @@ const api = {
 function Harness() {
  const [mcpAgentPreferences, setMcpAgentPreferences] = React.useState({connectionScope:'all-saved-connections',operationPolicy:'read-only',allowedProfileIds:[]})
  const [mcpAgentOperation, setMcpAgentOperation] = React.useState(null)
+ const mcpAgentReadRevision = React.useRef(0)
  const [mcpAgentMessage, setMcpAgentMessage] = React.useState(null)
  const [mcpAgentSetup, setMcpAgentSetup] = React.useState(null)
  const [mcpAgentProfiles, setMcpAgentProfiles] = React.useState([])
  const [mcpAgentProfileSearch, setMcpAgentProfileSearch] = React.useState('')
  const [agentSubTab, setAgentSubTab] = React.useState('mcp')
- const state = { activeTab:'agent', desktopApi:api, mcpAgentPreferences, setMcpAgentPreferences, mcpAgentOperation, setMcpAgentOperation,
+ const state = { activeTab:'agent', desktopApi:api, mcpAgentPreferences, setMcpAgentPreferences, mcpAgentOperation, setMcpAgentOperation, mcpAgentReadRevision,
   mcpAgentMessage, setMcpAgentMessage, mcpAgentSetup, setMcpAgentSetup, mcpAgentProfiles, setMcpAgentProfiles,
   mcpAgentProfileSearch, setMcpAgentProfileSearch, agentSubTab, setAgentSubTab }
  window.controller = useAgentSettingsController({state})

@@ -580,6 +580,7 @@ const zhCN = {
   agentMcpConnectionModeSelectedHint: '只允许明确勾选的已保存连接；以后新建的连接不会自动开放。',
   agentMcpConnectionModeAllStatus: '自动包含以后新增的连接',
   agentMcpSaved: 'MCP / CLI 设置已保存',
+  agentMcpPreferenceLoadFailed: '无法读取最新 MCP / CLI 权限设置。',
   agentMcpNoProfiles: '还没有可选的保存连接。',
   agentMcpKeepOpenTitle: '保持 FileTerm 运行',
   agentMcpKeepOpenDescription:
@@ -3653,6 +3654,7 @@ const enUS: typeof zhCN = {
     'Only explicitly checked saved connections are allowed; newly saved connections are not opened automatically.',
   agentMcpConnectionModeAllStatus: 'Automatically includes future connections',
   agentMcpSaved: 'MCP / CLI settings saved',
+  agentMcpPreferenceLoadFailed: 'Unable to load the latest MCP / CLI permissions.',
   agentMcpNoProfiles: 'There are no saved connections to choose from yet.',
   agentMcpKeepOpenTitle: 'Keep FileTerm running',
   agentMcpKeepOpenDescription:

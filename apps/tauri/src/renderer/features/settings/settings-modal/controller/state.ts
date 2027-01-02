@@ -140,6 +140,7 @@ export function useSettingsModalState(initialTab: SettingsTab, uiPreferences?: U
   const [mcpAgentProfiles, setMcpAgentProfiles] = useState<ConnectionProfile[]>([])
   const [mcpAgentProfileSearch, setMcpAgentProfileSearch] = useState('')
   const [mcpAgentOperation, setMcpAgentOperation] = useState<'load' | 'save' | null>(null)
+  const mcpAgentReadRevision = useRef(0)
   const [mcpAgentMessage, setMcpAgentMessage] = useState<string | null>(null)
   const [connectionDefaults, setConnectionDefaults] = useState<SshConnectionDefaults>(() => ({
     ...DEFAULT_SSH_CONNECTION_DEFAULTS,
@@ -339,6 +340,7 @@ export function useSettingsModalState(initialTab: SettingsTab, uiPreferences?: U
     setMcpAgentProfileSearch,
     mcpAgentOperation,
     setMcpAgentOperation,
+    mcpAgentReadRevision,
     mcpAgentMessage,
     setMcpAgentMessage,
     connectionDefaults,

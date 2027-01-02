@@ -23,6 +23,7 @@ export function useAgentSettingsController({
     setMcpAgentProfileSearch,
     mcpAgentOperation,
     setMcpAgentOperation,
+    mcpAgentReadRevision,
     mcpAgentMessage,
     setMcpAgentMessage,
     agentSubTab,
@@ -117,6 +118,7 @@ export function useAgentSettingsController({
       added.length + removed.length === 1
         ? { ...otherFields, allowedProfileChange: { profileId: added[0] ?? removed[0], allowed: added.length === 1 } }
         : patch
+    mcpAgentReadRevision.current += 1
     setMcpAgentPreferences(nextPreferences)
     setMcpAgentMessage(null)
     setMcpAgentOperation('save')
@@ -158,7 +160,7 @@ export function useAgentSettingsController({
     }
     let canceled = false
     setMcpAgentOperation('load')
-    setMcpAgentMessage(null)
+    setMcpAgentMessage((message) => (message === t.agentMcpPreferenceLoadFailed ? message : null))
     void Promise.all([desktopApi.getMcpAgentSetup(), desktopApi.getConnectionLibrary()])
       .then(([setup, library]) => {
         if (canceled) return

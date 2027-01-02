@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import {
   DEFAULT_FILE_ICON_THEME,
   DEFAULT_VERSION_CONTROL_FILE_ICON_THEME,
@@ -48,6 +48,8 @@ export function useSettingsModalEffects({
     setMaskConnectionAddresses,
     setTopologyServiceProbeIntervalSeconds,
     setMcpAgentPreferences,
+    setMcpAgentMessage,
+    mcpAgentReadRevision: agentRead,
     setConnectionDefaults,
     setTransferPreferences,
     setOverviewShowStats,
@@ -63,6 +65,17 @@ export function useSettingsModalEffects({
     setIsLoadingLocalTerminalShellOptions,
     setLocalTerminalShellError
   } = state
+  const agentSaving = useRef(false)
+  const agentRefreshPending = useRef(false)
+  const refreshAgent = useRef<() => void>(() => {})
+  agentSaving.current = state.mcpAgentOperation === 'save'
+
+  useEffect(() => {
+    if (state.mcpAgentOperation === 'save') {
+      agentRead.current += 1
+      agentRefreshPending.current = true
+    } else if (agentRefreshPending.current) refreshAgent.current()
+  }, [state.mcpAgentOperation])
 
   useEffect(() => {
     if (!desktopApi) return
@@ -138,6 +151,26 @@ export function useSettingsModalEffects({
 
     let canceled = false
     let receivedPreferenceChange = false
+    refreshAgent.current = () => {
+      const current = ++agentRead.current
+      agentRefreshPending.current = false
+      void desktopApi
+        .getUiPreferences()
+        .then((preferences) => {
+          if (canceled || current !== agentRead.current) return
+          if (agentSaving.current) {
+            agentRefreshPending.current = true
+            return
+          }
+          setMcpAgentPreferences({ ...DEFAULT_MCP_AGENT_PREFERENCES, ...preferences.mcpAgent })
+          setMcpAgentMessage((message) => (message === t.agentMcpPreferenceLoadFailed ? null : message))
+        })
+        .catch(() => {
+          if (canceled || current !== agentRead.current) return
+          agentRefreshPending.current = true
+          if (!agentSaving.current) setMcpAgentMessage(t.agentMcpPreferenceLoadFailed)
+        })
+    }
     const applyUiPreferences = (preferences: UiPreferences, includeOverview = true) => {
       if (canceled) return
       setUpdatePreferenceLoadError(null)
@@ -159,7 +192,8 @@ export function useSettingsModalEffects({
       setVersionControlFileIconTheme(preferences.versionControlFileIconTheme ?? DEFAULT_VERSION_CONTROL_FILE_ICON_THEME)
       setMaskConnectionAddresses(preferences.maskConnectionAddresses)
       setTopologyServiceProbeIntervalSeconds(preferences.topologyServiceProbeIntervalSeconds)
-      setMcpAgentPreferences({ ...DEFAULT_MCP_AGENT_PREFERENCES, ...preferences.mcpAgent })
+      if (includeOverview && !agentSaving.current)
+        setMcpAgentPreferences({ ...DEFAULT_MCP_AGENT_PREFERENCES, ...preferences.mcpAgent })
       setConnectionDefaults({ ...DEFAULT_SSH_CONNECTION_DEFAULTS, ...preferences.connectionDefaults })
       setTransferPreferences(readTransferPreferences(preferences))
       if (includeOverview) {
@@ -178,7 +212,9 @@ export function useSettingsModalEffects({
     const unsubscribe = desktopApi.onUiPreferencesChanged((preferences) => {
       receivedPreferenceChange = true
       applyUiPreferences(preferences, false)
+      refreshAgent.current()
     })
+    if (agentRefreshPending.current && !agentSaving.current) refreshAgent.current()
 
     if (!uiPreferences) {
       void desktopApi
@@ -195,6 +231,7 @@ export function useSettingsModalEffects({
 
     return () => {
       canceled = true
+      refreshAgent.current = () => {}
       unsubscribe()
     }
   }, [desktopApi, uiPreferences])
