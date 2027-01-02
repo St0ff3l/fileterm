@@ -49,10 +49,11 @@ window.fileterm=api
 const initial=snapshot()
 const tabs=new Set(['workspace-mode'])
 function App(){
+ const [prefsProp,setPrefsProp]=React.useState(initial);window.replacePrefs=setPrefsProp
  const state=useSettingsModalState('workspace-mode',initial);window.settingsState=state
  const overview=useOverviewSettingsController({state});window.agent=useAgentSettingsController({state})
  window.chooseStats=overview.setOverviewShowStatsPreference
- useSettingsModalEffects({state,initialTab:'workspace-mode',visibleSettingsTabs:tabs,uiPreferences:initial})
+ useSettingsModalEffects({state,initialTab:'workspace-mode',visibleSettingsTabs:tabs,uiPreferences:prefsProp})
  return <SettingsModalProvider value={{...overview,t,desktopApi:api}}><output data-error>{overview.overviewPreferenceError}</output><OverviewContentSettingsSection/></SettingsModalProvider>
 }
 createRoot(document.getElementById('root')).render(<App/>)
@@ -291,6 +292,25 @@ createRoot(document.getElementById('root')).render(<App/>)
       await page.evaluate(() => window.settingsState.mcpAgentPreferences.operationPolicy),
       'read-only',
       'a quick permission save also invalidates old reads'
+    )
+    await page.evaluate(() => {
+      window.holdRead = true
+      window.emit({
+        mcpAgent: { connectionScope: 'all-saved-connections', operationPolicy: 'full-access', allowedProfileIds: [] }
+      })
+    })
+    await page.waitForFunction(() => window.pendingReads.length === 2)
+    await page.evaluate(() => {
+      window.holdRead = false
+      window.replacePrefs({ ...window.server })
+    })
+    await page.waitForFunction(() => window.settingsState.mcpAgentPreferences.operationPolicy === 'full-access')
+    await page.evaluate(() => window.pendingReads.splice(0).forEach((resolve) => resolve()))
+    await page.waitForTimeout(50)
+    assert.equal(
+      await page.evaluate(() => window.settingsState.mcpAgentPreferences.operationPolicy),
+      'full-access',
+      'a shell rerender must restart the pending permission refresh'
     )
     assert.deepEqual(errors, [])
     console.log('overview preference concurrency passed')

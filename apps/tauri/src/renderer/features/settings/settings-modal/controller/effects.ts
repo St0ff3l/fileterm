@@ -153,7 +153,7 @@ export function useSettingsModalEffects({
     let receivedPreferenceChange = false
     refreshAgent.current = () => {
       const current = ++agentRead.current
-      agentRefreshPending.current = false
+      agentRefreshPending.current = true
       void desktopApi
         .getUiPreferences()
         .then((preferences) => {
@@ -162,6 +162,7 @@ export function useSettingsModalEffects({
             agentRefreshPending.current = true
             return
           }
+          agentRefreshPending.current = false
           setMcpAgentPreferences({ ...DEFAULT_MCP_AGENT_PREFERENCES, ...preferences.mcpAgent })
           setMcpAgentMessage((message) => (message === t.agentMcpPreferenceLoadFailed ? null : message))
         })
