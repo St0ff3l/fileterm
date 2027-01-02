@@ -21,6 +21,13 @@ vm.runInNewContext(
   }
 )
 
+const actualUseFileOperationsTransfers = exports.useFileOperationsTransfers
+exports.useFileOperationsTransfers = (context, navigation) =>
+  actualUseFileOperationsTransfers(
+    { nativeDropScopeRef: { current: { scopeRevision: 0, startedRevision: null, remoteTargetAt: 0 } }, ...context },
+    navigation
+  )
+
 for (const mode of ['root', 'user']) {
   test(`switching to ${mode} consumes the backend directory without reopening the stale path`, async () => {
     const snapshots = []

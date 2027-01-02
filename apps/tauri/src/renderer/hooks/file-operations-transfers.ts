@@ -72,7 +72,7 @@ export function useFileOperationsTransfers(context: FileOperationsRuntime, navig
     reportOperationError,
     reportStatusError,
     ensureActiveRemoteSessionConnected,
-    nativeRemoteDropTargetAtRef,
+    nativeDropScopeRef,
     nativeDropConsumedAtRef,
     openLocalDirectory,
     openRemoteDirectory,
@@ -98,6 +98,7 @@ export function useFileOperationsTransfers(context: FileOperationsRuntime, navig
   if (scopeRef.current.scope !== scope && !sameFileManagerScope(scopeRef.current.scope, scope)) {
     scopeRef.current = { scope, revision: scopeRef.current.revision + 1 }
   }
+  nativeDropScopeRef.current.scopeRevision = scopeRef.current.revision
   useEffect(
     () => () => {
       scopeRef.current.revision += 1
@@ -135,19 +136,24 @@ export function useFileOperationsTransfers(context: FileOperationsRuntime, navig
       return
     }
 
-    const targetMarkedByDragOver = Date.now() - nativeRemoteDropTargetAtRef.current < 1_500
+    const drag = nativeDropScopeRef.current
+    const targetMarkedByDragOver = Date.now() - drag.remoteTargetAt < 1_500
+    const stale = drag.startedRevision !== null && drag.startedRevision !== drag.scopeRevision
+    drag.startedRevision = null
+    drag.remoteTargetAt = 0
     const ratio = window.devicePixelRatio || 1
     const pathsByPane = { local: localPath, remote: activeSession?.remotePath ?? '' }
-    const target = getFileDropTarget(document.elementFromPoint(position.x / ratio, position.y / ratio), pathsByPane)
+    const hit = document.elementFromPoint(position.x / ratio, position.y / ratio)
+    const target = getFileDropTarget(hit, pathsByPane)
     const remoteTarget = target?.pane === 'remote' ? target : null
-    if (!targetMarkedByDragOver && !remoteTarget) {
+    if ((hit && !hit.closest('.remote-pane')) || (!targetMarkedByDragOver && !remoteTarget)) {
       return
     }
     if (typeof detail.consume === 'function') {
       detail.consume()
     }
-    nativeRemoteDropTargetAtRef.current = 0
     nativeDropConsumedAtRef.current = Date.now()
+    if (stale) return
 
     void (async () => {
       try {
@@ -168,12 +174,10 @@ export function useFileOperationsTransfers(context: FileOperationsRuntime, navig
 
   const handleDropUpload = async (event: DragEvent<HTMLDivElement>, targetDirectory?: string) => {
     event.preventDefault()
+    if (Date.now() - nativeDropConsumedAtRef.current < 1_500) return
     const localPaths = extractDroppedLocalPaths(event, desktopApi)
 
     if (!localPaths.length || !desktopApi || !activeTab || !activeSession) {
-      if (Date.now() - nativeDropConsumedAtRef.current < 1_500) {
-        return
-      }
       onStatusMessage(t.desktopOnlyUpload)
       return
     }

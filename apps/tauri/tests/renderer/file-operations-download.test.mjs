@@ -40,6 +40,14 @@ function load(path, modules = {}) {
       }
     }
   )
+  if (path === 'hooks/file-operations-transfers.ts') {
+    const actual = exports.useFileOperationsTransfers
+    exports.useFileOperationsTransfers = (context, navigation) =>
+      actual(
+        { nativeDropScopeRef: { current: { scopeRevision: 0, startedRevision: null, remoteTargetAt: 0 } }, ...context },
+        navigation
+      )
+  }
   return exports
 }
 

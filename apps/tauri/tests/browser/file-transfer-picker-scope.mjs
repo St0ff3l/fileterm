@@ -34,7 +34,7 @@ function App(){
   activeTab:{id:scope.tab},activeSession:{profileId:'profile',aiSessionRevision:scope.revision,connected:scope.connected,remotePath:scope.remotePath,fileAccessMode:scope.fileAccessMode,remoteFiles:scope.files},
   localPath:'/local',localItems:[],onApplySnapshot:noop,onBusyChange:noop,onStatusMessage:message=>window.errors.push(message),
   reportStatusError:(_,error)=>window.errors.push(String(error)),ensureActiveRemoteSessionConnected:()=>scope.connected,
-  nativeRemoteDropTargetAtRef:{current:0},nativeDropConsumedAtRef:{current:0}},
+  nativeDropScopeRef:React.useRef({scopeRevision:0,startedRevision:null,remoteTargetAt:0}),nativeDropConsumedAtRef:React.useRef(0)},
   {openLocalDirectory:async()=>{},openRemoteDirectory:async()=>{},refreshCurrentPane:async()=>{}})
  window.upload=()=>handlers.handleChooseUploadFiles()
  window.download=()=>handlers.handleDownloadFiles([{path:'/remote/a',name:'a',type:'file',size:'1',modified:'now'}],null)

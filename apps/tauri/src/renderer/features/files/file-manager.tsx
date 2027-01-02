@@ -601,10 +601,12 @@ export function FileManager({
       stopPreviewSoon()
     })
     const offDrop = onAppEvent(APP_EVENT.tauriNativeDrop, clearNativeDropTarget)
+    const offLeave = onAppEvent(APP_EVENT.tauriNativeDragLeave, clearNativeDropTarget)
 
     return () => {
       offDragOver()
       offDrop()
+      offLeave()
       clearNativeDropTarget()
     }
   }, [activeSession.remotePath, canUseRemoteFiles, localPath])

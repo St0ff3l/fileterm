@@ -30,6 +30,18 @@ import {
 import type { SettingsModalControllerOptions } from './types'
 import type { SettingsModalState } from './state'
 
+function withoutFontFamily(config: ThemeConfig, family: string): ThemeConfig {
+  const fonts = config.theme.fonts
+  if (fonts.ui !== family && fonts.code !== family) return config
+  return {
+    ...config,
+    theme: {
+      ...config.theme,
+      fonts: { ...fonts, ui: fonts.ui === family ? null : fonts.ui, code: fonts.code === family ? null : fonts.code }
+    }
+  }
+}
+
 export function useThemeSettingsController({
   state,
   options
@@ -41,6 +53,8 @@ export function useThemeSettingsController({
   >
 }) {
   const { theme, themeConfig, customThemes, onSetTheme, onSetThemeConfig, onSetCustomThemes } = options
+  const latest = useRef({ themeConfig, customThemes, onSetThemeConfig, onSetCustomThemes })
+  latest.current = { themeConfig, customThemes, onSetThemeConfig, onSetCustomThemes }
   const {
     desktopApi,
     importedFonts,
@@ -154,18 +168,34 @@ export function useThemeSettingsController({
       }
       unregisterImportedFont(font.id)
       setImportedFonts((current) => current.filter((item) => item.id !== font.id))
-
-      const patch: Partial<ThemeConfig['theme']['fonts']> = {}
-      if (themeConfig.theme.fonts.ui === font.family) {
-        patch.ui = null
-      }
-      if (themeConfig.theme.fonts.code === font.family) {
-        patch.code = null
-      }
-      if (Object.keys(patch).length > 0) {
-        updateThemeFonts(patch)
-      }
       setFontToDelete(null)
+      let remaining: ImportedFont[]
+      try {
+        remaining = await desktopApi.listImportedFonts()
+      } catch {
+        setFontImportError(t.themeFontRefreshAfterDeleteFailed)
+        return
+      }
+      setImportedFonts(remaining)
+      if (!remaining.some((item) => item.family === font.family)) {
+        const current = latest.current
+        const config = withoutFontFamily(current.themeConfig, font.family)
+        if (config !== current.themeConfig) current.onSetThemeConfig(config)
+        let changed = false
+        const saved = current.customThemes.map((item) => {
+          const nextConfig = withoutFontFamily(item.config, font.family)
+          const dark = item.variants?.dark && withoutFontFamily(item.variants.dark, font.family)
+          const light = item.variants?.light && withoutFontFamily(item.variants.light, font.family)
+          if (nextConfig === item.config && dark === item.variants?.dark && light === item.variants?.light) return item
+          changed = true
+          return {
+            ...item,
+            config: nextConfig,
+            ...(item.variants && { variants: { ...item.variants, ...(dark && { dark }), ...(light && { light }) } })
+          }
+        })
+        if (changed) current.onSetCustomThemes(saved)
+      }
       setFontImportError(null)
     } catch (cause: unknown) {
       console.error('[FileTerm] 删除字体', cause)

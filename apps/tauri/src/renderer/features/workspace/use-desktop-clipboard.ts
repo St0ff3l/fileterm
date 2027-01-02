@@ -42,6 +42,7 @@ export function useDesktopClipboard({
 }: UseDesktopClipboardParams) {
   const [clipboardState, setClipboardState] = useState<DesktopClipboardState | null>(null)
   const lastRemoteVersion = useRef(0)
+  const pendingRemoteSync = useRef<Promise<boolean> | null>(null)
   const lastLocalText = useRef('')
   const mounted = useRef(true)
   const current = useRef({ active, ready, connected, readOnly })
@@ -59,32 +60,49 @@ export function useDesktopClipboard({
     const syncOnce = async () => {
       const request = ++nextRequest
       const gen = generation.current
-      if (!gen) return
+      if (!gen) return false
       try {
         const next = await getDesktopClipboardState(tabId, gen)
-        if (cancelled || generation.current !== gen || request < appliedRequest) return
+        if (cancelled || generation.current !== gen || request < appliedRequest) return false
         appliedRequest = request
         setClipboardState(next)
-        if (syncClipboard && next.version !== lastRemoteVersion.current) {
+        if (
+          syncClipboard &&
+          current.current.active &&
+          document.hasFocus() &&
+          next.version !== lastRemoteVersion.current
+        ) {
           lastRemoteVersion.current = next.version
           if (next.text && next.text !== lastLocalText.current) {
             lastLocalText.current = next.text
             await window.fileterm?.writeClipboardText(next.text).catch(() => undefined)
+            return true
           }
         }
       } catch {
         // Ignore transient disconnect races while polling clipboard state.
       }
+      return false
     }
-    void syncOnce()
+    const startSync = () => {
+      const request = syncOnce()
+      pendingRemoteSync.current = request
+      void request.then(() => {
+        if (pendingRemoteSync.current === request) pendingRemoteSync.current = null
+      })
+    }
+    startSync()
     if (!active)
       return () => {
         cancelled = true
       }
-    const timer = window.setInterval(() => void syncOnce(), 1500)
+    const timer = window.setInterval(startSync, 1500)
+    const handleFocus = startSync
+    window.addEventListener('focus', handleFocus)
     return () => {
       cancelled = true
       window.clearInterval(timer)
+      window.removeEventListener('focus', handleFocus)
     }
   }, [active, connected, ready, syncClipboard, tabId, generation])
 
@@ -93,9 +111,13 @@ export function useDesktopClipboard({
     let cancelled = false
     const pushIfChanged = async () => {
       const gen = generation.current
-      if (!gen) return
+      if (!gen || !document.hasFocus()) return
+      const pending = pendingRemoteSync.current
+      if (pending && (await pending)) return
+      if (cancelled || !document.hasFocus() || generation.current !== gen) return
       const text = await window.fileterm?.readClipboardText().catch(() => '')
-      if (cancelled || generation.current !== gen || !text || text === lastLocalText.current) return
+      if (cancelled || !document.hasFocus() || generation.current !== gen || !text || text === lastLocalText.current)
+        return
       if (new TextEncoder().encode(text).length > 16 * 1024) return
       lastLocalText.current = text
       send({ kind: 'clipboard', text })

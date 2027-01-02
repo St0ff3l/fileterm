@@ -13,6 +13,8 @@ function setup(active = false) {
   const remoteReads = []
   const sent = []
   const timer = { tick: () => {} }
+  const listeners = new Map()
+  let focused = true
   const generation = { current: 1 }
   const dependencies = {
     react: {
@@ -39,14 +41,15 @@ function setup(active = false) {
     {
       exports,
       TextEncoder,
+      document: { hasFocus: () => focused },
       require: (name) => dependencies[name],
       window: {
         fileterm: {
           writeClipboardText: async (text) => writes.push(text),
           readClipboardText: () => new Promise((resolve) => reads.push(resolve))
         },
-        addEventListener: () => {},
-        removeEventListener: () => {},
+        addEventListener: (name, callback) => listeners.set(name, callback),
+        removeEventListener: (name) => listeners.delete(name),
         setInterval: (tick) => {
           timer.tick = tick
           return 1
@@ -72,7 +75,22 @@ function setup(active = false) {
     action: async (run) => run(),
     onToast: () => {}
   })
-  return { effects, states, writes, pending, generation, timer, reads, sent, remoteReads, control }
+  return {
+    effects,
+    states,
+    writes,
+    pending,
+    generation,
+    timer,
+    reads,
+    sent,
+    remoteReads,
+    control,
+    listeners,
+    setFocused: (value) => {
+      focused = value
+    }
+  }
 }
 
 test('a background clipboard response cannot update state or the system clipboard after cleanup', async () => {
@@ -83,6 +101,71 @@ test('a background clipboard response cannot update state or the system clipboar
   await new Promise((resolve) => setImmediate(resolve))
   assert.equal(states.length, 0)
   assert.deepEqual(writes, [])
+})
+
+test('a background desktop cannot replace the system clipboard', async () => {
+  const { effects, writes, pending } = setup(false)
+  effects[0]()
+  pending[0]({ version: 1, text: 'background text' })
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.deepEqual(writes, [])
+})
+
+test('a blurred window defers remote clipboard writes until focus returns', async () => {
+  const { effects, writes, pending, listeners, setFocused } = setup(true)
+  setFocused(false)
+  effects[0]()
+  pending[0]({ version: 1, text: 'remote text' })
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.deepEqual(writes, [])
+  setFocused(true)
+  listeners.get('focus')()
+  pending[1]({ version: 1, text: 'remote text' })
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.deepEqual(writes, ['remote text'])
+})
+
+test('a local clipboard read is not sent after the application loses focus', async () => {
+  const { effects, reads, sent, setFocused } = setup(true)
+  effects[1]()
+  setFocused(false)
+  reads[0]('local text')
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.deepEqual(sent, [])
+})
+
+test('remote clipboard updates take priority over the initial local push', async () => {
+  const { effects, pending, reads, sent, writes } = setup(true)
+  effects[0]()
+  effects[1]()
+  assert.equal(reads.length, 0, 'local read waits for the initial remote response')
+  pending[0]({ version: 1, text: 'remote text' })
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.deepEqual(writes, ['remote text'])
+  assert.deepEqual(sent, [])
+  assert.equal(reads.length, 0, 'a received remote update is not echoed back')
+})
+
+test('the initial local push runs when the remote clipboard has no update', async () => {
+  const { effects, pending, reads, sent } = setup(true)
+  effects[0]()
+  effects[1]()
+  pending[0]({ version: 0, text: '' })
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(reads.length, 1)
+  reads[0]('local text')
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(sent[0].text, 'local text')
+})
+
+test('the initial local push is cancelled if the generation changes while waiting', async () => {
+  const { effects, pending, reads, generation } = setup(true)
+  effects[0]()
+  effects[1]()
+  generation.current = 2
+  pending[0]({ version: 0, text: '' })
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(reads.length, 0)
 })
 
 test('a response from a replaced desktop generation is ignored', async () => {

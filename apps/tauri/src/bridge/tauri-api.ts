@@ -285,6 +285,11 @@ function registerNativeDragDrop() {
         return
       }
 
+      if (event.payload.type === 'leave') {
+        dispatchAppEvent(APP_EVENT.tauriNativeDragLeave)
+        return
+      }
+
       if (event.payload.type === 'drop') {
         const paths = [...event.payload.paths]
         latestNativeDropPaths = paths
