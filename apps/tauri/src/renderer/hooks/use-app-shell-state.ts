@@ -180,20 +180,18 @@ export function useAppShellState({
     if (!desktopApi) return
 
     let canceled = false
-    let receivedPreferenceChange = false
-    const unsubscribe = desktopApi.onUiPreferencesChanged((preferences) => {
-      receivedPreferenceChange = true
-      setSettingsUiPreferences(preferences)
-    })
-
-    if (!initialUiPreferences) {
+    let request = 0
+    const refresh = () => {
+      const current = ++request
       void desktopApi
         .getUiPreferences()
         .then((preferences) => {
-          if (!canceled && !receivedPreferenceChange) setSettingsUiPreferences(preferences)
+          if (!canceled && current === request) setSettingsUiPreferences(preferences)
         })
         .catch(() => undefined)
     }
+    const unsubscribe = desktopApi.onUiPreferencesChanged(refresh)
+    if (!initialUiPreferences) refresh()
 
     return () => {
       canceled = true
