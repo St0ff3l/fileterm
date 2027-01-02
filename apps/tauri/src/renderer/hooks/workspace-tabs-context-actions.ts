@@ -13,6 +13,7 @@ import type { TabContextTarget } from '../features/layout/tab-bar'
 import { markHomeTabTransition } from '../features/workspace/home-transition'
 import type {
   HostInfoView,
+  LocalTab,
   VersionControlTab,
   WorkspaceTabContextAction,
   WorkspaceTabsActionContext
@@ -135,16 +136,26 @@ export function createWorkspaceTabsContextActions(context: WorkspaceTabsContextA
     setActiveLocalTabId(homeTabId)
   }
 
-  const addHomeTab = () => {
-    const nextId = `home-${nextHomeTabNumber}`
-    const nextKey = homeTabKey(nextId)
-
-    markHomeTabTransition(nextKey)
-    setLocalTabs((current) => [...current, { id: nextId, kind: 'home', title: t.untitledTab }])
-    setTabOrder((current) => [...current, nextKey])
-    setNextHomeTabNumber((current) => current + 1)
-    activateHomeTab(nextId)
+  const addHomeTabs = (count: number) => {
+    const ids = new Set(localTabs.map((tab) => tab.id))
+    const additions: LocalTab[] = []
+    let nextNumber = nextHomeTabNumber
+    while (additions.length < count) {
+      if (!Number.isSafeInteger(nextNumber) || nextNumber < 1) nextNumber = 1
+      const id = `home-${nextNumber++}`
+      if (ids.has(id)) continue
+      ids.add(id)
+      additions.push({ id, kind: 'home', title: t.untitledTab })
+    }
+    const last = additions.at(-1)
+    if (!last) return
+    markHomeTabTransition(homeTabKey(last.id))
+    setLocalTabs((current) => [...current, ...additions])
+    setTabOrder((current) => [...current, ...additions.map((tab) => homeTabKey(tab.id))])
+    setNextHomeTabNumber(Number.isSafeInteger(nextNumber) ? nextNumber : 1)
+    activateHomeTab(last.id)
   }
+  const addHomeTab = () => addHomeTabs(1)
 
   const replaceTabOrderKey = (order: string[], oldKey: string, newKey: string) => {
     const index = order.indexOf(oldKey)
@@ -609,6 +620,7 @@ export function createWorkspaceTabsContextActions(context: WorkspaceTabsContextA
   return {
     activateHomeTab,
     addHomeTab,
+    addHomeTabs,
     closeActiveWorkspaceItem,
     closeHomeTab,
     confirmShortcutClose,

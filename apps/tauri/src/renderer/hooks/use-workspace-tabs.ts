@@ -90,6 +90,7 @@ export function useWorkspaceTabs({
 
   const tabStateErrorRef = useRef(onError)
   tabStateErrorRef.current = onError
+  const pendingHomeTabAddsRef = useRef(0)
   const tabActivationRequestRef = useRef(0)
   const localTabsRef = useRef(localTabs)
   const pendingHomeReplacementKeyRef = useRef<string | null>(null)
@@ -700,7 +701,8 @@ export function useWorkspaceTabs({
   })
   const {
     activateHomeTab,
-    addHomeTab,
+    addHomeTab: addHomeTabNow,
+    addHomeTabs,
     closeActiveWorkspaceItem,
     closeHomeTab,
     closeSessionTab,
@@ -720,18 +722,28 @@ export function useWorkspaceTabs({
     endTabDrag
   } = contextActions
 
-  useEffect(() => {
-    if (
-      !isMainWorkspaceWindow ||
-      newTabRequestVersion === 0 ||
-      newTabRequestVersion === handledNewTabRequestVersionRef.current
-    ) {
+  const addHomeTab = () => {
+    if (isMainWorkspaceWindow && !hasHydratedMainTabUiState) {
+      pendingHomeTabAddsRef.current += 1
       return
     }
+    addHomeTabNow()
+  }
 
-    handledNewTabRequestVersionRef.current = newTabRequestVersion
-    addHomeTab()
-  }, [addHomeTab, isMainWorkspaceWindow, newTabRequestVersion])
+  useEffect(() => {
+    if (
+      isMainWorkspaceWindow &&
+      newTabRequestVersion !== 0 &&
+      newTabRequestVersion !== handledNewTabRequestVersionRef.current
+    ) {
+      pendingHomeTabAddsRef.current += Math.max(1, newTabRequestVersion - handledNewTabRequestVersionRef.current)
+      handledNewTabRequestVersionRef.current = newTabRequestVersion
+    }
+    if (!hasHydratedMainTabUiState || pendingHomeTabAddsRef.current === 0) return
+    const count = pendingHomeTabAddsRef.current
+    pendingHomeTabAddsRef.current = 0
+    addHomeTabs(count)
+  }, [addHomeTabs, hasHydratedMainTabUiState, isMainWorkspaceWindow, newTabRequestVersion])
 
   useEffect(() => {
     splitCurrentPaneRef.current = splitCurrentPane
