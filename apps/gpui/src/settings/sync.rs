@@ -156,6 +156,10 @@ impl Workspace {
                 cx.notify();
                 return;
             }
+            let mut draft = draft;
+            if op == Operation::Save && self.settings.sync.saved["revision"].is_string() {
+                draft["revision"] = self.settings.sync.saved["revision"].clone();
+            }
             draft
         };
         let Some(ticket) = self.settings.begin(op.key()) else {

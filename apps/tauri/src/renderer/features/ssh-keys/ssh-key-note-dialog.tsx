@@ -1,3 +1,4 @@
+import { Input, Textarea } from '../../components/common/input/input'
 import { InlineNotice } from '../../components/common/inline-notice/inline-notice'
 import { MaterialIcon } from '../../components/common/material-icon/material-icon'
 import { useEffect, useState } from 'react'
@@ -90,7 +91,8 @@ export function SshKeyNoteDialog({
         <div className="ssh-key-import-dialog__form">
           <label className="ssh-key-note-dialog__field">
             <span>{t.sshKeyNoteLabel}</span>
-            <input
+            <Input
+              sizeVariant="embedded"
               autoFocus
               maxLength={120}
               placeholder={t.sshKeyNotePlaceholder}
@@ -180,7 +182,7 @@ export function SshKeyNoteDialog({
               ) : (
                 <label className="ssh-key-note-dialog__field">
                   <span>{t.sshKeyNotePasteText}</span>
-                  <textarea
+                  <Textarea
                     autoComplete="off"
                     autoCorrect="off"
                     autoFocus

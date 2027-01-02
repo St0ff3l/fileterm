@@ -18,6 +18,7 @@
       href="../../../apps/tauri/src/renderer/components/common/segmented-control/segmented-control.css"
     />
     <link rel="stylesheet" href="../../../apps/tauri/src/renderer/components/common/inline-notice/inline-notice.css" />
+    <link rel="stylesheet" href="../../../apps/tauri/src/renderer/components/common/toggle-switch/toggle-switch.css" />
     <style>
       :root {
         color-scheme: dark;
@@ -166,6 +167,34 @@
         min-width: 0;
       }
 
+      #cancel-demo[hidden] {
+        display: none;
+      }
+      #port-error {
+        color: var(--status-danger);
+      }
+      .preview-accessory {
+        padding: 0 10px;
+        color: var(--text-secondary);
+        background: transparent;
+        border: 0;
+        white-space: nowrap;
+        font: inherit;
+      }
+      button.preview-accessory:enabled {
+        cursor: pointer;
+      }
+      .preview-choice {
+        border: 1px solid var(--border-subtle);
+        border-radius: 8px;
+        padding: 9px;
+      }
+      .preview-choice:has(:checked) {
+        border-color: var(--action-primary-bg);
+      }
+      .preview-choice:has(:disabled) {
+        opacity: 0.55;
+      }
       .dropdown-select-trigger {
         min-width: 0;
       }
@@ -303,26 +332,30 @@
         color: inherit;
         margin-left: auto;
       }
+      :root {
+        --status-danger: var(--action-danger-bg);
+        --status-danger-bg: color-mix(in srgb, var(--status-danger) 14%, transparent);
+      }
       #notice-demo {
         display: grid;
         gap: 12px;
         min-width: 0;
         --status-success: #34d399;
         --status-warning: #fbbf24;
-        --status-danger: var(--danger-text);
+
         --status-info: #38bdf8;
-        --danger-text: #ff5f57;
-        --danger-surface: color-mix(in srgb, var(--danger-text) 8%, transparent);
-        --danger-border: color-mix(in srgb, var(--danger-text) 28%, transparent);
+        --status-danger: #ff5f57;
+        --status-danger-bg: color-mix(in srgb, var(--status-danger) 8%, transparent);
+        --status-danger-border: color-mix(in srgb, var(--status-danger) 28%, transparent);
       }
 
       :root[data-theme='light'] #notice-demo {
         --status-success: #047857;
         --status-warning: #a16207;
         --status-info: #0284c7;
-        --danger-text: var(--action-danger-bg);
-        --danger-surface: #fef2f2;
-        --danger-border: var(--danger-text);
+        --status-danger: var(--action-danger-bg);
+        --status-danger-bg: #fef2f2;
+        --status-danger-border: var(--status-danger);
       }
 
       #notice-demo .modal-error {
@@ -422,6 +455,8 @@
         display: none !important;
       }
     </style>
+    <link rel="stylesheet" href="../../../apps/tauri/src/renderer/features/workspace/remote-desktop-workspace.css" />
+    <link rel="stylesheet" href="../../../apps/tauri/src/renderer/styles/features/proxies.css" />
     <link rel="stylesheet" href="comparison.css" />
   </head>
   <body>
@@ -513,6 +548,104 @@
             <button class="ft-btn ft-btn--md ft-btn--danger" type="button">删除</button>
           </div>
         </div>
+        <div class="field">
+          <label for="filter-demo">管理器搜索 <span class="token">Esc 清空</span></label>
+          <div class="ft-input-wrapper">
+            <input id="filter-demo" class="ft-input ft-input-embedded" placeholder="筛选连接" value="server" />
+            <button class="preview-accessory" id="clear-filter" aria-label="清空搜索">×</button>
+          </div>
+        </div>
+        <div class="field">
+          <label for="find-demo">终端查找 <span class="token">紧凑 · 实时匹配</span></label>
+          <div class="ft-input-wrapper ft-input-wrapper--sm">
+            <input id="find-demo" class="ft-input ft-input-embedded" placeholder="查找 server 或 ssh" value="ssh" />
+            <output for="find-demo" id="find-result" class="preview-accessory"></output>
+          </div>
+        </div>
+        <div class="field">
+          <label for="port-demo">端口 <span class="token">1 – 65535 · 越界提示</span></label>
+          <div class="ft-input-wrapper">
+            <input
+              id="port-demo"
+              class="ft-input ft-input-embedded"
+              type="number"
+              min="1"
+              max="65535"
+              value="22"
+              required
+            />
+          </div>
+          <small id="port-error" role="alert" hidden>请输入 1 到 65535 之间的整数</small>
+        </div>
+        <div class="field">
+          <label for="delay-demo">发送间隔 <span class="token">单位 · 禁用</span></label>
+          <div class="ft-input-wrapper ft-input-wrapper--disabled">
+            <input class="ft-input ft-input-embedded" id="delay-demo" inputmode="numeric" value="500" disabled />
+            <span class="preview-accessory">ms</span>
+          </div>
+        </div>
+        <div class="field">
+          <label for="mode-demo">文件权限 <span class="token">保留前导零</span></label>
+          <div class="ft-input-wrapper">
+            <input class="ft-input ft-input-embedded" id="mode-demo" inputmode="numeric" maxlength="4" value="0755" />
+          </div>
+        </div>
+        <div class="field">
+          <label for="secret-demo">密码 <span class="token">显隐 · 示例数据</span></label>
+          <div class="ft-input-wrapper">
+            <input class="ft-input" id="secret-demo" type="password" value="demo-only" autocomplete="off" readonly />
+            <button class="preview-accessory" id="toggle-secret" aria-pressed="false">显示密码</button>
+          </div>
+        </div>
+        <div class="field">
+          <label for="note-demo">多行备注 <span class="token">可编辑 · 256 字</span></label>
+          <textarea class="ft-textarea" id="note-demo" maxlength="256">办公室网络&#10;备用线路</textarea>
+        </div>
+        <div class="field">
+          <label for="invalid-demo">多行输入 <span class="token">校验失败</span></label>
+          <textarea class="ft-textarea ft-textarea--error" id="invalid-demo" aria-invalid="true" readonly>
+路径无效</textarea>
+        </div>
+        <div class="field field--full">
+          <label>单选卡片与开关 <span class="token">选中 · 未选中 · 禁用</span></label>
+          <div class="button-preview-row">
+            <label class="preview-choice"><input type="radio" name="scope-demo" checked />指定连接</label>
+            <label class="preview-choice"><input type="radio" name="scope-demo" />完全访问</label>
+            <label class="preview-choice"><input type="radio" name="scope-demo" disabled />不可用</label>
+            <span>递归应用权限</span
+            ><button
+              class="ft-toggle-switch"
+              role="switch"
+              aria-label="递归应用权限"
+              aria-controls="apply-demo"
+              aria-checked="false"
+              id="demo-switch"
+            >
+              <span class="ft-toggle-switch-thumb"></span>
+            </button>
+            <button class="ft-toggle-switch is-checked" role="switch" aria-label="已锁定" aria-checked="true" disabled>
+              <span class="ft-toggle-switch-thumb"></span>
+            </button>
+          </div>
+          <div id="apply-demo" hidden>
+            <div class="button-preview-row">
+              <label><input type="radio" name="apply-demo" checked />文件和目录</label>
+              <label><input type="radio" name="apply-demo" />仅文件</label>
+              <label><input type="radio" name="apply-demo" />仅目录</label>
+            </div>
+          </div>
+        </div>
+        <div class="field field--full">
+          <label>紧凑操作 <span class="token">行内确认 · 加载 · 禁用</span></label>
+          <div class="button-preview-row">
+            <button class="ft-btn ft-btn--compact ft-btn--ghost" id="confirm-demo">删除会话</button>
+            <button class="ft-btn ft-btn--compact ft-btn--ghost" id="cancel-demo" hidden>取消</button>
+            <button class="ft-btn ft-btn--compact ft-btn--ghost ft-btn--loading" disabled aria-busy="true">
+              <span class="ft-btn__spinner"></span>暂停中
+            </button>
+            <button class="ft-btn ft-btn--compact ft-btn--ghost" disabled>重试</button>
+          </div>
+        </div>
         <div class="field field--full">
           <label>行内提示 · 六种状态 <span class="token">--radius-sm · 4px</span></label>
           <div id="notice-demo">
@@ -543,6 +676,32 @@
               <span aria-hidden="true">⚠︎</span>
               <div class="notice-body">
                 <strong>已开启完全访问</strong><br />MCP 和 CLI 共用执行权限。请确认已授权的连接和允许执行的操作。
+              </div>
+            </div>
+            <div class="inline-notice tunnel-profile-note" data-tone="info">
+              <span aria-hidden="true">ⓘ</span>
+              <span>保存可复用的 SSH 端口转发规则。勾选随连接启动的规则会在终端连接成功后启动。</span>
+            </div>
+            <div class="inline-notice remote-desktop-status is-disconnected" data-tone="error">
+              <div class="remote-desktop-disconnect-card">
+                <svg
+                  class="remote-desktop-disconnect-icon"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  aria-hidden="true"
+                >
+                  <circle cx="12" cy="12" r="9" />
+                  <path d="M12 7v6m0 2v2" />
+                </svg>
+                <div class="remote-desktop-disconnect-copy">
+                  <strong>远程桌面连接失败</strong>
+                  <p>
+                    远端电脑 demo.example:3389
+                    拒绝了连接。请确认远程桌面服务已启用，并检查端口和防火墙。系统信息：Connection refused
+                  </p>
+                </div>
               </div>
             </div>
             <div class="inline-notice modal-error" data-tone="error">保存失败</div>
@@ -837,6 +996,56 @@
       })
     </script>
     <script>
+      const byId = (id) => document.getElementById(id)
+      const filter = byId('filter-demo')
+      const clear = byId('clear-filter')
+      filter.oninput = () => {
+        clear.disabled = !filter.value
+      }
+      clear.onclick = () => {
+        filter.value = ''
+        filter.oninput()
+        filter.focus()
+      }
+      filter.onkeydown = (event) => {
+        if (!event.isComposing && event.key === 'Escape') clear.click()
+      }
+      const find = byId('find-demo')
+      find.oninput = () => {
+        const term = find.value.toLowerCase()
+        const count = term ? 'ssh server01 ssh server02'.split(term).length - 1 : 0
+        byId('find-result').value = term ? (count ? '1 / ' + count : '无匹配') : ''
+      }
+      find.oninput()
+      const port = byId('port-demo')
+      port.oninput = () => {
+        const invalid = !port.validity.valid
+        port.setAttribute('aria-invalid', String(invalid))
+        port.parentElement.classList.toggle('ft-input-wrapper--error', invalid)
+        byId('port-error').hidden = !invalid
+      }
+      byId('toggle-secret').onclick = ({ currentTarget }) => {
+        const field = byId('secret-demo')
+        const visible = field.type === 'password'
+        field.type = visible ? 'text' : 'password'
+        currentTarget.setAttribute('aria-pressed', String(visible))
+        currentTarget.textContent = visible ? '隐藏密码' : '显示密码'
+      }
+      byId('demo-switch').onclick = ({ currentTarget }) => {
+        const checked = currentTarget.classList.toggle('is-checked')
+        currentTarget.setAttribute('aria-checked', String(checked))
+        byId('apply-demo').hidden = !checked
+      }
+      const confirmButton = byId('confirm-demo')
+      const cancelButton = byId('cancel-demo')
+      confirmButton.onclick = () => {
+        cancelButton.hidden = !cancelButton.hidden
+        confirmButton.textContent = cancelButton.hidden ? '删除会话' : '确认删除'
+      }
+      cancelButton.onclick = () => {
+        confirmButton.click()
+        confirmButton.focus()
+      }
       const success = document.querySelector('#notice-demo [data-tone="success"]')
       const retry = document.querySelector('#retry-example')
       const initial = retry.innerHTML

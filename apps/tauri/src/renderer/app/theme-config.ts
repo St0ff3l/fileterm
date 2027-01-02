@@ -386,6 +386,7 @@ function resolveCompactUiVariables(
     '--status-warning-text': warningText,
     '--status-danger': danger,
     '--status-danger-bg': dangerSurface,
+    '--status-danger-border': alpha(danger, isLight ? 20 : 30),
     '--status-success': success,
     '--status-success-bg': successSurface,
     '--status-info': info,

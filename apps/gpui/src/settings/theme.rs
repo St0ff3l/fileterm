@@ -143,6 +143,7 @@ impl Workspace {
         if self.persist_preference(next, w, cx) {
             self.settings.editing_theme = key.strip_prefix("saved:").map(str::to_owned);
             self.settings.fields.remove("theme-name");
+            self.settings.field_conflicts.remove("theme-name");
             self.settings.theme_epoch += 1;
             self.settings.feedback =
                 Some(tr(self.zh, "主题预设已应用。", "Theme preset applied.").into());

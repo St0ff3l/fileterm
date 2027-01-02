@@ -1,3 +1,4 @@
+import { Input } from '../../components/common/input/input'
 import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import { use, useEffect, useRef, useState } from 'react'
 import { SerialQuickActivityContext } from './serial-quick-activity'
@@ -189,7 +190,8 @@ export function SerialQuickSendPanel({
       </summary>
       <div className="serial-quick-panel__body">
         <div className="serial-quick-panel__compose">
-          <input
+          <Input
+            sizeVariant="embedded"
             disabled={!connected || looping}
             placeholder={t.serialQuickSendPlaceholder}
             spellCheck={false}
@@ -226,7 +228,8 @@ export function SerialQuickSendPanel({
           </div>
         ) : null}
         <div className="serial-quick-panel__compose">
-          <input
+          <Input
+            sizeVariant="embedded"
             disabled={looping}
             placeholder={t.serialQuickSendMacroName}
             value={macroName}
@@ -255,7 +258,8 @@ export function SerialQuickSendPanel({
         <div className="serial-quick-panel__loop">
           <label>
             {t.serialQuickSendLoopInterval}
-            <input
+            <Input
+              sizeVariant="embedded"
               disabled={looping}
               inputMode="numeric"
               min={50}

@@ -239,14 +239,12 @@ impl SshRouteCandidate {
         match self {
             Self::Direct => Ok(json!({})),
             Self::Proxy { proxy_id } => {
-                let proxy = proxies::get_internal(storage_root, proxy_id)
+                let (proxy, password) = proxies::get_with_secret_internal(storage_root, proxy_id)
                     .map_err(|_| SshRouteFailure::ProxyStorage)?
                     .ok_or(SshRouteFailure::MissingProxy)?;
                 if !matches!(proxy.proxy_type.as_str(), "socks5" | "http") {
                     return Err(SshRouteFailure::InvalidProxy);
                 }
-                let password = proxies::get_secret_internal(storage_root, proxy_id)
-                    .map_err(|_| SshRouteFailure::ProxyStorage)?;
                 Ok(
                     json!({"proxy": {"type": proxy.proxy_type, "host": proxy.host,
                     "port": proxy.port, "username": proxy.username, "password": password}}),

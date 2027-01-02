@@ -42,3 +42,7 @@
 ## 第 60 批补录测试
 
 connection-import-preview-modal.tsx 与 use-app-shell-state.ts 的提交回调对应 manager/exchange/dialog.rs。interaction_tests.rs 验证提交期间禁用关闭和 Esc、只导入选中项、计划失效后保留选择且禁止重放、取消关闭。可重试错误的真实再次提交仍需验证。
+
+## 第 61 批测试依据 · 8.01
+
+[GPUI 回归](../../../apps/gpui/src/manager/tests.rs) 中的 `standalone_managers_do_not_navigate_the_main_window` 于第 60 批全套测试通过。打开连接和命令管理器，重复打开去重、操作菜单及关闭后主页不变。独立窗口搜索焦点待验。

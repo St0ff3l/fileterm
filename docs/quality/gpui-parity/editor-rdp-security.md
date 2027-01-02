@@ -17,3 +17,7 @@
 ## 第 61 批条件分支
 
 [GPUI 回归测试](../../../apps/gpui/src/editor/options/tests.rs)覆盖以下路径。connection-desktop-section.tsx 禁用已有指纹时的标准模式。GPUI 下拉测试覆盖鼠标选择、键盘在两端跳过禁用项和旧配置冲突。[保存测试](../../../apps/gpui/src/editor/trust/tests.rs)另查取消、确认后保存前不写盘、拒绝覆盖已变化的证书。
+
+## 第 61 批测试依据 · 2.09
+
+[GPUI 回归](../../../apps/gpui/src/editor/trust/tests.rs) 中的 `rdp_clear_cancel_and_accept_do_not_write_until_saved` 于第 60 批全套测试通过。取消清除后重开保留证书，跨协议切回保留草稿，保存后落盘。未覆盖实际 TLS 握手。

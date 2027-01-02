@@ -23,3 +23,7 @@
 Tauri 工作区 queueAction 同键去重、异键串行，失败后释放。GPUI [工具栏](../../../apps/gpui/src/session/desktop/toolbar.rs)和[显示设置](../../../apps/gpui/src/session/desktop/toolbar/display.rs)有独立忙状态。截图防重已覆盖，仍需逐项核对共享目录、剪贴板、显示重连与截图之间的排队、错误恢复和会话失效。
 
 第 42 批已接入[按会话等待与逐项禁用](desktop-session.md#615-操作等待与重连)。真实 RDP 代次变化与系统选择器仍待实机验证。
+
+## 第 61 批测试依据 · 6.14
+
+[共享剪贴板回归](../../../crates/fileterm-runtime/src/sessions/desktop/clipboard.rs) 的 `downloads_remote_clipboard_file_via_size_and_range` 先断言版本 0 被拒，再用版本 1 下载。`failed_or_cancelled_download_preserves_existing_destination` 覆盖远端错误、字节过少或过多、取消后保留原文件。两项均在上批 Rust 测试通过。系统另存对话框取消与下载通道取消分开，前者待实机。

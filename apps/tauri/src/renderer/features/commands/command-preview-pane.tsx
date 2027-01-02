@@ -1,3 +1,4 @@
+import { Input } from '../../components/common/input/input'
 import { InlineNotice } from '../../components/common/inline-notice/inline-notice'
 import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import { MaterialIcon } from '../../components/common/material-icon/material-icon'
@@ -266,7 +267,8 @@ export function CommandPreviewPane({
                       <span className="command-param-chip-prefix">
                         <span className="command-param-chip-tag">{`p#${index}`}</span>
                       </span>
-                      <input
+                      <Input
+                        sizeVariant="embedded"
                         type="text"
                         value={paramValues[index] ?? ''}
                         placeholder={`[p#${index}]`}

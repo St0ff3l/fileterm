@@ -4,8 +4,8 @@ use gpui_kit::{
     App, Context, Entity, Focusable, FontWeight, TestSupportExt, Window,
     component::{
         Sizable,
-        button::{Button, ButtonVariants},
-        input::{InputEvent, InputState, Textarea, TextareaState},
+        button::ButtonVariants,
+        input::{InputEvent, InputState, TextareaState},
     },
     div,
     prelude::*,
@@ -147,12 +147,10 @@ pub(crate) fn code_area(
                 .py((padding - size.input_py()).max(gpui_kit::px(0.)))
                 .px((unit(12.) - size.input_px()).max(gpui_kit::px(0.)))
                 .child(
-                    Textarea::new(input)
+                    crate::ui::embedded_textarea(input)
                         .readonly(readonly)
                         .with_size(size)
                         .aria_label(command)
-                        .appearance(false)
-                        .bordered(false)
                         .h(gpui_kit::relative(1.))
                         .font(mono.clone())
                         .text_size(text(if inline { 13. } else { 12. }))
@@ -304,7 +302,7 @@ impl Render for CommandForm {
             .gap(unit(4.))
             .flex_wrap()
             .children((1usize..=5).map(|n| {
-                Button::new(("insert-param", n))
+                p.action_button(("insert-param", n))
                     .xsmall()
                     .custom(
                         gpui_kit::component::button::ButtonCustomVariant::new(cx)

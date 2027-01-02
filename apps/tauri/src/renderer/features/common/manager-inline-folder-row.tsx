@@ -1,3 +1,4 @@
+import { Input } from '../../components/common/input/input'
 import { useRef, useState, type ReactNode } from 'react'
 import { AppIcon } from './app-icon'
 
@@ -46,7 +47,8 @@ export function ManagerInlineFolderRow({
         <span className="folder-icon manager-folder-toggle">
           <AppIcon name="chevron-right" size={12} />
         </span>
-        <input
+        <Input
+          sizeVariant="embedded"
           autoFocus
           aria-label={placeholder}
           className="manager-inline-input"

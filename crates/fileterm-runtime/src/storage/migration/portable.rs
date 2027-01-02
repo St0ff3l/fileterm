@@ -72,6 +72,20 @@ fn migrate_portable_data_from_source(
         let mut pending = Vec::new();
         let mut copied_files = Vec::new();
         for (relative, confidential) in PORTABLE_DATA_ENTRIES {
+            if matches!(*relative, "proxy-secrets.json" | "tunnel-secrets.json") {
+                continue;
+            }
+            let paired_secret = match *relative {
+                "proxies.json" => Some((
+                    "proxy-secrets.json",
+                    crate::services::proxies::lock_storage(source_dir)?,
+                )),
+                "tunnels.json" => Some((
+                    "tunnel-secrets.json",
+                    crate::services::tunnels::lock_storage(source_dir)?,
+                )),
+                _ => None,
+            };
             stage_portable_entry(
                 current_dir,
                 &staged_dir,
@@ -82,6 +96,18 @@ fn migrate_portable_data_from_source(
                 &mut pending,
                 &mut copied_files,
             )?;
+            if let Some((secret, _guard)) = paired_secret {
+                stage_portable_entry(
+                    current_dir,
+                    &staged_dir,
+                    &backup_dir,
+                    Path::new(secret),
+                    &source_dir.join(secret),
+                    true,
+                    &mut pending,
+                    &mut copied_files,
+                )?;
+            }
         }
 
         if copied_files.is_empty() {
@@ -137,7 +163,10 @@ fn directory_has_entries(directory: &Path) -> Result<bool, AppError> {
         let entry = entry.map_err(|error| AppError::Storage(error.to_string()))?;
         let name = entry.file_name().to_string_lossy().into_owned();
         if name == PORTABLE_MIGRATION_MARKER
-            || matches!(name.as_str(), ".profiles.lock" | ".secret-store.lock" | "logs")
+            || matches!(
+                name.as_str(),
+                ".profiles.lock" | ".secret-store.lock" | "logs"
+            )
             || matches!(name.as_str(), "mcp-runtime.json" | "mcp-runtime.lock")
             || (name.starts_with(".mcp-runtime-") && name.ends_with(".tmp"))
             || name.starts_with(".portable-migration-")

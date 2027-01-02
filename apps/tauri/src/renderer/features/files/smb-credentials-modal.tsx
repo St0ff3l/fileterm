@@ -1,3 +1,4 @@
+import { Input } from '../../components/common/input/input'
 import { InlineNotice } from '../../components/common/inline-notice/inline-notice'
 import { FormDialogBody } from '../../components/common/dialog/form-dialog-body'
 import { MaterialIcon } from '../../components/common/material-icon/material-icon'
@@ -65,7 +66,8 @@ export function SmbCredentialsModal({
             <legend>{t.auth}</legend>
             <label className="file-action-field">
               <span>{t.networkShareCredentialsUsername}</span>
-              <input
+              <Input
+                sizeVariant="embedded"
                 value={username}
                 onChange={(event) => setUsername(event.target.value)}
                 onKeyDown={(event) => {
@@ -78,7 +80,8 @@ export function SmbCredentialsModal({
 
             <label className="file-action-field">
               <span>{t.networkShareCredentialsPassword}</span>
-              <input
+              <Input
+                sizeVariant="embedded"
                 type="password"
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}

@@ -16,7 +16,7 @@ use gpui_kit::{
     AnyWindowHandle, BoxShadow, Context, Div, Entity, Focusable, FontWeight, MouseButton, Pixels,
     ScrollHandle, Size, TestSupportExt, Window,
     component::{
-        input::{Input, InputEvent, InputState},
+        input::{InputEvent, InputState},
         scroll::ScrollableElement,
     },
     container_query, div,
@@ -745,9 +745,8 @@ impl Workspace {
                         d.opacity(0.76)
                     })
                     .child(
-                        Input::new(field)
+                        crate::ui::embedded_input(field)
                             .aria_label(label)
-                            .appearance(false)
                             .cleanable(true)
                             .px_0()
                             .text_size(crate::ui::text(13.)),

@@ -8,7 +8,7 @@ use crate::{
 use gpui_kit::{
     Animation, AnimationExt, BoxShadow, ClickEvent, Context, Div, Entity, Focusable, FontWeight,
     KeyDownEvent, MouseButton, MouseDownEvent, Role, Styled, TestSupportExt,
-    component::input::{Input, InputEvent, InputState},
+    component::input::{InputEvent, InputState},
     deferred, div,
     prelude::*,
     relative, rgba,
@@ -370,12 +370,9 @@ impl Form<'_, '_> {
                 .flex_shrink(1.)
                 .flex_basis(unit(88.))
                 .child(
-                    Styled::h(Input::new(&state), unit(26.))
+                    Styled::h(crate::ui::embedded_input(&state), unit(26.))
                         .id("editor-input-tags")
                         .aria_label(label)
-                        .appearance(false)
-                        .bordered(false)
-                        .focus_bordered(false)
                         .px(unit(2.))
                         .py_0()
                         .text_size(text(13.))

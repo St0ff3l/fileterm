@@ -1,3 +1,4 @@
+import { Input, Textarea } from '../input/input'
 import { InlineNotice } from '../inline-notice/inline-notice'
 import { useEffect, useId, useState } from 'react'
 import { AppIcon } from '../../../features/common/app-icon'
@@ -89,9 +90,10 @@ export function SensitiveInputDialog({
             <label className="file-action-field">
               <span>{request.label}</span>
               {request.multiline ? (
-                <textarea {...inputProps} rows={4} onChange={(event) => setValue(event.target.value)} />
+                <Textarea {...inputProps} rows={4} onChange={(event) => setValue(event.target.value)} />
               ) : (
-                <input
+                <Input
+                  sizeVariant="embedded"
                   {...inputProps}
                   type={request.plainText ? 'text' : 'password'}
                   onChange={(event) => setValue(event.target.value)}

@@ -37,6 +37,7 @@ export function useOverviewSettingsController({ state }: { state: SettingsModalS
   const readRequest = useRef(0)
   const saveRequest = useRef(0)
   const saving = useRef(false)
+  const refreshRef = useRef<() => void>(() => {})
   const [loadError, setLoadError] = useState(false)
 
   const applyOverviewPreferences = (preferences: UiPreferences) => {
@@ -68,6 +69,7 @@ export function useOverviewSettingsController({ state }: { state: SettingsModalS
         }
       )
     }
+    refreshRef.current = refresh
     const unsubscribe = desktopApi.onUiPreferencesChanged(() => {
       revision.current += 1
       refresh()
@@ -78,6 +80,7 @@ export function useOverviewSettingsController({ state }: { state: SettingsModalS
       active = false
       saveRequest.current += 1
       saving.current = false
+      refreshRef.current = () => {}
       unsubscribe()
     }
   }, [desktopApi])
@@ -87,6 +90,7 @@ export function useOverviewSettingsController({ state }: { state: SettingsModalS
     const request = ++saveRequest.current
     const before = revision.current
     saving.current = true
+    readRequest.current += 1
     optimistic()
     setOverviewPreferenceError(null)
     setIsSavingOverviewPreference(true)
@@ -107,6 +111,7 @@ export function useOverviewSettingsController({ state }: { state: SettingsModalS
         if (saveRequest.current === request) {
           saving.current = false
           setIsSavingOverviewPreference(false)
+          refreshRef.current()
         }
       })
   }

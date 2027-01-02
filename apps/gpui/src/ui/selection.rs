@@ -423,6 +423,25 @@ pub(crate) fn radio_mark(p: Palette, checked: bool) -> Div {
         })
 }
 
+pub(crate) fn radio_card(
+    id: impl Into<ElementId>,
+    label: &'static str,
+    index: usize,
+    count: usize,
+    checked: bool,
+    disabled: bool,
+) -> gpui_kit::base::Radio {
+    gpui_kit::base::Radio::new(id)
+        .set_position(index + 1, count)
+        .accessibility_label(label)
+        .checked(checked)
+        .disabled(disabled)
+        .flex()
+        .min_w_0()
+        .border_1()
+        .when(!disabled, |card| card.cursor_pointer())
+}
+
 pub(crate) fn radio_option(
     id: impl Into<ElementId>,
     label: &'static str,

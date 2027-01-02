@@ -1,3 +1,4 @@
+import { Input } from '../../../components/common/input/input'
 import { useEffect, useState } from 'react'
 import type { MaterialIconName } from '../../../components/common/material-icon/material-icon'
 import {
@@ -226,14 +227,16 @@ export function ThemeColorField({
     <label className="theme-color-field">
       <span className="theme-color-field-label">{label}</span>
       <span className="theme-color-field-control">
-        <input
+        <Input
+          sizeVariant="embedded"
           aria-label={label}
           className="theme-color-picker"
           onChange={(event) => onChange(event.target.value.toUpperCase())}
           type="color"
           value={toColorInputValue(safeValue)}
         />
-        <input
+        <Input
+          sizeVariant="embedded"
           aria-label={`${label} HEX`}
           className="theme-color-text"
           onBlur={() => setDraft(safeValue)}

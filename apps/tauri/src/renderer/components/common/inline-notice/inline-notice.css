@@ -68,8 +68,8 @@
 .modal-error {
   margin-top: 12px;
   padding: 12px 14px;
-  background: var(--danger-surface);
-  border: 1px solid var(--danger-border);
-  color: var(--danger-text);
+  background: var(--status-danger-bg);
+  border: 1px solid var(--status-danger-border, var(--status-danger));
+  color: var(--status-danger);
   font-size: var(--ui-font-size-13px, 13px);
 }

@@ -1,4 +1,4 @@
-use tauri::{AppHandle, WebviewWindow};
+use tauri::{AppHandle, Manager, WebviewWindow};
 
 use crate::commands as shared;
 use crate::AppError;
@@ -194,7 +194,18 @@ pub fn app_set_ui_preferences(
 pub fn app_get_security_settings(
     app: AppHandle,
 ) -> Result<crate::services::security::SecuritySettings, AppError> {
-    shared::app_get_security_settings(crate::runtime_app(&app))
+    let registry = app.state::<crate::SessionLockRegistry>();
+    let (settings, labels) = {
+        let mut state = registry
+            .data
+            .lock()
+            .map_err(|error| AppError::Window(error.to_string()))?;
+        let settings = shared::app_get_security_settings(crate::runtime_app(&app))?;
+        let labels = state.reconcile_settings(settings.lock_enabled, settings.has_lock_password);
+        (settings, labels)
+    };
+    crate::restore_session_windows(&app, labels);
+    Ok(settings)
 }
 
 #[tauri::command]
@@ -202,6 +213,12 @@ pub fn app_set_security_settings(
     app: AppHandle,
     input: crate::services::security::SecuritySettingsInput,
 ) -> Result<crate::services::security::SecuritySettings, AppError> {
+    let registry = app.state::<crate::SessionLockRegistry>();
+    let state = registry
+        .data
+        .lock()
+        .map_err(|error| AppError::Window(error.to_string()))?;
+    state.require_unlocked()?;
     shared::app_set_security_settings(crate::runtime_app(&app), input)
 }
 
@@ -209,12 +226,46 @@ pub fn app_set_security_settings(
 pub fn app_reset_security_backup_password(
     app: AppHandle,
 ) -> Result<crate::services::security::SecuritySettings, AppError> {
+    let registry = app.state::<crate::SessionLockRegistry>();
+    let state = registry
+        .data
+        .lock()
+        .map_err(|error| AppError::Window(error.to_string()))?;
+    state.require_unlocked()?;
     shared::app_reset_security_backup_password(crate::runtime_app(&app))
 }
 
 #[tauri::command]
-pub fn app_verify_security_password(app: AppHandle, password: String) -> Result<bool, AppError> {
-    shared::app_verify_security_password(crate::runtime_app(&app), password)
+pub fn app_verify_security_password(
+    app: AppHandle,
+    window: WebviewWindow,
+    password: String,
+) -> Result<bool, AppError> {
+    let registry = app.state::<crate::SessionLockRegistry>();
+    let generation = registry
+        .data
+        .lock()
+        .map_err(|error| AppError::Window(error.to_string()))?
+        .generation;
+    let valid = shared::app_verify_security_password(crate::runtime_app(&app), password)?;
+    if window.label() != "main" {
+        return Err(AppError::Window("请在主窗口解锁会话".into()));
+    }
+    if !valid {
+        return Ok(false);
+    }
+    let labels = {
+        let mut state = registry
+            .data
+            .lock()
+            .map_err(|error| AppError::Window(error.to_string()))?;
+        let Some(labels) = state.unlock(generation) else {
+            return Ok(false);
+        };
+        labels
+    };
+    crate::restore_session_windows(&app, labels);
+    Ok(true)
 }
 
 #[tauri::command]

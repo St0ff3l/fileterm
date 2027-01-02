@@ -195,6 +195,7 @@ export interface CreateProxyProfileInput {
 export type TestProxyProfileInput = ((CreateProxyProfileInput & { id?: string }) | { id: string }) & { target?: string }
 
 export interface UpdateProxyProfileInput {
+  expectedUpdatedAt?: number
   id: string
   name?: string
   type?: 'socks5' | 'http'
@@ -257,6 +258,7 @@ export interface CreateTunnelProfileInput {
 }
 
 export interface UpdateTunnelProfileInput {
+  expectedUpdatedAt?: number
   standalone?: StandaloneTunnelConfig | null
   id: string
   name?: string
@@ -1525,6 +1527,7 @@ export interface ConnectionImportOptions {
 export type ConnectionExportFormat = 'fileterm' | 'compatible'
 
 export interface WebDavSyncConfig {
+  revision?: string
   enabled: boolean
   url: string
   username?: string
@@ -1540,6 +1543,7 @@ export type BackupDownloadMode = 'overwrite-local' | 'merge-local'
 export interface WebDavSyncResult {
   action: 'test' | 'upload' | 'download'
   message: string
+  targetChanged?: boolean
   imported?: number
   updated?: number
   replaced?: number
@@ -1552,6 +1556,7 @@ export interface WebDavSyncResult {
 export type S3BackupProvider = 'custom' | 'cloudflare-r2' | 'bitiful-s4'
 
 export interface S3BackupConfig {
+  revision?: string
   enabled: boolean
   provider: S3BackupProvider
   endpoint: string
@@ -1579,11 +1584,13 @@ export type S3BackupConfigInput = Pick<
   | 'accessKeyId'
 > & {
   secretAccessKey?: string
+  revision?: string
 }
 
 export interface S3BackupResult {
   action: 'test' | 'upload' | 'download'
   message: string
+  targetChanged?: boolean
   imported?: number
   updated?: number
   replaced?: number
@@ -2702,7 +2709,7 @@ export interface UiPreferences {
 }
 
 export interface UiPreferencesInput {
-  terminalInteraction?: TerminalInteractionPreferences
+  terminalInteraction?: Partial<TerminalInteractionPreferences>
   followSystemTheme?: boolean
   theme?: UiPreferences['theme']
   locale?: UiPreferences['locale']
@@ -3243,6 +3250,7 @@ export interface FileTermDesktopApi {
   getSecuritySettings(): Promise<SecuritySettings>
   setSecuritySettings(input: SecuritySettingsInput): Promise<SecuritySettings>
   verifySecurityPassword(password: string): Promise<boolean>
+  lockSessionWindows?(): Promise<void>
   resetSecurityBackupPassword(): Promise<SecuritySettings>
   listLocalTerminalShells(): Promise<LocalTerminalShellOption[]>
   getMcpAgentSetup(): Promise<McpAgentSetup>

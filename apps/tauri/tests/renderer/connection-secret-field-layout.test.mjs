@@ -70,6 +70,16 @@ function loadTsxModule(relativePath, dependencies) {
     module: { exports },
     require: (name) => {
       if (name === '../../components/common/icon-label/icon-label') return { AlignedLabel: ({ children }) => children }
+      if (name === '../../components/common/input/password-toggle')
+        return loadTsxModule('../../src/renderer/components/common/input/password-toggle.tsx', {
+          '../../../features/common/app-icon': dependencies['../common/app-icon'],
+          'react/jsx-runtime': jsx
+        })
+      if (name === '../../components/common/input/input')
+        return loadTsxModule('../../src/renderer/components/common/input/input.tsx', {
+          'react/jsx-runtime': jsx,
+          './input.css': {}
+        })
       if (name === '../../components/common/inline-notice/inline-notice')
         return loadTsxModule('../../src/renderer/components/common/inline-notice/inline-notice.tsx', {
           'react/jsx-runtime': jsx,
@@ -83,6 +93,26 @@ function loadTsxModule(relativePath, dependencies) {
   })
   return exports
 }
+
+test('embedded fields preserve native filtering, numeric drafts and validation without a wrapper', () => {
+  const { Input } = loadTsxModule('../../src/renderer/components/common/input/input.tsx', {
+    'react/jsx-runtime': jsx,
+    './input.css': {}
+  })
+  const render = (props) => renderToStaticMarkup(React.createElement(Input, { sizeVariant: 'embedded', ...props }))
+  const draft = render({ inputMode: 'numeric', maxLength: 4, defaultValue: '0755', isError: true })
+  assert.match(draft, /^<input /)
+  assert.match(draft, /value="0755"/)
+  assert.match(draft, /aria-invalid="true"/)
+  const port = render({ type: 'number', min: 1, max: 65535, defaultValue: '' })
+  assert.match(port, /min="1"/)
+  assert.match(port, /max="65535"/)
+  assert.match(port, /value=""/)
+  const filter = render({ type: 'search', disabled: true, className: 'pane-filter', 'aria-label': 'Filter' })
+  assert.match(filter, /class="ft-input-embedded pane-filter"/)
+  assert.match(filter, /aria-label="Filter"/)
+  assert.match(filter, /disabled=""/)
+})
 
 function loadConnectionSecretField() {
   return loadTsxModule('../../src/renderer/features/connections/connection-secret-field.tsx', {

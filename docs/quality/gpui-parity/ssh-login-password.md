@@ -20,3 +20,7 @@ GPUI 从 [会话事件](../../../apps/gpui/src/session.rs) 进入 [request_inter
 回归入口为 [interaction::password::tests](../../../apps/gpui/src/interaction/password.rs) 与 [editor::fields::secret::tests](../../../apps/gpui/src/editor/fields/secret/tests.rs)。使用合成请求和示例文本，无真实凭据。原生读屏、系统输入法、真实远端认证、Windows / Linux 桌面及各缩放比例仍需实机验证。
 
 本轮 macOS 的登录及交互测试通过 23 项，其中密码行 3 项。实际点击标签、按 Tab 移到眼睛、用空格和回车切换的测试均已通过。另以中文深色预览核对遮罩、显示、仅密码、提交中和[窄窗](../region-previews/index.html?client=compare&q=ssh-login-narrow)。GPUI 的字体渲染仍稍重，禁用时的空密码提示比 Tauri 暗，原因是 gpui-base 1.2.0 还对禁用占位文字应用了 0.5 透明度。保留了原生输入控件的禁用语义。尚未验证 macOS 系统自动填充提示。
+
+## 第 61 批测试依据 · 2.07
+
+[GPUI 回归](../../../apps/gpui/src/interaction/password.rs) 中的 `login_password_keeps_focus_on_mouse_reveal_and_remasks_on_empty` 于第 60 批全套测试通过。鼠标显示密码保留输入焦点，清空后重新遮罩。取消与排队见 2.08。

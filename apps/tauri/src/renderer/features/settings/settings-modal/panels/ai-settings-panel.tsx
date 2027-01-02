@@ -1,3 +1,4 @@
+import { Input } from '../../../../components/common/input/input'
 import { InlineNotice } from '../../../../components/common/inline-notice/inline-notice'
 import { AlignedLabel } from '../../../../components/common/icon-label/icon-label'
 import { FeedbackBubble } from '../../../../components/common/feedback-bubble/feedback-bubble'
@@ -240,7 +241,8 @@ export function AiSettingsPanel() {
           <div className="ai-settings-form">
             <label>
               <span>{t.aiSettingsProviderName}</span>
-              <input
+              <Input
+                sizeVariant="embedded"
                 placeholder={t.aiSettingsProviderNamePlaceholder}
                 value={aiDraft.name}
                 onChange={(event) => patchAiDraft({ name: event.target.value })}
@@ -268,7 +270,8 @@ export function AiSettingsPanel() {
                 <div className="ai-settings-model-left">
                   {isCustomInput ? (
                     <div className="ai-settings-model-add-row">
-                      <input
+                      <Input
+                        sizeVariant="embedded"
                         aria-label={t.aiSettingsModel}
                         autoFocus
                         className="ai-settings-model-add-input"
@@ -432,7 +435,8 @@ export function AiSettingsPanel() {
             ) : null}
             <label className="ai-settings-form-span-two">
               <span>{t.aiSettingsEndpoint}</span>
-              <input
+              <Input
+                sizeVariant="embedded"
                 placeholder={t.aiSettingsEndpointPlaceholder}
                 value={aiDraft.baseUrl}
                 onChange={(event) => patchAiDraft({ baseUrl: event.target.value })}
@@ -473,7 +477,8 @@ export function AiSettingsPanel() {
                   </span>
                 ) : null}
               </div>
-              <input
+              <Input
+                sizeVariant="embedded"
                 autoComplete="off"
                 disabled={clearAiApiKey}
                 placeholder={

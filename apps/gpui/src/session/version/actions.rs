@@ -362,6 +362,7 @@ impl Workspace {
             return;
         };
         let token = b.token.clone();
+        let requested_path = b.path.read(cx).value().to_string();
         let choice = cx.prompt_for_paths(PathPromptOptions {
             files: false,
             directories: true,
@@ -377,12 +378,9 @@ impl Workspace {
                     if !ws.vc_visible(&key) {
                         return;
                     }
-                    if let Some(b) = ws
-                        .sessions
-                        .versions
-                        .get_mut(&key)
-                        .filter(|b| b.token == token)
-                    {
+                    if let Some(b) = ws.sessions.versions.get_mut(&key).filter(|b| {
+                        b.token == token && b.path.read(cx).value().as_ref() == requested_path
+                    }) {
                         b.path
                             .update(cx, |s, cx| s.set_value(path.to_owned(), w, cx));
                         ws.run_version(&key, json!({"action":"locate"}), false, w, cx);

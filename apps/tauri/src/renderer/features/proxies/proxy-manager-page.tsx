@@ -1,3 +1,4 @@
+import { Input } from '../../components/common/input/input'
 import { InlineNotice } from '../../components/common/inline-notice/inline-notice'
 import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import {
@@ -333,7 +334,8 @@ export function ProxyManagerPage({
           {!showRoutes ? (
             <label className="connection-manager-search">
               <AppIcon name="search" size={14} />
-              <input
+              <Input
+                sizeVariant="embedded"
                 aria-label={t.filterProxies}
                 placeholder={t.filterProxies}
                 type="search"

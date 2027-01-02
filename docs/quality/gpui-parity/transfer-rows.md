@@ -35,3 +35,7 @@
 [对照预览](../region-previews/index.html?client=compare&q=tasks-)中的 `tasks-active`、`tasks-busy`、`tasks-recovery`、`tasks-resuming`、`tasks-history`、`tasks-clearing`、`tasks-warning`、`tasks-force`、`tasks-discarding`、`tasks-finalizing` 对应[固定任务样本](../../../apps/gpui/src/visual/transfer_regions.json)。[行视图测试](../../../apps/gpui/src/library/transfers/view.rs)覆盖未知总量和零字节、复制信息脱敏、不同状态下的按钮与当前项目文案。已在 GPUI 隔离窗口点击「继续」，核对 100%、125%、150%、200% 四档缩放下的同排按钮高度、忙碌文案、整行禁用和切换前后控件边界。静态截图无法验证进度的逐帧变化、系统提示延迟或真实网络异步时序。未在三端连接真实主机执行续传、强制丢弃或删除。
 
 macOS 深色胶囊按钮下，对齐到同一逻辑宽度后，比较 `active`、`busy`、`recovery`、`resuming`、`history` 和 `finalizing` 六组样本。按截图亮度范围估算，两行标题中心与原版相差不超过 0.7 个逻辑像素，进度槽中心最多约 1.4 个逻辑像素。此结果只覆盖这六组的纵向位置。清理时 GPUI 使用公共转圈图标，原版是 CSS 圆弧。浅色下仍可见进度色、字重和弹层阴影差异。
+
+## 第 61 批测试依据 · 4.03
+
+[GPUI 回归](../../../apps/gpui/src/library/transfers/view.rs) 中的 `resume_keeps_row_geometry_and_disables_discard` 于第 60 批全套测试通过。模拟中英文与多档缩放，恢复期间检查行尺寸和丢弃按钮。未覆盖所有悬停组合。

@@ -31,3 +31,7 @@
 ## 第 61 批条件分支
 
 [GPUI 回归测试](../../../apps/gpui/src/editor/trust/tests.rs)覆盖以下路径。独立窗口与 connection-form-host.tsx 都清空表单字段，use-app-data-operations.ts 的 handleClearHostFingerprint 仅对 SSH 调用持久化。clear_editor_pin 测试区分 SSH 立即写入与 SFTP 本地清空，并覆盖排队期间锁屏、磁盘记录改变、失败后重试。
+
+## 第 61 批测试依据 · 2.06
+
+[GPUI 回归](../../../apps/gpui/src/editor/trust/tests.rs) 中的 `ssh_clear_rejects_a_replaced_key_on_disk_and_allows_retry` 于第 60 批全套测试通过。已保存指纹在编辑期间被替换时拒绝清除，允许重试。

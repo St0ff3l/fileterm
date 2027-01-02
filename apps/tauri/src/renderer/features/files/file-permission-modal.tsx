@@ -1,3 +1,5 @@
+import { ToggleSwitch } from '../../components/common/toggle-switch/toggle-switch'
+import { Input } from '../../components/common/input/input'
 import { InlineNotice } from '../../components/common/inline-notice/inline-notice'
 import { MaterialIcon } from '../../components/common/material-icon/material-icon'
 import { useEffect, useId, useMemo, useState } from 'react'
@@ -145,7 +147,8 @@ export function FilePermissionModal({
                     <span className="file-permission-dialog__info-hint">{t.permissionOctalHint}</span>
                   </div>
                   <label className="file-permission-dialog__mode-input">
-                    <input
+                    <Input
+                      sizeVariant="embedded"
                       autoFocus
                       aria-label={t.permissionMode}
                       inputMode="numeric"
@@ -179,14 +182,12 @@ export function FilePermissionModal({
                       {recursive ? t.permissionRecursiveEnabledHint : t.permissionRecursiveDisabledHint}
                     </span>
                   </div>
-                  <label className="file-permission-dialog__switch">
-                    <input
-                      checked={recursive}
-                      type="checkbox"
-                      onChange={(event) => setRecursive(event.target.checked)}
-                    />
-                    <span className="file-permission-dialog__switch-track" />
-                  </label>
+                  <ToggleSwitch
+                    checked={recursive}
+                    disabled={isSubmitting}
+                    label={t.permissionRecursiveTitle}
+                    onChange={setRecursive}
+                  />
                 </div>
               ) : null}
 

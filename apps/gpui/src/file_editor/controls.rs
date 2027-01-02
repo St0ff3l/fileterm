@@ -627,7 +627,7 @@ impl Document {
             .find(|l| l.0 == language.as_ref())
             .map_or("Plain Text", |l| l.1);
         let button = |id: &'static str| {
-            gpui_kit::component::button::Button::new(id)
+            p.action_button(id)
                 .custom(
                     gpui_kit::component::button::ButtonCustomVariant::new(cx)
                         .foreground(p.faint)

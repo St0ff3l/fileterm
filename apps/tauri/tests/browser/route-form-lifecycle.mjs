@@ -26,11 +26,11 @@ import {WebWindowOverlayHost} from './apps/tauri/src/renderer/features/layout/we
 import {setLocale} from './apps/tauri/src/renderer/i18n'
 import './apps/tauri/src/renderer/styles/index.css'
 setLocale('enUS')
-const sample={proxy:{id:'p',name:'Proxy',type:'socks5',host:'proxy.test',port:1080,hasPassword:false},tunnel:{id:'t',name:'Tunnel',type:'http',scriptUrl:'https://relay.test',timeoutSeconds:30,forwards:[]}}
+const sample={proxy:{id:'p',name:'Proxy',updatedAt:42,type:'socks5',host:'proxy.test',port:1080,hasPassword:false},tunnel:{id:'t',name:'Tunnel',updatedAt:42,type:'http',scriptUrl:'https://relay.test',timeoutSeconds:30,hasToken:true,forwards:[]}}
 window.rows={proxy:[sample.proxy],tunnel:[sample.tunnel]};window.fail={};window.calls=[];window.closeCount=0;window.reads={proxy:0,tunnel:0}
 const listeners={}
 const read=async kind=>{window.reads[kind]++;if(window.fail[kind]){window.fail[kind]=false;throw new Error('fixture load failed')}return window.rows[kind]}
-const save=async(kind,input)=>{window.calls.push({kind,input});if(window.hold){await new Promise(resolve=>{window.release=resolve})}if(input.id&&!window.rows[kind].some(row=>row.id===input.id))throw new Error('target removed');return {...sample[kind],...input}}
+const save=async(kind,input)=>{window.calls.push({kind,input});if(window.hold){await new Promise(resolve=>{window.release=resolve})}if(input.id&&!window.rows[kind].some(row=>row.id===input.id))throw new Error('target removed');if(input.id&&window.rows[kind][0].updatedAt!==input.expectedUpdatedAt)throw new Error('configuration changed');return {...sample[kind],...input}}
 window.fileterm={platform:'web',isDesktop:false,
  listProxyProfiles:()=>read('proxy'),listTunnelProfiles:()=>read('tunnel'),getConnectionLibrary:async()=>({profiles:[],folders:[]}),
  onProxiesChanged:cb=>{listeners.proxy=cb;return()=>{}},onTunnelsChanged:cb=>{listeners.tunnel=cb;return()=>{}},
@@ -40,6 +40,7 @@ window.fileterm={platform:'web',isDesktop:false,
 const root=createRoot(document.getElementById('root'))
 let generation=0
 window.showHost=kind=>{const key=kind+(++generation);root.render(kind==='proxy'?<ProxyFormHost key={key} mode="edit" proxyId="p" onClose={()=>window.closeCount++}/>:<TunnelFormHost key={key} mode="edit" tunnelId="t" onClose={()=>window.closeCount++}/>)}
+window.notifyChange=kind=>listeners[kind]?.()
 window.remove=kind=>{window.rows[kind]=[];listeners[kind]?.()}
 window.restore=kind=>{window.rows[kind]=[sample[kind]];listeners[kind]?.()}
 function Web(){React.useEffect(()=>{window.webReady=true},[]);return <WebWindowOverlayHost model={{shell:{workspace:{profiles:[],folders:[],commandFolders:[],commandTemplates:[]},isBusy:false},workspace:{},data:{},route:{},isWindowsDesktop:false}}/>}
@@ -80,7 +81,7 @@ window.openWeb=kind=>window.dispatchEvent(new CustomEvent('fileterm:web-open-win
         window.fail[kind] = true
         window.showHost(kind)
       }, kind)
-      await page.getByRole('alert').waitFor()
+      await page.getByText('fixture load failed', { exact: true }).waitFor()
       assert.match(await page.getByRole('alert').innerText(), /fixture load failed/)
       await page.getByRole('button', { name: 'Retry' }).click()
       const form = page.locator('.ssh-form-shell')
@@ -107,7 +108,54 @@ window.openWeb=kind=>window.dispatchEvent(new CustomEvent('fileterm:web-open-win
       await page.getByRole('alert').waitFor()
       assert.match(await page.getByRole('alert').innerText(), /removed or could not be loaded/)
       assert.equal(await page.locator('.ssh-form-shell').count(), 0, 'a missing edit target cannot become a new route')
+      await page.evaluate((kind) => {
+        window.restore(kind)
+        window.showHost(kind)
+      }, kind)
+      await form.waitFor()
+      await name.fill(kind + ' stale draft')
+      await page.evaluate((kind) => {
+        window.rows[kind] = [{ ...window.rows[kind][0], name: 'remote edit', updatedAt: 43 }]
+        window.notifyChange(kind)
+      }, kind)
+      await form.locator('button[type=submit]').click()
+      await page.getByText('configuration changed', { exact: true }).first().waitFor()
+      assert.equal(await name.inputValue(), kind + ' stale draft', 'a conflict preserves the draft')
+      assert.equal((await page.evaluate(() => window.calls.at(-1).input)).expectedUpdatedAt, 42)
       await page.evaluate((kind) => window.restore(kind), kind)
+    }
+    for (const kind of ['proxy', 'tunnel']) {
+      const previous = await page.locator('.ssh-form-shell').elementHandle()
+      await page.evaluate((kind) => {
+        window.rows[kind] = [{ ...window.rows[kind][0], updatedAt: undefined }]
+        window.showHost(kind)
+      }, kind)
+      if (previous) await page.waitForFunction((element) => !element.isConnected, previous)
+      const form = page.locator('.ssh-form-shell')
+      await form.waitFor()
+      const count = await page.evaluate(() => window.calls.length)
+      await form.locator('button[type=submit]').click()
+      await page.getByText('Configuration version is missing. Reopen it before saving.', { exact: true }).waitFor()
+      assert.equal(await page.evaluate(() => window.calls.length), count, 'missing version cannot save unchecked')
+      await page.evaluate((kind) => window.restore(kind), kind)
+    }
+    for (const action of ['keep', 'clear', 'replace']) {
+      const previous = await page.locator('.ssh-form-shell').elementHandle()
+      await page.evaluate(() => {
+        window.closeCount = 0
+        window.showHost('tunnel')
+      })
+      if (previous) await page.waitForFunction((element) => !element.isConnected, previous)
+      const form = page.locator('.ssh-form-shell')
+      await form.waitFor()
+      if (action === 'clear') await form.locator('.tunnel-profile-clear-token input').check()
+      if (action === 'replace') await form.locator('input[type=password]').fill('new-token')
+      await form.locator('button[type=submit]').click()
+      await page.waitForFunction(() => window.closeCount === 1)
+      const input = await page.evaluate(() => window.calls.at(-1).input)
+      if (action === 'keep') assert.equal(Object.hasOwn(input, 'token'), false)
+      if (action === 'clear') assert.equal(input.token, null)
+      if (action === 'replace') assert.equal(input.token, 'new-token')
     }
     await page.evaluate(() => window.showWeb())
     await page.waitForFunction(() => window.webReady)

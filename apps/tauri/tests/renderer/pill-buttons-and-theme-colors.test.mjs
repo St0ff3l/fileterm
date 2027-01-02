@@ -334,11 +334,13 @@ test('file icons default to FileTerm and version control defaults to JetBrains',
 
 test('file icon selection only saves each scope theme and a rejected save restores the previous choice', async () => {
   const writes = []
+  let savedPreferences = { fileIconTheme: 'fileterm', versionControlFileIconTheme: 'jetbrains' }
   const slots = []
   let cursor = 0
   const { useSettingsPreferencesController } = loadTsModule(
     '../../src/renderer/features/settings/settings-modal/controller/preferences.ts',
     {
+      window: { setTimeout },
       react: {
         useRef: () => ({ current: null }),
         useState: (initial) => {
@@ -363,6 +365,7 @@ test('file icon selection only saves each scope theme and a rejected save restor
     }
   )
   const state = {
+    preferenceSync: { current: { pending: 0, revision: 0, refresh() {} } },
     fileIconTheme: 'fileterm',
     fileIconThemeError: null,
     versionControlFileIconTheme: 'jetbrains',
@@ -380,8 +383,18 @@ test('file icon selection only saves each scope theme and a rejected save restor
       state.versionControlFileIconThemeError = value
     },
     desktopApi: {
+      getUiPreferences: async () => savedPreferences,
       setUiPreferences(input) {
-        return new Promise((resolve, reject) => writes.push({ input: { ...input }, resolve, reject }))
+        return new Promise((resolve, reject) =>
+          writes.push({
+            input: { ...input },
+            resolve: (value) => {
+              savedPreferences = { ...savedPreferences, ...value }
+              resolve(value)
+            },
+            reject
+          })
+        )
       }
     }
   }
@@ -430,9 +443,11 @@ test('app icon selection stays on the latest click while native saves settle and
   let pending = null
   const requested = { current: null }
   const writes = []
+  let savedPreferences = { appIcon: 'glass-light' }
   const { useSettingsPreferencesController } = loadTsModule(
     '../../src/renderer/features/settings/settings-modal/controller/preferences.ts',
     {
+      window: { setTimeout },
       react: {
         useRef: () => requested,
         useState: () => [
@@ -448,6 +463,7 @@ test('app icon selection stays on the latest click while native saves settle and
     }
   )
   const state = {
+    preferenceSync: { current: { pending: 0, revision: 0, refresh() {} } },
     appIcon: 'glass-light',
     appIconPreferenceError: null,
     setAppIcon(value) {
@@ -458,8 +474,18 @@ test('app icon selection stays on the latest click while native saves settle and
     },
     desktopApi: {
       platform: 'darwin',
+      getUiPreferences: async () => savedPreferences,
       setUiPreferences({ appIcon }) {
-        return new Promise((resolve, reject) => writes.push({ appIcon, resolve, reject }))
+        return new Promise((resolve, reject) =>
+          writes.push({
+            appIcon,
+            resolve: (value) => {
+              savedPreferences = value
+              resolve(value)
+            },
+            reject
+          })
+        )
       }
     }
   }

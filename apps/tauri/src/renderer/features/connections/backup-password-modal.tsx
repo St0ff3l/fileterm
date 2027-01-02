@@ -1,3 +1,4 @@
+import { Input } from '../../components/common/input/input'
 import { InlineNotice } from '../../components/common/inline-notice/inline-notice'
 import { FormDialogBody } from '../../components/common/dialog/form-dialog-body'
 import { useEffect, useState } from 'react'
@@ -62,7 +63,8 @@ export function BackupPasswordModal({
             </div>
             <label className="file-action-field">
               <span>{t.backupPasswordLabel}</span>
-              <input
+              <Input
+                sizeVariant="embedded"
                 autoFocus
                 disabled={isSubmitting}
                 type="password"
@@ -77,7 +79,8 @@ export function BackupPasswordModal({
             {requiresConfirmation ? (
               <label className="file-action-field">
                 <span>{t.backupPasswordConfirmLabel}</span>
-                <input
+                <Input
+                  sizeVariant="embedded"
                   disabled={isSubmitting}
                   type="password"
                   value={confirmation}

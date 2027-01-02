@@ -96,14 +96,23 @@ impl Workspace {
         {
             return;
         }
+        if self
+            .settings
+            .defer_conflicted_field("agent-socket", self.zh)
+        {
+            cx.notify();
+            return;
+        }
         let raw = self.settings.text("agent-socket", cx);
         let value = raw.trim();
-        if self.store.preferences["connectionDefaults"]["sshAgentSocketPath"] != value {
-            self.set_preference(
+        if self.store.preferences["connectionDefaults"]["sshAgentSocketPath"] != value
+            && !self.persist_preference(
                 json!({"connectionDefaults":{"sshAgentSocketPath":value}}),
                 w,
                 cx,
-            );
+            )
+        {
+            return;
         }
         let value = self.store.preferences["connectionDefaults"]["sshAgentSocketPath"]
             .as_str()

@@ -51,6 +51,7 @@ struct Route {
     ssh_only: bool,
     zh: bool,
     id: Option<String>,
+    expected_updated_at: Option<u64>,
     tunnel: bool,
     name: Text,
     kind: Picker,
@@ -278,6 +279,7 @@ impl Route {
             zh,
             tunnel,
             id: source["id"].as_str().map(str::to_owned),
+            expected_updated_at: source["updatedAt"].as_u64(),
             name,
             kind: picker(kinds, field(source, "type"), w, cx),
             host: text(source, "host", "127.0.0.1", w, cx),
@@ -344,6 +346,13 @@ impl Route {
         }
         let kind = selected(&self.kind, cx);
         let id = self.id.clone();
+        if id.is_some() && self.expected_updated_at.is_none() {
+            return Err(tr(
+                zh,
+                "配置版本缺失，请重新打开后再保存。",
+                "Configuration version is missing. Reopen it before saving.",
+            ));
+        }
         let secret = value(&self.secret, cx);
         if !self.tunnel {
             let host = value(&self.host, cx);
@@ -358,6 +367,7 @@ impl Route {
             };
             return Ok(Draft::Proxy(SaveProxyInput {
                 id,
+                expected_updated_at: self.expected_updated_at,
                 name,
                 proxy_type: kind.into(),
                 host,
@@ -368,6 +378,7 @@ impl Route {
         }
         let mut input = SaveTunnelInput {
             id,
+            expected_updated_at: self.expected_updated_at,
             name,
             tunnel_type: kind.into(),
             forwards: None,
@@ -673,7 +684,7 @@ mod tests {
         let (workspace, cx, root) = crate::visual::open_workspace(cx);
         cx.update(|w, cx| {
             let proxy = json!({
-                "id":"p","name":"Demo","type":"socks5",
+                "id":"p","updatedAt":42,"name":"Demo","type":"socks5",
                 "host":"localhost","port":1080,"hasPassword":true
             });
             let form = workspace.update(cx, |ws, cx| {
@@ -682,10 +693,11 @@ mod tests {
             let Draft::Proxy(saved) = form.read(cx).draft(cx).unwrap() else {
                 panic!("proxy expected");
             };
+            assert_eq!(saved.expected_updated_at, Some(42));
             assert_eq!(saved.password, None);
             assert_eq!(saved.port, 1080);
             let http = json!({
-                "id":"h","name":"Demo","type":"http",
+                "id":"h","updatedAt":42,"name":"Demo","type":"http",
                 "scriptUrl":"https://example.test","hasToken":true
             });
             let form =
@@ -693,13 +705,14 @@ mod tests {
             let Draft::Tunnel(saved) = form.read(cx).draft(cx).unwrap() else {
                 panic!("tunnel expected");
             };
+            assert_eq!(saved.expected_updated_at, Some(42));
             assert!(saved.token.is_none());
             form.update(cx, |form, _| form.clear_secret = true);
             let Draft::Tunnel(saved) = form.read(cx).draft(cx).unwrap() else {
                 panic!("tunnel expected");
             };
             assert_eq!(saved.token, Some(None));
-            let ssh = json!({"id":"s","name":"SSH","type":"ssh",
+            let ssh = json!({"id":"s","updatedAt":42,"name":"SSH","type":"ssh",
             "standalone":{"connectionId":"missing","autoStart":false},
             "forwards":[
                 {

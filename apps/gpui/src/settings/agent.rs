@@ -299,15 +299,9 @@ impl Workspace {
                         ws.choose_agent(key, json!(values[i]), w, cx)
                     }
                 });
-                gpui_kit::base::Radio::new((id, i))
-                    .set_position(i + 1, titles.len())
-                    .accessibility_label(title)
-                    .checked(checked)
-                    .disabled(disabled)
+                crate::ui::selection::radio_card((id, i), title, i, titles.len(), checked, disabled)
                     .relative()
-                    .flex()
                     .when_else(narrow, |card| card.w_full(), |card| card.flex_1())
-                    .min_w_0()
                     .min_h(unit(58.))
                     .gap(unit(9.))
                     .p(unit(9.))

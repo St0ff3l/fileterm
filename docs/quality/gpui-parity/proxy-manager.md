@@ -31,8 +31,12 @@
 
 [回归](../../../apps/gpui/src/session/files/tunnels/tests.rs)覆盖取消、重开、重试、失去能力、断开及锁定。[删除预览](../region-previews/index.html?client=compare&q=session-tunnel-delete-)使用同名本地转发。确认与等待状态两端逻辑高度分别为 178 和 176，失败为 246 和 240.8。宽度均为 540。高度与字重仍有差异。GPUI 对完整快照的变更仍按会话串行，Tauri 按行禁用。真实转发启动、监听释放和跨端恢复尚未实测。
 
+## 第 61 批测试依据 · 2.23
+
+[GPUI 回归](../../../apps/gpui/src/library/assignments.rs) 中的 `assign_reject_stale_and_detach_in_local_library` 于第 60 批全套测试通过。临时库验证关联成功、旧基线重复提交被拒、刷新后解除关联。保存成功后工作区刷新失败的通知仍缺独立断言。
+
 ## 代理与隧道表单的加载和生命周期
 
 Tauri/Web 的[代理](../../../apps/tauri/src/renderer/features/proxies/proxy-form-host.tsx)与[隧道](../../../apps/tauri/src/renderer/features/tunnels/tunnel-form-host.tsx)编辑入口等待列表加载，失败可重试；初始目标缺失时显示错误，不再转成新建。取得目标后固定原始数据，后续列表刷新或目标删除不会清除草稿；共享服务仍按原 ID 拒绝更新已删除的配置。GPUI 打开编辑器时已持有源配置，并复用相同的共享服务。代理测试和保存会阻止重复提交，端口必须是整数。
 
-两个表单成功后只关闭一次，Web 保存和代理测试期间阻止 Escape 关闭所属弹层。[浏览器回归](../../../apps/tauri/tests/browser/route-form-lifecycle.mjs)使用合成配置覆盖加载失败重试、目标缺失和删除、保存失败重试、重复提交、测试及关闭；未连接代理或启动隧道。新加载/缺失状态和实际桌面窗口尚缺双端截图及实机验证。两端同时编辑同一现存配置时，共享服务仍可能让后写覆盖先写，见[后续计划](../../plans/active/route-form-lifecycle.md)。
+两个表单成功后只关闭一次，Web 保存和代理测试期间阻止 Escape 关闭所属弹层。[浏览器回归](../../../apps/tauri/tests/browser/route-form-lifecycle.mjs)使用合成配置覆盖加载失败重试、目标缺失和删除、保存失败重试、重复提交、测试及关闭；未连接代理或启动隧道。新加载/缺失状态和实际桌面窗口尚缺双端截图及实机验证。两端表单现已携带打开时版本，共享服务对列表、保存和删除使用跨进程文件锁并拒绝过期编辑；浏览器合成夹具和基于实际保存源码的双进程隔离夹具通过。完整 Rust 与实际跨窗口验证因磁盘不足待执行。连接配置内嵌编辑入口现固定打开时的目标，Chromium 夹具覆盖目标删除、恢复、取消、重开及保存。HTTP 隧道显式清除令牌与凭据读取失败处理也已修正；共享服务完整测试、内部读取的一致性和异常写入恢复待验证，见[后续计划](../../plans/active/route-form-lifecycle.md)。

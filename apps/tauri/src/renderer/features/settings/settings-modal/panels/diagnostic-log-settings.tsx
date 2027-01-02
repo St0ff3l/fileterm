@@ -30,6 +30,7 @@ export function DiagnosticLogSettings({
   const lifecycleRef = useRef(0)
   const revisionRef = useRef(0)
   const requestRef = useRef(0)
+  const refreshRef = useRef<() => void>(() => {})
 
   useEffect(() => {
     if (!desktopApi) return
@@ -38,6 +39,7 @@ export function DiagnosticLogSettings({
     let active = true
     const refresh = () => {
       const current = ++requestRef.current
+      if (savingRef.current) return
       void desktopApi.getUiPreferences().then(
         (next) => {
           if (active && current === requestRef.current) {
@@ -50,6 +52,7 @@ export function DiagnosticLogSettings({
         }
       )
     }
+    refreshRef.current = refresh
     const unsubscribe = desktopApi.onUiPreferencesChanged(() => {
       revisionRef.current += 1
       refresh()
@@ -59,6 +62,7 @@ export function DiagnosticLogSettings({
       active = false
       lifecycleRef.current += 1
       savingRef.current = false
+      refreshRef.current = () => {}
       unsubscribe()
     }
   }, [desktopApi])
@@ -68,6 +72,7 @@ export function DiagnosticLogSettings({
     const lifecycle = lifecycleRef.current
     const revision = revisionRef.current
     savingRef.current = true
+    requestRef.current += 1
     setSaving(true)
     setSaveError(false)
     try {
@@ -82,6 +87,7 @@ export function DiagnosticLogSettings({
       if (lifecycleRef.current === lifecycle) {
         savingRef.current = false
         setSaving(false)
+        refreshRef.current()
       }
     }
   }

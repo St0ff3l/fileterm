@@ -46,6 +46,7 @@ export function readTransferPreferences(preferences?: UiPreferences) {
 }
 
 export function useSettingsModalState(initialTab: SettingsTab, uiPreferences?: UiPreferences) {
+  const preferenceSync = useRef({ pending: 0, revision: 0, refresh: () => {} })
   const [activeTab, setActiveTab] = useState<SettingsTab>(initialTab)
   const [settingsSearchQuery, setSettingsSearchQuery] = useState('')
   const [syncSubTab, setSyncSubTab] = useState<'webdav' | 's3'>('webdav')
@@ -76,6 +77,7 @@ export function useSettingsModalState(initialTab: SettingsTab, uiPreferences?: U
     ...DEFAULT_LOCAL_TERMINAL_SHELLS,
     ...uiPreferences?.localTerminalShells
   }))
+  const shellBaseline = useRef(localTerminalShells)
   const [localTerminalShellOptions, setLocalTerminalShellOptions] = useState<LocalTerminalShellOption[]>([])
   const [isLoadingLocalTerminalShellOptions, setIsLoadingLocalTerminalShellOptions] = useState(false)
   const [localTerminalShellScanVersion, setLocalTerminalShellScanVersion] = useState(0)
@@ -202,6 +204,8 @@ export function useSettingsModalState(initialTab: SettingsTab, uiPreferences?: U
   const suppressOverviewCardClickRef = useRef(false)
 
   return {
+    preferenceSync,
+    shellBaseline,
     activeTab,
     setActiveTab,
     settingsSearchQuery,

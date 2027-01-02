@@ -3,7 +3,7 @@ use crate::ui::{text, unit};
 use gpui_kit::component::{
     Disableable, Sizable,
     button::ButtonVariants,
-    input::{Input, InputEvent, InputState},
+    input::{InputEvent, InputState},
 };
 
 pub(super) struct Entry {
@@ -150,10 +150,7 @@ impl Workspace {
                                         .blend(p.context_menu.opacity(0.35))
                                         .blend(p.accent.opacity(0.045)))
                                     .child(
-                                        Input::new(field)
-                                            .aria_label(label)
-                                            .small()
-                                            .appearance(false),
+                                        crate::ui::embedded_input(field).aria_label(label).small(),
                                     ),
                             )
                             .child(

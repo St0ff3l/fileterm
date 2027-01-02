@@ -1,6 +1,7 @@
+import { Input } from '../../components/common/input/input'
 import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { CreateProfileInput } from '@fileterm/core'
+import type { CreateProfileInput, ProxyProfile } from '@fileterm/core'
 import { t } from '../../i18n'
 import { DropdownSelect } from '../common/dropdown-select'
 import { AppIcon } from '../common/app-icon'
@@ -81,7 +82,7 @@ export function ConnectionProxySection({
     }
   }
 
-  const [isEditingProxy, setIsEditingProxy] = useState(false)
+  const [editingProxy, setEditingProxy] = useState<ProxyProfile | null>(null)
   const [isCreatingProxy, setIsCreatingProxy] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
 
@@ -134,7 +135,7 @@ export function ConnectionProxySection({
     if (window.fileterm?.openProxyFormWindow) {
       void window.fileterm.openProxyFormWindow('edit', selectedProxy.id)
     } else {
-      setIsEditingProxy(true)
+      setEditingProxy(selectedProxy)
     }
   }
 
@@ -223,7 +224,8 @@ export function ConnectionProxySection({
             </label>
             <label>
               <span>{t.host}</span>
-              <input
+              <Input
+                sizeVariant="embedded"
                 value={form.proxy?.host ?? ''}
                 onChange={(event) =>
                   setForm((prev) => ({
@@ -235,7 +237,8 @@ export function ConnectionProxySection({
             </label>
             <label>
               <span>{t.port}</span>
-              <input
+              <Input
+                sizeVariant="embedded"
                 inputMode="numeric"
                 value={form.proxy?.port ?? 1080}
                 onChange={(event) =>
@@ -248,7 +251,8 @@ export function ConnectionProxySection({
             </label>
             <label>
               <span>{t.username}</span>
-              <input
+              <Input
+                sizeVariant="embedded"
                 value={form.proxy?.username ?? ''}
                 onChange={(event) =>
                   setForm((prev) => ({
@@ -260,7 +264,8 @@ export function ConnectionProxySection({
             </label>
             <label>
               <span>{t.password}</span>
-              <input
+              <Input
+                sizeVariant="embedded"
                 type="password"
                 value={form.proxyPassword ?? ''}
                 onChange={(event) => setForm((prev) => ({ ...prev, proxyPassword: event.target.value }))}
@@ -270,17 +275,17 @@ export function ConnectionProxySection({
         ) : null}
       </div>
 
-      {selectedProxy && isEditingProxy ? (
+      {editingProxy ? (
         <ProxyEditDialog
-          isOpen={isEditingProxy}
-          initialProxy={selectedProxy}
+          isOpen
+          initialProxy={editingProxy}
           isSubmitting={isSubmitting}
-          onClose={() => setIsEditingProxy(false)}
+          onClose={() => setEditingProxy(null)}
           onSave={async (input) => {
             setIsSubmitting(true)
             try {
               const saved = await saveProxy(input)
-              setIsEditingProxy(false)
+              setEditingProxy(null)
               setForm((prev) => ({
                 ...prev,
                 proxyProfileId: saved.id,

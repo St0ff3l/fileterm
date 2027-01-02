@@ -11,6 +11,57 @@ mod tests {
     use std::fs;
 
     #[test]
+    fn transfer_metadata_does_not_restore_an_old_target() {
+        use crate::runtime::{AppHandle, StandaloneRuntime};
+        let root =
+            std::env::temp_dir().join(format!("fileterm-backup-target-{}", uuid::Uuid::new_v4()));
+        let app = AppHandle::from_web(StandaloneRuntime::new(
+            root.clone(),
+            root.clone(),
+            root.clone(),
+        ));
+        super::save_config(&app, json!({"endpoint":"https://one.example.test"})).unwrap();
+        let started = super::read_config(&app).unwrap();
+        let original_revision = started.revision.clone().unwrap();
+        let mut finished = started.clone();
+        finished.last_synced_at = Some("first".into());
+        assert!(super::persist_sync_metadata(&app, &started, &finished).unwrap());
+        assert_eq!(
+            super::read_config(&app).unwrap().last_synced_at.as_deref(),
+            Some("first")
+        );
+        super::save_config(&app, json!({"endpoint":"https://one.example.test"})).unwrap();
+        assert!(super::persist_sync_metadata(&app, &started, &finished).unwrap());
+        super::save_config(&app, json!({"endpoint":"https://two.example.test"})).unwrap();
+        finished.last_synced_at = Some("stale".into());
+        assert!(!super::persist_sync_metadata(&app, &started, &finished).unwrap());
+        let latest = super::read_config(&app).unwrap();
+        assert_eq!(latest.endpoint, "https://two.example.test");
+        assert_ne!(latest.last_synced_at.as_deref(), Some("stale"));
+        let rejected = super::save_config(&app, json!({"endpoint": "https://stale.example.test", "revision": original_revision}));
+        assert!(rejected.unwrap_err().to_string().contains("BACKUP_CONFIG_CONFLICT"));
+        assert_eq!(super::read_config(&app).unwrap().endpoint, "https://two.example.test");
+        let revision = latest.revision.unwrap();
+        let barrier = std::sync::Arc::new(std::sync::Barrier::new(3));
+        let jobs: Vec<_> = ["https://first.example.test", "https://second.example.test"]
+            .into_iter().map(|target| {
+                let app = app.clone();
+                let barrier = barrier.clone();
+                let revision = revision.clone();
+                std::thread::spawn(move || {
+                    barrier.wait();
+                    super::save_config(&app, json!({"endpoint": target, "revision": revision}))
+                })
+            }).collect();
+        barrier.wait();
+        let results: Vec<_> = jobs.into_iter().map(|job| job.join().unwrap()).collect();
+        assert_eq!(results.iter().filter(|result| result.is_ok()).count(), 1);
+        assert!(results.iter().filter_map(|result| result.as_ref().err()).all(|error| error.to_string().contains("BACKUP_CONFIG_CONFLICT")));
+        crate::services::logging::flush();
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn uses_cloudflare_r2_defaults_from_its_endpoint() {
         assert_eq!(
             normalize_provider(None, "https://account.r2.cloudflarestorage.com"),

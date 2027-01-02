@@ -6,7 +6,6 @@ use gpui_kit::{
     component::{
         Disableable, Sizable, WindowExt,
         button::{ButtonVariant, ButtonVariants},
-        input::Input,
     },
     prelude::*,
     *,
@@ -406,8 +405,7 @@ impl Chat {
             .map(|d| p.input_surface(d, self.query.focus_handle(cx).is_focused(w)))
             .child(icon("material-search", 15., p.muted))
             .child(
-                Input::new(&self.query)
-                    .appearance(false)
+                crate::ui::embedded_input(&self.query)
                     .small()
                     .h(unit(28.))
                     .text_size(crate::ui::text(11.))

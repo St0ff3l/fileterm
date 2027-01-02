@@ -569,6 +569,7 @@ with sync_playwright() as playwright:
                     page.goto(f"{base}/preview/form-control-radius.html?theme={mode}", wait_until="domcontentloaded")
                     page.evaluate("shape => { document.querySelector('.preview-tools').hidden = true; document.documentElement.dataset.buttonShape = shape; }", shape)
                     page.evaluate("async () => { await document.fonts.ready; return true; }")
+                    assert page.locator("#port-demo").evaluate("el => getComputedStyle(el).appearance") == "textfield"
                     main = page.locator("main")
                     box = main.evaluate(
                         "element => { const r = element.getBoundingClientRect(); return {x:r.x,y:r.y,width:r.width,height:r.height,background:getComputedStyle(element).backgroundColor}; }"
@@ -616,6 +617,14 @@ with sync_playwright() as playwright:
                     page.locator(".remote-desktop-display-controls .dropdown-select-trigger").nth(1).click()
                     page.locator("[role=menu]").wait_for()
                     page.mouse.move(1, 1)
+                if case_id in (
+                    "desktop-rdp-status-refused", "desktop-rdp-status-disconnected",
+                    "desktop-rdp-status-display", "desktop-rdp-status-certificate", "tunnel-profile",
+                ):
+                    selector = ".tunnel-profile-note" if case_id == "tunnel-profile" else ".remote-desktop-status.is-disconnected"
+                    assert page.locator(selector).evaluate_all(
+                        "nodes => nodes.length > 0 && nodes.every(n => n.classList.contains('inline-notice') && getComputedStyle(n).borderRadius === '4px')"
+                    ), case_id
 
                 if case_id == "dropdown-last-visible":
                     page.locator("#long-menu").click()

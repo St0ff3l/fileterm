@@ -44,11 +44,10 @@ pub struct StandaloneTunnelConfig {
     pub auto_start: bool,
 }
 
-fn deserialize_standalone_update<'de, D>(
-    deserializer: D,
-) -> Result<Option<Option<StandaloneTunnelConfig>>, D::Error>
+fn deserialize_nullable_update<'de, D, T>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
 where
     D: serde::Deserializer<'de>,
+    T: Deserialize<'de>,
 {
     Option::deserialize(deserializer).map(Some)
 }
@@ -57,6 +56,8 @@ where
 #[serde(rename_all = "camelCase")]
 pub struct SaveTunnelInput {
     pub id: Option<String>,
+    #[serde(default)]
+    pub expected_updated_at: Option<u64>,
     pub name: String,
     #[serde(rename = "type")]
     pub tunnel_type: String,
@@ -64,7 +65,7 @@ pub struct SaveTunnelInput {
     pub forwards: Option<Vec<Value>>,
     #[serde(
         default,
-        deserialize_with = "deserialize_standalone_update",
+        deserialize_with = "deserialize_nullable_update",
         skip_serializing_if = "Option::is_none"
     )]
     pub standalone: Option<Option<StandaloneTunnelConfig>>,
@@ -73,7 +74,11 @@ pub struct SaveTunnelInput {
     #[serde(default)]
     pub timeout_seconds: Option<u64>,
     /// `None` keeps an existing token; `Some(None)` explicitly clears it.
-    #[serde(default)]
+    #[serde(
+        default,
+        deserialize_with = "deserialize_nullable_update",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub token: Option<Option<String>>,
 }
 
@@ -92,6 +97,12 @@ struct TunnelPaths {
 }
 
 impl TunnelPaths {
+    fn lock(&self) -> Result<fs::File, AppError> {
+        let guard = crate::storage::lock_store(&self.storage_root.join(".tunnels.lock"))?;
+        crate::storage::recover_json_pair(&self.secrets_path, &self.tunnels_path)?;
+        Ok(guard)
+    }
+
     fn for_app(app: &AppHandle) -> Result<Self, AppError> {
         let tunnels_path = crate::storage::workspace_file(app, "tunnels.json")?;
         let storage_root = tunnels_path
@@ -114,11 +125,18 @@ impl TunnelPaths {
     }
 }
 
+pub(crate) fn lock_storage(root: &Path) -> Result<fs::File, AppError> {
+    TunnelPaths::for_root(root).lock()
+}
+
 pub fn list(app: &AppHandle) -> Result<Vec<Value>, AppError> {
+    let (_profiles_guard, profiles, _) =
+        crate::services::profile_ops::read_profiles_for_update(app)?;
+    let usage = tunnel_usage_info(&profiles);
     let paths = TunnelPaths::for_app(app)?;
+    let _store_guard = paths.lock()?;
     let tunnels = read_tunnels(&paths)?;
-    let secrets = read_secrets(&paths).unwrap_or_default();
-    let usage = tunnel_usage_info(app)?;
+    let secrets = read_secrets(&paths)?;
 
     Ok(tunnels
         .into_iter()
@@ -131,17 +149,20 @@ pub fn get_internal(
     tunnel_id: &str,
 ) -> Result<Option<StoredTunnelProfile>, AppError> {
     let paths = TunnelPaths::for_root(storage_root);
+    if !storage_root
+        .try_exists()
+        .map_err(|e| AppError::Storage(e.to_string()))?
+    {
+        return Ok(None);
+    }
+    let _store_guard = paths.lock()?;
     Ok(read_tunnels(&paths)?
         .into_iter()
         .find(|tunnel| tunnel.id == tunnel_id))
 }
 
-pub fn get_secret_internal(
-    storage_root: &Path,
-    tunnel_id: &str,
-) -> Result<Option<String>, AppError> {
-    let paths = TunnelPaths::for_root(storage_root);
-    let secrets = read_secrets(&paths)?;
+fn read_secret(paths: &TunnelPaths, tunnel_id: &str) -> Result<Option<String>, AppError> {
+    let secrets = read_secrets(paths)?;
     let Some(stored_value) = secrets.tokens.get(tunnel_id) else {
         return Ok(None);
     };
@@ -152,6 +173,42 @@ pub fn get_secret_internal(
         stored_value,
     )?;
     Ok(Some(value))
+}
+
+pub fn get_secret_internal(
+    storage_root: &Path,
+    tunnel_id: &str,
+) -> Result<Option<String>, AppError> {
+    if !storage_root
+        .try_exists()
+        .map_err(|e| AppError::Storage(e.to_string()))?
+    {
+        return Ok(None);
+    }
+    let paths = TunnelPaths::for_root(storage_root);
+    let _guard = paths.lock()?;
+    read_secret(&paths, tunnel_id)
+}
+
+pub(crate) fn get_with_secret_internal(
+    storage_root: &Path,
+    tunnel_id: &str,
+) -> Result<Option<(StoredTunnelProfile, Option<String>)>, AppError> {
+    if !storage_root
+        .try_exists()
+        .map_err(|e| AppError::Storage(e.to_string()))?
+    {
+        return Ok(None);
+    }
+    let paths = TunnelPaths::for_root(storage_root);
+    let _guard = paths.lock()?;
+    let Some(profile) = read_tunnels(&paths)?
+        .into_iter()
+        .find(|profile| profile.id == tunnel_id)
+    else {
+        return Ok(None);
+    };
+    Ok(Some((profile, read_secret(&paths, tunnel_id)?)))
 }
 
 pub fn save(app: &AppHandle, input: SaveTunnelInput) -> Result<Value, AppError> {
@@ -192,7 +249,11 @@ pub fn save(app: &AppHandle, input: SaveTunnelInput) -> Result<Value, AppError> 
         None
     };
 
+    let (_profiles_guard, profiles, _) =
+        crate::services::profile_ops::read_profiles_for_update(app)?;
+    let usage = tunnel_usage_info(&profiles);
     let paths = TunnelPaths::for_app(app)?;
+    let _store_guard = paths.lock()?;
     let mut tunnels = read_tunnels(&paths)?;
     let previous = input
         .id
@@ -217,10 +278,16 @@ pub fn save(app: &AppHandle, input: SaveTunnelInput) -> Result<Value, AppError> 
             .map(|current| &current.connection_id)
             != Some(&config.connection_id)
         {
-            standalone::read_connection(app, &config.connection_id)?;
+            if !profiles.iter().any(|profile| {
+                profile["id"].as_str() == Some(&config.connection_id) && profile["type"] == "ssh"
+            }) {
+                return Err(AppError::Command(
+                    "The associated SSH connection no longer exists".into(),
+                ));
+            }
         }
     }
-    let mut secrets = read_secrets(&paths).unwrap_or_default();
+    let mut secrets = read_secrets(&paths)?;
     let now = now_millis();
     let tunnel_id = match input.id.filter(|id| !id.trim().is_empty()) {
         Some(id) => {
@@ -229,13 +296,27 @@ pub fn save(app: &AppHandle, input: SaveTunnelInput) -> Result<Value, AppError> 
                 .position(|tunnel| tunnel.id == id)
                 .ok_or_else(|| AppError::Command("找不到要修改的隧道配置".to_string()))?;
             let existing = &mut tunnels[position];
+            if input
+                .expected_updated_at
+                .is_some_and(|expected| expected != existing.updated_at)
+            {
+                return Err(AppError::Command(
+                    "This configuration changed in another window. Reopen it before saving.".into(),
+                ));
+            }
+            let next_updated_at = existing
+                .updated_at
+                .checked_add(1)
+                .filter(|value| *value <= 9_007_199_254_740_991)
+                .ok_or_else(|| AppError::Command("Invalid configuration revision".into()))?
+                .max(now);
             existing.name = name.clone();
             existing.tunnel_type = input.tunnel_type.clone();
             existing.forwards = forwards.clone();
             existing.standalone = standalone;
             existing.script_url = script_url.clone();
             existing.timeout_seconds = timeout_seconds;
-            existing.updated_at = now;
+            existing.updated_at = next_updated_at;
             id
         }
         None => {
@@ -280,13 +361,17 @@ pub fn save(app: &AppHandle, input: SaveTunnelInput) -> Result<Value, AppError> 
         }
     }
     if secrets_changed {
-        write_secrets(&paths, &secrets)?;
+        crate::storage::write_json_pair(
+            &paths.secrets_path,
+            &secrets,
+            &paths.tunnels_path,
+            &tunnels,
+        )?;
+    } else {
+        write_tunnels(&paths, &tunnels)?;
     }
-
-    write_tunnels(&paths, &tunnels)?;
     let _ = app.emit("tunnels:changed", ());
 
-    let usage = tunnel_usage_info(app)?;
     let saved = tunnels
         .into_iter()
         .find(|tunnel| tunnel.id == tunnel_id)
@@ -295,13 +380,16 @@ pub fn save(app: &AppHandle, input: SaveTunnelInput) -> Result<Value, AppError> 
 }
 
 pub fn delete(app: &AppHandle, tunnel_id: &str) -> Result<(), AppError> {
+    let (_profiles_guard, profiles, _) =
+        crate::services::profile_ops::read_profiles_for_update(app)?;
+    let usage = tunnel_usage_info(&profiles);
     let paths = TunnelPaths::for_app(app)?;
+    let _store_guard = paths.lock()?;
     let mut tunnels = read_tunnels(&paths)?;
     let position = tunnels
         .iter()
         .position(|tunnel| tunnel.id == tunnel_id)
         .ok_or_else(|| AppError::Command("要删除的隧道不存在".to_string()))?;
-    let usage = tunnel_usage_info(app)?;
     if let Some((count, names)) = usage.get(tunnel_id) {
         if *count > 0 {
             return Err(AppError::Command(format!(
@@ -312,11 +400,17 @@ pub fn delete(app: &AppHandle, tunnel_id: &str) -> Result<(), AppError> {
         }
     }
 
+    let mut secrets = read_secrets(&paths)?;
     tunnels.remove(position);
-    write_tunnels(&paths, &tunnels)?;
-    let mut secrets = read_secrets(&paths).unwrap_or_default();
     if secrets.tokens.remove(tunnel_id).is_some() {
-        write_secrets(&paths, &secrets)?;
+        crate::storage::write_json_pair(
+            &paths.secrets_path,
+            &secrets,
+            &paths.tunnels_path,
+            &tunnels,
+        )?;
+    } else {
+        write_tunnels(&paths, &tunnels)?;
     }
     let _ = app.emit("tunnels:changed", ());
     Ok(())
@@ -423,14 +517,15 @@ fn validate_text(value: &str, label: &str, max_len: usize) -> Result<(), AppErro
 }
 
 fn read_tunnels(paths: &TunnelPaths) -> Result<Vec<StoredTunnelProfile>, AppError> {
-    if !paths.tunnels_path.exists() {
+    if !paths
+        .tunnels_path
+        .try_exists()
+        .map_err(|error| AppError::Storage(error.to_string()))?
+    {
         return Ok(Vec::new());
     }
     let content = fs::read_to_string(&paths.tunnels_path)
         .map_err(|error| AppError::Storage(format!("无法读取隧道配置文件: {error}")))?;
-    if content.trim().is_empty() {
-        return Ok(Vec::new());
-    }
     serde_json::from_str(&content)
         .map_err(|error| AppError::Storage(format!("隧道配置 JSON 解析失败: {error}")))
 }
@@ -447,34 +542,23 @@ fn write_tunnels(paths: &TunnelPaths, tunnels: &[StoredTunnelProfile]) -> Result
 }
 
 fn read_secrets(paths: &TunnelPaths) -> Result<StoredTunnelSecrets, AppError> {
-    if !paths.secrets_path.exists() {
+    if !paths
+        .secrets_path
+        .try_exists()
+        .map_err(|error| AppError::Storage(error.to_string()))?
+    {
         return Ok(StoredTunnelSecrets::default());
     }
     lock_down_file(&paths.secrets_path)?;
     let content = fs::read_to_string(&paths.secrets_path)
         .map_err(|error| AppError::Storage(format!("无法读取隧道令牌文件: {error}")))?;
-    if content.trim().is_empty() {
-        return Ok(StoredTunnelSecrets::default());
-    }
     serde_json::from_str(&content)
         .map_err(|error| AppError::Storage(format!("隧道令牌 JSON 解析失败: {error}")))
 }
 
-fn write_secrets(paths: &TunnelPaths, secrets: &StoredTunnelSecrets) -> Result<(), AppError> {
-    let content = serde_json::to_string_pretty(secrets)
-        .map_err(|error| AppError::Serialization(error.to_string()))?;
-    let temporary = paths
-        .storage_root
-        .join(format!("tunnel-secrets.{}.tmp", uuid::Uuid::new_v4()));
-    fs::write(&temporary, content)
-        .map_err(|error| AppError::Storage(format!("无法写入隧道令牌临时文件: {error}")))?;
-    crate::storage::replace_file_atomically(&temporary, &paths.secrets_path)?;
-    lock_down_file(&paths.secrets_path)
-}
-
-fn tunnel_usage_info(app: &AppHandle) -> Result<HashMap<String, (usize, Vec<String>)>, AppError> {
+fn tunnel_usage_info(profiles: &[Value]) -> HashMap<String, (usize, Vec<String>)> {
     let mut usage = HashMap::new();
-    for profile in crate::storage::read_json_array(app, "profiles.json")? {
+    for profile in profiles {
         let Some(tunnel_id) = profile.get("tunnelProfileId").and_then(Value::as_str) else {
             continue;
         };
@@ -489,7 +573,7 @@ fn tunnel_usage_info(app: &AppHandle) -> Result<HashMap<String, (usize, Vec<Stri
         entry.0 += 1;
         entry.1.push(name);
     }
-    Ok(usage)
+    usage
 }
 
 fn now_millis() -> u64 {

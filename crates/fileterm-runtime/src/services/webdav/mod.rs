@@ -51,9 +51,11 @@ pub(crate) fn parse_download_mode(value: Option<&str>) -> Result<DownloadMode, A
     }
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 struct StoredConfig {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    revision: Option<String>,
     enabled: bool,
     url: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -74,6 +76,7 @@ struct StoredConfig {
 impl Default for StoredConfig {
     fn default() -> Self {
         Self {
+            revision: None,
             enabled: false,
             url: String::new(),
             username: None,

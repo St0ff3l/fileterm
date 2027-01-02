@@ -18,6 +18,12 @@ function loadComponent(path, dependencies) {
       exports,
       require(name) {
         if (name === 'react') return dependencies.react ?? react
+        if (name === '../../components/common/input/password-toggle')
+          return loadComponent('../../src/renderer/components/common/input/password-toggle.tsx', {
+            '../../../features/common/app-icon': dependencies['../common/app-icon']
+          })
+        if (name === '../../components/common/input/input')
+          return loadComponent('../../src/renderer/components/common/input/input.tsx', {})
         if (name === '../../components/common/inline-notice/inline-notice')
           return loadComponent('../../src/renderer/components/common/inline-notice/inline-notice.tsx', {})
         if (name.endsWith('.css')) return {}

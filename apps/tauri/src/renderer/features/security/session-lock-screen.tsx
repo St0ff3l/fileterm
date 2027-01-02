@@ -1,3 +1,4 @@
+import { Input } from '../../components/common/input/input'
 import { InlineNotice } from '../../components/common/inline-notice/inline-notice'
 import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
@@ -95,7 +96,8 @@ export function SessionLockScreen({
           <form className="session-lock-card__form" onSubmit={(event) => void submit(event)}>
             <div className="session-lock-card__input-wrapper">
               <AppIcon className="session-lock-card__input-icon" name="lock" size={14} strokeWidth={1.35} />
-              <input
+              <Input
+                sizeVariant="embedded"
                 ref={passwordInputRef}
                 aria-label={t.securityUnlockPassword}
                 autoComplete="current-password"

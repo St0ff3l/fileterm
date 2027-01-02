@@ -23,6 +23,20 @@ GPUI 原生界面使用 [GPUI 组件规范](../fileterm-gpui-components/SKILL.md
 - 输入框、textarea 与下拉框聚焦/展开时禁止新增彩色描边，统一消费 `--input-focus-shadow`（中性 inset 内环＋加深外阴影）；复合输入仅外壳绘制一次。既有 hover 反馈（包括文件工具栏蓝框）保持不变；按钮、复选/单选与校验状态不跟随重置。forced-colors 下保留系统键盘焦点回退，详见控件约束。
 - 深色输入只保留中性内环，不绘制外部深色底层；亮色可用轻量外阴影。路径/筛选、运行时隧道和命令代码区使用既有单层 1px 边框反馈，禁止与硬内环叠成粗边。终端底部命令输入栏保持原样。
 
+## 表单与复合控件
+
+- 普通表单复用 [Input、Textarea](../../../apps/tauri/src/renderer/components/common/input/input.tsx)。搜索栏、数字框等已有外框或依赖直接子元素的控件使用 `Input sizeVariant="embedded"`，由外层负责图标、焦点环和单位。需要组件内置前后缀时使用标准尺寸。
+- 密码和令牌显隐复用 [PasswordToggle](../../../apps/tauri/src/renderer/components/common/input/password-toggle.tsx)，提供本地化标签、当前可见性与禁用条件。保留已保存凭据的清除、撤销和占位逻辑。
+- 普通文字动作使用 Button，紧凑行内操作可用 compact 和 ghost。保留 StableButtonLabel 加载占位及二次确认。盾牌开关、代码编辑器等需要专用内容或键盘语义的控件保留原交互。
+- 普通布尔开关统一使用 `ToggleSwitch`。文件夹权限仅在支持递归时显示开关，开启后显示作用范围，提交期间禁用。
+- 检查搜索的清空、Esc、无匹配和焦点返回。数字输入保留空草稿、前导零、范围、步长、失焦校验及单位，不把权限码转换为十进制。同步更新控件清单与[圆角预览](../../../docs/quality/region-previews/form-control-radius.html)，实时示例置顶，双端实际截图在下方折叠。
+
+## 行内提示条
+
+- Tauri 和 Docker Web 的表单、弹窗、列表、设置页及面板内，凡随内容布局的信息、结果、警告和加载提示，统一使用 [InlineNotice](../../../apps/tauri/src/renderer/components/common/inline-notice/inline-notice.tsx)。已有同类提示在修改时也迁入。不要单独用 div、p 或仅挂 modal-error 类重做外框。
+- 按含义设置 `tone`，可选 `info`、`success`、`warning`、`error`、`neutral`、`loading`。默认使用 div，需要段落语义时用 `as="p"`。通过 [公共样式](../../../apps/tauri/src/renderer/components/common/inline-notice/inline-notice.css) 统一使用 `--radius-sm`（4px），不跟随按钮形状，不在业务 CSS 覆盖圆角。图标、多行内容、详情、重试和关闭操作放入 children，保留原有 alert/status 语义、焦点和异步状态。
+- 纯字段说明、浮动反馈气泡、Toast、Tooltip 和独立对话框外壳沿用各自组件。对话框内的提示条仍遵守本节。新增变体同步检查 [GPUI 规范](../fileterm-gpui-components/SKILL.md) 和[圆角预览](../../../docs/quality/region-previews/form-control-radius.html)，上方放实时示例，下方分组折叠双端实际截图，检查深浅主题与两种按钮形状。
+
 ## 按需细节
 
 - 修改 token、自定义主题、颜色迁移、首屏主题或编辑器主题时，读 [主题实现与迁移](references/theme-contract.md) 对应章节。

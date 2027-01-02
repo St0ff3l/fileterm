@@ -123,6 +123,10 @@ impl Workspace {
     }
     fn close_route(&mut self, cx: &mut Context<Self>) {
         self.settings.fields.remove("route-prefix");
+        self.settings.field_conflicts.remove("route-prefix");
+        if self.settings.field_focus == Some("route-prefix") {
+            self.settings.field_focus = None;
+        }
         self.settings.draft["adding"] = false.into();
         self.settings.feedback = None;
         cx.notify();

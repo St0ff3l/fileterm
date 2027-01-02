@@ -1,4 +1,6 @@
 //! Complete only user-typed text that the active SSH shell has echoed verbatim.
+mod context;
+mod matcher;
 use super::{Terminal, Workspace, commands, paint, tr};
 use crate::ui::{text, unit};
 use gpui_kit::{prelude::*, *};
@@ -33,18 +35,23 @@ fn names(v: &Value) -> impl Iterator<Item = &str> {
         .chain(v.as_array().into_iter().flatten().filter_map(Value::as_str))
 }
 fn spec(name: &str) -> Option<std::rc::Rc<Value>> {
-    // A large CLI specification should only be decoded once while typing its arguments.
+    // Expanded subcommands load multiple specs while the user types.
     thread_local! {
-        static LAST: std::cell::RefCell<Option<(String, std::rc::Rc<Value>)>> = const {std::cell::RefCell::new(None)};
+        static RECENT: std::cell::RefCell<std::collections::VecDeque<(String, std::rc::Rc<Value>)>> = const {std::cell::RefCell::new(std::collections::VecDeque::new())};
     }
-    LAST.with(|last| {
-        if let Some((key, spec)) = &*last.borrow()
-            && key == name
-        {
-            return Some(spec.clone());
+    RECENT.with(|recent| {
+        let mut recent = recent.borrow_mut();
+        if let Some(index) = recent.iter().position(|(key, _)| key == name) {
+            let entry = recent.remove(index)?;
+            let value = entry.1.clone();
+            recent.push_front(entry);
+            return Some(value);
         }
         let spec = std::rc::Rc::new(decode(name)?);
-        *last.borrow_mut() = Some((name.to_owned(), spec.clone()));
+        recent.push_front((name.to_owned(), spec.clone()));
+        if recent.len() > 8 {
+            recent.pop_back();
+        }
         Some(spec)
     })
 }
@@ -62,109 +69,69 @@ fn decode(name: &str) -> Option<Value> {
 fn safe(s: &str) -> bool {
     !s.chars().any(char::is_control)
 }
-fn literal(s: &str) -> String {
-    let mut result = String::new();
-    for c in s.chars() {
-        if !c.is_alphanumeric() && !"_.,+/@%:=~-".contains(c) {
-            result.push('\\');
-        }
-        result.push(c);
-    }
-    result
-}
-fn add(list: &mut Vec<(String, String)>, prefix: &str, value: &str, description: &str) {
+fn add(
+    list: &mut Vec<(String, String)>,
+    prefix: &str,
+    value: &str,
+    description: &str,
+    quote: Option<char>,
+) {
     if list.len() >= 80 || !safe(value) {
         return;
     }
-    if let Some(rest) = value.strip_prefix(prefix).filter(|s| !s.is_empty()) {
-        let suffix = literal(rest);
-        if !list.iter().any(|v| v.0 == suffix) {
-            list.push((suffix, format!("{value}   {description}")));
-        }
+    if let Some(suffix) = context::suffix(prefix, value, quote)
+        && !list.iter().any(|v| v.0 == suffix)
+    {
+        list.push((suffix, format!("{value}   {description}")));
     }
 }
 
 fn complete(input: &str, history: &[String], zh: bool) -> (Vec<(String, String)>, Option<bool>) {
     let mut items = vec![];
-    let (before, token) = input.rsplit_once(' ').unwrap_or(("", input));
-    let mut words = before
-        .split_whitespace()
-        .skip_while(|w| matches!(*w, "sudo" | "env" | "command"));
+    let Some(context) = context::parse(input) else {
+        return (items, None);
+    };
+    let token = context.tokens.last().unwrap().as_str();
+    let last = context.tokens.len() - 1;
+    if last == context.command_index
+        && !token.is_empty()
+        && context.quote.is_none()
+        && spec(token.rsplit('/').next().unwrap_or(token)).is_some()
+    {
+        let (items, _) = complete(&format!("{input} "), history, zh);
+        return (
+            items
+                .into_iter()
+                .map(|(s, label)| (format!(" {s}"), label))
+                .collect(),
+            None,
+        );
+    }
+    let mut words = context.tokens[context.command_index..last]
+        .iter()
+        .map(String::as_str);
     let mut paths = token.contains('/').then_some(false);
     if let Some(cmd) = words.next() {
         if cmd == "cd" {
             paths = Some(true);
         }
-        if let Some(root) = spec(cmd) {
-            let mut node = root.as_ref();
-            let mut arg = &node["args"];
-            for word in words {
-                if let Some(child) = node["subcommands"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .find(|v| names(&v["name"]).any(|n| n == word))
-                {
-                    node = child;
-                    arg = &node["args"];
-                } else if let Some(option) = node["options"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .find(|v| names(&v["name"]).any(|n| n == word))
-                {
-                    arg = &option["args"];
-                } else {
-                    arg = &node["args"];
-                }
+        if let Some(root) = spec(cmd.rsplit('/').next().unwrap_or(cmd)) {
+            let remaining: Vec<String> = words.map(str::to_owned).collect();
+            let (matched, mode, preview) =
+                matcher::bundled(root.as_ref().clone(), &remaining, token, context.quote);
+            if preview {
+                let (items, _) = complete(&format!("{input} "), history, zh);
+                return (
+                    items
+                        .into_iter()
+                        .map(|(suffix, label)| (format!(" {suffix}"), label))
+                        .collect(),
+                    None,
+                );
             }
-            let key = if token.starts_with('-') {
-                "options"
-            } else {
-                "subcommands"
-            };
-            for row in node[key]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter(|v| v["hidden"] != true)
-            {
-                for name in names(&row["name"]) {
-                    add(
-                        &mut items,
-                        token,
-                        name,
-                        row["description"].as_str().unwrap_or_default(),
-                    );
-                }
-            }
-            let arg = arg.as_array().and_then(|v| v.first()).unwrap_or(arg);
-            for v in arg["suggestions"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter(|v| v["hidden"] != true)
-            {
-                for name in names(v).chain(names(&v["name"])) {
-                    add(
-                        &mut items,
-                        token,
-                        name,
-                        v["description"].as_str().unwrap_or_default(),
-                    );
-                }
-            }
-            let name = arg["name"].as_str().unwrap_or_default().to_lowercase();
-            if name.contains("folder")
-                || name.contains("directory")
-                || names(&arg["template"]).any(|t| t == "folders")
-            {
-                paths = Some(true);
-            } else if name.contains("file")
-                || name.contains("path")
-                || names(&arg["template"]).any(|t| t == "filepaths")
-            {
-                paths = Some(false);
+            items = matched;
+            if cmd != "cd" {
+                paths = mode;
             }
         }
     } else if !token.is_empty() {
@@ -179,6 +146,7 @@ fn complete(input: &str, history: &[String], zh: bool) -> (Vec<(String, String)>
                 token,
                 name,
                 entry[2].as_str().unwrap_or_default(),
+                context.quote,
             );
         }
     }
@@ -282,10 +250,7 @@ impl Workspace {
         } else {
             q.input.push_str(data);
         }
-        if q.input.len() > 512
-            || q.input
-                .contains(['\'', '"', '\\', ';', '|', '&', '`', '$', '<', '>'])
-        {
+        if q.input.len() > 512 {
             return;
         }
         q.items.clear();
@@ -368,22 +333,15 @@ impl Workspace {
                 && let Some(cwd) = session["shellCwd"].as_str().filter(|s| s.starts_with('/'))
                 && session["remotePath"] == cwd
                 && session["sftpUnavailableReason"].is_null()
+                && let Some(context) = context::parse(&q.input)
+                && let Some((dir, part)) = context::path_request(&context, cwd)
             {
-                let token = q.input.rsplit(' ').next().unwrap_or_default();
-                let (parent, part) = token
-                    .rsplit_once('/')
-                    .map_or(("", token), |(p, v)| (&token[..p.len() + 1], v));
-                let dir = if parent.starts_with('/') {
-                    parent.into()
-                } else {
-                    format!("{}/{parent}", cwd.trim_end_matches('/'))
-                };
                 let ticket = fileterm_lib::storage::new_id("suggest");
                 q.ticket = Some(ticket.clone());
                 let app = self.store.app.clone();
                 let id = id.to_string();
                 let cwd = cwd.to_owned();
-                let part = part.to_string();
+                let quote = context.quote;
                 cx.spawn(async move |owner, cx| {
                     cx.background_executor()
                         .timer(Duration::from_millis(160))
@@ -426,7 +384,10 @@ impl Workspace {
                             let Some(name) = row["name"].as_str() else {
                                 continue;
                             };
-                            if matches!(name, "." | "..") || name.contains('/') {
+                            if matches!(name, "." | "..")
+                                || name.contains('/')
+                                || (!part.starts_with('.') && name.starts_with('.'))
+                            {
                                 continue;
                             }
                             let value = if folder {
@@ -439,6 +400,7 @@ impl Workspace {
                                 &part,
                                 &value,
                                 tr(ws.zh, "路径", "Path"),
+                                quote,
                             );
                         }
                         cx.notify();
@@ -548,13 +510,16 @@ impl Workspace {
 
 #[cfg(test)]
 mod tests {
-    use super::{PROMPT, complete, literal};
+    use super::{PROMPT, complete, context};
     #[test]
     fn shell_only_and_safe_suffixes() {
         assert!(!PROMPT.is_match("Password: "));
         assert!(!PROMPT.is_match("mysql> "));
         assert!(PROMPT.is_match("dev@host:~$ "));
-        assert_eq!(literal("x y;z"), "x\\ y\\;z");
+        assert_eq!(
+            context::suffix("", "x y;z", None).as_deref(),
+            Some("x\\ y\\;z")
+        );
         if !super::PACK.is_empty() {
             assert!(
                 complete("git che", &[], false)
@@ -563,8 +528,53 @@ mod tests {
                     .any(|v| v.0 == "ckout")
             );
             assert!(complete("gi", &[], false).0.iter().any(|v| v.0 == "t"));
+            assert!(
+                complete("git", &[], false)
+                    .0
+                    .iter()
+                    .any(|v| v.0 == " status")
+            );
+            assert!(
+                complete("env FOO=bar /usr/bin/git che", &[], false)
+                    .0
+                    .iter()
+                    .any(|v| v.0 == "ckout")
+            );
+            assert!(
+                complete("echo ok && git 'che", &[], false)
+                    .0
+                    .iter()
+                    .any(|v| v.0 == "ckout'")
+            );
+            if super::spec("docker").is_some() {
+                for (input, suffix) in [
+                    ("docker", " compose"),
+                    ("docker compose", " up"),
+                    ("docker compose up --", "detach"),
+                    ("docker container ", "inspect"),
+                    ("env FOO=bar /usr/bin/docker logs --", "follow"),
+                ] {
+                    assert!(
+                        complete(input, &[], false).0.iter().any(|v| v.0 == suffix),
+                        "{input}"
+                    );
+                }
+                assert!(
+                    !complete("docker logs --tail 10 --", &[], false)
+                        .0
+                        .iter()
+                        .any(|v| v.1.starts_with("--tail "))
+                );
+                assert!(
+                    !complete("docker logs --tail --", &[], false)
+                        .0
+                        .iter()
+                        .any(|v| v.1.starts_with("--follow "))
+                );
+            }
         }
         assert_eq!(complete("cd fo", &[], false).1, Some(true));
+        assert_eq!(complete("sudo -u root cd 'fo", &[], false).1, Some(true));
         assert!(
             complete("ls", &["ls -l".into(), "ls\r".into()], true)
                 .0

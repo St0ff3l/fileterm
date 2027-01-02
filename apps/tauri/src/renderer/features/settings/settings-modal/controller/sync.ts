@@ -44,21 +44,32 @@ export function useSyncSettingsController({
     setS3Feedback(null)
     syncOperationRef.current = 'load'
     setSyncOperation('load')
+    let canceled = false
     void desktopApi
       .getWebDavSyncConfig()
       .then(async (webDavConfig) => {
+        if (canceled) return
         setSyncConfig(webDavConfig)
-        setS3Config(await desktopApi.getS3BackupConfig())
+        const s3 = await desktopApi.getS3BackupConfig()
+        if (!canceled) setS3Config(s3)
       })
-      .catch((error: unknown) =>
-        setSyncFeedback({ kind: 'error', message: error instanceof Error ? error.message : String(error) })
-      )
+      .catch((error: unknown) => {
+        if (!canceled)
+          setSyncFeedback({ kind: 'error', message: error instanceof Error ? error.message : String(error) })
+      })
       .finally(() => {
-        if (syncOperationRef.current === 'load') {
+        if (!canceled && syncOperationRef.current === 'load') {
           syncOperationRef.current = null
           setSyncOperation(null)
         }
       })
+    return () => {
+      canceled = true
+      if (syncOperationRef.current === 'load') {
+        syncOperationRef.current = null
+        setSyncOperation(null)
+      }
+    }
   }, [activeTab, desktopApi])
 
   const runSyncOperation = async (operation: SyncOperation, action: () => Promise<void>) => {

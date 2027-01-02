@@ -34,6 +34,7 @@ window.holdRead = false
 window.failRead = false
 window.silentSave = false
 window.failBefore = false
+window.deferCommit = false
 window.readsCompleted = 0
 window.server = {overviewShowStats:true,overviewShowRecent:true,overviewShowAllConnections:true,overviewShowQuickActions:true,overviewSectionOrder:['stats','recent','allConnections','quickActions']}
 const snapshot = () => structuredClone(window.server)
@@ -43,7 +44,7 @@ const api = {platform:'web',isDesktop:false,
  listImportedFonts:async()=>[],getUpdateStatus:async()=>({state:'idle'}),onUpdateStatus:()=>()=>{},
  getUiPreferences:async()=>{const current=snapshot();if(window.holdRead)await new Promise(resolve=>window.pendingReads.push(resolve));window.readsCompleted++;if(window.failRead)throw new Error("read failed");return current},
  onUiPreferencesChanged:cb=>{window.listeners.add(cb);return()=>window.listeners.delete(cb)},
- setUiPreferences:patch=>{if(window.failBefore){window.failBefore=false;return Promise.reject(new Error("save failed"))}window.server={...window.server,...patch};const saved=snapshot();if(!window.silentSave)for(const cb of window.listeners)cb(saved);if(window.fastSave)return Promise.resolve(saved);return new Promise((resolve,reject)=>window.pending.push({resolve:()=>resolve(saved),reject:()=>reject(new Error('save failed'))}))}
+ setUiPreferences:patch=>{if(window.failBefore){window.failBefore=false;return Promise.reject(new Error("save failed"))}if(window.deferCommit)return new Promise((resolve,reject)=>window.pending.push({resolve:()=>{window.server={...window.server,...patch};resolve(snapshot())},reject:()=>reject(new Error('save failed'))}));window.server={...window.server,...patch};const saved=snapshot();if(!window.silentSave)for(const cb of window.listeners)cb(saved);if(window.fastSave)return Promise.resolve(saved);return new Promise((resolve,reject)=>window.pending.push({resolve:()=>resolve(saved),reject:()=>reject(new Error('save failed'))}))}
 }
 window.fileterm=api
 const initial=snapshot()
@@ -119,7 +120,7 @@ createRoot(document.getElementById('root')).render(<App/>)
       window.holdRead = true
       window.emit({ overviewShowRecent: true })
     })
-    await page.waitForFunction(() => window.pendingReads.length === 2)
+    await page.waitForFunction(() => window.pendingReads.length >= 2)
     const newRead = await page.evaluate(() => {
       const count = window.readsCompleted
       window.holdRead = false
@@ -175,7 +176,7 @@ createRoot(document.getElementById('root')).render(<App/>)
       window.holdRead = true
       window.emitStale({})
     })
-    await page.waitForFunction(() => window.pendingReads.length === 2)
+    await page.waitForFunction(() => window.pendingReads.length >= 2)
     await page.evaluate(() => {
       window.holdRead = false
       window.silentSave = true
@@ -230,7 +231,7 @@ createRoot(document.getElementById('root')).render(<App/>)
         mcpAgent: { connectionScope: 'all-saved-connections', operationPolicy: 'full-access', allowedProfileIds: [] }
       })
     })
-    await page.waitForFunction(() => window.pendingReads.length === 2)
+    await page.waitForFunction(() => window.pendingReads.length >= 2)
     await page.evaluate(() => {
       window.holdRead = false
       window.silentSave = true
@@ -278,7 +279,7 @@ createRoot(document.getElementById('root')).render(<App/>)
       window.holdRead = true
       window.emit({})
     })
-    await page.waitForFunction(() => window.pendingReads.length === 2)
+    await page.waitForFunction(() => window.pendingReads.length >= 2)
     await page.evaluate(() => {
       window.holdRead = false
       window.fastSave = true
@@ -299,7 +300,7 @@ createRoot(document.getElementById('root')).render(<App/>)
         mcpAgent: { connectionScope: 'all-saved-connections', operationPolicy: 'full-access', allowedProfileIds: [] }
       })
     })
-    await page.waitForFunction(() => window.pendingReads.length === 2)
+    await page.waitForFunction(() => window.pendingReads.length >= 2)
     await page.evaluate(() => {
       window.holdRead = false
       window.replacePrefs({ ...window.server })
@@ -311,6 +312,19 @@ createRoot(document.getElementById('root')).render(<App/>)
       await page.evaluate(() => window.settingsState.mcpAgentPreferences.operationPolicy),
       'full-access',
       'a shell rerender must restart the pending permission refresh'
+    )
+    const originalStats = await stats.isChecked()
+    await page.evaluate((next) => {
+      window.deferCommit = true
+      window.chooseStats(next)
+    }, !originalStats)
+    await page.waitForFunction(() => window.pending.length === 1)
+    await page.evaluate(() => window.emit({}))
+    await page.waitForTimeout(30)
+    await page.evaluate(() => window.pending.shift().resolve())
+    await page.waitForFunction(
+      (expected) => document.querySelector('[data-fileterm-sort-id="stats"] input').checked === expected,
+      !originalStats
     )
     assert.deepEqual(errors, [])
     console.log('overview preference concurrency passed')

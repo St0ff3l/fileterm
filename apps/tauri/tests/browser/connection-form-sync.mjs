@@ -62,32 +62,58 @@ try {
   })
   await page.setContent('<html><body><main id="root"></main></body></html>')
   await page.evaluate(() => {
+    window.deleted = false
+    window.saveCalls = []
     window.proxyPort = 1080
     window.bindPort = 8080
     window.refreshLibrary = () => {}
     window.fileterm = {
       platform: 'darwin',
-      listProxyProfiles: async () => [
-        { id: 'proxy', name: 'fixture proxy', type: 'socks5', host: '127.0.0.1', port: window.proxyPort }
-      ],
-      listTunnelProfiles: async () => [
-        {
-          id: 'tunnel',
-          name: 'fixture tunnel',
-          type: 'ssh',
-          forwards: [
-            {
-              id: 'rule',
-              kind: 'local',
-              bindHost: '127.0.0.1',
-              bindPort: window.bindPort,
-              targetHost: 'localhost',
-              targetPort: 80,
-              autoStart: true
-            }
-          ]
-        }
-      ],
+      listProxyProfiles: async () =>
+        window.deleted
+          ? []
+          : [
+              {
+                id: 'proxy',
+                updatedAt: 42,
+                name: 'fixture proxy',
+                type: 'socks5',
+                host: '127.0.0.1',
+                port: window.proxyPort
+              }
+            ],
+      listTunnelProfiles: async () =>
+        window.deleted
+          ? []
+          : [
+              {
+                id: 'tunnel',
+                updatedAt: 42,
+                name: 'fixture tunnel',
+                type: 'ssh',
+                forwards: [
+                  {
+                    id: 'rule',
+                    kind: 'local',
+                    bindHost: '127.0.0.1',
+                    bindPort: window.bindPort,
+                    targetHost: 'localhost',
+                    targetPort: 80,
+                    autoStart: true
+                  }
+                ]
+              }
+            ],
+      saveProxyProfile: async (input) => {
+        window.saveCalls.push(input)
+        if (window.deleted) throw new Error('target removed')
+        return { ...input, updatedAt: 43 }
+      },
+      saveTunnelProfile: async (input) => {
+        window.saveCalls.push(input)
+        if (window.deleted) throw new Error('target removed')
+        return { ...input, updatedAt: 43 }
+      },
       onProxiesChanged: (listener) => {
         window.refreshLibrary = listener
         return () => {}
@@ -100,7 +126,10 @@ try {
   })
   await page.addScriptTag({ content: readFileSync(join(directory, 'bundle.js'), 'utf8') })
   for (const kind of process.env.FORM_SYNC_KIND ? [process.env.FORM_SYNC_KIND] : ['proxy', 'tunnel']) {
-    await page.evaluate((kind) => window.renderFixture(kind), kind)
+    await page.evaluate((kind) => {
+      window.deleted = false
+      window.renderFixture(kind)
+    }, kind)
     await page.waitForFunction(
       (kind) =>
         document.querySelector('[data-crash]') ||
@@ -152,11 +181,40 @@ try {
       kind
     )
     assert.equal(await page.locator('[data-crash]').count(), 0)
+    await page.locator('.proxy-card-edit-btn').click()
+    const dialog = page.locator('.ssh-form-shell')
+    await dialog.waitFor()
+    const draft = dialog.locator('input').first()
+    await draft.fill(kind + ' unsaved draft')
+    await page.evaluate(() => {
+      window.deleted = true
+      window.refreshLibrary()
+    })
+    await page.locator('.proxy-card-edit-btn').waitFor({ state: 'detached' })
+    assert.equal(await draft.inputValue(), kind + ' unsaved draft', `${kind}: deleted target keeps the draft open`)
+    await dialog.locator('button[type=submit]').click()
+    await page.getByText('target removed', { exact: true }).first().waitFor()
+    const saved = await page.evaluate(() => window.saveCalls.at(-1))
+    assert.equal(saved.id, kind)
+    assert.equal(saved.expectedUpdatedAt, 42)
+    assert.equal(await draft.inputValue(), kind + ' unsaved draft', `${kind}: rejected save keeps the draft`)
+    await page.evaluate(() => {
+      window.deleted = false
+      window.refreshLibrary()
+    })
+    await page.locator('.proxy-card-edit-btn').waitFor()
+    assert.equal(await draft.inputValue(), kind + ' unsaved draft', `${kind}: restoring target keeps the draft`)
+    await dialog.locator('.form-actions button.flat-button').first().click()
+    await dialog.waitFor({ state: 'detached' })
+    await page.locator('.proxy-card-edit-btn').click()
+    await dialog.waitFor()
+    assert.equal(await draft.inputValue(), 'fixture ' + kind, `${kind}: reopening takes a fresh snapshot`)
+    await dialog.locator('button[type=submit]').click()
+    await dialog.waitFor({ state: 'detached' })
+    assert.equal((await page.evaluate(() => window.saveCalls.at(-1))).id, kind)
   }
   assert.deepEqual(errors, [])
-  console.log(
-    'PASS: actual workspace form hook, saved proxy and tunnel sync settle, library refreshes and changed values propagate'
-  )
+  console.log('PASS: form sync and proxy/tunnel draft survival, cancellation, reopen and save')
 } finally {
   await browser?.close()
   rmSync(directory, { recursive: true, force: true })

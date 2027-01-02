@@ -7,7 +7,7 @@ use crate::{Palette, Workspace, icon, tr};
 use gpui_kit::{
     component::{
         button::{ButtonCustomVariant, ButtonVariants},
-        input::{Input, InputEvent, InputState},
+        input::{InputEvent, InputState},
     },
     prelude::*,
     *,
@@ -143,11 +143,9 @@ impl Search {
                     .child(icon("app-search", 14., p.faint))
                     .child(
                         div().flex_1().min_w_0().child(
-                            Styled::h(Input::new(&self.input), unit(22.))
+                            Styled::h(crate::ui::embedded_input(&self.input), unit(22.))
                                 .p_0()
                                 .line_height(crate::ui::text(12.))
-                                .appearance(false)
-                                .bordered(false)
                                 .aria_label(tr(zh, "查找", "Find"))
                                 .font(crate::ui::mono(cx))
                                 .text_size(crate::ui::text(12.)),

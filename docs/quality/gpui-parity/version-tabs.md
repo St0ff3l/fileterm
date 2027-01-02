@@ -90,3 +90,15 @@ Tauri 从 [openVersionControl 与 returnTabToHome](../../../apps/tauri/src/rende
 [四组新增对照](../region-previews/index.html?client=compare&q=version-)覆盖 Git 和 SVN 冲突行悬停、Git 半选及展开提交。另有五组安装状态。截图不能证明键盘焦点返回、系统授权、真实远端冲突恢复或断网时序。差异正文的字形、着色和提交详情的元数据间距仍待逐项复核。
 
 从指定版本检出或转到工作副本后再返回，Tauri 保留仓库的文件预览和分页历史，只有 HEAD 重新列目录。GPUI 现在分开保存这两份状态，切回时使工作副本轮询失效。[回归测试](../../../apps/gpui/src/session/version/actions.rs)覆盖指定版本、两页历史、检出、轮询期间返回及旧请求令牌失效。
+
+## 第 61 批测试依据 · 5.01
+
+[GPUI 回归](../../../apps/gpui/src/session/version/tests.rs) 中的 `version_control_tabs_preserve_home_and_reject_reconnected_ssh` 于第 60 批全套测试通过。Git 暂存选择、历史预览、首页保留及 SSH 重连失效。未验证真实 SVN 工作副本。
+
+## 第 61 批测试依据 · 5.02
+
+[GPUI 回归](../../../apps/gpui/src/editor/tests.rs) 中的 `svn_cli_hint_accepts_only_missing_executable_errors` 于第 60 批全套测试通过。判断缺少 svn 和 svn.exe 时的入口条件，排除认证失败和仓库错误。安装器未执行。
+
+## 第 125 批补查
+
+版控目录选择器等待期间切换标签、锁屏或关闭时，Tauri 旧结果不再启动隐藏页面的工作副本定位；GPUI 原有页面与面板校验沿用。验证及实机缺口见[选择器生命周期](version-picker-lifecycle.md)。

@@ -4,7 +4,7 @@ use crate::{
     ui::{text, unit},
 };
 use gpui_kit::{
-    component::{Disableable, WindowExt, button::ButtonVariants, input::Input},
+    component::{Disableable, WindowExt, button::ButtonVariants},
     prelude::*,
     *,
 };
@@ -230,11 +230,9 @@ impl LockUi {
             )
             .child(
                 div().flex_1().min_w_0().child(
-                    Styled::h(Input::new(password), unit(40.))
+                    Styled::h(crate::ui::embedded_input(password), unit(40.))
                         .aria_label(tr(zh, "密码", "Password"))
                         .text_size(text(14.))
-                        .appearance(false)
-                        .bordered(false)
                         .p_0()
                         .w_full()
                         .disabled(busy),

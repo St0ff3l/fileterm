@@ -19,13 +19,12 @@ fn search_and_patches_preserve_unrelated_terminal_options() {
             .key,
         "terminal"
     );
-    let prefs = json!({"terminalInteraction":{"scrollbackLines":6000,"rightClickPaste":true}});
     assert_eq!(
-        patch(&prefs, "terminalInteraction.copyOnSelect", json!(true)),
-        json!({"terminalInteraction":{"scrollbackLines":6000,"rightClickPaste":true,"copyOnSelect":true}})
+        patch("terminalInteraction.copyOnSelect", json!(true)),
+        json!({"terminalInteraction":{"copyOnSelect":true}})
     );
     assert_eq!(
-        patch(&prefs, "connectionDefaults.enableExecChannel", json!(false)),
+        patch("connectionDefaults.enableExecChannel", json!(false)),
         json!({"connectionDefaults":{"enableExecChannel":false}})
     );
 }

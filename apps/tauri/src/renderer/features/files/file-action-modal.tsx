@@ -1,3 +1,4 @@
+import { Input } from '../../components/common/input/input'
 import { InlineNotice } from '../../components/common/inline-notice/inline-notice'
 import { FormDialogBody } from '../../components/common/dialog/form-dialog-body'
 import { useEffect, useId, useState } from 'react'
@@ -69,7 +70,8 @@ export function FileActionModal({
             {description ? <div className="file-action-description">{description}</div> : null}
             {inputLabel ? (
               <div className="file-action-field">
-                <input
+                <Input
+                  sizeVariant="embedded"
                   autoFocus
                   id={fieldId}
                   disabled={isSubmitting}

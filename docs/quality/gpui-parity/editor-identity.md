@@ -16,3 +16,7 @@
 - [HoverButton](../../../apps/gpui/src/chrome.rs) 新增可选的 100 ms 快速过渡，标签移除和候选高亮使用此时长。输入框背景、边线和焦点按 150 ms 过渡。候选面板从上方 4 px 在 180 ms 内淡入，开启减少动态效果时直接显示。时长按源码核对，尚未逐帧实测。
 - 对比入口为[常规页](../region-previews/index.html?client=compare&q=profile-ssh)、[候选列表](../region-previews/index.html?client=compare&q=profile-tags)和[已添加标签](../region-previews/index.html?client=compare&q=profile-tagged)。
 - 已知差异包括 Tauri 按系统区域设置使用 `localeCompare` 排序，GPUI 以 Unicode 小写排序并按原文区分大小写，混合语言和带重音字符的次序可能影响前八项。实际输入法组合、系统剪贴板粘贴、辅助功能朗读和 Windows、Linux 实机效果尚未验证。
+
+## 第 61 批测试依据 · 2.03
+
+[GPUI 回归](../../../apps/gpui/src/editor/tags/tests.rs) 中的 `tag_suggestions_accept_by_key_or_mouse_and_escape_precedes_dialog_close` 于第 60 批全套测试通过。标签建议支持键鼠选择，Escape 先关闭建议。未验证保存后重启。

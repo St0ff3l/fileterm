@@ -1,6 +1,6 @@
 import React from 'react'
 import { InlineNotice } from '../../../src/renderer/components/common/inline-notice/inline-notice'
-import { MaterialIcon } from '../../../src/renderer/components/common/material-icon/material-icon'
+import { RemoteDesktopDisconnectCard } from '../../../src/renderer/features/workspace/remote-desktop-disconnect-card'
 import { localizeRemoteDesktopErrorText, t } from '../../../src/renderer/i18n'
 import { RemoteDesktopToolbar } from '../../../src/renderer/features/workspace/remote-desktop-toolbar'
 import '../../../src/renderer/features/workspace/remote-desktop-workspace.css'
@@ -121,19 +121,12 @@ export function DesktopPreview({ id }) {
               {connected ? t.desktopWaitingFrame : t.desktopConnecting}
             </div>
           ) : (
-            <div className="remote-desktop-status is-disconnected" role="alert">
-              <div className="remote-desktop-disconnect-card">
-                <MaterialIcon name="error" className="remote-desktop-disconnect-icon" />
-                <div className="remote-desktop-disconnect-copy">
-                  <strong>{failed ? t.desktopConnectionFailedTitle : t.desktopDisconnectedTitle}</strong>
-                  <p>
-                    {failed
-                      ? localizeRemoteDesktopErrorText(summary, 'demo.example:3389')
-                      : t.desktopDisconnectedDescription}
-                  </p>
-                </div>
-              </div>
-            </div>
+            <RemoteDesktopDisconnectCard
+              title={failed ? t.desktopConnectionFailedTitle : t.desktopDisconnectedTitle}
+              detail={
+                failed ? localizeRemoteDesktopErrorText(summary, 'demo.example:3389') : t.desktopDisconnectedDescription
+              }
+            />
           )}
         </div>
       )}

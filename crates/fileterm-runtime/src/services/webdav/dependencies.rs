@@ -4,16 +4,16 @@ use std::collections::{HashMap, HashSet};
 
 fn read_at(root: &Path, kind: &str, id: &str) -> Result<Option<Value>, AppError> {
     let value = if kind == "proxy" {
-        let Some(profile) = proxies::get_internal(root, id)? else {
+        let Some((profile, password)) = proxies::get_with_secret_internal(root, id)? else {
             return Ok(None);
         };
         let mut value =
             serde_json::to_value(profile).map_err(|error| command_error(error.to_string()))?;
-        value["password"] = serde_json::to_value(proxies::get_secret_internal(root, id)?)
-            .map_err(|error| command_error(error.to_string()))?;
+        value["password"] =
+            serde_json::to_value(password).map_err(|error| command_error(error.to_string()))?;
         value
     } else {
-        let Some(profile) = tunnels::get_internal(root, id)? else {
+        let Some((profile, token)) = tunnels::get_with_secret_internal(root, id)? else {
             return Ok(None);
         };
         let mut value =
@@ -23,8 +23,8 @@ fn read_at(root: &Path, kind: &str, id: &str) -> Result<Option<Value>, AppError>
             .as_object_mut()
             .expect("serialized tunnel profile")
             .remove("standalone");
-        value["token"] = serde_json::to_value(tunnels::get_secret_internal(root, id)?)
-            .map_err(|error| command_error(error.to_string()))?;
+        value["token"] =
+            serde_json::to_value(token).map_err(|error| command_error(error.to_string()))?;
         value
     };
     Ok(Some(value))
@@ -205,7 +205,14 @@ pub(super) fn restore<'a>(
             &dependencies.tunnels,
         ),
     ] {
-        let existing = crate::storage::read_json_array(app, file)?;
+        let existing = {
+            let _guard = if kind == "proxy" {
+                proxies::lock_storage(root)?
+            } else {
+                tunnels::lock_storage(root)?
+            };
+            crate::storage::read_json_array(app, file)?
+        };
         let mut mapping = HashMap::new();
         for record in records {
             let old_id = record["id"].as_str().unwrap();

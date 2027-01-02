@@ -1,3 +1,4 @@
+import { Input } from '../../components/common/input/input'
 import { useState } from 'react'
 import { Button } from '../../components/common/button/button'
 import type { CreateProfileInput, SerialPortInfo, SshConnectionDefaults, SshDeviceMode } from '@fileterm/core'
@@ -51,7 +52,8 @@ export function ConnectionSshGeneralSection({
         <div className="span-2 ssh-svn-url-field">
           <label>
             {t.svnRepositoryUrl}:
-            <input
+            <Input
+              sizeVariant="embedded"
               autoComplete="off"
               placeholder="https://example.com/svn/project/trunk"
               spellCheck={false}
@@ -69,7 +71,8 @@ export function ConnectionSshGeneralSection({
         </div>
         <label className="span-2">
           {t.svnWorkingCopyPath}:
-          <input
+          <Input
+            sizeVariant="embedded"
             placeholder={t.svnWorkingCopyPathHint}
             spellCheck={false}
             value={form.localPath ?? ''}
@@ -88,7 +91,8 @@ export function ConnectionSshGeneralSection({
         <>
           <label className="span-2">
             {t.devicePath}:
-            <input
+            <Input
+              sizeVariant="embedded"
               placeholder={serialDevicePathPlaceholder}
               spellCheck={false}
               value={form.devicePath ?? ''}
@@ -160,7 +164,8 @@ export function ConnectionSshGeneralSection({
       {form.type !== 'serial' && !usesSshConfigAlias ? (
         <label className="narrow">
           {t.port}
-          <input
+          <Input
+            sizeVariant="embedded"
             inputMode="numeric"
             value={form.port || ''}
             onChange={(event) => setForm((prev) => ({ ...prev, port: Number(event.target.value.replace(/\D/g, '')) }))}
@@ -292,7 +297,8 @@ export function ConnectionSshGeneralSection({
           ) : null}
           <label>
             {t.remotePath}:
-            <input
+            <Input
+              sizeVariant="embedded"
               value={form.remotePath}
               disabled={
                 form.type === 'ssh' && (form.followShellCwd ?? ['', '.', '/'].includes((form.remotePath ?? '').trim()))
@@ -302,7 +308,8 @@ export function ConnectionSshGeneralSection({
           </label>
           <label>
             {t.defaultLocalPath}:
-            <input
+            <Input
+              sizeVariant="embedded"
               value={form.localPath ?? ''}
               placeholder={t.defaultLocalPathHint}
               onChange={(event) => setForm((prev) => ({ ...prev, localPath: event.target.value }))}
@@ -314,7 +321,8 @@ export function ConnectionSshGeneralSection({
         <div className="span-2 ssh-grid">
           <label>
             {t.baudRate}:
-            <input
+            <Input
+              sizeVariant="embedded"
               inputMode="numeric"
               value={form.baudRate === 0 ? '' : (form.baudRate ?? 115200)}
               onChange={(event) => {
@@ -413,7 +421,8 @@ export function ConnectionSshGeneralSection({
               </label>
               <label>
                 {t.serialRs485DelayBefore}:
-                <input
+                <Input
+                  sizeVariant="embedded"
                   inputMode="numeric"
                   min={0}
                   max={60000}
@@ -430,7 +439,8 @@ export function ConnectionSshGeneralSection({
               <p className="ssh-field-hint full">{t.telnetTerminalTypeHint}</p>
               <label>
                 {t.serialRs485DelayAfter}:
-                <input
+                <Input
+                  sizeVariant="embedded"
                   inputMode="numeric"
                   min={0}
                   max={60000}

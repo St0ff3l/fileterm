@@ -1,3 +1,4 @@
+import { Input } from '../../components/common/input/input'
 import { InlineNotice } from '../../components/common/inline-notice/inline-notice'
 import { FormDialogBody } from '../../components/common/dialog/form-dialog-body'
 import { useEffect, useState } from 'react'
@@ -52,7 +53,8 @@ export function SshKeyboardInteractiveModal({
             {request.prompts.map((prompt, index) => (
               <label className="file-action-field" key={`${index}-${prompt.prompt}`}>
                 <span>{prompt.prompt || `Challenge ${index + 1}`}</span>
-                <input
+                <Input
+                  sizeVariant="embedded"
                   autoFocus={index === 0}
                   disabled={isSubmitting}
                   type={prompt.echo ? 'text' : 'password'}

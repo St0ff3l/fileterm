@@ -1,3 +1,4 @@
+import { Input } from '../../components/common/input/input'
 import type { CreateProfileInput } from '@fileterm/core'
 import { Button } from '../../components/common/button/button'
 import { t } from '../../i18n'
@@ -23,7 +24,8 @@ export function ConnectionDesktopSection({
         <>
           <label>
             {t.desktopUsername}
-            <input
+            <Input
+              sizeVariant="embedded"
               autoComplete="off"
               value={form.username}
               onChange={(event) => setForm((prev) => ({ ...prev, username: event.target.value }))}
@@ -31,7 +33,8 @@ export function ConnectionDesktopSection({
           </label>
           <label>
             {t.desktopDomain}
-            <input
+            <Input
+              sizeVariant="embedded"
               autoComplete="off"
               value={form.rdpDomain ?? ''}
               onChange={(event) => setForm((prev) => ({ ...prev, rdpDomain: event.target.value }))}

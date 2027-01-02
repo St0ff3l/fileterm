@@ -30,6 +30,48 @@ const samples = [
 const radiusGroups = [
   ['表单与设置控件', samples],
   [
+    '远程桌面与隧道提示 · 4px',
+    [
+      ['desktop-rdp-status-refused', '远程桌面 · 拒绝连接'],
+      ['desktop-rdp-status-disconnected', '远程桌面 · 已断开'],
+      ['desktop-rdp-status-certificate', '远程桌面 · 证书错误'],
+      ['desktop-rdp-status-display', '远程桌面 · 显示错误'],
+      ['tunnel-profile', '隧道配置 · 转发与独立运行说明']
+    ]
+  ],
+  [
+    '搜索与工具栏',
+    [
+      ['manage-command-search', '命令管理器 · 搜索'],
+      ['manage-connection-search', '连接管理器 · 搜索'],
+      ['workspace-filter-focus', '文件过滤 · 聚焦'],
+      ['workspace-find-empty', '终端查找 · 空值'],
+      ['workspace-find-hit', '终端查找 · 匹配'],
+      ['workspace-find-miss', '终端查找 · 无匹配'],
+      ['workspace-find-regex', '终端查找 · 正则']
+    ]
+  ],
+  [
+    '数字、密码与备注',
+    [
+      ['workspace-file-mode', '文件面板 · 模式选择'],
+      ['file-permissions', '文件权限 · 数字输入'],
+      ['profile-ssh', 'SSH · 端口'],
+      ['auth-serial-manual', '串口 · 手动设置'],
+      ['auth-serial-pacing', '串口 · 发送间隔'],
+      ['session-command-param-empty', '命令参数 · 空值'],
+      ['session-command-param-focus', '命令参数 · 聚焦'],
+      ['session-command-param-clear', '命令参数 · 清空'],
+      ['session-command-param-many', '命令参数 · 多字段'],
+      ['connection-network', '连接配置 · 网络选项'],
+      ['security-lock-focused', '会话锁定 · 密码聚焦'],
+      ['auth-ssh-reveal', 'SSH · 显示密码'],
+      ['auth-ssh-clear', 'SSH · 标记清除'],
+      ['auth-ssh-undo', 'SSH · 撤销清除'],
+      ['auth-ssh-keynote', 'SSH · 私钥备注']
+    ]
+  ],
+  [
     '提示与反馈',
     [
       ['settings-security-actions', '远程备份密码 · 使用说明'],
@@ -60,6 +102,8 @@ const radiusGroups = [
   [
     '弹窗与二级确认',
     [
+      ['manage-connection-failure', '连接管理器 · 删除失败'],
+      ['manage-command-failure', '命令管理器 · 删除失败'],
       ['file-editor-discard', '放弃未保存的更改 · 取消按钮焦点环'],
       ['ssh-login-only', 'SSH 登录 · 密码输入'],
       ['ssh-login-import-error', '私钥导入子窗 · 错误提示'],

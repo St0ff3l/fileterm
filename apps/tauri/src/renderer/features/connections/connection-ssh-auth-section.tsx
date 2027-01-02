@@ -1,3 +1,4 @@
+import { Input } from '../../components/common/input/input'
 import { InlineNotice } from '../../components/common/inline-notice/inline-notice'
 import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import { MaterialIcon } from '../../components/common/material-icon/material-icon'
@@ -110,7 +111,8 @@ export function ConnectionSshAuthSection({
                 :
               </label>
             </div>
-            <input
+            <Input
+              sizeVariant="embedded"
               id="connection-username"
               aria-describedby={usernameAnnotation ? 'connection-username-annotation' : undefined}
               autoComplete="username"
@@ -270,7 +272,8 @@ export function ConnectionSshAuthSection({
                 <div className="ssh-form-field__header">
                   <label htmlFor="connection-ftp-certificate-fingerprint">{t.ftpCertificateFingerprint}:</label>
                 </div>
-                <input
+                <Input
+                  sizeVariant="embedded"
                   id="connection-ftp-certificate-fingerprint"
                   value={form.certificateFingerprint ?? ''}
                   placeholder="sha256:..."
@@ -358,7 +361,8 @@ export function ConnectionSshAuthSection({
                   <span className="ssh-secret-field__optional">{t.optionalField}</span>:
                 </label>
               </div>
-              <input
+              <Input
+                sizeVariant="embedded"
                 id="connection-otp-prompt"
                 value={form.otpPrompt ?? ''}
                 placeholder={t.otpPromptPlaceholder}

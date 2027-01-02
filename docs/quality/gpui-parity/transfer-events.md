@@ -24,3 +24,7 @@
 - Node 24.15.0 下 `file-transfer`、`transfer-history`、`file-operations-download` 三组 Tauri renderer 测试共 18 项通过。GPUI 新增的 6 项测试均通过，覆盖[首次快照、历史与会话范围测试](../../../apps/gpui/src/library/transfers/events.rs)及[路径与普通面板事件测试](../../../apps/gpui/src/session/files/transfer/refresh.rs)。原有快照移除、断点清理保护、目标目录突发刷新和上传告警优先级用例也通过。普通面板夹具禁止枚举实际目录，只验证事件与待刷新状态。真实 SSH、FTP、共享目录、跨平台磁盘变更、事件乱序和多实例日志并发仍未实测。
 
 [上传警告回归](../../../apps/gpui/src/status.rs)通过正式快照入口验证两种先后顺序。快照先到时，首条失败事件必须提示。事件先到时，空的首次快照仍保留事件且不重复提示。下一份快照移除任务后，同 ID 的新失败可以重新提示。
+
+## 第 61 批测试依据 · 4.05
+
+[GPUI 回归](../../../apps/gpui/src/library/transfers/events.rs) 中的 `hydration_replays_pending_events_once_in_arrival_order` 于第 60 批全套测试通过。历史加载与进度事件交错，重放待处理事件并保留更新的记录。

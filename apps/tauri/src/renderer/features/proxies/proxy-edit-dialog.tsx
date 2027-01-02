@@ -1,3 +1,5 @@
+import { PasswordToggle } from '../../components/common/input/password-toggle'
+import { Input } from '../../components/common/input/input'
 import { InlineNotice } from '../../components/common/inline-notice/inline-notice'
 import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
@@ -47,10 +49,12 @@ export function ProxyEditDialog({
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [isTesting, setIsTesting] = useState(false)
   const pendingRef = useRef(false)
+  const editVersion = useRef(initialProxy?.updatedAt)
   const [testResult, setTestResult] = useState<{ success: boolean; latencyMs?: number; error?: string } | null>(null)
 
   useEffect(() => {
     if (!isOpen) return
+    editVersion.current = initialProxy?.updatedAt
     setActiveSection('general')
     setName(initialProxy?.name ?? '')
     setProxyType(initialProxy?.type ?? initialType)
@@ -138,12 +142,17 @@ export function ProxyEditDialog({
       return
     }
 
+    if (isEdit && (!Number.isSafeInteger(editVersion.current) || (editVersion.current ?? -1) < 0)) {
+      setErrorMessage('Configuration version is missing. Reopen it before saving.')
+      return
+    }
     pendingRef.current = true
     setErrorMessage(null)
     try {
       if (isEdit && initialProxy) {
         await onSave({
           id: initialProxy.id,
+          expectedUpdatedAt: editVersion.current,
           name: trimmedName,
           type: proxyType,
           host: trimmedHost,
@@ -225,7 +234,8 @@ export function ProxyEditDialog({
                   <div className="ssh-grid ssh-grid-general">
                     <label className="span-2">
                       {t.name}:
-                      <input
+                      <Input
+                        sizeVariant="embedded"
                         type="text"
                         required
                         value={name}
@@ -251,7 +261,8 @@ export function ProxyEditDialog({
 
                     <label>
                       {t.host}:
-                      <input
+                      <Input
+                        sizeVariant="embedded"
                         type="text"
                         required
                         value={host}
@@ -265,7 +276,8 @@ export function ProxyEditDialog({
 
                     <label>
                       {t.port}:
-                      <input
+                      <Input
+                        sizeVariant="embedded"
                         type="number"
                         required
                         min={1}
@@ -285,7 +297,8 @@ export function ProxyEditDialog({
                   <div className="ssh-grid">
                     <label className="span-2">
                       {t.username}:
-                      <input
+                      <Input
+                        sizeVariant="embedded"
                         type="text"
                         value={username}
                         placeholder="可选，留空表示无认证"
@@ -296,21 +309,21 @@ export function ProxyEditDialog({
                     <label className="span-2">
                       {t.password}:
                       <div className="proxy-password-field">
-                        <input
+                        <Input
+                          sizeVariant="embedded"
                           type={showPassword ? 'text' : 'password'}
                           value={password}
                           placeholder={isEdit ? '留空保持原有密码不变' : '可选，留空表示无认证'}
                           onChange={(e) => setPassword(e.target.value)}
                         />
-                        <button
-                          type="button"
+                        <PasswordToggle
+                          visible={showPassword}
+
                           className="proxy-pwd-toggle-btn"
                           onClick={() => setShowPassword(!showPassword)}
                           aria-label={showPassword ? '隐藏密码' : '显示密码'}
                           tabIndex={-1}
-                        >
-                          <AppIcon name={showPassword ? 'eye-off' : 'eye'} size={15} />
-                        </button>
+                        />
                       </div>
                     </label>
 
@@ -356,7 +369,8 @@ export function ProxyEditDialog({
                   <div className="ssh-grid">
                     <label className="span-2">
                       {t.proxyTestTarget}:
-                      <input
+                      <Input
+                        sizeVariant="embedded"
                         type="text"
                         value={testTarget}
                         placeholder={t.proxyTestTargetHint}

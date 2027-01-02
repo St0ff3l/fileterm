@@ -185,3 +185,64 @@ fn decodes_the_renderer_assignment_payload() {
         matches!(input.changes[1].expected, ProxySource::Saved {ref proxy_id} if proxy_id == "shared")
     );
 }
+
+#[test]
+fn concurrent_assignment_and_proxy_deletion_cannot_leave_a_dangling_reference() {
+    use crate::runtime::{AppHandle, StandaloneRuntime};
+    let root =
+        std::env::temp_dir().join(format!("fileterm-assign-delete-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&root).unwrap();
+    let app = AppHandle::from_web(StandaloneRuntime::new(
+        root.clone(),
+        root.clone(),
+        root.clone(),
+    ));
+    let saved = crate::services::proxies::save(
+        &app,
+        serde_json::from_value(
+            json!({"name":"proxy","type":"socks5","host":"example.test","port":1080}),
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    let id = saved["id"].as_str().unwrap().to_string();
+    std::fs::write(
+        root.join("profiles.json"),
+        serde_json::to_vec(
+            &json!([{"id":"a","name":"A","type":"ssh","host":"example.test","port":22}]),
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    let barrier = std::sync::Barrier::new(2);
+    let (assigned, deleted) = std::thread::scope(|scope| {
+        let assignment = scope.spawn(|| {
+            barrier.wait();
+            assign_ssh_proxy(
+                &app,
+                SshProxyAssignmentInput {
+                    proxy_id: id.clone(),
+                    changes: vec![assign("a", ProxySource::Direct)],
+                },
+            )
+        });
+        let deletion = scope.spawn(|| {
+            barrier.wait();
+            crate::services::proxies::delete(&app, &id)
+        });
+        (assignment.join().unwrap(), deletion.join().unwrap())
+    });
+    assert_ne!(assigned.is_ok(), deleted.is_ok());
+    let (profiles, _) = read_and_heal_profiles(&app).unwrap();
+    assert_eq!(
+        profiles[0]["proxyProfileId"].as_str() == Some(id.as_str()),
+        assigned.is_ok()
+    );
+    assert_eq!(
+        crate::services::proxies::get_internal(&root, &id)
+            .unwrap()
+            .is_some(),
+        assigned.is_ok()
+    );
+    std::fs::remove_dir_all(root).unwrap();
+}

@@ -25,7 +25,8 @@ import {
 import { SerialQuickActivityContext as WorkspaceActivityContext } from '../serial/serial-quick-activity'
 import { Button } from '../../components/common/button/button'
 import { Input } from '../../components/common/input/input'
-import { MaterialIcon } from '../../components/common/material-icon/material-icon'
+import { InlineNotice } from '../../components/common/inline-notice/inline-notice'
+import { RemoteDesktopDisconnectCard } from './remote-desktop-disconnect-card'
 import { localizeRemoteDesktopErrorText, t } from '../../i18n'
 import { AppIcon } from '../common/app-icon'
 import { CloseButton } from '../common/close-button'
@@ -741,9 +742,9 @@ export function RemoteDesktopWorkspace({
         }}
       />
       {error && (
-        <div className="remote-desktop-notice" role="alert">
+        <InlineNotice className="remote-desktop-notice" role="alert" tone="error">
           {error}
-        </div>
+        </InlineNotice>
       )}
       <div
         ref={viewport}
@@ -764,26 +765,14 @@ export function RemoteDesktopWorkspace({
             {resizeFeedback.status === 'waiting' ? t.desktopResizeWaiting : t.desktopResizeUnchanged}
           </span>
         )}
-        {(!session.connected || !ready) && (
-          <div
-            className={`remote-desktop-status${!session.connected && tab.status !== 'connecting' ? ' is-disconnected' : ''}`}
-            role={!session.connected && tab.status !== 'connecting' ? 'alert' : 'status'}
-          >
-            {session.connected ? (
-              t.desktopWaitingFrame
-            ) : tab.status === 'connecting' ? (
-              t.desktopConnecting
-            ) : (
-              <div className="remote-desktop-disconnect-card">
-                <MaterialIcon name="error" className="remote-desktop-disconnect-icon" />
-                <div className="remote-desktop-disconnect-copy">
-                  <strong>{disconnectTitle}</strong>
-                  <p>{disconnectDetail}</p>
-                </div>
-              </div>
-            )}
-          </div>
-        )}
+        {(!session.connected || !ready) &&
+          (session.connected || tab.status === 'connecting' ? (
+            <div className="remote-desktop-status" role="status">
+              {session.connected ? t.desktopWaitingFrame : t.desktopConnecting}
+            </div>
+          ) : (
+            <RemoteDesktopDisconnectCard title={disconnectTitle} detail={disconnectDetail} />
+          ))}
         <div
           className="remote-desktop-canvas-window"
           hidden={!ready || !session.connected}

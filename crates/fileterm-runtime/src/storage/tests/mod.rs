@@ -74,6 +74,37 @@ mod tests {
     }
 
     #[test]
+    fn portable_migration_recovers_source_pair_before_copying() {
+        let root =
+            std::env::temp_dir().join(format!("fileterm-portable-pair-{}", uuid::Uuid::new_v4()));
+        let source = root.join("source");
+        let current = root.join("current");
+        fs::create_dir_all(&source).unwrap();
+        let journal = source.join(".fileterm-pair-proxies.json-fixture");
+        fs::create_dir(&journal).unwrap();
+        fs::write(source.join("proxy-secrets.json"), b"new-secret").unwrap();
+        fs::write(source.join("proxies.json"), b"old-profile").unwrap();
+        fs::write(journal.join("first.backup"), b"old-secret").unwrap();
+        fs::write(journal.join("second.backup"), b"old-profile").unwrap();
+        fs::write(
+            journal.join("prepared.json"),
+            br#"{"first_exists":true,"second_exists":true}"#,
+        )
+        .unwrap();
+        migrate_portable_data_from_source(&current, &source).unwrap();
+        assert_eq!(
+            fs::read(current.join("proxy-secrets.json")).unwrap(),
+            b"old-secret"
+        );
+        assert_eq!(
+            fs::read(current.join("proxies.json")).unwrap(),
+            b"old-profile"
+        );
+        assert!(!journal.exists());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn portable_data_migration_copies_owned_files_once() {
         let root = std::env::temp_dir().join(format!(
             "fileterm-portable-data-migration-{}",

@@ -16,6 +16,71 @@ fn refresh_respects_transport_backoff_and_cap() {
 }
 
 #[gpui_kit::test]
+fn delayed_repository_lookup_keeps_a_newer_path_draft(cx: &mut gpui_kit::TestAppContext) {
+    let (view, cx, dir) = crate::visual::open_workspace(cx);
+    let repo = dir.join("lookup-fixture");
+    assert!(
+        std::process::Command::new("git")
+            .args(["init", "-q"])
+            .arg(&repo)
+            .status()
+            .unwrap()
+            .success()
+    );
+    cx.update(|w, cx| {
+        view.update(cx, |ws, cx| {
+            ws.navigate(Page::VersionControl(0), cx);
+            ws.init_version(0, String::new(), w, cx);
+            let board = ws.sessions.versions.get_mut("vc:0").unwrap();
+            board.path.update(cx, |input, cx| {
+                input.set_value(repo.to_string_lossy().to_string(), w, cx)
+            });
+            ws.run_version("vc:0", json!({"action":"locate"}), false, w, cx);
+            let board = ws.sessions.versions.get_mut("vc:0").unwrap();
+            assert!(board.busy);
+            board
+                .path
+                .update(cx, |input, cx| input.set_value("/new-draft", w, cx));
+        });
+    });
+    crate::visual::run_until(&view, cx, std::time::Duration::from_secs(10), |_, cx| {
+        !view.read(cx).sessions.versions["vc:0"].busy
+    });
+    cx.update(|_, cx| {
+        let board = &view.read(cx).sessions.versions["vc:0"];
+        assert_eq!(board.path.read(cx).value(), "/new-draft");
+        assert!(board.root.is_empty());
+        assert!(board.error.is_none());
+    });
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[gpui_kit::test]
+fn late_folder_picker_keeps_a_newer_path_draft(cx: &mut gpui_kit::TestAppContext) {
+    let (view, cx, dir) = crate::visual::open_workspace(cx);
+    cx.update(|w, cx| {
+        view.update(cx, |ws, cx| {
+            ws.navigate(Page::VersionControl(0), cx);
+            ws.init_version(0, String::new(), w, cx);
+            ws.pick_copy("vc:0".into(), w, cx);
+            let board = ws.sessions.versions.get_mut("vc:0").unwrap();
+            board
+                .path
+                .update(cx, |input, cx| input.set_value("/new-draft", w, cx));
+        });
+    });
+    cx.simulate_path_prompt_response(|_| Some(vec![dir.join("old-choice")]));
+    cx.run_until_parked();
+    cx.update(|_, cx| {
+        let board = &view.read(cx).sessions.versions["vc:0"];
+        assert_eq!(board.path.read(cx).value(), "/new-draft");
+        assert!(board.root.is_empty());
+        assert!(!board.busy);
+    });
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[gpui_kit::test]
 fn repository_edits_cannot_act_on_previous_root_or_invalid_revision(
     cx: &mut gpui_kit::TestAppContext,
 ) {

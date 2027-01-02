@@ -18,3 +18,7 @@
 - [Tauri 全局忙态](../../../apps/tauri/src/renderer/hooks/use-app-shell-state.ts#L110)由[会话操作](../../../apps/tauri/src/renderer/hooks/workspace-tabs-session-actions.ts)、[分屏](../../../apps/tauri/src/renderer/hooks/workspace-tabs-pane-actions.ts)、[批量数据操作](../../../apps/tauri/src/renderer/hooks/use-workspace-data-ops.ts)、[文件操作](../../../apps/tauri/src/renderer/hooks/file-operations-actions.ts)、[粘贴](../../../apps/tauri/src/renderer/hooks/file-operations-navigation.ts#L350)及[上传下载](../../../apps/tauri/src/renderer/hooks/file-operations-transfers.ts)等共同写入。GPUI 的[连接与会话操作忙态](session-action-busy.md)使用计数和后台连接集合，开始与完成均通知重绘。分屏焦点切换不应触发忙态。文件操作面板的 busy 同时包含浏览和预览，无法直接替代全局状态。文件操作和数据写入期间的提示仍需核对。
 - [五项回归](../../../apps/gpui/src/session/transfer_strip.rs#L375)覆盖八跳边界、路由异常和隐私、摘要优先级、中英文、MCP/CLI、窄窗和不同像素密度、断开 SVN 及点击摘要。这五项与传输浮层切换在本机 GPUI 测试窗口通过。测试未触发真实网络请求。相关旧回归见[后台隐藏](../../../apps/gpui/src/tabs/order.rs#L496)和[浮层切换](../../../apps/gpui/src/library/transfers.rs)。
 - 仍需核对连接成功的真实 SVN、系统剪贴板选择复制、键盘导航、悬停停留和过渡、屏幕阅读器、不同平台下字号和字距、内阴影、窗口缩放与多侧栏同时打开时的像素差异。
+
+## 第 61 批测试依据 · 4.02
+
+[GPUI 回归](../../../apps/gpui/src/library/transfers/interaction.rs) 中的 `desktop_sessions_open_their_own_transfers` 于第 60 批全套测试通过。RDP、VNC 底栏点击任务按钮后显示当前会话文件并关闭。

@@ -439,8 +439,9 @@ impl Workspace {
         if !locate && b.editing(cx) {
             return;
         }
-        let dir = if locate {
-            b.path.read(cx).value().trim().to_owned()
+        let requested_path = locate.then(|| b.path.read(cx).value().to_string());
+        let dir = if let Some(path) = &requested_path {
+            path.trim().to_owned()
         } else {
             b.root.clone()
         };
@@ -525,6 +526,14 @@ impl Workspace {
                     return;
                 };
                 board.busy = false;
+                if requested_path
+                    .as_ref()
+                    .is_some_and(|path| board.path.read(cx).value().as_ref() != path)
+                {
+                    board.refreshing = false;
+                    cx.notify();
+                    return;
+                }
                 if !visible {
                     board.pending_document = None;
                 }

@@ -5,11 +5,11 @@ export type InputSize = 'sm' | 'panel' | 'md' | 'lg'
 
 export type InputProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'size' | 'prefix'> & {
   ref?: Ref<HTMLInputElement>
-  sizeVariant?: InputSize
   isError?: boolean
-  prefix?: ReactNode
-  suffix?: ReactNode
-}
+} & (
+    | { sizeVariant?: InputSize; prefix?: ReactNode; suffix?: ReactNode }
+    | { sizeVariant: 'embedded'; prefix?: never; suffix?: never }
+  )
 
 export function Input({
   ref,
@@ -21,6 +21,18 @@ export function Input({
   disabled = false,
   ...rest
 }: InputProps) {
+  // Composite controls own their border, focus ring and accessories.
+  if (sizeVariant === 'embedded') {
+    return (
+      <input
+        ref={ref}
+        className={`ft-input-embedded ${className}`.trim()}
+        disabled={disabled}
+        aria-invalid={isError || undefined}
+        {...rest}
+      />
+    )
+  }
   const wrapperClasses = [
     'ft-input-wrapper',
     `ft-input-wrapper--${sizeVariant}`,

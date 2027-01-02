@@ -30,7 +30,7 @@ use gpui_kit::{
     component::{
         Sizable,
         button::{Button, ButtonVariants},
-        input::{Input, InputEvent, InputState},
+        input::{InputEvent, InputState},
     },
     prelude::*,
     *,
@@ -168,6 +168,8 @@ pub(crate) struct Settings {
     tab: &'static str,
     search: Entity<InputState>,
     fields: HashMap<&'static str, Entity<InputState>>,
+    field_conflicts: HashMap<&'static str, String>,
+    field_focus: Option<&'static str>,
     draft: Value,
     initial_lock_enabled: bool,
     feedback: Option<String>,
@@ -216,6 +218,8 @@ impl Settings {
             tab: "interface",
             search,
             fields: HashMap::new(),
+            field_conflicts: HashMap::new(),
+            field_focus: None,
             draft: Value::Null,
             initial_lock_enabled: false,
             feedback: None,
@@ -243,6 +247,8 @@ impl Settings {
         self.theme_epoch += 1;
         self.providers = None;
         self.fields.clear();
+        self.field_conflicts.clear();
+        self.field_focus = None;
         self.editing_theme = None;
         self.draft = Value::Null;
         self.feedback = None;
@@ -315,7 +321,16 @@ impl Settings {
         self.fields
             .get(key)
             .map(|v| v.read(cx).value().to_string())
+            .or_else(|| self.field_conflicts.get(key).cloned())
             .unwrap_or_default()
+    }
+
+    fn defer_conflicted_field(&mut self, key: &str, zh: bool) -> bool {
+        if !self.field_conflicts.contains_key(key) {
+            return false;
+        }
+        self.feedback = Some(tr(zh, "该设置已在其他窗口更改。草稿已保留，按 Enter 确认覆盖。", "This setting changed in another window. Your draft is preserved; press Enter to overwrite.").into());
+        true
     }
 }
 

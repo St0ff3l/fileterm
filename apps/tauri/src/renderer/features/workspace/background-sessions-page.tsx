@@ -1,3 +1,4 @@
+import { Input } from '../../components/common/input/input'
 import {
   ManagerSortHeader,
   managerSortColumnLabel
@@ -135,7 +136,8 @@ export function BackgroundSessionsPage({
         </span>
         <label className="connection-manager-search">
           <AppIcon name="search" size={14} />
-          <input
+          <Input
+            sizeVariant="embedded"
             aria-label={t.filterBackgroundSessions}
             placeholder={t.filterBackgroundSessions}
             type="search"

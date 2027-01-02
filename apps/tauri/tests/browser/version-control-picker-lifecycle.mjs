@@ -1,4 +1,4 @@
-/* global window */
+/* global window, document */
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { readFileSync, mkdtempSync, rmSync } from 'node:fs'
@@ -24,7 +24,7 @@ import {setLocale} from './apps/tauri/src/renderer/i18n'
 setLocale('enUS')
 window.calls=[];window.fileterm={platform:'darwin',isDesktop:true,
  selectLocalDirectory:()=>new Promise((resolve,reject)=>{window.resolvePicker=resolve;window.rejectPicker=reject}),
- versionControl:async(target,kind,request)=>{window.calls.push({target,kind,request});if(request.action==='locate')return {workingCopy:target.workingCopy,kind:'git'};if(request.action==='status')return {changes:[]};if(request.action==='log'){const entry={hash:'abc',revision:'abc',parents:[],refs:[],author:'fixture',date:'2027-01-01T00:00:00Z',message:'fixture commit'};const second={...entry,hash:'def',revision:'def',message:'second fixture commit'};return {logs:request.skip===1?[entry,second,second]:request.skip?[entry,second]:[entry],hasMore:true}};return {logs:[],hasMore:false}}}
+ versionControl:async(target,kind,request)=>{window.calls.push({target,kind,request});if(request.action==='locate'){if(window.holdLocate)return new Promise((resolve,reject)=>{window.resolveLocate=resolve;window.rejectLocate=reject});return {workingCopy:target.workingCopy,kind:'git'}};if(request.action==='status')return {changes:[]};if(request.action==='log'){const entry={hash:'abc',revision:'abc',parents:[],refs:[],author:'fixture',date:'2027-01-01T00:00:00Z',message:'fixture commit'};const second={...entry,hash:'def',revision:'def',message:'second fixture commit'};return {logs:request.skip===1?[entry,second,second]:request.skip?[entry,second]:[entry],hasMore:true}};return {logs:[],hasMore:false}}}
 function App(){
  const [active,setActive]=React.useState(true);const [mounted,setMounted]=React.useState(true);const [remote,setRemote]=React.useState(false)
  window.active=active;window.remote=remote;window.setActive=setActive;window.setMounted=setMounted;window.setRemote=setRemote
@@ -143,6 +143,49 @@ createRoot(document.getElementById('root')).render(<App/>)
     await page.waitForFunction(() => window.calls.filter((call) => call.request.action === 'log').length === 3)
     await page.waitForTimeout(100)
     assert.equal(await more.count(), 0, 'duplicate-only history page must stop pagination')
+    const path = page.locator('.vc-source .pane-path-bar input')
+    await page.evaluate(() => {
+      window.holdLocate = true
+    })
+    await path.fill('/older')
+    await path.press('Enter')
+    await page.waitForFunction(() => typeof window.resolveLocate === 'function')
+    await path.fill('/new-draft')
+    await page.evaluate(() => window.resolveLocate({ workingCopy: '/older', kind: 'git' }))
+    await page.waitForFunction(() => document.querySelector('.vc-workspace').getAttribute('aria-busy') === 'false')
+    assert.equal(await path.inputValue(), '/new-draft', 'a late lookup must preserve a newer path draft')
+    assert.equal(
+      await page.evaluate(() =>
+        window.calls.some((call) => call.request.action === 'status' && call.target.workingCopy === '/older')
+      ),
+      false
+    )
+    await page.evaluate(() => {
+      window.resolveLocate = null
+      window.rejectLocate = null
+    })
+    await path.fill('/old-error')
+    await path.press('Enter')
+    await page.waitForFunction(() => typeof window.rejectLocate === 'function')
+    await path.fill('/newer-draft')
+    await page.evaluate(() => window.rejectLocate(new Error('stale lookup failed')))
+    await page.waitForFunction(() => document.querySelector('.vc-workspace').getAttribute('aria-busy') === 'false')
+    assert.equal(await path.inputValue(), '/newer-draft')
+    assert.equal(await page.getByText('stale lookup failed').count(), 0)
+    const beforePicker = await page.evaluate(() => window.calls.length)
+    await startPicker()
+    await path.fill('/after-picker')
+    await page.evaluate(() => window.resolvePicker('/stale-choice'))
+    await page.waitForFunction(() => document.querySelector('.vc-workspace').getAttribute('aria-busy') === 'false')
+    assert.equal(await path.inputValue(), '/after-picker', 'a late folder selection must preserve the edited path')
+    assert.equal(await page.evaluate(() => window.calls.length), beforePicker)
+    await page.evaluate(() => {
+      window.holdLocate = false
+    })
+    await path.press('Enter')
+    await page.waitForFunction(() =>
+      window.calls.some((call) => call.request.action === 'status' && call.target.workingCopy === '/after-picker')
+    )
     assert.deepEqual(errors, [])
     console.log('Passed: version-control picker lifecycle and duplicate history page.')
   } finally {

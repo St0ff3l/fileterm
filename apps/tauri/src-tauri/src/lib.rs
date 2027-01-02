@@ -64,6 +64,8 @@ use windows::core::Interface;
 #[cfg(feature = "desktop")]
 include!("lib/state.rs");
 #[cfg(feature = "desktop")]
+include!("lib/session_lock.rs");
+#[cfg(feature = "desktop")]
 include!("lib/menu.rs");
 #[cfg(feature = "desktop")]
 include!("lib/platform.rs");

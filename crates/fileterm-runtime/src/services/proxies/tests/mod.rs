@@ -2,6 +2,86 @@ use super::*;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 #[test]
+fn referenced_routes_do_not_deadlock_while_counting_usage() {
+    use crate::runtime::{AppHandle, StandaloneRuntime};
+    let root = std::env::temp_dir().join(format!("fileterm-route-usage-{}", uuid::Uuid::new_v4()));
+    fs::create_dir_all(&root).unwrap();
+    let app = AppHandle::from_web(StandaloneRuntime::new(
+        root.clone(),
+        root.clone(),
+        root.clone(),
+    ));
+    let proxy_input = serde_json::json!({"name":"proxy","type":"socks5","host":"example.test","port":1080,"password":"secret"});
+    let tunnel_input = serde_json::json!({"name":"tunnel","type":"http","scriptUrl":"https://example.test","token":"secret"});
+    let proxy_id = save(&app, serde_json::from_value(proxy_input.clone()).unwrap()).unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let tunnel_id =
+        crate::services::tunnels::save(&app, serde_json::from_value(tunnel_input.clone()).unwrap())
+            .unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .to_string();
+    fs::write(root.join("profiles.json"), serde_json::to_vec(&serde_json::json!([{"id":"p1","name":"profile","type":"ssh","host":"example.test","port":22,"proxyProfileId":proxy_id,"tunnelProfileId":tunnel_id}])).unwrap()).unwrap();
+    let (send, recv) = std::sync::mpsc::channel();
+    let worker_root = root.clone();
+    std::thread::spawn(move || {
+        assert_eq!(list(&app).unwrap()[0]["usageCount"], 1);
+        assert_eq!(
+            crate::services::tunnels::list(&app).unwrap()[0]["usageCount"],
+            1
+        );
+        let mut next_proxy = proxy_input;
+        next_proxy["id"] = serde_json::json!(proxy_id);
+        save(&app, serde_json::from_value(next_proxy).unwrap()).unwrap();
+        let mut next_tunnel = tunnel_input;
+        next_tunnel["id"] = serde_json::json!(tunnel_id);
+        crate::services::tunnels::save(&app, serde_json::from_value(next_tunnel).unwrap()).unwrap();
+        assert!(delete(&app, &proxy_id).is_err());
+        assert!(crate::services::tunnels::delete(&app, &tunnel_id).is_err());
+        fs::remove_dir_all(worker_root).unwrap();
+        send.send(()).unwrap();
+    });
+    recv.recv_timeout(std::time::Duration::from_secs(10))
+        .expect("route operations deadlocked or failed");
+}
+
+#[test]
+fn paired_proxy_reads_never_mix_concurrent_updates() {
+    use crate::runtime::{AppHandle, StandaloneRuntime};
+    let root = std::env::temp_dir().join(format!("fileterm-proxy-pair-{}", uuid::Uuid::new_v4()));
+    fs::create_dir_all(&root).unwrap();
+    let app = AppHandle::from_web(StandaloneRuntime::new(
+        root.clone(),
+        root.clone(),
+        root.clone(),
+    ));
+    let input = serde_json::json!({"name":"0","type":"socks5","host":"example.test","port":1080,"password":"0"});
+    let id = save(&app, serde_json::from_value(input.clone()).unwrap()).unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    std::thread::scope(|scope| {
+        let writer = scope.spawn(|| {
+            for i in 1..=25 {
+                let mut input = input.clone();
+                input["id"] = serde_json::json!(id);
+                input["name"] = serde_json::json!(i.to_string());
+                input["password"] = serde_json::json!(i.to_string());
+                save(&app, serde_json::from_value(input).unwrap()).unwrap();
+            }
+        });
+        for _ in 0..50 {
+            let (profile, secret) = get_with_secret_internal(&root, &id).unwrap().unwrap();
+            assert_eq!(Some(profile.name), secret);
+        }
+        writer.join().unwrap();
+    });
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
 fn validates_stored_proxy_profile_serialization() {
     let proxy = StoredProxyProfile {
         id: "test-id-1".to_string(),
@@ -369,13 +449,11 @@ async fn saved_socks_proxy_default_probe_authenticates_without_a_target() {
         "id":"saved", "type":"socks5", "host":"127.0.0.1", "port":port, "username":"other"
     }))
     .unwrap();
-    assert!(
-        test_proxy(&app, stale)
-            .await
-            .unwrap_err()
-            .to_string()
-            .contains("代理配置已更改")
-    );
+    assert!(test_proxy(&app, stale)
+        .await
+        .unwrap_err()
+        .to_string()
+        .contains("代理配置已更改"));
     for json in [
         serde_json::json!({"id":"saved"}),
         serde_json::json!({"id":"saved", "name":"Saved", "type":"socks5", "host":"127.0.0.1", "port":port, "username":"user"}),
@@ -423,4 +501,168 @@ async fn target_probe_times_out_when_proxy_drips_partial_response() {
     assert_eq!(result.error.as_deref(), Some("代理目标连接超时"));
     server.abort();
     fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn stale_edit_cannot_overwrite_configuration_or_secret() {
+    use crate::runtime::{AppHandle, StandaloneRuntime};
+    let root = std::env::temp_dir().join(format!("fileterm-route-race-{}", uuid::Uuid::new_v4()));
+    fs::create_dir_all(&root).unwrap();
+    let app = AppHandle::from_web(StandaloneRuntime::new(
+        root.clone(),
+        root.clone(),
+        root.clone(),
+    ));
+    let initial = serde_json::json!({ "name": "initial", "type": "socks5", "host": "example.test", "port": 1080, "password": "initial-secret" });
+    let created = save(&app, serde_json::from_value(initial.clone()).unwrap()).unwrap();
+    let mut newer = initial.clone();
+    newer["id"] = created["id"].clone();
+    newer["expectedUpdatedAt"] = created["updatedAt"].clone();
+    newer["name"] = serde_json::json!("newer");
+    newer["password"] = serde_json::json!("new-secret");
+    let saved = save(&app, serde_json::from_value(newer.clone()).unwrap()).unwrap();
+    assert!(saved["updatedAt"].as_u64().unwrap() > created["updatedAt"].as_u64().unwrap());
+    newer["name"] = serde_json::json!("stale");
+    newer["password"] = serde_json::json!("stale-secret");
+    assert!(save(&app, serde_json::from_value(newer).unwrap()).is_err());
+    let id = created["id"].as_str().unwrap();
+    assert_eq!(get_internal(&root, id).unwrap().unwrap().name, "newer");
+    assert_eq!(
+        get_secret_internal(&root, id).unwrap().as_deref(),
+        Some("new-secret")
+    );
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn unreadable_secrets_do_not_allow_save_or_delete_to_replace_data() {
+    use crate::runtime::{AppHandle, StandaloneRuntime};
+    let root =
+        std::env::temp_dir().join(format!("fileterm-route-corrupt-{}", uuid::Uuid::new_v4()));
+    fs::create_dir_all(&root).unwrap();
+    let app = AppHandle::from_web(StandaloneRuntime::new(
+        root.clone(),
+        root.clone(),
+        root.clone(),
+    ));
+    let mut input = serde_json::json!({"name":"proxy","type":"socks5","host":"example.test","port":1080,"password":"secret"});
+    let saved = save(&app, serde_json::from_value(input.clone()).unwrap()).unwrap();
+    let id = saved["id"].as_str().unwrap();
+    let paths = ProxyPaths::for_app(&app).unwrap();
+    let original_profiles = fs::read(&paths.proxies_path).unwrap();
+    for invalid in ["", "not json"] {
+        fs::write(root.join("proxy-secrets.json"), invalid).unwrap();
+        input["id"] = serde_json::json!(id);
+        input["password"] = serde_json::json!("replacement");
+        assert!(list(&app).is_err());
+        assert!(save(&app, serde_json::from_value(input.clone()).unwrap()).is_err());
+        assert!(delete(&app, id).is_err());
+        assert_eq!(
+            fs::read_to_string(root.join("proxy-secrets.json")).unwrap(),
+            invalid
+        );
+        assert_eq!(fs::read(&paths.proxies_path).unwrap(), original_profiles);
+    }
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn concurrent_runtimes_do_not_overwrite_a_newer_edit_or_secret() {
+    use crate::runtime::{AppHandle, StandaloneRuntime};
+    use std::sync::Barrier;
+    let root = std::env::temp_dir().join(format!(
+        "fileterm-route-concurrent-{}",
+        uuid::Uuid::new_v4()
+    ));
+    fs::create_dir_all(&root).unwrap();
+    let open = || {
+        AppHandle::from_web(StandaloneRuntime::new(
+            root.clone(),
+            root.clone(),
+            root.clone(),
+        ))
+    };
+    let first = open();
+    let second = open();
+    let mut input = serde_json::json!({"name":"proxy","type":"socks5","host":"example.test","port":1080,"password":"original"});
+    let saved = save(&first, serde_json::from_value(input.clone()).unwrap()).unwrap();
+    input["id"] = saved["id"].clone();
+    input["expectedUpdatedAt"] = saved["updatedAt"].clone();
+    let mut other = input.clone();
+    input["name"] = serde_json::json!("first");
+    input["password"] = serde_json::json!("first");
+    other["name"] = serde_json::json!("second");
+    other["password"] = serde_json::json!("second");
+    let barrier = Barrier::new(2);
+    let (a, b) = std::thread::scope(|scope| {
+        let a = scope.spawn(|| {
+            barrier.wait();
+            save(&first, serde_json::from_value(input).unwrap())
+        });
+        let b = scope.spawn(|| {
+            barrier.wait();
+            save(&second, serde_json::from_value(other).unwrap())
+        });
+        (a.join().unwrap(), b.join().unwrap())
+    });
+    assert_ne!(a.is_ok(), b.is_ok());
+    let winner = if a.is_ok() { "first" } else { "second" };
+    let id = saved["id"].as_str().unwrap();
+    assert_eq!(get_internal(&root, id).unwrap().unwrap().name, winner);
+    assert_eq!(
+        get_secret_internal(&root, id).unwrap().as_deref(),
+        Some(winner)
+    );
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn unreadable_public_store_does_not_replace_existing_secrets() {
+    use crate::runtime::{AppHandle, StandaloneRuntime};
+    let root = std::env::temp_dir().join(format!(
+        "fileterm-route-public-corrupt-{}",
+        uuid::Uuid::new_v4()
+    ));
+    fs::create_dir_all(&root).unwrap();
+    let app = AppHandle::from_web(StandaloneRuntime::new(
+        root.clone(),
+        root.clone(),
+        root.clone(),
+    ));
+    let input = serde_json::json!({"name":"proxy","type":"socks5","host":"example.test","port":1080,"password":"secret"});
+    let saved = save(&app, serde_json::from_value(input.clone()).unwrap()).unwrap();
+    let id = saved["id"].as_str().unwrap();
+    let paths = ProxyPaths::for_app(&app).unwrap();
+    let original_secrets = fs::read(root.join("proxy-secrets.json")).unwrap();
+    for invalid in ["", "not json"] {
+        fs::write(&paths.proxies_path, invalid).unwrap();
+        assert!(list(&app).is_err());
+        assert!(save(&app, serde_json::from_value(input.clone()).unwrap()).is_err());
+        assert!(delete(&app, id).is_err());
+        assert_eq!(fs::read_to_string(&paths.proxies_path).unwrap(), invalid);
+        assert_eq!(
+            fs::read(root.join("proxy-secrets.json")).unwrap(),
+            original_secrets
+        );
+    }
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn inaccessible_store_is_not_treated_as_missing() {
+    use std::os::unix::fs::PermissionsExt;
+    let root = std::env::temp_dir().join(format!("fileterm-route-denied-{}", uuid::Uuid::new_v4()));
+    fs::create_dir_all(&root).unwrap();
+    fs::set_permissions(&root, fs::Permissions::from_mode(0o000)).unwrap();
+    let permission_enforced = root.join("probe").try_exists().is_err();
+    let paths = ProxyPaths::for_root(&root);
+    let public = read_proxies(&paths);
+    let secret = read_secrets(&paths);
+    fs::set_permissions(&root, fs::Permissions::from_mode(0o700)).unwrap();
+    fs::remove_dir_all(root).unwrap();
+    if permission_enforced {
+        assert!(public.is_err());
+        assert!(secret.is_err());
+    }
 }

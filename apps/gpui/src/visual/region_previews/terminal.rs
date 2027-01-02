@@ -29,6 +29,56 @@ fn prepare_terminal(
 }
 
 #[test]
+#[ignore = "renders file filter, mode selector and connection form with Metal"]
+fn mac_region_previews_form_fields() {
+    render_regions(Some(|app, view, dir| {
+        let main = app.update(|cx| view.read(cx).main_window);
+        app.simulate_window_scale_factor_change(main, 1.25);
+        app.update_window(main, |_, w, cx| {
+            cx.set_reduce_motion(true);
+            w.resize(size(px(1280.), px(780.)));
+            view.update(cx, |ws, _| {
+                ws.store.preferences["compactTabBar"] = true.into()
+            });
+            super::super::connected_workspace(view, w, cx);
+        })
+        .unwrap();
+        app.advance_clock(Duration::from_millis(500));
+        app.update_window(main, |_, w, cx| {
+            w.render_frame(cx);
+            w.click("remote-filter", cx);
+            w.render_frame(cx);
+            save(w, "filter-focus", dir);
+            w.click("file-pane-mode", cx);
+            w.render_frame(cx);
+            w.hover(("dropdown-option", 1usize), cx);
+            w.render_frame(cx);
+            save(w, "file-mode", dir);
+            w.press("escape", cx);
+            w.render_frame(cx);
+            w.resize(size(px(1280.), px(820.)));
+            let _panel = Workspace::preview_file_dialog(view, "file-permissions", w, cx);
+            w.render_frame(cx);
+            w.render_frame(cx);
+            capture(dir, "file-permissions", w, cx);
+            w.close_all_dialogs(cx);
+            view.update(cx, |ws, cx| ws.edit_profile(None, false, w, cx));
+        })
+        .unwrap();
+        app.run_until_parked();
+        let editor = app.update(|cx| view.read(cx).editor_window.unwrap());
+        app.simulate_window_scale_factor_change(editor, 1.25);
+        app.update_window(editor, |_, w, cx| {
+            w.resize(size(px(860.), px(680.)));
+            park_mouse(w, cx);
+            w.render_frame(cx);
+            capture(dir, "connection-editor", w, cx);
+        })
+        .unwrap();
+    }));
+}
+
+#[test]
 #[ignore = "renders a rejected device paste with Metal"]
 fn mac_region_previews_paste_failure() {
     render_regions(Some(|app, view, dir| {

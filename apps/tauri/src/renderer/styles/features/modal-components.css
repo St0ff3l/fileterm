@@ -421,16 +421,6 @@
   cursor: pointer;
 }
 
-.file-permission-dialog__switch input {
-  position: absolute;
-  opacity: 0;
-  pointer-events: none;
-}
-
-.file-permission-dialog__switch input:focus-visible + .file-permission-dialog__switch-track {
-  box-shadow: 0 0 0 3px var(--input-focus-ring);
-}
-
 .file-permission-dialog__advanced-grid {
   display: grid;
   grid-template-columns: 1fr;
@@ -522,47 +512,6 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-}
-
-.file-permission-dialog__switch {
-  flex: 0 0 auto;
-  cursor: pointer;
-}
-
-.file-permission-dialog__switch-track {
-  position: relative;
-  display: block;
-  width: 46px;
-  height: 24px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--bg-hover) 74%, transparent);
-  border: 1px solid var(--border-light);
-  transition:
-    background var(--duration-hover) var(--ease-out),
-    border-color var(--duration-hover) var(--ease-out);
-}
-
-.file-permission-dialog__switch-track::after {
-  content: '';
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 18px;
-  height: 18px;
-  border-radius: 999px;
-  background: var(--text-main);
-  transform: translateX(0);
-  transition:
-    transform var(--duration-hover) var(--ease-out),
-    background var(--duration-hover) var(--ease-out);
-}
-
-.file-permission-dialog__switch input:checked + .file-permission-dialog__switch-track {
-  background: var(--button-primary-bg);
-}
-
-.file-permission-dialog__switch input:checked + .file-permission-dialog__switch-track::after {
-  transform: translateX(22px);
 }
 
 .file-permission-dialog__apply-grid {
@@ -2794,7 +2743,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   .file-action-field input,
-  .file-permission-dialog__switch-track::after,
   .icon-button,
   .manager-toolbar button,
   .manager-row,

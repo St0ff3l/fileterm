@@ -1,3 +1,4 @@
+import { Input } from '../../components/common/input/input'
 import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import type { CommandExecutionOptions, TerminalCommandHistoryEntry, WorkspaceTab } from '@fileterm/core'
@@ -617,7 +618,8 @@ export function TerminalDock({
         </button>
       </div>
       <div className="terminal-dock-history-search-wrapper">
-        <input
+        <Input
+          sizeVariant="embedded"
           ref={historySearchInputRef}
           className="terminal-dock-history-search"
           placeholder={t.terminalDockHistorySearchPlaceholder}

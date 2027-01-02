@@ -71,7 +71,7 @@ impl Workspace {
                 .submitting(busy)
                 .when_some(error, |d, message| {
                     d.child(
-                        div()
+                        crate::ui::inline_notice(div())
                             .id("manager-delete-error")
                             .test_support()
                             .role(Role::Alert)
@@ -83,9 +83,7 @@ impl Workspace {
                             .text_size(text(13.))
                             .line_height(text(19.5))
                             .text_color(p.danger)
-                            .rounded(unit(4.))
                             .bg(p.danger_surface)
-                            .border_1()
                             .border_color(p.danger)
                             .child(message),
                     )

@@ -1,3 +1,4 @@
+import { Input } from '../../../../components/common/input/input'
 import { InlineNotice } from '../../../../components/common/inline-notice/inline-notice'
 import { AlignedLabel } from '../../../../components/common/icon-label/icon-label'
 import type { Dispatch, SetStateAction } from 'react'
@@ -186,7 +187,8 @@ export function AgentSettingsPanel() {
                 <div className="agent-mcp-selected-connections-heading">
                   <span>{t.agentMcpSelectedConnections}</span>
                 </div>
-                <input
+                <Input
+                  sizeVariant="embedded"
                   aria-label={t.agentMcpSelectedConnections}
                   className="agent-mcp-profile-search"
                   disabled={!desktopApi}

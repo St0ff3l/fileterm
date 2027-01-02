@@ -1,3 +1,6 @@
+import { InlineNotice } from '../../components/common/inline-notice/inline-notice'
+import { PasswordToggle } from '../../components/common/input/password-toggle'
+import { Input } from '../../components/common/input/input'
 import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
@@ -75,6 +78,7 @@ export function TunnelEditDialog({
   const [clearToken, setClearToken] = useState(false)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const pendingRef = useRef(false)
+  const editVersion = useRef(initialTunnel?.updatedAt)
 
   const sshConnectionOptions = (connectionProfiles ?? [])
     .filter((profile) => profile.type === 'ssh')
@@ -88,6 +92,7 @@ export function TunnelEditDialog({
 
   useEffect(() => {
     if (!isOpen) return
+    editVersion.current = initialTunnel?.updatedAt
     const type = initialTunnel?.type ?? initialType
     setActiveSection('general')
     setName(initialTunnel?.name ?? '')
@@ -165,6 +170,10 @@ export function TunnelEditDialog({
       return
     }
 
+    if (isEdit && (!Number.isSafeInteger(editVersion.current) || (editVersion.current ?? -1) < 0)) {
+      setErrorMessage('Configuration version is missing. Reopen it before saving.')
+      return
+    }
     pendingRef.current = true
     setErrorMessage(null)
     const input = {
@@ -197,7 +206,9 @@ export function TunnelEditDialog({
     }
 
     try {
-      await onSave(isEdit && initialTunnel ? { id: initialTunnel.id, ...input } : input)
+      await onSave(
+        isEdit && initialTunnel ? { id: initialTunnel.id, expectedUpdatedAt: editVersion.current, ...input } : input
+      )
       onClose()
     } catch (cause) {
       setErrorMessage(cause instanceof Error ? cause.message : String(cause))
@@ -259,7 +270,8 @@ export function TunnelEditDialog({
                   <div className="ssh-grid ssh-grid-general">
                     <label className="span-2">
                       {t.tunnelProfileName}:
-                      <input
+                      <Input
+                        sizeVariant="embedded"
                         required
                         type="text"
                         value={name}
@@ -282,10 +294,10 @@ export function TunnelEditDialog({
                       />
                     </label>
                   </div>
-                  <div className="tunnel-profile-note">
+                  <InlineNotice tone="info" className="tunnel-profile-note">
                     <AppIcon name="info" size={15} />
                     <span>{tunnelType === 'ssh' ? t.sshTunnelProfileHint : t.httpTunnelProfileHint}</span>
-                  </div>
+                  </InlineNotice>
                 </fieldset>
 
                 {tunnelType === 'ssh' && connectionProfilesError ? (
@@ -316,10 +328,10 @@ export function TunnelEditDialog({
                         {t.tunnelStartWithApp}
                       </label>
                     </div>
-                    <div className="tunnel-profile-note">
+                    <InlineNotice tone="info" className="tunnel-profile-note">
                       <AppIcon name="info" size={15} />
                       <span>{t.tunnelStandaloneHint}</span>
-                    </div>
+                    </InlineNotice>
                   </fieldset>
                 ) : null}
 
@@ -352,7 +364,8 @@ export function TunnelEditDialog({
                     <div className="ssh-grid">
                       <label className="span-2">
                         {t.httpTunnelScriptUrl}:
-                        <input
+                        <Input
+                          sizeVariant="embedded"
                           required
                           type="url"
                           value={scriptUrl}
@@ -365,7 +378,8 @@ export function TunnelEditDialog({
                       </label>
                       <label>
                         {t.httpTunnelTimeout}:
-                        <input
+                        <Input
+                          sizeVariant="embedded"
                           required
                           min={1}
                           max={300}
@@ -374,14 +388,15 @@ export function TunnelEditDialog({
                           onChange={(event) => setTimeoutSeconds(event.target.value)}
                         />
                       </label>
-                      <div className="tunnel-profile-note tunnel-profile-note--field">
+                      <InlineNotice tone="info" className="tunnel-profile-note tunnel-profile-note--field">
                         <AppIcon name="info" size={15} />
                         <span>{t.httpTunnelTargetHint}</span>
-                      </div>
+                      </InlineNotice>
                       <label className="span-2">
                         {t.httpTunnelToken}:
                         <div className="proxy-password-field">
-                          <input
+                          <Input
+                            sizeVariant="embedded"
                             type={showToken ? 'text' : 'password'}
                             value={token}
                             placeholder={isEdit ? t.httpTunnelTokenPlaceholder : t.httpTunnelTokenPlaceholder}
@@ -390,20 +405,20 @@ export function TunnelEditDialog({
                               setClearToken(false)
                             }}
                           />
-                          <button
+                          <PasswordToggle
+                            visible={showToken}
                             aria-label={showToken ? '隐藏令牌' : '显示令牌'}
                             className="proxy-pwd-toggle-btn"
                             tabIndex={-1}
-                            type="button"
+
                             onClick={() => setShowToken((visible) => !visible)}
-                          >
-                            <AppIcon name={showToken ? 'eye-off' : 'eye'} size={15} />
-                          </button>
+                          />
                         </div>
                       </label>
                       {isEdit && initialTunnel?.hasToken ? (
                         <label className="tunnel-profile-clear-token">
-                          <input
+                          <Input
+                            sizeVariant="embedded"
                             type="checkbox"
                             checked={clearToken}
                             onChange={(event) => setClearToken(event.target.checked)}

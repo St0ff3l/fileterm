@@ -185,3 +185,37 @@ fn mac_region_previews_standalone_tunnels() {
         capture_routes(app, view, dir);
     }));
 }
+
+#[test]
+#[ignore = "renders the tunnel configuration notices with Metal"]
+fn mac_region_previews_tunnel_form() {
+    render_regions(Some(|app, view, dir| {
+        let main = app.update(|cx| view.read(cx).main_window);
+        app.update_window(main, |_, w, cx| {
+            view.update(cx, |ws, cx| {
+                ws.navigate(crate::Page::Proxies, cx);
+                ws.add_library_item(true, w, cx);
+            })
+        })
+        .unwrap();
+        app.run_until_parked();
+        let child = app.update(|cx| {
+            view.read(cx)
+                .forms
+                .iter()
+                .find(|f| f.kind == "tunnel-form")
+                .and_then(|f| f.handle)
+                .unwrap()
+        });
+        app.simulate_window_scale_factor_change(child, 1.25);
+        app.update_window(child, |_, w, _| w.resize(crate::editor_window::EDITOR_SIZE))
+            .unwrap();
+        app.advance_clock(Duration::from_millis(300));
+        app.update_window(child, |_, w, cx| {
+            park_mouse(w, cx);
+            w.render_frame(cx);
+            capture(dir, "tunnel-profile", w, cx);
+        })
+        .unwrap();
+    }));
+}

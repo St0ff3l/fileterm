@@ -247,15 +247,11 @@ pub(super) use crate::ui::select::select;
 pub(super) fn pref<'a>(prefs: &'a Value, path: &str) -> &'a Value {
     path.split('.').fold(prefs, |v, key| &v[key])
 }
-pub(super) fn patch(prefs: &Value, path: &str, value: Value) -> Value {
+pub(super) fn patch(path: &str, value: Value) -> Value {
     let Some((root, key)) = path.split_once('.') else {
         return json!({(path):value});
     };
-    let mut object = if root == "terminalInteraction" {
-        prefs[root].clone()
-    } else {
-        json!({})
-    };
+    let mut object = json!({});
     object[key] = value;
     json!({(root):object})
 }
@@ -285,11 +281,16 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> Div {
         let generation = self.settings.generation;
+        let initial = self
+            .settings
+            .field_conflicts
+            .get(key)
+            .cloned()
+            .unwrap_or_else(|| initial.to_owned());
+        let restore_focus = self.settings.field_focus == Some(key);
         let input = self.settings.fields.entry(key).or_insert_with(|| {
             let input = cx.new(|cx| {
-                let mut input = InputState::new(w, cx)
-                    .default_value(initial.to_owned())
-                    .masked(masked);
+                let mut input = InputState::new(w, cx).default_value(initial).masked(masked);
                 if key == "theme-name" {
                     input = input.validate(|s, _| s.encode_utf16().count() <= 128);
                 }
@@ -305,12 +306,25 @@ impl Workspace {
                     return;
                 }
                 if matches!(event, InputEvent::Change) {
-                    ws.settings.feedback = None;
+                    if ws
+                        .settings
+                        .field_conflicts
+                        .get(key)
+                        .is_some_and(|original| field.read(cx).value().as_ref() != original)
+                    {
+                        ws.settings.field_conflicts.remove(key);
+                    }
+                    if !ws.settings.field_conflicts.contains_key(key) {
+                        ws.settings.feedback = None;
+                    }
                     cx.notify();
                 }
                 if matches!(event, InputEvent::Blur | InputEvent::PressEnter { .. })
                     && !field.read(cx).is_composing()
                 {
+                    if matches!(event, InputEvent::PressEnter { .. }) {
+                        ws.settings.field_conflicts.remove(key);
+                    }
                     match key {
                         "history-limit" if matches!(event, InputEvent::PressEnter { .. }) => {
                             ws.history_enter(w, cx)
@@ -324,6 +338,10 @@ impl Workspace {
             .detach();
             input
         });
+        if restore_focus {
+            self.settings.field_focus = None;
+            input.update(cx, |field, cx| field.focus(w, cx));
+        }
         let budget = key.starts_with("budget-");
         let height = unit(if budget {
             30.
@@ -374,7 +392,7 @@ impl Workspace {
                     {
                         return;
                     }
-                    ws.set_preference(patch(&ws.store.preferences, path, json!(enabled)), w, cx);
+                    ws.set_preference(patch(path, json!(enabled)), w, cx);
                 })),
             )
             .when(grouped, |d| {
@@ -434,7 +452,7 @@ impl Workspace {
                 {
                     return;
                 }
-                ws.set_preference(patch(&ws.store.preferences, path, v), w, cx);
+                ws.set_preference(patch(path, v), w, cx);
             },
         ))
     }

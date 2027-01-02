@@ -120,6 +120,7 @@ export type DesktopOnlyApiKeys =
   | 'openExternalUrl'
   | 'openLogsDirectory'
   | 'saveSessionLog'
+  | 'lockSessionWindows'
   | 'minimizeCurrentWindow'
   | 'showCurrentWindow'
   | 'isCurrentWindowMaximized'

@@ -92,6 +92,7 @@
   "proxies": [
     {
       "id": "p",
+      "updatedAt": 42,
       "type": "socks5",
       "name": "开发代理",
       "host": "192.0.2.1",
@@ -102,6 +103,7 @@
     },
     {
       "id": "q",
+      "updatedAt": 42,
       "type": "http",
       "name": "备用出口",
       "host": "192.0.2.2",
@@ -113,6 +115,7 @@
   "tunnels": [
     {
       "id": "t",
+      "updatedAt": 42,
       "type": "ssh",
       "name": "数据库转发",
       "standalone": {
@@ -125,6 +128,7 @@
     },
     {
       "id": "u",
+      "updatedAt": 42,
       "type": "http",
       "name": "测试隧道",
       "scriptUrl": "https://example.test/relay",

@@ -113,7 +113,18 @@ pub fn app_set_ui_preferences(
         preferences.terminal_line_height = line_height;
     }
     if let Some(interaction) = input.terminal_interaction {
-        preferences.terminal_interaction = interaction;
+        if let Some(value) = interaction.scrollback_lines {
+            preferences.terminal_interaction.scrollback_lines = value;
+        }
+        if let Some(value) = interaction.unlimited_scrollback {
+            preferences.terminal_interaction.unlimited_scrollback = value;
+        }
+        if let Some(value) = interaction.copy_on_select {
+            preferences.terminal_interaction.copy_on_select = value;
+        }
+        if let Some(value) = interaction.right_click_paste {
+            preferences.terminal_interaction.right_click_paste = value;
+        }
     }
     if let Some(terminal_renderer) = input.terminal_renderer {
         preferences.terminal_renderer = terminal_renderer;

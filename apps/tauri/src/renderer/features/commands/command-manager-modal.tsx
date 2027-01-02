@@ -1,3 +1,4 @@
+import { Input } from '../../components/common/input/input'
 import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import {
   ManagerSortHeader,
@@ -499,7 +500,8 @@ export function CommandManagerModal({
               </span>
             )}
             {isFolder && editingFolder?.id === node.id ? (
-              <input
+              <Input
+                sizeVariant="embedded"
                 autoFocus
                 className="manager-inline-input"
                 disabled={renamingFolderId === node.id}
@@ -618,7 +620,8 @@ export function CommandManagerModal({
         </span>
         <label className="connection-manager-search">
           <AppIcon name="search" size={14} />
-          <input
+          <Input
+            sizeVariant="embedded"
             aria-label={t.filterCommands}
             placeholder={t.filterCommands}
             type="search"

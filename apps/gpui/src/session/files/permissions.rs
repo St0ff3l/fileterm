@@ -448,15 +448,46 @@ impl Render for Permissions {
             )
             .child(matrix);
         if self.source.supports_recursive {
+            let title = tr(zh, "递归应用权限", "Apply Permissions Recursively");
+            let hint = if self.recursive {
+                tr(
+                    zh,
+                    "应用到此目录下的所有子文件和文件夹",
+                    "Apply to all files and folders inside this directory",
+                )
+            } else {
+                tr(zh, "仅修改当前项目的权限", "Only update the current item")
+            };
+            let change = cx.listener(|form, value: &bool, _, cx| {
+                form.recursive = *value;
+                cx.notify();
+            });
             let options = card().child(
-                crate::ui::selection::SelectionControl::new("permission-recursive")
-                    .label(tr(zh, "递归设置子目录", "Recurse into subdirectories"))
-                    .checked(self.recursive)
-                    .disabled(busy)
-                    .on_change(cx.listener(|form, value: &bool, _, cx| {
-                        form.recursive = *value;
-                        cx.notify();
-                    })),
+                row()
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .flex()
+                            .flex_col()
+                            .child(title)
+                            .child(
+                                div()
+                                    .text_color(p.muted)
+                                    .text_size(crate::ui::text(12.))
+                                    .child(hint),
+                            ),
+                    )
+                    .child(
+                        crate::ui::toggle::Toggle {
+                            id: "permission-recursive".into(),
+                            label: title.into(),
+                            checked: self.recursive,
+                            disabled: busy,
+                            p,
+                        }
+                        .on_change(move |value, w, cx| change(&value, w, cx)),
+                    ),
             );
             let labels = [
                 tr(zh, "应用到文件和目录", "Files and directories"),
@@ -487,7 +518,7 @@ impl Render for Permissions {
                         }
                     })
                 }));
-            body = body.child(options.child(targets));
+            body = body.child(options.when(self.recursive, |card| card.child(targets)));
         }
         body = body.child(
             crate::ui::confirm::group(p, tr(zh, "高级配置", "Advanced"))
@@ -604,6 +635,7 @@ mod tests {
             let icon = w.find("permission-file-icon").bounds();
             assert_eq!(icon.size.width, super::unit(42.));
             assert_eq!(icon.size.height, super::unit(42.));
+            assert!(w.try_find(("permission-target", 1usize)).is_none());
             w.click("permission-recursive", cx);
             w.render_frame(cx);
             w.click(("permission-target", 1usize), cx);

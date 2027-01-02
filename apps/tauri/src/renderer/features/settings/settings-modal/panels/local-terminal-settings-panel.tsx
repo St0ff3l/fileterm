@@ -1,3 +1,4 @@
+import { Input } from '../../../../components/common/input/input'
 import { AlignedLabel } from '../../../../components/common/icon-label/icon-label'
 import { useState, type Dispatch, type SetStateAction } from 'react'
 import type {
@@ -151,7 +152,8 @@ export function LocalTerminalSettingsPanel({ showCommands = false }: { showComma
               <div className="local-terminal-shell-control-row">
                 <label className="local-terminal-shell-input-label">
                   <span>{t.localTerminalShellExecutable}</span>
-                  <input
+                  <Input
+                    sizeVariant="embedded"
                     aria-label={`${t[currentLocalTerminalShellConfig.labelKey]} · ${t.localTerminalShellExecutable}`}
                     disabled={!desktopApi}
                     onChange={(event) =>

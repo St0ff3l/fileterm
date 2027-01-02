@@ -51,6 +51,7 @@ export function VersionControlWorkspace({
 }: Props) {
   const api = window.fileterm
   const [path, setPath] = useState(initialPath)
+  const pathRevision = useRef(0)
   const [repo, setRepo] = useState<VersionControlResult<'locate'>>()
   const { busy, showBusy, error, notice, run, setNotice, setError } = useVersionControlTask()
   const remote = remoteTabId !== undefined || expectedSessionRevision !== undefined
@@ -95,17 +96,18 @@ export function VersionControlWorkspace({
     async (directory: string, options?: { silentIfNotRepo?: boolean }) => {
       if (!api || !directory || !connected) return
       const revision = sourceRef.current.revision
+      const pathRequest = ++pathRevision.current
       setPath(directory)
       try {
         const found = await api.versionControl(target(directory), 'detect', { action: 'locate' })
-        if (sourceRef.current.revision !== revision) return
+        if (sourceRef.current.revision !== revision || pathRevision.current !== pathRequest) return
         setRepo(found)
         setPath(found.workingCopy)
         if (!remote) {
           recordRecentLocalRepo(found.workingCopy, found.kind)
         }
       } catch (cause) {
-        if (sourceRef.current.revision !== revision) return
+        if (sourceRef.current.revision !== revision || pathRevision.current !== pathRequest) return
         if (
           options?.silentIfNotRepo &&
           !remote &&
@@ -129,8 +131,12 @@ export function VersionControlWorkspace({
   const choose = () =>
     run(async () => {
       const revision = sourceRef.current.revision
+      const pathRequest = pathRevision.current
       const isCurrent = () =>
-        visibilityRef.current.mounted && visibilityRef.current.active && sourceRef.current.revision === revision
+        visibilityRef.current.mounted &&
+        visibilityRef.current.active &&
+        sourceRef.current.revision === revision &&
+        pathRevision.current === pathRequest
       try {
         const folder = await api?.selectLocalDirectory(path || undefined)
         if (folder && isCurrent()) await open(folder)
@@ -165,7 +171,10 @@ export function VersionControlWorkspace({
             label={repo?.kind === 'git' ? 'Git' : repo ? 'SVN' : 'Git / SVN'}
             disabled={!connected}
             value={path}
-            onChange={setPath}
+            onChange={(value) => {
+              pathRevision.current += 1
+              setPath(value)
+            }}
             onSubmit={(event) => {
               event.preventDefault()
               void run(() => open(path))
@@ -177,6 +186,7 @@ export function VersionControlWorkspace({
                     type="button"
                     className="vc-path-action"
                     onClick={() => {
+                      pathRevision.current += 1
                       setPath(repo.workingCopy)
                       setError('')
                     }}

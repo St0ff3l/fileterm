@@ -17,3 +17,11 @@
 ## 第 61 批条件分支
 
 [GPUI 回归测试](../../../apps/gpui/src/editor/picker/tests.rs)覆盖以下路径。connection-modal.tsx 的 refreshSerialPorts 和 onSerialPortsChanged 对应 list_endpoints 和 serial_ports_changed。测试注入设备事件，验证迟到扫描不会覆盖新列表，拔出不改写草稿，键盘选择和手写路径更新身份提示。未接实体串口。
+
+## 第 61 批测试依据 · 2.10
+
+[GPUI 回归](../../../apps/gpui/src/editor/picker/tests.rs) 中的 `serial_event_supersedes_pending_scan_without_rebinding_an_existing_draft` 于第 60 批全套测试通过。扫描中阻止重入和选择，热插拔事件优先于迟到的扫描结果。未接真实串口。
+
+## 第 124 批补查
+
+Tauri / Web 的旧扫描曾覆盖更新的设备事件，切换协议后旧扫描也会阻塞新扫描。修复和浏览器夹具的证据见[扫描交错记录](serial-port-scan-races.md)；三端真实设备待验。

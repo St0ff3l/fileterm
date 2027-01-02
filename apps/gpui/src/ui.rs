@@ -111,6 +111,24 @@ fn field_font_size(p: Palette, w: &Window) -> f32 {
     button::Size::Regular.font_size(p.zh, control_dpr(w.scale_factor()))
 }
 
+// The parent owns the border, focus ring and padding of composite fields.
+pub(crate) fn embedded_input(
+    state: &Entity<component::input::InputState>,
+) -> component::input::Input {
+    component::input::Input::new(state)
+        .appearance(false)
+        .bordered(false)
+        .focus_bordered(false)
+}
+
+pub(crate) fn embedded_textarea(
+    state: &Entity<component::input::TextareaState>,
+) -> component::input::Textarea {
+    component::input::Textarea::new(state)
+        .appearance(false)
+        .bordered(false)
+}
+
 pub(crate) fn form_input(
     state: &Entity<component::input::InputState>,
     p: Palette,

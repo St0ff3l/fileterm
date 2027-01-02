@@ -466,6 +466,8 @@ export function AppModalPortals({ model }: { model: AppViewModel }) {
       {isMainWorkspaceWindow && sessionSecurity.isLocked ? (
         sessionSecurity.status === 'error' ? (
           <SessionLockScreen mode="error" onRetry={sessionSecurity.retry} />
+        ) : sessionSecurity.status === 'loading' ? (
+          <SessionLockScreen mode="loading" />
         ) : (
           <SessionLockScreen mode="locked" onUnlock={sessionSecurity.unlock} />
         )

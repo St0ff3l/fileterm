@@ -1,3 +1,4 @@
+import { Input } from '../../components/common/input/input'
 import { InlineNotice } from '../../components/common/inline-notice/inline-notice'
 import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import { useEffect, useRef, useState } from 'react'
@@ -103,7 +104,8 @@ export function SshCredentialsModal({
                     <div className="ssh-form-field__header">
                       <label htmlFor="ssh-login-username">{t.sshAuthPromptUsername}:</label>
                     </div>
-                    <input
+                    <Input
+                      sizeVariant="embedded"
                       autoComplete="username"
                       autoFocus
                       id="ssh-login-username"

@@ -23,3 +23,7 @@ Tauri 基准为 `321d4f8f`。从新建连接的「其他协议 → 串口」或�
 ## 第 61 批条件分支
 
 [GPUI 回归测试](../../../apps/gpui/src/editor/terminal/rs485/tests.rs)覆盖以下路径。connection-ssh-general-section.tsx 按平台限制校验位和半双工选项。GPUI 测试切换数据位、停止位、流控和半双工，检查不支持的校验位仍可见、隐藏后保留 RTS 和延时。平台条件只执行本机分支。
+
+## 第 61 批测试依据 · 2.11
+
+[GPUI 回归](../../../apps/gpui/src/editor/draft/tests.rs) 中的 `serial_platform_capabilities_and_error_priority_match_the_form` 于第 60 批全套测试通过。按平台、5–8 数据位及三种流控组合检查扩展校验与半双工可用性。仅模拟平台条件。

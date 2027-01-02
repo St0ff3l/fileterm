@@ -1993,20 +1993,53 @@ mod ui_preferences_tests {
     fn terminal_interaction_survives_unrelated_preference_updates() {
         let root = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
         let app = crate::runtime::AppHandle::from_web(crate::runtime::StandaloneRuntime::new(
-            root.clone(), root.clone(), root.clone(),
+            root.clone(),
+            root.clone(),
+            root.clone(),
         ));
         let settings = serde_json::json!({
             "scrollbackLines": 20000, "unlimitedScrollback": true,
             "copyOnSelect": true, "rightClickPaste": true
         });
-        for patch in [serde_json::json!({"terminalInteraction": settings}), serde_json::json!({"terminalZoomLocked": true})] {
-            super::app_set_ui_preferences(app.clone(), serde_json::from_value(patch).unwrap()).unwrap();
+        for patch in [
+            serde_json::json!({"terminalInteraction": settings}),
+            serde_json::json!({"terminalZoomLocked": true}),
+        ] {
+            super::app_set_ui_preferences(app.clone(), serde_json::from_value(patch).unwrap())
+                .unwrap();
+        }
+        let saved =
+            serde_json::to_value(super::app_get_ui_preferences(app.clone()).unwrap()).unwrap();
+        assert_eq!(saved["terminalInteraction"], settings);
+        let start = std::sync::Arc::new(std::sync::Barrier::new(2));
+        let writes = [
+            serde_json::json!({"terminalInteraction": {"copyOnSelect": false}}),
+            serde_json::json!({"terminalInteraction": {"scrollbackLines": 1234}}),
+        ].into_iter().map(|patch| {
+            let app = app.clone();
+            let start = start.clone();
+            std::thread::spawn(move || {
+                start.wait();
+                super::app_set_ui_preferences(app, serde_json::from_value(patch).unwrap()).unwrap();
+            })
+        }).collect::<Vec<_>>();
+        for write in writes {
+            write.join().unwrap();
         }
         let saved = serde_json::to_value(super::app_get_ui_preferences(app).unwrap()).unwrap();
-        assert_eq!(saved["terminalInteraction"], settings);
-        assert!(serde_json::from_value::<UiPreferencesInput>(serde_json::json!({
-            "terminalInteraction": {"scrollbackLines": -1}
-        })).is_err());
+        assert_eq!(
+            saved["terminalInteraction"],
+            serde_json::json!({
+                "scrollbackLines": 1234, "unlimitedScrollback": true,
+                "copyOnSelect": false, "rightClickPaste": true
+            })
+        );
+        assert!(
+            serde_json::from_value::<UiPreferencesInput>(serde_json::json!({
+                "terminalInteraction": {"scrollbackLines": -1}
+            }))
+            .is_err()
+        );
         std::fs::remove_dir_all(root).unwrap();
     }
 

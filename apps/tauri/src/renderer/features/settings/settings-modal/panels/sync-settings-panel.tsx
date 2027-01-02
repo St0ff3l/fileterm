@@ -1,3 +1,4 @@
+import { Input } from '../../../../components/common/input/input'
 import { AlignedLabel } from '../../../../components/common/icon-label/icon-label'
 import { SubtabBar } from '../../../../components/common/subtab-bar/subtab-bar'
 import { FeedbackBubble } from '../../../../components/common/feedback-bubble/feedback-bubble'
@@ -127,7 +128,8 @@ export function SyncSettingsPanel() {
             <div className="webdav-sync-form">
               <label>
                 <span>{t.webdavUrl}</span>
-                <input
+                <Input
+                  sizeVariant="embedded"
                   value={syncConfig.url}
                   placeholder="https://dav.example.com/remote.php/dav/files/me"
                   onChange={(event) => setSyncConfig({ ...syncConfig, url: event.target.value })}
@@ -135,7 +137,8 @@ export function SyncSettingsPanel() {
               </label>
               <label>
                 <span>{t.webdavRemoteFile}</span>
-                <input
+                <Input
+                  sizeVariant="embedded"
                   value={syncConfig.remotePath}
                   placeholder="fileterm-connections.json"
                   onChange={(event) => setSyncConfig({ ...syncConfig, remotePath: event.target.value })}
@@ -143,14 +146,16 @@ export function SyncSettingsPanel() {
               </label>
               <label>
                 <span>{t.webdavUsername}</span>
-                <input
+                <Input
+                  sizeVariant="embedded"
                   value={syncConfig.username ?? ''}
                   onChange={(event) => setSyncConfig({ ...syncConfig, username: event.target.value })}
                 />
               </label>
               <label>
                 <span>{t.webdavPassword}</span>
-                <input
+                <Input
+                  sizeVariant="embedded"
                   type="password"
                   autoComplete="new-password"
                   value={syncPassword}
@@ -394,7 +399,8 @@ export function SyncSettingsPanel() {
               </label>
               <label>
                 <span>{t.s3Endpoint}</span>
-                <input
+                <Input
+                  sizeVariant="embedded"
                   readOnly={s3Config.provider === 'bitiful-s4'}
                   value={s3Config.endpoint}
                   placeholder={
@@ -407,7 +413,8 @@ export function SyncSettingsPanel() {
               </label>
               <label>
                 <span>{t.s3Region}</span>
-                <input
+                <Input
+                  sizeVariant="embedded"
                   disabled={s3Config.provider === 'cloudflare-r2' || s3Config.provider === 'bitiful-s4'}
                   value={s3Config.region}
                   placeholder="auto"
@@ -416,14 +423,16 @@ export function SyncSettingsPanel() {
               </label>
               <label>
                 <span>{t.s3Bucket}</span>
-                <input
+                <Input
+                  sizeVariant="embedded"
                   value={s3Config.bucket}
                   onChange={(event) => setS3Config({ ...s3Config, bucket: event.target.value })}
                 />
               </label>
               <label>
                 <span>{t.s3ObjectKey}</span>
-                <input
+                <Input
+                  sizeVariant="embedded"
                   value={s3Config.remotePath}
                   placeholder="fileterm/connections.json"
                   onChange={(event) => setS3Config({ ...s3Config, remotePath: event.target.value })}
@@ -431,7 +440,8 @@ export function SyncSettingsPanel() {
               </label>
               <label>
                 <span>{t.s3AccessKeyId}</span>
-                <input
+                <Input
+                  sizeVariant="embedded"
                   autoComplete="off"
                   value={s3Config.accessKeyId ?? ''}
                   onChange={(event) => setS3Config({ ...s3Config, accessKeyId: event.target.value })}
@@ -439,7 +449,8 @@ export function SyncSettingsPanel() {
               </label>
               <label>
                 <span>{t.s3SecretAccessKey}</span>
-                <input
+                <Input
+                  sizeVariant="embedded"
                   type="password"
                   autoComplete="new-password"
                   value={s3SecretAccessKey}

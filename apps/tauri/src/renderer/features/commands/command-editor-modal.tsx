@@ -1,3 +1,4 @@
+import { Input } from '../../components/common/input/input'
 import { InlineNotice } from '../../components/common/inline-notice/inline-notice'
 import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import './command-editor-modal.css'
@@ -173,7 +174,8 @@ export function CommandEditorModal({
           <div className="command-editor-row">
             <label className="command-editor-field">
               <span className="command-editor-field__label">{t.name}</span>
-              <input
+              <Input
+                sizeVariant="embedded"
                 type="text"
                 value={form.name}
                 className={showValidation && !form.name?.trim() ? 'is-invalid' : ''}
@@ -198,7 +200,8 @@ export function CommandEditorModal({
           </div>
           <label className="command-editor-field">
             <span className="command-editor-field__label">{t.note}</span>
-            <input
+            <Input
+              sizeVariant="embedded"
               type="text"
               value={form.description ?? ''}
               onChange={(event) => {

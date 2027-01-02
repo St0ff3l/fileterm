@@ -1,3 +1,4 @@
+import { Input } from '../../components/common/input/input'
 import './ssh-config-host-field.css'
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -119,7 +120,8 @@ export function SshConfigHostField({ form, setForm }: { form: CreateProfileInput
       <div className="span-2 ssh-config-host-field">
         <label htmlFor={inputId}>{t.sshConfigAlias}:</label>
         <span className="ssh-config-host-field__controls">
-          <input
+          <Input
+            sizeVariant="embedded"
             id={inputId}
             ref={inputRef}
             role={nativeHostPicker ? undefined : 'combobox'}

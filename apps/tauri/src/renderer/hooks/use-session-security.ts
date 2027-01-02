@@ -17,24 +17,48 @@ function sameSecuritySettings(left: SecuritySettings | null, right: SecuritySett
 export function useSessionSecurity(desktopApi: FileTermDesktopApi | undefined, enabled: boolean) {
   const [settings, setSettings] = useState<SecuritySettings | null>(null)
   const [status, setStatus] = useState<SessionSecurityStatus>(() => (desktopApi && enabled ? 'loading' : 'disabled'))
-  const [isLocked, setIsLocked] = useState(false)
+  const [isLocked, setIsLocked] = useState(() => Boolean(desktopApi && enabled))
+  const [nativeLockError, setNativeLockError] = useState(false)
   const [reloadToken, setReloadToken] = useState(0)
   const settingsRef = useRef<SecuritySettings | null>(null)
   const hasLoadedOnceRef = useRef(false)
   const settingsRevisionRef = useRef(0)
   const idleTimerGenerationRef = useRef(0)
+  const lockRevisionRef = useRef(0)
+  const pendingNativeLockRef = useRef<Promise<boolean>>(Promise.resolve(true))
 
-  const lock = useCallback((force = false, reason: SessionLockReason = 'manual') => {
-    const current = settingsRef.current
-    if (!current?.hasLockPassword) return
-    const autoLockEnabled = reason === 'idle' ? current.idleLockMinutes > 0 : current.lockEnabled
-    if (!force && !autoLockEnabled) return
-    setIsLocked(true)
-    const activeElement = document.activeElement
-    if (activeElement instanceof HTMLElement) {
-      activeElement.blur()
-    }
-  }, [])
+  const lock = useCallback(
+    (force = false, reason: SessionLockReason = 'manual') => {
+      const current = settingsRef.current
+      if (!current?.hasLockPassword) return
+      const autoLockEnabled = reason === 'idle' ? current.idleLockMinutes > 0 : current.lockEnabled
+      if (!force && !autoLockEnabled) return
+      const revision = ++lockRevisionRef.current
+      setIsLocked(true)
+      if (desktopApi?.isDesktop) {
+        const pending = desktopApi.lockSessionWindows
+          ? Promise.resolve()
+              .then(() => desktopApi.lockSessionWindows!())
+              .then(
+                () => true,
+                () => false
+              )
+          : Promise.resolve(false)
+        pendingNativeLockRef.current = pending
+        void pending.then((success) => {
+          if (revision === lockRevisionRef.current) setNativeLockError(!success)
+        })
+      } else {
+        pendingNativeLockRef.current = Promise.resolve(true)
+        setNativeLockError(false)
+      }
+      const activeElement = document.activeElement
+      if (activeElement instanceof HTMLElement) {
+        activeElement.blur()
+      }
+    },
+    [desktopApi]
+  )
 
   useEffect(() => {
     let canceled = false
@@ -43,7 +67,10 @@ export function useSessionSecurity(desktopApi: FileTermDesktopApi | undefined, e
     settingsRevisionRef.current = 0
     idleTimerGenerationRef.current += 1
     setSettings(null)
-    setIsLocked(false)
+    lockRevisionRef.current += 1
+    pendingNativeLockRef.current = Promise.resolve(true)
+    setNativeLockError(false)
+    setIsLocked(Boolean(desktopApi && enabled))
 
     if (!desktopApi || !enabled) {
       setStatus('disabled')
@@ -62,40 +89,33 @@ export function useSessionSecurity(desktopApi: FileTermDesktopApi | undefined, e
       setSettings(next)
       if (!hasLoadedOnceRef.current) {
         hasLoadedOnceRef.current = true
-        if (next.lockEnabled && next.hasLockPassword) {
-          setIsLocked(true)
-        }
+        setIsLocked(next.lockEnabled && next.hasLockPassword)
       } else if (!next.hasLockPassword) {
+        lockRevisionRef.current += 1
+        setNativeLockError(false)
         setIsLocked(false)
       }
     }
-    const initialLoadRevision = settingsRevisionRef.current
-    const unsubscribe = desktopApi.onSecuritySettingsChanged((next) => {
-      if (!canceled) {
-        applySettings(next)
-      }
-    })
-
-    void desktopApi
-      .getSecuritySettings()
-      .then((next) => {
-        if (canceled) return
-        // A live settings event can win the race with this initial read. Do
-        // not let the older read restore a one-minute timer after “Never” was
-        // already applied.
-        if (settingsRevisionRef.current === initialLoadRevision) {
+    let readRevision = 0
+    const refresh = () => {
+      const revision = ++readRevision
+      void desktopApi
+        .getSecuritySettings()
+        .then((next) => {
+          if (canceled || revision !== readRevision) return
           applySettings(next)
-        }
-        setStatus('ready')
-      })
-      .catch(() => {
-        if (!canceled) {
-          setStatus(settingsRef.current ? 'ready' : 'error')
-        }
-      })
+          setStatus('ready')
+        })
+        .catch(() => {
+          if (!canceled && revision === readRevision) setStatus(settingsRef.current ? 'ready' : 'error')
+        })
+    }
+    const unsubscribe = desktopApi.onSecuritySettingsChanged(refresh)
+    refresh()
 
     return () => {
       canceled = true
+      lockRevisionRef.current += 1
       unsubscribe()
       idleTimerGenerationRef.current += 1
     }
@@ -146,8 +166,10 @@ export function useSessionSecurity(desktopApi: FileTermDesktopApi | undefined, e
         return false
       }
       try {
+        const revision = lockRevisionRef.current
+        if (!(await pendingNativeLockRef.current) || revision !== lockRevisionRef.current) return false
         const valid = await desktopApi.verifySecurityPassword(password)
-        if (!valid) {
+        if (!valid || revision !== lockRevisionRef.current) {
           return false
         }
         setIsLocked(false)
@@ -164,12 +186,32 @@ export function useSessionSecurity(desktopApi: FileTermDesktopApi | undefined, e
   }, [lock])
 
   const retry = useCallback(() => {
-    setReloadToken((token) => token + 1)
-  }, [])
+    if (!nativeLockError || !desktopApi) {
+      setReloadToken((token) => token + 1)
+      return
+    }
+    const revision = settingsRevisionRef.current
+    void desktopApi
+      .getSecuritySettings()
+      .then((next) => {
+        if (revision !== settingsRevisionRef.current) return
+        settingsRevisionRef.current += 1
+        settingsRef.current = next
+        setSettings(next)
+        if (!next.hasLockPassword) {
+          lockRevisionRef.current += 1
+          setNativeLockError(false)
+          setIsLocked(false)
+        } else {
+          lock(true)
+        }
+      })
+      .catch(() => {})
+  }, [desktopApi, lock, nativeLockError])
 
   return {
     settings,
-    status,
+    status: nativeLockError ? 'error' : status,
     isLocked,
     lock,
     lockNow,

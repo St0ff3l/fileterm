@@ -128,6 +128,10 @@ pub fn run() {
                 ),
             );
             app.manage(crate::services::WorkspaceState::default());
+            let (session_locked, provisional) = crate::commands::app_get_security_settings(runtime_app.clone())
+                .map(|settings| (settings.lock_enabled && settings.has_lock_password, false))
+                .unwrap_or((true, true));
+            app.manage(SessionLockRegistry::new(session_locked, provisional));
             app.manage(MainWindowGeometryPersistence::default());
             crate::services::serial_ports::start_watcher(&runtime_app);
             crate::services::mcp::start_runtime(&runtime_app)?;
@@ -392,7 +396,18 @@ pub fn run() {
             crate::services::tunnels::start_configured(&runtime_app);
             Ok(())
         })
-        .on_menu_event(|app, event| match event.id().as_ref() {
+        .on_menu_event(|app, event| {
+            let action = event.id().as_ref();
+            let locked = app
+                .state::<SessionLockRegistry>()
+                .data
+                .lock()
+                .map_or(true, |state| state.locked);
+            if locked && !menu_action_allowed_while_locked(action) {
+                show_main_window(app);
+                return;
+            }
+            match action {
             #[cfg(target_os = "macos")]
             "about" => {
                 if let Err(error) = crate::macos_icon::show_about_panel(app) {
@@ -600,6 +615,7 @@ pub fn run() {
             "show-main" => show_main_window(app),
             "quit" => request_main_window_close(app, true),
             _ => {}
+            }
         })
         .invoke_handler(tauri::generate_handler![
             crate::commands::tauri_ipc::app_get_platform,

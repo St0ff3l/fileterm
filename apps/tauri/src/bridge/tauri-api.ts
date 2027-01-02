@@ -401,6 +401,7 @@ export async function createTauriApi(): Promise<FileTermDesktopApi> {
       openLogsDirectory: () => invoke<void>('app_open_logs_directory'),
       saveSessionLog: (tabId: string) => invoke<string | null>('app_save_session_log', { tabId }),
       minimizeCurrentWindow: () => invoke<void>('app_window_action', { action: 'minimize' }),
+      lockSessionWindows: () => invoke<void>('app_window_action', { action: 'lock-session' }),
       showCurrentWindow,
       isCurrentWindowMaximized: () => invoke<boolean>('app_is_window_maximized'),
       toggleMaximizeCurrentWindow: () => invoke<void>('app_window_action', { action: 'toggle-maximize' }),

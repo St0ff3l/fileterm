@@ -5,7 +5,6 @@ use gpui_kit::{
     component::{
         Disableable, Sizable,
         button::{Button, ButtonVariants},
-        input::Textarea,
     },
     prelude::*,
     *,
@@ -353,11 +352,9 @@ impl Chat {
                         }
                     }))
                     .child(
-                        Textarea::new(&self.draft)
+                        crate::ui::embedded_textarea(&self.draft)
                             .accessibility_id("chat-draft")
                             .xsmall()
-                            .appearance(false)
-                            .bordered(false)
                             .p_0()
                             .h(unit(60.))
                             .text_size(crate::ui::text(12.))

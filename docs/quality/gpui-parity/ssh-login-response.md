@@ -30,6 +30,10 @@
 
 第 32 批按 Tauri 的 connectionFormOpenRef 过滤规则修正迟到请求。测试窗口关闭且无内嵌表单时，跳过迟到的测试挑战和找不到归属的结束事件。双窗口回归确认原主会话仍能继续。关闭后迅速打开另一份表单时的事件归属仍待验证。
 
+## 第 61 批测试依据 · 2.08
+
+[GPUI 回归](../../../apps/gpui/src/interaction/queue.rs) 中的 `rotate_only_after_active_resolution_and_restore_the_original_focus` 于第 60 批全套测试通过。按请求顺序轮换并恢复原焦点，未连接真实跳板。
+
 ## 第 112 批连接测试的表单归属
 
 连接测试发起前由当前表单生成一次性 ID，通过 [renderer bridge](../../../apps/tauri/src/bridge/shared-api.ts)、[Tauri IPC](../../../apps/tauri/src-tauri/src/commands/tauri_ipc/profiles_and_local.rs)、[Web RPC](../../../apps/tauri/src-tauri/src/web/rpc/profiles.rs) 或 [GPUI 编辑器](../../../apps/gpui/src/editor.rs)交给[共享服务](../../../crates/fileterm-runtime/src/commands/profile_commands.rs)，并用于挑战事件中的临时 tab ID。原调用不提供 ID 时仍由服务生成，新增输入在服务入口校验。测试事件只交给持有该 ID 的活动表单；完成、关闭或过期后清理对应请求，不影响其他会话和并发测试。

@@ -110,7 +110,8 @@ impl Workspace {
         let active = dock.scope;
         let owner = cx.weak_entity();
         let title = names.iter().find(|(v, _)| *v == active).unwrap().1.clone();
-        let picker = Button::new("dock-scope")
+        let picker = p
+            .action_button("dock-scope")
             .custom(
                 ButtonCustomVariant::new(cx)
                     .foreground(p.text)

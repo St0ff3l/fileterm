@@ -40,6 +40,9 @@ fn provider_defaults_and_explicit_plaintext_options_only() {
     let overwrite = feedback(Operation::ReplaceLocal, &summary, false);
     assert!(overwrite.contains("replaced 7") && overwrite.contains("updated 3"));
     assert!(feedback(Operation::MergeLocal, &summary, true).contains("更新 2"));
+    for op in [Operation::MergeCloud, Operation::MergeLocal] {
+        assert!(feedback(op, &json!({"targetChanged": true}), false).contains("previous target"));
+    }
     let state = SyncState::default();
     assert_eq!(state.mode(false), Operation::ReplaceCloud);
     assert_eq!(state.mode(true), Operation::MergeLocal);
@@ -117,6 +120,11 @@ fn drafts_read_back_independently_and_backup_requires_a_current_confirmation(
             assert_eq!(ws.settings.pending["sync"],test);
             ws.sync_reply(test,false,Operation::Test,Err("401: draft-only".into()),w,cx);
             assert!(!ws.settings.feedback.as_ref().unwrap().contains("draft-only"));
+            ws.start_sync(Operation::Save,w,cx);
+            let save=ws.settings.pending["sync"];
+            ws.sync_reply(save,false,Operation::Save,Err("BACKUP_CONFIG_CONFLICT".into()),w,cx);
+            assert_eq!(ws.sync_input(cx)["password"],"draft-only");
+            assert_eq!(ws.settings.feedback.as_deref(),Some(super::model::failure("BACKUP_CONFIG_CONFLICT",ws.zh)));
             ws.start_sync(Operation::Save,w,cx);
             let save=ws.settings.pending["sync"];
             let echo=ws.sync_input(cx);

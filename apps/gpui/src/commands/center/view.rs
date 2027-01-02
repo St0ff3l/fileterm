@@ -540,18 +540,13 @@ impl Center {
                         )
                         .child(
                             div().flex_1().min_w_0().child(
-                                gpui_kit::Styled::h(
-                                    gpui_kit::component::input::Input::new(input),
-                                    unit(18.),
-                                )
-                                .appearance(false)
-                                .bordered(false)
-                                .py_0()
-                                .px(unit(5.))
-                                .text_size(text(9.))
-                                .line_height(text(9.))
-                                .aria_label(format!("{label} {n}"))
-                                .readonly(busy),
+                                gpui_kit::Styled::h(crate::ui::embedded_input(input), unit(18.))
+                                    .py_0()
+                                    .px(unit(5.))
+                                    .text_size(text(9.))
+                                    .line_height(text(9.))
+                                    .aria_label(format!("{label} {n}"))
+                                    .readonly(busy),
                             ),
                         )
                         .when(!value.is_empty(), |d| {

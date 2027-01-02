@@ -21,3 +21,7 @@
 
 - Tauri [SSH 登录挑战](../../../apps/tauri/src/renderer/features/connections/ssh-credentials-modal.tsx)也复用 ConnectionSecretField，密码专用模式自动聚焦并禁用清除。GPUI [interaction.rs](../../../apps/gpui/src/interaction.rs) 已复用显隐控件，详见[登录密码](ssh-login-password.md)。
 - GPUI 原生输入框对禁用占位文字额外降亮度，清除后的提示比 Tauri 暗。字体栅格化、窄窗省略号、不同语言与缩放造成的换行、焦点朗读以及 Windows、Linux 实机效果尚未逐项验证。
+
+## 第 61 批测试依据 · 2.04
+
+[GPUI 回归](../../../apps/gpui/src/editor/fields/secret/tests.rs) 中的 `rdp_saved_password_clear_and_undo_keep_input_and_clipboard_independent` 于第 60 批全套测试通过。RDP 清除时禁用密码输入，撤销保留剪贴板开关和域名。

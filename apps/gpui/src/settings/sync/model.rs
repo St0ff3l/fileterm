@@ -264,9 +264,16 @@ pub(super) fn feedback(op: Operation, data: &Value, zh: bool) -> String {
                 " Legacy plaintext restored. Upload an encrypted backup.",
             ));
         }
+        if data["targetChanged"] == true {
+            text.push_str(tr(
+                zh,
+                " 操作期间备份目标已更改，本次操作使用的是原目标。",
+                " The backup target changed during the operation; it used the previous target.",
+            ));
+        }
         return text;
     }
-    match op {
+    let mut text: String = match op {
         Operation::Save => tr(zh, "配置已保存。", "Configuration saved."),
         Operation::Test => tr(zh, "连接成功。", "Connection succeeded."),
         Operation::MergeCloud => tr(
@@ -276,11 +283,25 @@ pub(super) fn feedback(op: Operation, data: &Value, zh: bool) -> String {
         ),
         _ => tr(zh, "已上传加密备份。", "Encrypted backup uploaded."),
     }
-    .into()
+    .into();
+    if data["targetChanged"] == true {
+        text.push_str(tr(
+            zh,
+            " 操作期间备份目标已更改，本次操作使用的是原目标。",
+            " The backup target changed during the operation; it used the previous target.",
+        ));
+    }
+    text
 }
 
 pub(super) fn failure(error: &str, zh: bool) -> &'static str {
-    if error.contains("备份主密码无效或备份包已损坏") {
+    if error.contains("BACKUP_CONFIG_CONFLICT") {
+        tr(
+            zh,
+            "配置已在其他窗口更改，请保留草稿并重新加载。",
+            "Settings changed in another window. Preserve your draft and reload.",
+        )
+    } else if error.contains("备份主密码无效或备份包已损坏") {
         tr(
             zh,
             "备份主密码无效或备份包已损坏。",

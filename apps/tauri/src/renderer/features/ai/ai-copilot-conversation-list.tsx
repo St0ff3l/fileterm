@@ -1,3 +1,4 @@
+import { Input } from '../../components/common/input/input'
 import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import { MaterialIcon } from '../../components/common/material-icon/material-icon'
 import type { AiConversation, AiConversationSummary } from '@fileterm/core'
@@ -46,7 +47,8 @@ export function AiCopilotConversationList({
       <label className="ai-copilot-conversation-search">
         <MaterialIcon name="search" aria-hidden="true" className="material-symbols-outlined" />
         <span className="ai-copilot-visually-hidden">{t.aiCopilotHistorySearch}</span>
-        <input
+        <Input
+          sizeVariant="embedded"
           aria-label={t.aiCopilotHistorySearch}
           disabled={isStreaming}
           placeholder={t.aiCopilotHistorySearchPlaceholder}

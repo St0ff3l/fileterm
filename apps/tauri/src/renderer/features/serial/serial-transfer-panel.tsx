@@ -1,3 +1,4 @@
+import { Input } from '../../components/common/input/input'
 import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import { use, useEffect, useRef, useState } from 'react'
 import { SerialQuickActivityContext } from './serial-quick-activity'
@@ -255,7 +256,8 @@ export function SerialTransferPanel({
           ) : (
             <label>
               {t.serialTransferName}
-              <input
+              <Input
+                sizeVariant="embedded"
                 disabled={busy}
                 placeholder={t.serialTransferNamePlaceholder}
                 spellCheck={false}

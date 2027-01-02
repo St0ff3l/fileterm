@@ -18,3 +18,7 @@
 ## 第 61 批条件分支
 
 [GPUI 回归测试](../../../apps/gpui/src/editor/fields/alias/tests.rs)覆盖以下路径。ssh-config-host-field.tsx 的 choose → setAlias 对应 pick_endpoint → Editor::change。选择候选会更新自动名称，手写名称在扫描失败或迟到后保留。键盘测试覆盖按解析地址过滤、循环选择和退出建议。
+
+## 第 61 批测试依据 · 2.05
+
+[GPUI 回归](../../../apps/gpui/src/editor/fields/alias/tests.rs) 中的 `picker_shares_host_row_and_updates_name_and_resolved_target` 于第 60 批全套测试通过。选择 SSH Config 别名更新主机和名称，检查选择器尺寸。

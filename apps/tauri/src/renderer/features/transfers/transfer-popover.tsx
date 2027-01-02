@@ -1,3 +1,4 @@
+import { Button } from '../../components/common/button/button'
 import { useState } from 'react'
 import type { TransferTask } from '@fileterm/core'
 import { CloseButton } from '../common/close-button'
@@ -157,7 +158,9 @@ export function TransferPopover({
                 <div className="transfer-row-head">
                   <strong title={transfer.name}>{transfer.name}</strong>
                   {(transfer.status === 'running' || transfer.status === 'queued') && transfer.resumable ? (
-                    <button
+                    <Button
+                      size="compact"
+                      variant="ghost"
                       aria-busy={pendingActions[transfer.id] === 'pause'}
                       className="transfer-cancel"
                       disabled={Boolean(pendingActions[transfer.id])}
@@ -169,9 +172,11 @@ export function TransferPopover({
                         busyLabel={t.pausingTransfer}
                         label={t.pauseTransfer}
                       />
-                    </button>
+                    </Button>
                   ) : transfer.status === 'running' || transfer.status === 'queued' ? (
-                    <button
+                    <Button
+                      size="compact"
+                      variant="ghost"
                       aria-busy={pendingActions[transfer.id] === 'discard'}
                       className="transfer-cancel"
                       disabled={Boolean(pendingActions[transfer.id])}
@@ -183,13 +188,15 @@ export function TransferPopover({
                         busyLabel={t.stopping}
                         label={t.stop}
                       />
-                    </button>
+                    </Button>
                   ) : transfer.resumable &&
                     (transfer.status === 'paused' ||
                       transfer.status === 'interrupted' ||
                       transfer.status === 'failed') ? (
                     <span className="transfer-row-actions">
-                      <button
+                      <Button
+                        size="compact"
+                        variant="ghost"
                         aria-busy={pendingActions[transfer.id] === 'resume'}
                         className="transfer-cancel"
                         disabled={Boolean(pendingActions[transfer.id])}
@@ -201,8 +208,10 @@ export function TransferPopover({
                           busyLabel={t.resumingTransfer}
                           label={t.resumeTransfer}
                         />
-                      </button>
-                      <button
+                      </Button>
+                      <Button
+                        size="compact"
+                        variant="ghost"
                         aria-busy={pendingActions[transfer.id] === 'discard'}
                         className="transfer-cancel"
                         disabled={Boolean(pendingActions[transfer.id])}
@@ -214,13 +223,15 @@ export function TransferPopover({
                           busyLabel={t.discardingCheckpoint}
                           label={t.discardCheckpoint}
                         />
-                      </button>
+                      </Button>
                     </span>
                   ) : transfer.cleanupPending ||
                     transfer.status === 'paused' ||
                     transfer.status === 'interrupted' ||
                     (transfer.status === 'failed' && Boolean(transfer.partialPath)) ? (
-                    <button
+                    <Button
+                      size="compact"
+                      variant="ghost"
                       aria-busy={pendingActions[transfer.id] === 'discard'}
                       className="transfer-cancel"
                       disabled={Boolean(pendingActions[transfer.id])}
@@ -232,7 +243,7 @@ export function TransferPopover({
                         busyLabel={t.discardingCheckpoint}
                         label={t.discardCheckpoint}
                       />
-                    </button>
+                    </Button>
                   ) : null}
                 </div>
                 <div className="transfer-row-main">
