@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { DEFAULT_MASK_CONNECTION_ADDRESSES, type FileTermDesktopApi } from '@fileterm/core'
 
 function normalizeMaskConnectionAddresses(value: unknown): boolean {
@@ -14,10 +14,13 @@ export function useMaskConnectionAddresses(
   desktopApi: FileTermDesktopApi | undefined,
   initialValue?: boolean
 ): readonly [boolean, (nextValue: boolean) => void] {
-  const [maskConnectionAddresses, setMaskConnectionAddresses] = useState(() =>
-    normalizeMaskConnectionAddresses(initialValue)
-  )
+  const [maskConnectionAddresses, setValue] = useState(() => normalizeMaskConnectionAddresses(initialValue))
   const hasInitialValue = initialValue !== undefined
+  const request = useRef(0)
+  const setMaskConnectionAddresses = useCallback((value: boolean) => {
+    request.current += 1
+    setValue(value)
+  }, [])
 
   useEffect(() => {
     if (!desktopApi) {
@@ -25,21 +28,22 @@ export function useMaskConnectionAddresses(
     }
 
     let canceled = false
-    // Startup normally hands over the saved value; read it when that failed.
-    if (!hasInitialValue) {
+    const refresh = () => {
+      const current = ++request.current
       void desktopApi
         .getUiPreferences()
         .then((preferences) => {
-          if (!canceled)
-            setMaskConnectionAddresses(normalizeMaskConnectionAddresses(preferences.maskConnectionAddresses))
+          if (!canceled && current === request.current)
+            setValue(normalizeMaskConnectionAddresses(preferences.maskConnectionAddresses))
         })
-        .catch(() => {
-          // Keep addresses visible when the preference cannot be read.
-        })
+        .catch(() => {})
     }
     const unsubscribe = desktopApi.onUiPreferencesChanged((preferences) => {
-      if (!canceled) setMaskConnectionAddresses(normalizeMaskConnectionAddresses(preferences.maskConnectionAddresses))
+      if (canceled) return
+      if (preferences.maskConnectionAddresses === true) setValue(true)
+      refresh()
     })
+    if (!hasInitialValue) refresh()
 
     return () => {
       canceled = true
