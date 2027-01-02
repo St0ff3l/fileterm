@@ -2,6 +2,7 @@ import type { DownloadSelection } from '@fileterm/core'
 import { useEffect, useEffectEvent, useRef, type DragEvent } from 'react'
 import type { LocalFileItem, RemoteFileItem } from '@fileterm/core'
 import { getFileDropTarget } from '../features/files/file-drop-target'
+import { sameFileManagerScope, type FileManagerScope } from '../features/files/file-manager-scope'
 import { createUploadBatch } from './upload-batch'
 import { APP_EVENT, onAppEvent, type AppEventDetailMap } from '../lib/app-events'
 import { t } from '../i18n'
@@ -77,6 +78,32 @@ export function useFileOperationsTransfers(context: FileOperationsRuntime, navig
     openRemoteDirectory,
     refreshCurrentPane
   } = { ...context, ...navigation }
+
+  const scope: FileManagerScope = {
+    identity: [
+      activeTab?.id,
+      activeSession?.profileId,
+      activeSession?.aiSessionRevision,
+      activeSession?.sshConnectionId,
+      activeSession?.connected,
+      activeSession?.sftpUnavailableReason,
+      activeSession?.fileAccessMode,
+      localPath,
+      activeSession?.remotePath
+    ],
+    localItems: context.localItems ?? [],
+    remoteItems: activeSession?.remoteFiles ?? []
+  }
+  const scopeRef = useRef({ scope, revision: 0 })
+  if (scopeRef.current.scope !== scope && !sameFileManagerScope(scopeRef.current.scope, scope)) {
+    scopeRef.current = { scope, revision: scopeRef.current.revision + 1 }
+  }
+  useEffect(
+    () => () => {
+      scopeRef.current.revision += 1
+    },
+    []
+  )
 
   const uploadLocalPaths = async (paths: string[], targetDirectory?: string, gzip?: boolean) => {
     if (!desktopApi || !activeTab || !activeSession || !ensureActiveRemoteSessionConnected()) {
@@ -191,11 +218,12 @@ export function useFileOperationsTransfers(context: FileOperationsRuntime, navig
       return
     }
 
+    const scopeRevision = scopeRef.current.revision
     void (async () => {
       let markedBusy = false
       try {
         const filePaths = await desktopApi.selectLocalFiles(localPath)
-        if (!filePaths.length) {
+        if (scopeRef.current?.revision !== scopeRevision || !filePaths.length) {
           return
         }
 
@@ -203,7 +231,7 @@ export function useFileOperationsTransfers(context: FileOperationsRuntime, navig
         markedBusy = true
         await uploadLocalPaths(filePaths, undefined, gzip)
       } catch (error) {
-        reportStatusError('上传文件', error)
+        if (markedBusy || scopeRef.current?.revision === scopeRevision) reportStatusError('上传文件', error)
       } finally {
         if (markedBusy) {
           onBusyChange(false)
@@ -237,6 +265,7 @@ export function useFileOperationsTransfers(context: FileOperationsRuntime, navig
       return
     }
 
+    const scopeRevision = scopeRef.current.revision
     void (async () => {
       const downloadableItems = items.filter((row) => row.name !== '..')
       if (!downloadableItems.length) {
@@ -261,7 +290,7 @@ export function useFileOperationsTransfers(context: FileOperationsRuntime, navig
       try {
         if (downloadDirectory === null) {
           downloadDirectory = await desktopApi.selectLocalDirectory(hasLocalDirectory ? localPath : undefined)
-          if (!downloadDirectory) return
+          if (scopeRef.current?.revision !== scopeRevision || !downloadDirectory) return
         }
         if (desktopApi.isDesktop && !systemDownloads && !downloadDirectory) {
           onStatusMessage(t.downloadChooseLocalDirectory)
@@ -293,7 +322,9 @@ export function useFileOperationsTransfers(context: FileOperationsRuntime, navig
           await openLocalDirectory(downloadDirectory)
         }
       } catch (error) {
-        reportStatusError('下载文件或目录', error, { targetPath: downloadDirectory ?? undefined })
+        if (markedBusy || scopeRef.current?.revision === scopeRevision) {
+          reportStatusError('下载文件或目录', error, { targetPath: downloadDirectory ?? undefined })
+        }
       } finally {
         if (markedBusy) {
           onBusyChange(false)
