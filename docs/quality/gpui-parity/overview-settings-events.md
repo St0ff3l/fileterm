@@ -6,4 +6,4 @@ Tauri/Web [控制器](../../../apps/tauri/src/renderer/features/settings/setting
 
 [Chromium 夹具](../../../apps/tauri/tests/browser/overview-preferences-concurrency.mjs)挂载真实设置状态、事件处理、控制器和控件，覆盖外部开关更新、迟到成功与失败、重复提交、旧事件与旧读取、读取失败恢复、真实拖拽排序、保存失败回滚及重试。GPUI 本轮仅核对源码；真实多窗口、GPUI 原生窗口与双端截图待验证。
 
-应用外壳的[偏好事件与快照保存](../../../apps/tauri/src/renderer/hooks/use-workspace-ipc-sync.ts)仍直接使用事件快照，并可能在其他字段变化时写回整份本地快照；这里尚未修复，需独立复现并追踪，不能以设置页的测试代替。两个窗口同时提交不同排序也仍按共享服务现有的整数组写入策略处理，尚未验证冲突提示。
+应用外壳的旧事件与整份快照写回已独立复现并修复，见[应用外壳偏好同步](workspace-preference-sync.md)；其他偏好事件消费者仍需逐一检查。两个窗口同时提交不同排序也仍按共享服务现有的整数组写入策略处理，尚未验证冲突提示。

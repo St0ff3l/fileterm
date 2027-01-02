@@ -354,7 +354,7 @@ export function useAppShellState({
     overviewShowAllConnections,
     overviewShowQuickActions,
     overviewSectionOrder,
-    initialUiPreferencesLoaded: initialUiPreferences !== undefined,
+    initialUiPreferences,
     onFollowSystemThemeChange: setFollowSystemTheme,
     onThemeModeChange: setThemeMode,
     onThemeConfigChange: setStoredThemeConfig,

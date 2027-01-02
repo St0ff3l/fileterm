@@ -7,6 +7,7 @@ import type {
   ResourceMonitoringMetric,
   SavedTheme,
   ThemeConfig,
+  UiPreferences,
   WorkspaceSnapshot
 } from '@fileterm/core'
 import type { AppLocale } from '../i18n'
@@ -53,7 +54,7 @@ export type UseWorkspaceIpcSyncOptions = {
   overviewShowAllConnections: boolean
   overviewShowQuickActions: boolean
   overviewSectionOrder: OverviewSectionId[]
-  initialUiPreferencesLoaded: boolean
+  initialUiPreferences?: UiPreferences
   onFollowSystemThemeChange(follow: boolean): void
   onThemeModeChange(themeMode: ThemeMode): void
   onThemeConfigChange(themeConfig: ThemeConfig): void
