@@ -531,8 +531,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { runner: macos-26, platform: macos, arch: arm64, bundles: dmg }
-          - { runner: macos-26-intel, platform: macos, arch: x64, bundles: dmg }
+          - { runner: macos-26, platform: macos, arch: arm64, bundles: 'app,dmg' }
+          - { runner: macos-26-intel, platform: macos, arch: x64, bundles: 'app,dmg' }
           - { runner: windows-latest, platform: windows, arch: x64, bundles: nsis }
           - { runner: windows-11-vs2026-arm, platform: windows, arch: arm64, bundles: nsis }
           - { runner: ubuntu-22.04, platform: linux, arch: x86_64, bundles: 'deb,rpm,appimage' }
