@@ -7,11 +7,37 @@ import {
   addTopologyNodes,
   decodeTopologyBoard,
   moveTopologyNode,
+  reconcileTopologyProbeResults,
   removeTopologyNode,
   topologyLinkMatches,
   topologyLinkEndpoints,
   updateTopologyNodeMemo
 } from '../../src/renderer/features/server-management/server-topology-model.ts'
+
+test('service samples are retained only for the same endpoint', () => {
+  const previous = [
+    { id: 'a', host: 'old.test', port: 22 },
+    { id: 'b', host: 'stable.test', port: 80 }
+  ]
+  const results = {
+    a: { id: 'a', status: 'reachable', latencyMs: 3, checkedAt: 100 },
+    b: { id: 'b', status: 'unreachable', latencyMs: null, checkedAt: 100 }
+  }
+  for (const changed of [
+    { ...previous[0], port: 23 },
+    { ...previous[0], host: 'new.test' }
+  ]) {
+    const next = reconcileTopologyProbeResults(
+      previous,
+      [changed, previous[1], { id: 'c', host: 'new.test', port: 443 }],
+      results
+    )
+    assert.equal(next.a.status, 'unknown')
+    assert.deepEqual(next.b, results.b)
+    assert.equal(next.c.status, 'unknown')
+  }
+  assert.deepEqual(reconcileTopologyProbeResults(previous, [], results), {})
+})
 
 function defaultTopologyNode(id, x, y, extra = {}) {
   return {

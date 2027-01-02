@@ -1,3 +1,20 @@
+import type { TopologyTcpProbeResult, TopologyTcpProbeTarget } from '@fileterm/core'
+
+export function reconcileTopologyProbeResults(
+  previousTargets: TopologyTcpProbeTarget[],
+  nextTargets: TopologyTcpProbeTarget[],
+  results: Record<string, TopologyTcpProbeResult>
+): Record<string, TopologyTcpProbeResult> {
+  const previous = new Map(previousTargets.map((target) => [target.id, target]))
+  return Object.fromEntries(
+    nextTargets.map((target) => {
+      const old = previous.get(target.id)
+      const sample = old?.host === target.host && old.port === target.port ? results[target.id] : undefined
+      return [target.id, sample ?? { id: target.id, status: 'unknown', latencyMs: null, checkedAt: 0 }]
+    })
+  )
+}
+
 export const TOPOLOGY_STORAGE_KEY = 'fileterm:server-topology:v2'
 export const LEGACY_TOPOLOGY_STORAGE_KEY = 'fileterm:server-topology:v1'
 export const TOPOLOGY_LINK_NAME_LIMIT = 64
