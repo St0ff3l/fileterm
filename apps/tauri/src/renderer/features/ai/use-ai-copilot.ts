@@ -82,6 +82,7 @@ export function useAiCopilot() {
   const [modeState, setModeState] = useState<AiCopilotModeState | null>(null)
   const [reasoningEffort, setReasoningEffort] = useState<AiReasoningEffort>('auto')
   const conversationRef = useRef<AiConversation | null>(null)
+  const conversationSelectionRef = useRef({ version: 0, pendingId: null as string | null })
   const selectedProviderIdRef = useRef<string | null>(null)
   const selectedModelRef = useRef<string | null>(null)
   const activeConversationIdRef = useRef<string | null>(null)
@@ -143,17 +144,22 @@ export function useAiCopilot() {
     async (conversationId: string) => {
       const desktopApi = window.fileterm
       if (!desktopApi || isStreaming || chatInFlightRef.current) return
+      const version = ++conversationSelectionRef.current.version
+      conversationSelectionRef.current.pendingId = conversationId
       setErrorMessage(null)
       try {
         const next = await desktopApi.getAiConversation(conversationId)
-        if (!mountedRef.current) return
+        if (!mountedRef.current || version !== conversationSelectionRef.current.version || chatInFlightRef.current)
+          return
+        conversationSelectionRef.current.pendingId = null
         applyConversation(next)
         const provider = providers.find((item) => item.id === next.providerId)
         if (provider && isChatProvider(provider)) {
           selectProvider(provider.id)
         }
       } catch (error) {
-        if (mountedRef.current) {
+        if (mountedRef.current && version === conversationSelectionRef.current.version) {
+          conversationSelectionRef.current.pendingId = null
           setErrorMessage(toMessage(error))
         }
       }
@@ -432,6 +438,8 @@ export function useAiCopilot() {
       const content = value.trim()
       const providerId = selectedProviderIdRef.current
       if (!desktopApi || !content || !providerId || isStreaming || chatInFlightRef.current) return false
+      conversationSelectionRef.current.version += 1
+      conversationSelectionRef.current.pendingId = null
       chatInFlightRef.current = true
       cancelRequestedRef.current = false
       const mode = options.mode ?? modeStateRef.current?.mode ?? 'pure-conversation'
@@ -591,6 +599,8 @@ export function useAiCopilot() {
       const currentConversation = conversationRef.current
       const providerId = selectedProviderIdRef.current
       if (!desktopApi || !currentConversation || !providerId || isStreaming || chatInFlightRef.current) return false
+      conversationSelectionRef.current.version += 1
+      conversationSelectionRef.current.pendingId = null
       chatInFlightRef.current = true
       cancelRequestedRef.current = false
       const mode = options.mode ?? modeStateRef.current?.mode ?? 'pure-conversation'
@@ -766,6 +776,10 @@ export function useAiCopilot() {
       try {
         await desktopApi.deleteAiConversation(conversationId)
         if (mountedRef.current) {
+          if (conversationSelectionRef.current.pendingId === conversationId) {
+            conversationSelectionRef.current.version += 1
+            conversationSelectionRef.current.pendingId = null
+          }
           const wasActive = conversationRef.current?.id === conversationId
           setConversations((current) => current.filter((item) => item.id !== conversationId))
           if (wasActive) {
@@ -790,17 +804,32 @@ export function useAiCopilot() {
     async (conversationId: string, messageId: string) => {
       const desktopApi = window.fileterm
       if (!desktopApi || chatInFlightRef.current || conversationRef.current?.id !== conversationId) return false
+      const version = conversationSelectionRef.current.version
       setErrorMessage(null)
       try {
         const updated = await desktopApi.deleteAiMessage({ conversationId, messageId })
         if (mountedRef.current) {
           const next = preserveLocalConversationTitle(conversationRef.current, updated)
-          applyConversation(next)
-          setConversations((current) => replaceConversationSummary(current, next))
+          if (
+            conversationRef.current?.id === conversationId &&
+            version === conversationSelectionRef.current.version &&
+            !chatInFlightRef.current
+          ) {
+            applyConversation(next)
+          }
+          if (!chatInFlightRef.current || conversationRef.current?.id !== conversationId) {
+            setConversations((current) =>
+              current.some((item) => item.id === conversationId) ? replaceConversationSummary(current, next) : current
+            )
+          }
         }
         return true
       } catch (error) {
-        if (mountedRef.current) {
+        if (
+          mountedRef.current &&
+          version === conversationSelectionRef.current.version &&
+          conversationRef.current?.id === conversationId
+        ) {
           setErrorMessage(toMessage(error))
         }
         return false
@@ -811,6 +840,8 @@ export function useAiCopilot() {
 
   const newChat = useCallback(() => {
     if (isStreaming || chatInFlightRef.current) return
+    conversationSelectionRef.current.version += 1
+    conversationSelectionRef.current.pendingId = null
     activeAssistantMessageIdRef.current = null
     setErrorMessage(null)
     setUsage(null)

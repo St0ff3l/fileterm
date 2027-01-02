@@ -57,3 +57,7 @@ GPUI 现在按命令、说明、审批区排列。提交时保留风险复选框
 - [双端录制](../region-previews/index.html?client=compare&q=copilot-stream-)从同一段本地历史追加问题，收到部分文本后模拟超时，点击重试、接收增量、点击停止。检查重试不重复提交用户文本，取消不显示失败。Tauri 模拟桥接，GPUI 模拟持久化的用户消息并通过 acknowledge 和 consume 注入流，未访问真实模型。
 - [上下文开关](../region-previews/index.html?client=compare&q=copilot-context-on)经 Tauri setAiContextAttach 与 GPUI change_attach 核对。开启不发送，GPUI 保留发送前核对单次快照的保护。预览不包含真实输出。
 - [移除供应商](../region-previews/index.html?client=compare&q=copilot-orphan)由 Tauri fileterm:ai-providers-changed 和 GPUI ProvidersChanged 触发。可用列表为空时，Tauri 显示配置引导与禁用输入框，GPUI 保留当前记录的阅读与删除，不提供发送入口。保留此差异以免失去现有本地清理能力。若仍有其他可用供应商，两端打开来源已失效的对话均保留可用的当前选择。
+
+## 第 126 批补查
+
+Tauri / Web 的历史读取和消息删除回执现按选择版本归属，防止旧会话覆盖新对话或正在生成的消息；GPUI 既有同步读取与 generation 检查沿用。范围和合成验证见 [AI 历史异步归属](ai-history-races.md)。
