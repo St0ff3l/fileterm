@@ -10,6 +10,10 @@ on:
         description: 'Build GPUI packages only, without publishing'
         type: boolean
         default: false
+      gpui_windows_diagnostics:
+        description: 'Run Windows GPUI diagnostic tests only'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -517,8 +521,43 @@ jobs:
             apps/tauri/src-tauri/target/${{ matrix.target }}/release/bundle/appimage/*.AppImage.zsync
           if-no-files-found: error
 
+  diagnose-gpui-windows:
+    needs: validate-release-tag
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.gpui_windows_diagnostics }}
+    runs-on: windows-2022
+    env:
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_INCREMENTAL: '0'
+      RUST_BACKTRACE: '1'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Install Windows assembler
+        shell: pwsh
+        run: |
+          choco install nasm --version=2.16.01 --no-progress --yes
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Join-Path $env:ProgramFiles 'NASM' | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+      - name: Install pinned GPUI toolchain
+        working-directory: apps/gpui
+        run: rustup show active-toolchain
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/gpui -> target
+          key: gpui-windows-2022
+      - name: Isolate Windows close confirmation test
+        run: npm run test:gpui -- chrome::menubar::tests::close_button_requires_confirmation -- --nocapture --test-threads=1
+      - name: Diagnose full GPUI test process
+        if: always()
+        run: npm run test:gpui -- -- --nocapture --test-threads=1
+
   build-gpui:
     needs: validate-release-tag
+    if: ${{ !inputs.gpui_windows_diagnostics }}
     strategy:
       fail-fast: false
       matrix:
