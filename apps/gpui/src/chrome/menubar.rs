@@ -404,8 +404,9 @@ mod tests {
     fn close_button_requires_confirmation(cx: &mut gpui_kit::TestAppContext) {
         use gpui_kit::{component::WindowExt, test::TestWindowExt};
         // Keep the session runtime in the fixture while testing the caption in isolation.
-        let (workspace, _, root) = crate::visual::open_workspace(cx);
-        let (_, cx) = cx.add_window_view(|w, cx| gpui_kit::base::Root::new(workspace, w, cx));
+        let (workspace, main, root) = crate::visual::open_workspace(cx);
+        let (_, cx) =
+            cx.add_window_view(|w, cx| gpui_kit::base::Root::new(workspace.clone(), w, cx));
         assert_eq!(cx.read(|cx| cx.windows().len()), 2);
         cx.update(|w, cx| {
             w.render_frame(cx);
@@ -459,12 +460,13 @@ mod tests {
             });
             cx.run_until_parked();
         }
-        // The transfer checkpoint runs on Tokio, outside the GPUI test executor.
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-        while cx.read(|cx| cx.windows().len()) == 2 && std::time::Instant::now() < deadline {
-            std::thread::sleep(std::time::Duration::from_millis(5));
-            cx.run_until_parked();
-        }
+        // Drive Tokio on the surviving window while the caption window closes.
+        crate::visual::run_until(
+            &workspace,
+            main,
+            std::time::Duration::from_secs(5),
+            |_, cx| cx.windows().len() == 1,
+        );
         assert_eq!(cx.read(|cx| cx.windows().len()), 1);
         std::fs::remove_dir_all(root).unwrap();
     }
