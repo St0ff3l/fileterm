@@ -401,12 +401,12 @@ mod tests {
 
     #[cfg(windows)]
     #[gpui_kit::test]
-    fn close_button_requires_confirmation(cx: &mut gpui_kit::TestAppContext) {
+    fn close_button_requires_confirmation(app: &mut gpui_kit::TestAppContext) {
         use gpui_kit::{component::WindowExt, test::TestWindowExt};
         // Keep the session runtime in the fixture while testing the caption in isolation.
-        let (workspace, main, root) = crate::visual::open_workspace(cx);
+        let (workspace, _, root) = crate::visual::open_workspace(app);
         let (_, cx) =
-            cx.add_window_view(|w, cx| gpui_kit::base::Root::new(workspace.clone(), w, cx));
+            app.add_window_view(|w, cx| gpui_kit::base::Root::new(workspace.clone(), w, cx));
         assert_eq!(cx.read(|cx| cx.windows().len()), 2);
         cx.update(|w, cx| {
             w.render_frame(cx);
@@ -460,14 +460,19 @@ mod tests {
             });
             cx.run_until_parked();
         }
-        // Drive Tokio on the surviving window while the caption window closes.
-        crate::visual::run_until(
-            &workspace,
-            main,
-            std::time::Duration::from_secs(5),
-            |_, cx| cx.windows().len() == 1,
-        );
-        assert_eq!(cx.read(|cx| cx.windows().len()), 1);
+        // The caption window can disappear as soon as the checkpoint completes.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while app.update(|cx| cx.windows().len()) == 2 && std::time::Instant::now() < deadline {
+            app.update(|cx| {
+                workspace
+                    .read(cx)
+                    .store
+                    .runtime
+                    .block_on(tokio::task::yield_now())
+            });
+            app.run_until_parked();
+        }
+        app.update(|cx| assert_eq!(cx.windows().len(), 1));
         std::fs::remove_dir_all(root).unwrap();
     }
 
