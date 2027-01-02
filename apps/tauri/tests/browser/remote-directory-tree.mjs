@@ -82,7 +82,7 @@ window.fileterm = new Proxy({
   }
 }, {get:(target,key) => target[key] ?? (String(key).startsWith('on') ? () => () => {} : async () => [])})
 function Fixture() {
-  const [session,setSession] = useState({profileId:'preview',connected:true,remotePath:'/home/user',remoteFiles:catalog['/home/user'],capabilities:{files:true,tunnels:true}})
+  const [session,setSession] = useState({profileId:'preview',aiSessionRevision:'fixture-1',connected:true,remotePath:'/home/user',remoteFiles:catalog['/home/user'],capabilities:{files:true,tunnels:true}})
   const [active,setActive] = useState(true)
   window.fixtureActivate = setActive
   const [access,setAccess] = useState('user')
@@ -95,6 +95,11 @@ function Fixture() {
   const [showPresetSync,setShowPresetSync] = useState(false)
   const navigate = (path) => setSession(current=>({...current,remotePath:path,remoteFiles:catalog[path]||[]}))
   window.fixtureNavigate = navigate
+  window.fixtureScope = session.aiSessionRevision + "|" + session.remotePath
+  window.fixtureReconnect = revision => setSession(current=>({...current,aiSessionRevision:revision}))
+  window.fixtureRefreshRows = () => setSession(current=>({...current,remoteFiles:[...current.remoteFiles]}))
+  window.fixtureRows = extra => setSession(current=>({...current,remoteFiles:extra ? [...catalog[current.remotePath],file(current.remotePath+'/extra.txt')] : catalog[current.remotePath]}))
+  window.fixtureRowCount = session.remoteFiles.length
   window.fixtureConnect = (connected) => setSession(current=>({...current,connected}))
   window.fixtureAccess = setAccess
   window.fixtureStartPresetSync = () => setShowPresetSync(true)
@@ -443,6 +448,57 @@ try {
       await page.evaluate(() => window.fixtureTransfers.splice(0)),
       [{ direction: 'download', paths: ['/home/user/note.txt'], target: '/Users/demo' }],
       `${platform}: drag file name to download`
+    )
+    const staleStart = await localName.locator('.file-row-main').boundingBox()
+    const staleTarget = await page.locator('.remote-pane').boundingBox()
+    assert.ok(staleStart && staleTarget)
+    await page.mouse.move(staleStart.x + staleStart.width / 2, staleStart.y + staleStart.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(staleTarget.x + staleTarget.width / 2, staleTarget.y + staleTarget.height / 2, { steps: 8 })
+    await page.evaluate(() => window.fixtureReconnect('fixture-2'))
+    await page.waitForFunction(() => window.fixtureScope.startsWith('fixture-2|'))
+    await page.locator('.file-drag-preview').waitFor({ state: 'detached' })
+    await page.mouse.up()
+    assert.deepEqual(
+      await page.evaluate(() => window.fixtureTransfers.splice(0)),
+      [],
+      'reconnect must cancel an old drag'
+    )
+    const beginScopedDrag = async () => {
+      const start = await localName.locator('.file-row-main').boundingBox()
+      const target = await page.locator('.remote-pane').boundingBox()
+      await page.mouse.move(start.x + start.width / 2, start.y + start.height / 2)
+      await page.mouse.down()
+      await page.mouse.move(target.x + target.width / 2, target.y + target.height / 2, { steps: 8 })
+    }
+    await beginScopedDrag()
+    await page.evaluate(() => window.fixtureRefreshRows())
+    await page.mouse.up()
+    assert.equal(await page.evaluate(() => window.fixtureTransfers.splice(0).length), 1, 'equal refresh preserves drag')
+    await beginScopedDrag()
+    await page.evaluate(() => window.fixtureNavigate('/etc'))
+    await page.waitForFunction(() => window.fixtureScope.endsWith('|/etc'))
+    await page.evaluate(() => window.fixtureNavigate('/home/user'))
+    await page.waitForFunction(() => window.fixtureScope.endsWith('|/home/user'))
+    await page.mouse.up()
+    assert.deepEqual(await page.evaluate(() => window.fixtureTransfers.splice(0)), [], 'reused path cancels drag')
+    await beginScopedDrag()
+    const count = await page.evaluate(() => window.fixtureRowCount)
+    await page.evaluate(() => window.fixtureRows(true))
+    await page.waitForFunction((value) => window.fixtureRowCount === value + 1, count)
+    await page.evaluate(() => window.fixtureRows(false))
+    await page.waitForFunction((value) => window.fixtureRowCount === value, count)
+    await page.mouse.up()
+    assert.deepEqual(await page.evaluate(() => window.fixtureTransfers.splice(0)), [], 'changed listing cancels drag')
+    await remoteName.click({ button: 'right' })
+    await page.locator('.file-context-menu').waitFor()
+    await page.evaluate(() => window.fixtureReconnect('fixture-3'))
+    await page.waitForFunction(() => window.fixtureScope.startsWith('fixture-3|'))
+    await page.locator('.file-context-menu').waitFor({ state: 'detached' })
+    assert.equal(
+      await remoteName.locator('xpath=ancestor::tr').evaluate((row) => row.classList.contains('is-selected')),
+      false,
+      'reconnect clears remote selection'
     )
     await dragTo(localName.locator('.file-icon'), page.locator('.remote-pane'))
     assert.equal(await page.evaluate(() => window.fixtureTransfers.splice(0).length), 1)

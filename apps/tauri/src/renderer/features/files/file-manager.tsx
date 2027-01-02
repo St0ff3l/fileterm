@@ -11,6 +11,7 @@ import {
 import { PathBookmarkProvider } from './path-bookmark-provider'
 import {
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -49,6 +50,7 @@ import { matchesFileFilter, type FileFilterConfig } from './file-filter'
 import { sortRemoteFiles } from './file-manager-utils'
 import type { FileContextMenuState, FilePane, InternalFileDrag, InternalFileDragPreview } from './file-manager-types'
 import type { FileDropTarget } from './file-drop-target'
+import { sameFileManagerScope, type FileManagerScope } from './file-manager-scope'
 
 const WORKSPACE_SWITCH_LOADING_MS = 240
 
@@ -222,6 +224,48 @@ export function FileManager({
   const localDragSelection = useRef<{ basePaths: string[]; startPath: string | null } | null>(null)
   const remoteDragSelection = useRef<{ basePaths: string[]; startPath: string | null } | null>(null)
   const internalFileDragRef = useRef<InternalFileDrag | null>(null)
+  const scope: FileManagerScope = {
+    identity: [
+      activeTab?.id,
+      activeSession.profileId,
+      activeSession.aiSessionRevision,
+      activeSession.sshConnectionId,
+      canUseRemoteFiles,
+      remoteFileAccessMode,
+      localPath,
+      localPanePath,
+      activeSession.remotePath,
+      filePaneMode,
+      activeView,
+      isLocalNetworkShare
+    ],
+    localItems,
+    remoteItems: activeSession.remoteFiles
+  }
+  const scopeRef = useRef({ scope, revision: 0 })
+  if (!sameFileManagerScope(scopeRef.current.scope, scope)) {
+    scopeRef.current = { scope, revision: scopeRef.current.revision + 1 }
+  }
+  const scopeRevision = scopeRef.current.revision
+  useLayoutEffect(() => {
+    setContextMenu(null)
+    if (internalFileDragRef.current && internalFileDragRef.current.scopeRevision !== scopeRevision) {
+      internalFileDragRef.current = null
+      setInternalFileDragPreview(null)
+      document.body.style.cursor = ''
+      document.body.style.userSelect = ''
+    }
+  }, [scopeRevision])
+  useLayoutEffect(() => {
+    setSelectedRemotePaths([])
+    setRemoteAnchorPath(null)
+  }, [
+    activeTab?.id,
+    activeSession.profileId,
+    activeSession.aiSessionRevision,
+    activeSession.sshConnectionId,
+    remoteFileAccessMode
+  ])
   const internalFileDragRuntimeRef = useRef({
     canUseRemoteFiles,
     localPath,
@@ -400,6 +444,7 @@ export function FileManager({
     internalFileDragRef.current = {
       sourcePane,
       items,
+      scopeRevision,
       startX: event.clientX,
       startY: event.clientY,
       pointerId: event.pointerId,
@@ -421,7 +466,7 @@ export function FileManager({
         return
       }
 
-      if (event.buttons === 0) {
+      if (drag.scopeRevision !== scopeRef.current.revision || event.buttons === 0) {
         clearInternalFileDrag()
         return
       }
@@ -464,7 +509,7 @@ export function FileManager({
         return
       }
 
-      if (!drag.active) {
+      if (!drag.active || drag.scopeRevision !== scopeRef.current.revision) {
         clearInternalFileDrag()
         return
       }
