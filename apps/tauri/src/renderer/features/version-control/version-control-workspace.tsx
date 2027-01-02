@@ -72,6 +72,14 @@ export function VersionControlWorkspace({
   if (sourceRef.current.source !== source) {
     sourceRef.current = { source, revision: sourceRef.current.revision + 1 }
   }
+  const visibilityRef = useRef({ active: isActive, mounted: true })
+  visibilityRef.current.active = isActive
+  useEffect(() => {
+    visibilityRef.current.mounted = true
+    return () => {
+      visibilityRef.current.mounted = false
+    }
+  }, [])
   const [pendingInitialPath, setPendingInitialPath] = useState<string>()
   const editing = repo && path !== repo.workingCopy
   const target = useCallback(
@@ -120,8 +128,15 @@ export function VersionControlWorkspace({
   }, [pendingInitialPath, connected, busy, remote, open, run])
   const choose = () =>
     run(async () => {
-      const folder = await api?.selectLocalDirectory(path || undefined)
-      if (folder) await open(folder)
+      const revision = sourceRef.current.revision
+      const isCurrent = () =>
+        visibilityRef.current.mounted && visibilityRef.current.active && sourceRef.current.revision === revision
+      try {
+        const folder = await api?.selectLocalDirectory(path || undefined)
+        if (folder && isCurrent()) await open(folder)
+      } catch (error) {
+        if (isCurrent()) throw error
+      }
     })
   return (
     <VersionControlFileIconScope>
