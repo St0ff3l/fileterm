@@ -597,6 +597,22 @@ jobs:
               cp apps/gpui/target/release/fileterm-gpui.exe "$out/FileTerm-$version-windows-${{ matrix.arch }}-gpui-portable.exe"
               ;;
           esac
+      - name: Verify macOS signature and in-place relaunch
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$(mktemp -d)"
+          app="FileTerm GPUI.app"
+          mkdir "$root/staged"
+          ditto "$RUNNER_TEMP/gpui-bundle/src-tauri/target/release/bundle/macos/$app" "$root/$app"
+          tar -xzf "$RUNNER_TEMP"/gpui-output/*.app.tar.gz -C "$root/staged"
+          mv "$root/$app" "$root/previous"
+          mv "$root/staged/$app" "$root/$app"
+          codesign --verify --deep --strict --verbose=2 "$root/$app"
+          codesign -dv "$root/$app" 2>&1 | grep -Fx 'Signature=adhoc'
+          open -n -W --stdout "$root/help.txt" "$root/$app" --args wait-transfer --help
+          grep -q 'wait-transfer' "$root/help.txt"
       - name: Sign GPUI updates
         shell: bash
         env:

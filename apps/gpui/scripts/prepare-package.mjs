@@ -31,7 +31,7 @@ await writeFile(
       version,
       identifier: 'com.fileterm.gpui',
       mainBinaryName: 'fileterm-gpui',
-      bundle: { active: true, icon: ['icon.icns', 'icon.ico', 'icon.png'] }
+      bundle: { active: true, macOS: { signingIdentity: '-' }, icon: ['icon.icns', 'icon.ico', 'icon.png'] }
     },
     null,
     2
