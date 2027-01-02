@@ -373,7 +373,6 @@ mod import_discard_tests {
         assert!(!plans.contains_key(&first_id));
         assert!(plans.contains_key(&second_id));
         drop(plans);
-        drop(state);
         assert!(
             app_commit_connection_json_import(app.clone(), first_id, serde_json::json!({}))
                 .await

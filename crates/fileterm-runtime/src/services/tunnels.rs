@@ -277,14 +277,13 @@ pub fn save(app: &AppHandle, input: SaveTunnelInput) -> Result<Value, AppError> 
             .and_then(|tunnel| tunnel.standalone.as_ref())
             .map(|current| &current.connection_id)
             != Some(&config.connection_id)
-        {
-            if !profiles.iter().any(|profile| {
+            && !profiles.iter().any(|profile| {
                 profile["id"].as_str() == Some(&config.connection_id) && profile["type"] == "ssh"
-            }) {
-                return Err(AppError::Command(
-                    "The associated SSH connection no longer exists".into(),
-                ));
-            }
+            })
+        {
+            return Err(AppError::Command(
+                "The associated SSH connection no longer exists".into(),
+            ));
         }
     }
     let mut secrets = read_secrets(&paths)?;

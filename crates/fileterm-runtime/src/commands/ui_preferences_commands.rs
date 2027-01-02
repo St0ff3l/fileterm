@@ -418,10 +418,8 @@ pub fn app_set_ui_preferences(
         }
     }
     #[cfg(feature = "desktop")]
-    if app.is_standalone() {
-        if monitoring_defaults_changed {
-            schedule_disabled_monitoring_cleanup(&app, &preferences.connection_defaults);
-        }
+    if app.is_standalone() && monitoring_defaults_changed {
+        schedule_disabled_monitoring_cleanup(&app, &preferences.connection_defaults);
     }
     Ok(preferences)
 }
