@@ -81,7 +81,10 @@ impl RoutePreferences {
         Ok(self)
     }
 
-    #[cfg(any(feature = "desktop", all(windows, feature = "portable-updater")))]
+    #[cfg(any(
+        feature = "desktop",
+        all(feature = "gpui", feature = "portable-updater")
+    ))]
     pub(super) fn candidates(&self) -> Vec<String> {
         if self.selected != "auto" {
             return vec![self.selected.clone()];

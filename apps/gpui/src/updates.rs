@@ -13,8 +13,6 @@ const RELEASES: &str = "https://github.com/St0ff3l/fileterm/releases";
 enum UpdateCommand {
     Check,
     Download,
-    #[cfg(not(windows))]
-    Install,
 }
 
 fn should_check(preferences: &Value, status: &Value) -> bool {
@@ -154,8 +152,6 @@ impl Workspace {
                     Ok(())
                 }
                 UpdateCommand::Download => commands::app_download_update(app).await,
-                #[cfg(not(windows))]
-                UpdateCommand::Install => commands::app_install_update(app).await,
             }
         });
         cx.spawn(async move |view, cx| {
@@ -170,12 +166,18 @@ impl Workspace {
         .detach();
     }
 
-    #[cfg(windows)]
-    fn prepare_restart(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        if self.update_task.is_some()
-            || self.exit_task.is_some()
-            || w.window_handle() != self.main_window
-        {
+    pub(crate) fn prepare_restart(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        if w.window_handle() != self.main_window {
+            let main = self.main_window;
+            let view = cx.weak_entity();
+            cx.defer(move |cx| {
+                let _ = main.update(cx, |_, w, cx| {
+                    let _ = view.update(cx, |ws, cx| ws.prepare_restart(w, cx));
+                });
+            });
+            return;
+        }
+        if self.update_task.is_some() || self.exit_task.is_some() {
             return;
         }
         let app = self.store.app.clone();
@@ -224,10 +226,7 @@ impl Workspace {
                     );
                     return;
                 }
-                #[cfg(windows)]
                 self.prepare_restart(w, cx);
-                #[cfg(not(windows))]
-                self.run_update(UpdateCommand::Install, cx)
             }
             Some("available") if status["isPortable"] == true => {
                 let zh = self.zh;

@@ -25,7 +25,7 @@ impl Update {
         manifest: &Value,
         version: &str,
     ) -> Result<Option<Self>, &'static str> {
-        let Some((url, signature)) = payload(manifest, version, std::env::consts::ARCH)? else {
+        let Some((url, signature)) = selected_payload(manifest, version, target())? else {
             return Ok(None);
         };
         Ok(Some(Self {
@@ -50,43 +50,33 @@ impl Update {
     }
 }
 
-fn payload(
+mod install;
+pub use install::prepare_install;
+pub(super) use install::target;
+
+fn selected_payload(
     manifest: &Value,
     version: &str,
-    arch: &str,
+    requested: Option<(String, String)>,
 ) -> Result<Option<(String, String)>, &'static str> {
-    let Some(filename) = super::gpui_portable_filename(version, arch) else {
+    let Some((key, filename)) = requested else {
         return Ok(None);
     };
-    if manifest["filetermManifestVersion"] != 1 {
-        return Ok(None);
-    }
-    let target = format!("windows-{arch}-gpui-portable");
-    let Some(entry) = manifest["platforms"].get(&target) else {
+    let Some(entry) = manifest["platforms"].get(&key) else {
         return Ok(None);
     };
-    let url = format!("{RELEASE_DOWNLOAD_BASE}/v{version}/{filename}");
-    if entry["url"] != url || manifest["version"] != version {
+    let url = format!("{RELEASE_DOWNLOAD_BASE}/v{version}/FileTerm-{version}-{filename}");
+    if manifest["filetermManifestVersion"] != 1
+        || manifest["version"] != version
+        || entry["url"] != url
+    {
         return Err("更新包与当前版本或平台不匹配");
     }
-    let signature = entry["signature"]
+    let sig = entry["signature"]
         .as_str()
         .filter(|s| !s.trim().is_empty())
         .ok_or("缺少更新包签名")?;
-    Ok(Some((url, signature.into())))
-}
-
-pub async fn prepare_install(app: &AppHandle) -> Result<super::portable::PreparedUpdate, String> {
-    if !app.is_native_desktop() || !super::is_portable_build() || super::STORE_BUILD {
-        return Err("当前安装不支持便携版更新".into());
-    }
-    let state = app.state::<crate::services::workspace::WorkspaceState>();
-    let _operation = state.update_operation.lock().await;
-    let pending = state.downloaded_update.lock().await;
-    let update = pending
-        .as_ref()
-        .ok_or("没有已验证的更新包，请重新检查更新。")?;
-    super::portable::install(&update.bytes, &update.update.version).await
+    Ok(Some((url, sig.into())))
 }
 
 #[cfg(test)]
@@ -98,6 +88,12 @@ mod tests {
     fn only_signed_gpui_assets_for_the_running_architecture_are_eligible() {
         let version = "3.0.0";
         for (arch, asset) in [("x86_64", "x64"), ("aarch64", "arm64")] {
+            let payload = |manifest: &Value, version: &str, cpu: &str| {
+                selected_payload(manifest, version, (cpu == arch).then(|| (
+                    format!("windows-{cpu}-gpui-portable"),
+                    format!("windows-{asset}-gpui-portable.exe"),
+                )))
+            };
             let target = format!("windows-{arch}-gpui-portable");
             let url = format!(
                 "{RELEASE_DOWNLOAD_BASE}/v3.0.0/FileTerm-3.0.0-windows-{asset}-gpui-portable.exe"
@@ -112,7 +108,7 @@ mod tests {
             manifest["platforms"][&target]["url"] = json!(url.replace("-gpui", ""));
             assert!(payload(&manifest, version, arch).is_err());
             manifest["filetermManifestVersion"] = Value::Null;
-            assert!(payload(&manifest, version, arch).unwrap().is_none());
+            assert!(payload(&manifest, version, arch).is_err());
         }
     }
 }

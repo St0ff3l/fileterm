@@ -36,6 +36,29 @@ for (const directory of bundleDirectories) {
     platforms[platform] = { signature, size: payload.size, url: assetUrl(artifact) }
   }
 
+  const gpui = /^FileTerm-GPUI-(macos|windows|linux)-(x64|x86_64|arm64)$/.exec(path.basename(bundleDirectory))
+  if (gpui) {
+    const [, os, arch] = gpui
+    const prefix = `FileTerm-${version}-${os}-${arch}-gpui`
+    const cpu = arch === 'arm64' ? 'aarch64' : 'x86_64'
+    const formats = {
+      macos: [['', '.app.tar.gz']],
+      windows: [
+        ['-setup', '-setup.exe'],
+        ['-portable', '-portable.exe']
+      ],
+      linux: [
+        ['-deb', '.deb'],
+        ['-rpm', '.rpm'],
+        ['-appimage', '.AppImage']
+      ]
+    }
+    for (const [key, suffix] of formats[os]) {
+      await addPlatform(`${os === 'macos' ? 'darwin' : os}-${cpu}-gpui${key}`, prefix + suffix)
+    }
+    continue
+  }
+
   const linuxBundles = artifacts.filter((artifact) => /\.(AppImage|deb|rpm)$/.test(artifact))
   if (linuxBundles.length > 0) {
     if (linuxBundles.length !== 3) throw new Error(`Expected one AppImage, DEB and RPM in ${bundleDirectory}.`)

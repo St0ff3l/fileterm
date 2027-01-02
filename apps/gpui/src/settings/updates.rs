@@ -549,9 +549,9 @@ impl Workspace {
                                 ),
                                 w,
                                 cx,
-                                move |ws, _, cx| {
+                                move |ws, w, cx| {
                                     if ws.settings.draft["status"] == status {
-                                        ws.update_request(action, cx)
+                                        ws.prepare_restart(w, cx)
                                     }
                                 },
                             );

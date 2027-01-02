@@ -61,12 +61,12 @@ impl Default for WorkspaceState {
             active_pane_tab_id_by_root: Arc::new(RwLock::new(HashMap::new())),
             ai_session_revisions: Arc::new(RwLock::new(HashMap::new())),
             #[cfg(all(
-                any(feature = "desktop", all(windows, feature = "portable-updater")),
+                any(feature = "desktop", all(feature = "gpui", feature = "portable-updater")),
                 any(target_os = "windows", target_os = "macos", target_os = "linux")
             ))]
             update_plan: Default::default(),
             #[cfg(all(
-                any(feature = "desktop", all(windows, feature = "portable-updater")),
+                any(feature = "desktop", all(feature = "gpui", feature = "portable-updater")),
                 any(target_os = "windows", target_os = "macos", target_os = "linux")
             ))]
             downloaded_update: Arc::new(Mutex::new(None)),

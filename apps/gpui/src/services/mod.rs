@@ -46,7 +46,6 @@ pub(crate) fn register(cx: &mut App) {
         cli_supported: true,
         launch: Some(Workspace::launch_agent),
     });
-    #[cfg(windows)]
     cx.set_global(crate::settings::updates::RouteProbe(|app| {
         Box::pin(async move {
             fileterm_lib::services::updates::probe_routes(&app)

@@ -6,7 +6,7 @@
 
 - [发布工作流](../../../.github/workflows/release.yml)原先只打 Tauri：macOS arm64 / x64、Windows x64 / ARM64、Linux x86_64 / ARM64，Linux 另有 Arch 包。现已新增 GPUI 独立作业与仅试包的手动入口，试包和实际安装尚待验证；正式发布任务依赖 GPUI 和 Tauri 的构建任务，并创建 GitHub Release、生成更新数据及触发 Docker。GPUI 继续在 [CI](../../../.github/workflows/ci.yml) 做三平台测试。
 - GPUI 现有应用标识 `com.fileterm.gpui`，Tauri 是 `com.fileterm.desktop`。GPUI 正常安装使用各自的数据和配置目录；Windows 便携模式在 `config/gpui` 下存放 GPUI 数据。`FILETERM_DATA_DIR` 和 `FILETERM_MCP_RUNTIME_FILE` 是显式覆盖，若指到同一位置可能破坏隔离，不应在共存包中默认设置。[源码](../../../apps/gpui/src/store.rs) · [存储路径](../../../crates/fileterm-runtime/src/storage/paths.rs) · [MCP 路径](../../../crates/fileterm-runtime/src/services/mcp/protocol.rs)
-- Windows GPUI 便携更新已有针对架构和 `-gpui-portable.exe` 的名称及签名清单选择逻辑；不能据此认定当前 Release 已提供对应资产，需检查完整下载、验签、安装及回退链。非便携 GPUI 当前使用发布页模式。[更新选择](../../../crates/fileterm-runtime/src/services/updates/native.rs) · [更新状态](../../../crates/fileterm-runtime/src/services/updates.rs)
+- GPUI 与 Tauri 共用签名清单，按运行端、架构与安装格式选择独立目标。GPUI 覆盖 macOS 应用包、Windows 安装版和便携版、Linux AppImage、DEB 和 RPM。无法识别安装来源时使用发布页。WinGet 和 Microsoft Store 继续仅发布 Tauri。仍需验证真实安装、升级和回退。[更新选择](../../../crates/fileterm-runtime/src/services/updates/native.rs) · [安装](../../../crates/fileterm-runtime/src/services/updates/native/install.rs)
 - 根 `package.json` 为版本源，GPUI 显示的版本来自共享 runtime crate 的版本；打包应复用同步后的版本，不另外维护版本号。[版本约定](../../quality/git-branch-release-convention.md)
 
 ## 推荐方案

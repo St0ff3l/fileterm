@@ -192,7 +192,6 @@ struct Workspace {
     traffic_light_top: Option<Pixels>,
     geometry_save: Option<Task<()>>,
     update_status: Value,
-    #[cfg(windows)]
     update_task: Option<Task<()>>,
     exit_task: Option<Task<()>>,
     exit_checkpoint: Option<tokio::sync::OwnedMutexGuard<()>>,
@@ -406,7 +405,6 @@ impl Workspace {
             traffic_light_top: None,
             geometry_save: None,
             update_status: Value::Null,
-            #[cfg(windows)]
             update_task: None,
             exit_task: None,
             exit_checkpoint: None,
@@ -489,7 +487,6 @@ impl Workspace {
         self.store.lock();
         self.stop_hidden_serial_activity();
         // A checkpoint may finish after unlock. Retire only the UI continuation.
-        #[cfg(windows)]
         {
             self.update_task = None;
         }

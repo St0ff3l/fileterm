@@ -16,16 +16,15 @@ impl Workspace {
     }
 
     pub(crate) fn prepare_exit(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        self.prepare_exit_with(w, cx, || {});
+        self.prepare_exit_with(w, cx, || Ok(()));
     }
 
     pub(crate) fn prepare_exit_with(
         &mut self,
         w: &mut Window,
         cx: &mut Context<Self>,
-        commit: impl FnOnce() + 'static,
+        commit: impl FnOnce() -> Result<(), String> + 'static,
     ) {
-        #[cfg(windows)]
         if self.update_task.is_some() {
             return;
         }
@@ -53,7 +52,7 @@ impl Workspace {
         locked: bool,
         w: &mut Window,
         cx: &mut Context<Self>,
-        commit: impl FnOnce(),
+        commit: impl FnOnce() -> Result<(), String>,
     ) {
         let checkpoint = match result {
             Ok(checkpoint) => checkpoint,
@@ -69,7 +68,11 @@ impl Workspace {
         }
         self.exit_checkpoint = Some(checkpoint);
         self.save_geometry(w);
-        commit();
+        if let Err(error) = commit() {
+            self.exit_checkpoint = None;
+            self.exit_task = None;
+            return self.show_error(error, cx);
+        }
         w.remove_window();
     }
 
@@ -378,7 +381,10 @@ mod tests {
                     ))
                     .unwrap();
                 let flag = committed.clone();
-                ws.prepare_exit_with(w, cx, move || assert!(!flag.replace(true)));
+                ws.prepare_exit_with(w, cx, move || {
+                    assert!(!flag.replace(true));
+                    Ok(())
+                });
                 assert!(!committed.get());
                 ws.quit_after_editors(w, cx);
                 assert!(ws.exit_task.is_some());

@@ -459,6 +459,12 @@ mod tests {
             });
             cx.run_until_parked();
         }
+        // The transfer checkpoint runs on Tokio, outside the GPUI test executor.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while cx.read(|cx| cx.windows().len()) == 2 && std::time::Instant::now() < deadline {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+            cx.run_until_parked();
+        }
         assert_eq!(cx.read(|cx| cx.windows().len()), 1);
         std::fs::remove_dir_all(root).unwrap();
     }

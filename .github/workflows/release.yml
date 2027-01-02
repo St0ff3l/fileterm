@@ -1,4 +1,4 @@
-name: Release Tauri
+name: Release FileTerm
 
 on:
   push:
@@ -17,12 +17,20 @@ permissions:
 
 jobs:
   validate-release-tag:
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v5
         with:
           fetch-depth: 0
+
+      - id: version
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then test "$GITHUB_REF_NAME" = "v$version"; fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - name: Validate tag source branch
         shell: bash
@@ -107,7 +115,7 @@ jobs:
           bundle_dir="apps/tauri/src-tauri/target/aarch64-apple-darwin/release/bundle/dmg"
           source_file="$(find "$bundle_dir" -maxdepth 1 -type f -name '*.dmg' -print -quit)"
           test -n "$source_file"
-          mv "$source_file" "$bundle_dir/FileTerm-${GITHUB_REF_NAME#v}-macos-arm64.dmg"
+          mv "$source_file" "$bundle_dir/FileTerm-${{ needs.validate-release-tag.outputs.version }}-macos-arm64.dmg"
 
       - name: Normalize signed macOS updater archive
         shell: bash
@@ -116,8 +124,8 @@ jobs:
           bundle_dir="apps/tauri/src-tauri/target/aarch64-apple-darwin/release/bundle"
           source_file="$bundle_dir/macos/FileTerm.app.tar.gz"
           test -s "$source_file.sig"
-          mv "$source_file" "$bundle_dir/dmg/FileTerm-${GITHUB_REF_NAME#v}-macos-arm64.app.tar.gz"
-          mv "$source_file.sig" "$bundle_dir/dmg/FileTerm-${GITHUB_REF_NAME#v}-macos-arm64.app.tar.gz.sig"
+          mv "$source_file" "$bundle_dir/dmg/FileTerm-${{ needs.validate-release-tag.outputs.version }}-macos-arm64.app.tar.gz"
+          mv "$source_file.sig" "$bundle_dir/dmg/FileTerm-${{ needs.validate-release-tag.outputs.version }}-macos-arm64.app.tar.gz.sig"
 
       - name: Verify macOS package
         shell: bash
@@ -125,7 +133,7 @@ jobs:
 
       - name: Verify Apple Silicon DMG Finder layout
         shell: bash
-        run: bash scripts/verify-macos-dmg-finder-layout.sh "apps/tauri/src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/FileTerm-${GITHUB_REF_NAME#v}-macos-arm64.dmg"
+        run: bash scripts/verify-macos-dmg-finder-layout.sh "apps/tauri/src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/FileTerm-${{ needs.validate-release-tag.outputs.version }}-macos-arm64.dmg"
 
       - name: Upload macOS Apple Silicon artifact
         uses: actions/upload-artifact@v6
@@ -189,7 +197,7 @@ jobs:
           bundle_dir="apps/tauri/src-tauri/target/x86_64-apple-darwin/release/bundle/dmg"
           source_file="$(find "$bundle_dir" -maxdepth 1 -type f -name '*.dmg' -print -quit)"
           test -n "$source_file"
-          mv "$source_file" "$bundle_dir/FileTerm-${GITHUB_REF_NAME#v}-macos-x64.dmg"
+          mv "$source_file" "$bundle_dir/FileTerm-${{ needs.validate-release-tag.outputs.version }}-macos-x64.dmg"
 
       - name: Normalize signed macOS updater archive
         shell: bash
@@ -198,8 +206,8 @@ jobs:
           bundle_dir="apps/tauri/src-tauri/target/x86_64-apple-darwin/release/bundle"
           source_file="$bundle_dir/macos/FileTerm.app.tar.gz"
           test -s "$source_file.sig"
-          mv "$source_file" "$bundle_dir/dmg/FileTerm-${GITHUB_REF_NAME#v}-macos-x64.app.tar.gz"
-          mv "$source_file.sig" "$bundle_dir/dmg/FileTerm-${GITHUB_REF_NAME#v}-macos-x64.app.tar.gz.sig"
+          mv "$source_file" "$bundle_dir/dmg/FileTerm-${{ needs.validate-release-tag.outputs.version }}-macos-x64.app.tar.gz"
+          mv "$source_file.sig" "$bundle_dir/dmg/FileTerm-${{ needs.validate-release-tag.outputs.version }}-macos-x64.app.tar.gz.sig"
 
       - name: Verify macOS package
         shell: bash
@@ -207,7 +215,7 @@ jobs:
 
       - name: Verify Intel DMG Finder layout
         shell: bash
-        run: bash scripts/verify-macos-dmg-finder-layout.sh "apps/tauri/src-tauri/target/x86_64-apple-darwin/release/bundle/dmg/FileTerm-${GITHUB_REF_NAME#v}-macos-x64.dmg"
+        run: bash scripts/verify-macos-dmg-finder-layout.sh "apps/tauri/src-tauri/target/x86_64-apple-darwin/release/bundle/dmg/FileTerm-${{ needs.validate-release-tag.outputs.version }}-macos-x64.dmg"
 
       - name: Upload macOS Intel artifact
         uses: actions/upload-artifact@v6
@@ -294,7 +302,7 @@ jobs:
         run: |
           $bundleDir = "apps/tauri/src-tauri/target/$env:WINDOWS_TARGET/release/bundle/nsis"
           $releaseDir = "apps/tauri/src-tauri/target/$env:WINDOWS_TARGET/release"
-          $version = $env:GITHUB_REF_NAME.TrimStart('v')
+          $version = '${{ needs.validate-release-tag.outputs.version }}'
           $installer = Get-ChildItem -LiteralPath $bundleDir -Filter '*-setup.exe' -File | Select-Object -First 1
           if (-not $installer) { throw 'NSIS installer was not generated.' }
           $signature = Get-Item -LiteralPath ($installer.FullName + '.sig')
@@ -320,7 +328,7 @@ jobs:
           $bundleDir = "apps/tauri/src-tauri/target/$env:WINDOWS_TARGET/release/bundle/nsis"
           $portable = Get-ChildItem -LiteralPath $bundleDir -Filter '*-portable.exe' -File | Select-Object -First 1
           if (-not $portable) { throw 'Portable Windows executable was not generated.' }
-          npx tauri signer sign --app-version ($env:GITHUB_REF_NAME -replace '^v', '') $portable.FullName
+          npx tauri signer sign --app-version '${{ needs.validate-release-tag.outputs.version }}' $portable.FullName
           if ($LASTEXITCODE -ne 0) { throw 'Portable updater signing failed.' }
 
       - name: Verify Windows updater artifacts
@@ -420,7 +428,7 @@ jobs:
         run: |
           set -euo pipefail
           bundle_root="apps/tauri/src-tauri/target/${LINUX_TARGET}/release/bundle"
-          version="${GITHUB_REF_NAME#v}"
+          version="${{ needs.validate-release-tag.outputs.version }}"
 
           deb_file="$(find "$bundle_root/deb" -maxdepth 1 -type f -name '*.deb' -print -quit)"
           test -n "$deb_file"
@@ -443,7 +451,7 @@ jobs:
           LINUX_ASSET_ARCH: ${{ matrix.arch }}
         run: |
           set -euo pipefail
-          version="${GITHUB_REF_NAME#v}"
+          version="${{ needs.validate-release-tag.outputs.version }}"
           deb_file="apps/tauri/src-tauri/target/${LINUX_TARGET}/release/bundle/deb/FileTerm-${version}-linux-${LINUX_ASSET_ARCH}.deb"
           bash .github/scripts/smoke-universal-deb.sh "$deb_file"
 
@@ -454,7 +462,7 @@ jobs:
           LINUX_ASSET_ARCH: ${{ matrix.arch }}
         run: |
           set -euo pipefail
-          version="${GITHUB_REF_NAME#v}"
+          version="${{ needs.validate-release-tag.outputs.version }}"
           channel="latest"
           if [[ "$version" == *-* ]]; then
             channel="latest-pre"
@@ -479,7 +487,7 @@ jobs:
           appimage_file="$(find "$bundle_root/appimage" -maxdepth 1 -type f -name '*.AppImage' -print -quit)"
           test -n "$appimage_file"
           appimage_name="$(basename "$appimage_file")"
-          version="${GITHUB_REF_NAME#v}"
+          version="${{ needs.validate-release-tag.outputs.version }}"
           if [[ "$appimage_name" != "FileTerm-${version}-linux-${LINUX_ASSET_ARCH}.AppImage" ]]; then
             echo "Unexpected AppImage asset name: $appimage_name" >&2
             exit 1
@@ -497,9 +505,9 @@ jobs:
           bundle_root="apps/tauri/src-tauri/target/${LINUX_TARGET}/release/bundle"
           for format in AppImage deb rpm; do
             directory="${format,,}"
-            artifact="$bundle_root/$directory/FileTerm-${GITHUB_REF_NAME#v}-linux-${LINUX_ASSET_ARCH}.$format"
+            artifact="$bundle_root/$directory/FileTerm-${{ needs.validate-release-tag.outputs.version }}-linux-${LINUX_ASSET_ARCH}.$format"
             test -s "$artifact"
-            npx tauri signer sign --app-version "${GITHUB_REF_NAME#v}" "$artifact"
+            npx tauri signer sign --app-version "${{ needs.validate-release-tag.outputs.version }}" "$artifact"
             test -s "$artifact.sig"
           done
 
@@ -533,8 +541,6 @@ jobs:
     env:
       CARGO_INCREMENTAL: '0'
       TAURI_BUNDLER_DMG_IGNORE_CI: 'true'
-      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -576,18 +582,34 @@ jobs:
           set -euo pipefail
           version="$(node -p "require('./package.json').version")"
           node apps/gpui/scripts/collect-package.mjs "$RUNNER_TEMP/gpui-bundle" "$RUNNER_TEMP/gpui-output" '${{ matrix.platform }}' '${{ matrix.arch }}' "$version"
-      - name: Build and sign Windows GPUI portable
-        if: runner.os == 'Windows'
+      - name: Create native updater payloads
         shell: bash
         run: |
           set -euo pipefail
-          test -n "$TAURI_SIGNING_PRIVATE_KEY"
-          FILETERM_PORTABLE_BUILD=1 npm run build:gpui
           version="$(node -p "require('./package.json').version")"
-          portable="$RUNNER_TEMP/gpui-output/FileTerm-${version}-windows-${{ matrix.arch }}-gpui-portable.exe"
-          cp apps/gpui/target/release/fileterm-gpui.exe "$portable"
-          npx --no-install tauri signer sign --app-version "$version" "$portable"
-          test -s "$portable.sig"
+          out="$RUNNER_TEMP/gpui-output"
+          case "$RUNNER_OS" in
+            macOS)
+              tar -czf "$out/FileTerm-$version-macos-${{ matrix.arch }}-gpui.app.tar.gz" -C "$RUNNER_TEMP/gpui-bundle/src-tauri/target/release/bundle/macos" 'FileTerm GPUI.app'
+              ;;
+            Windows)
+              FILETERM_PORTABLE_BUILD=1 npm run build:gpui
+              cp apps/gpui/target/release/fileterm-gpui.exe "$out/FileTerm-$version-windows-${{ matrix.arch }}-gpui-portable.exe"
+              ;;
+          esac
+      - name: Sign GPUI updates
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          version="$(node -p "require('./package.json').version")"
+          for file in "$RUNNER_TEMP"/gpui-output/*; do
+            [[ "$file" == *.dmg ]] && continue
+            npx --no-install tauri signer sign --app-version "$version" "$file"
+            test -s "$file.sig"
+          done
       - uses: actions/upload-artifact@v6
         with:
           name: FileTerm-GPUI-${{ matrix.platform }}-${{ matrix.arch }}
@@ -612,7 +634,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          version="${GITHUB_REF_NAME#v}"
+          version="${{ needs.validate-release-tag.outputs.version }}"
           bash apps/tauri/scripts/build-arch-packages.sh \
             "$version" \
             "${RUNNER_TEMP}/fileterm-linux-inputs" \
@@ -657,10 +679,7 @@ jobs:
         run: npm ci --ignore-scripts
 
       - name: Create combined desktop updater manifest
-        run: mkdir -p gpui-portable/x64 gpui-portable/arm64
-          cp ./FileTerm-GPUI-windows-x64/*-gpui-portable.exe* gpui-portable/x64/
-          cp ./FileTerm-GPUI-windows-arm64/*-gpui-portable.exe* gpui-portable/arm64/
-          node ./apps/tauri/scripts/create-updater-manifest.mjs --merge ./FileTerm-Windows-x64 ./FileTerm-Windows-arm64 ./FileTerm-macOS-arm64 ./FileTerm-macOS-x64 ./FileTerm-Linux-x86_64 ./FileTerm-Linux-arm64 ./gpui-portable/x64 ./gpui-portable/arm64
+        run: node ./apps/tauri/scripts/create-updater-manifest.mjs --merge ./FileTerm-Windows-x64 ./FileTerm-Windows-arm64 ./FileTerm-macOS-arm64 ./FileTerm-macOS-x64 ./FileTerm-Linux-x86_64 ./FileTerm-Linux-arm64 ./FileTerm-GPUI-*
 
       - name: Sign combined desktop updater manifest
         env:
