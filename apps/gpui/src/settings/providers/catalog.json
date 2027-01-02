@@ -190,6 +190,20 @@
       ]
     },
     {
+      "id": "aiapi-network",
+      "name": "AI API (aiapi.network)",
+      "kind": "openai-compatible-chat",
+      "baseUrl": "https://api.aiapi.network/v1",
+      "model": "glm-5.3-flash",
+      "allowNoAuth": false,
+      "allowInsecureHttp": false,
+      "models": [
+        "glm-5.3-flash",
+        "glm-5.4",
+        "gpt-6.1-terra"
+      ]
+    },
+    {
       "id": "ollama-local",
       "name": "Ollama (本地)",
       "kind": "openai-compatible-chat",

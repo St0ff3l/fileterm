@@ -504,6 +504,19 @@ export const AI_PROVIDER_PRESETS: AiProviderPreset[] = [
     }
   },
   {
+    id: 'aiapi-network',
+    labelKey: 'aiSettingsPreset_aiapiNetwork',
+    draft: {
+      name: 'AI API (aiapi.network)',
+      kind: 'openai-compatible-chat',
+      baseUrl: 'https://api.aiapi.network/v1',
+      model: 'glm-5.3-flash',
+      models: ['glm-5.3-flash', 'glm-5.4', 'gpt-6.1-terra'],
+      allowNoAuth: false,
+      allowInsecureHttp: false
+    }
+  },
+  {
     id: 'ollama-local',
     labelKey: 'aiSettingsPreset_ollamaLocal',
     draft: {

@@ -7,7 +7,7 @@ use serde_json::json;
 #[test]
 fn presets_are_suggestions_and_credentials_have_three_states() {
     let (mut draft, mut form) = from_saved(None, true);
-    assert_eq!(presets().len(), 9);
+    assert_eq!(presets().len(), 10);
     assert_eq!(CATALOG["defaults"].as_object().unwrap().len(), 3);
     for p in presets() {
         assert!(form.apply_preset(&mut draft, p["id"].as_str().unwrap()));
