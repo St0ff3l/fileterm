@@ -71,6 +71,22 @@ function ConnectedWorkspace({
   const [workingCopy, setWorkingCopy] = useState(profile.localPath ?? '')
   const [transfer, setTransfer] = useState<'checkout' | 'export'>()
   const [destination, setDestination] = useState('')
+  const pickerScope = useRef({ isActive, view, transfer, revision: 0, mounted: true })
+  if (
+    pickerScope.current.isActive !== isActive ||
+    pickerScope.current.view !== view ||
+    pickerScope.current.transfer !== transfer
+  ) {
+    pickerScope.current = { isActive, view, transfer, revision: pickerScope.current.revision + 1, mounted: true }
+  }
+  useEffect(() => {
+    pickerScope.current.mounted = true
+    return () => {
+      pickerScope.current.mounted = false
+    }
+  }, [])
+  const pickerIsCurrent = (revision: number) =>
+    pickerScope.current.mounted && pickerScope.current.isActive && pickerScope.current.revision === revision
   const { busy, showBusy, error, setError, notice, setNotice, run } = useVersionControlTask()
   const repository = view === 'repository'
   const target = file || directory
@@ -133,10 +149,15 @@ function ConnectedWorkspace({
       } else await browse(directory, rev)
     })
   const chooseDestination = async (mode: 'export' | 'checkout') => {
-    const folder = await api.selectLocalDirectory(workingCopy || undefined)
-    if (!folder) return
-    const name = (mode === 'checkout' ? directory : target).split('/').at(-1) || 'svn'
-    setDestination(mode === 'checkout' ? folder : joinLocalPath(folder, name))
+    const scopeRevision = pickerScope.current.revision
+    try {
+      const folder = await api.selectLocalDirectory(workingCopy || undefined)
+      if (!folder || !pickerIsCurrent(scopeRevision)) return
+      const name = (mode === 'checkout' ? directory : target).split('/').at(-1) || 'svn'
+      setDestination(mode === 'checkout' ? folder : joinLocalPath(folder, name))
+    } catch (error) {
+      if (pickerIsCurrent(scopeRevision)) throw error
+    }
   }
   const beginTransfer = (mode: 'export' | 'checkout') => {
     if (busy) return
@@ -207,8 +228,13 @@ function ConnectedWorkspace({
               <AppIcon name="folder" />,
               () =>
                 void run(async () => {
-                  const path = await api.selectLocalDirectory(workingCopy || undefined)
-                  if (path) setWorkingCopy(path)
+                  const scopeRevision = pickerScope.current.revision
+                  try {
+                    const path = await api.selectLocalDirectory(workingCopy || undefined)
+                    if (path && pickerIsCurrent(scopeRevision)) setWorkingCopy(path)
+                  } catch (error) {
+                    if (pickerIsCurrent(scopeRevision)) throw error
+                  }
                 })
             )}
           {showBusy ? <div className="vc-progress" aria-hidden="true" /> : null}
