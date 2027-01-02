@@ -32,10 +32,10 @@ export function useLayoutSettingsController({
       workspaceSaving.current = false
     }
   }, [desktopApi])
-  const [compactTabBar, setCompactTabBar] = useCompactTabBar(desktopApi, uiPreferences?.compactTabBar)
+  const [compactTabBar, setCompactTabBar, compactRevision] = useCompactTabBar(desktopApi, uiPreferences?.compactTabBar)
   const [isSavingCompactTabBar, setIsSavingCompactTabBar] = useState(false)
   const [compactTabBarError, setCompactTabBarError] = useState<string | null>(null)
-  const [pillButtons, setPillButtons] = usePillButtons(desktopApi, uiPreferences?.pillButtons)
+  const [pillButtons, setPillButtons, pillRevision] = usePillButtons(desktopApi, uiPreferences?.pillButtons)
   const [isSavingPillButtons, setIsSavingPillButtons] = useState(false)
   const [pillButtonsError, setPillButtonsError] = useState<string | null>(null)
 
@@ -77,14 +77,17 @@ export function useLayoutSettingsController({
     }
 
     const previousValue = compactTabBar
+    const revision = compactRevision.current
     setCompactTabBar(nextValue)
     setCompactTabBarError(null)
     setIsSavingCompactTabBar(true)
     void desktopApi
       .setUiPreferences({ compactTabBar: nextValue })
-      .then((preferences) => setCompactTabBar(preferences.compactTabBar))
+      .then((preferences) => {
+        if (compactRevision.current === revision) setCompactTabBar(preferences.compactTabBar)
+      })
       .catch(() => {
-        setCompactTabBar(previousValue)
+        if (compactRevision.current === revision) setCompactTabBar(previousValue)
         setCompactTabBarError(t.compactTabBarSaveFailed)
       })
       .finally(() => setIsSavingCompactTabBar(false))
@@ -96,18 +99,19 @@ export function useLayoutSettingsController({
     }
 
     const previousValue = pillButtons
+    const revision = pillRevision.current
     setPillButtons(nextValue)
     setPillButtonsError(null)
     setIsSavingPillButtons(true)
     void desktopApi
       .setUiPreferences({ pillButtons: nextValue })
       .then((preferences) => {
-        if (typeof preferences?.pillButtons === 'boolean') {
+        if (pillRevision.current === revision && typeof preferences?.pillButtons === 'boolean') {
           setPillButtons(preferences.pillButtons)
         }
       })
       .catch(() => {
-        setPillButtons(previousValue)
+        if (pillRevision.current === revision) setPillButtons(previousValue)
         setPillButtonsError(t.pillButtonsSaveFailed)
       })
       .finally(() => setIsSavingPillButtons(false))

@@ -1,5 +1,5 @@
 import { DEFAULT_PILL_BUTTONS, type FileTermDesktopApi } from '@fileterm/core'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 export function normalizePillButtons(value: boolean | null | undefined): boolean {
   return typeof value === 'boolean' ? value : DEFAULT_PILL_BUTTONS
@@ -23,16 +23,23 @@ export function applyButtonShapeAttribute(pillButtons: boolean): void {
 }
 
 export function usePillButtons(desktopApi: FileTermDesktopApi | undefined, initialValue?: boolean) {
-  const [pillButtons, setPillButtons] = useState(() =>
+  const [pillButtons, setValue] = useState(() =>
     typeof initialValue === 'boolean' ? initialValue : readDocumentPillButtons()
   )
   const hasInitialValue = typeof initialValue === 'boolean'
+  const request = useRef(0)
+  const revision = useRef(0)
+  const setPillButtons = useCallback((value: boolean) => {
+    request.current += 1
+    setValue(value)
+  }, [])
 
   useEffect(() => {
     if (typeof initialValue === 'boolean') {
+      revision.current += 1
       setPillButtons(initialValue)
     }
-  }, [initialValue])
+  }, [initialValue, setPillButtons])
 
   useEffect(() => {
     applyButtonShapeAttribute(pillButtons)
@@ -43,23 +50,22 @@ export function usePillButtons(desktopApi: FileTermDesktopApi | undefined, initi
       return
     }
     let canceled = false
-
-    if (!hasInitialValue) {
-      desktopApi
-        .getUiPreferences?.()
+    const refresh = () => {
+      const current = ++request.current
+      const pending = desktopApi.getUiPreferences?.()
+      if (!pending) return
+      void pending
         .then((preferences) => {
-          if (!canceled && typeof preferences?.pillButtons === 'boolean') {
-            setPillButtons(preferences.pillButtons)
-          }
+          if (!canceled && current === request.current && typeof preferences.pillButtons === 'boolean')
+            setValue(preferences.pillButtons)
         })
         .catch(() => {})
     }
-
-    const unsubscribe = desktopApi.onUiPreferencesChanged?.((preferences) => {
-      if (!canceled && typeof preferences?.pillButtons === 'boolean') {
-        setPillButtons(preferences.pillButtons)
-      }
+    const unsubscribe = desktopApi.onUiPreferencesChanged?.(() => {
+      revision.current += 1
+      refresh()
     })
+    if (!hasInitialValue) refresh()
 
     return () => {
       canceled = true
@@ -67,5 +73,5 @@ export function usePillButtons(desktopApi: FileTermDesktopApi | undefined, initi
     }
   }, [desktopApi, hasInitialValue])
 
-  return [pillButtons, setPillButtons] as const
+  return [pillButtons, setPillButtons, revision] as const
 }

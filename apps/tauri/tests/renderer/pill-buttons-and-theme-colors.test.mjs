@@ -81,7 +81,7 @@ test('DEFAULT_PILL_BUTTONS defaults to false and normalizes/applies data-button-
   assert.equal(fakeDocument.documentElement.dataset.buttonShape, 'classic')
 })
 
-test('usePillButtons ignores preference events missing a boolean pillButtons field', async () => {
+test('usePillButtons reloads preferences and ignores missing button shape values', async () => {
   const fakeDocument = {
     documentElement: {
       dataset: { buttonShape: 'classic' }
@@ -90,10 +90,13 @@ test('usePillButtons ignores preference events missing a boolean pillButtons fie
   let stateValue
   let listener = null
   let getUiPreferencesCalls = 0
+  let persisted = {}
   const effects = []
   const mod = loadTsModule('../../src/renderer/features/layout/use-pill-buttons.ts', {
     document: fakeDocument,
     react: {
+      useRef: (value) => ({ current: value }),
+      useCallback: (fn) => fn,
       useEffect: (fn) => {
         effects.push(fn)
       },
@@ -110,7 +113,7 @@ test('usePillButtons ignores preference events missing a boolean pillButtons fie
   const desktopApi = {
     getUiPreferences: async () => {
       getUiPreferencesCalls += 1
-      return {}
+      return persisted
     },
     onUiPreferencesChanged: (cb) => {
       listener = cb
@@ -129,9 +132,12 @@ test('usePillButtons ignores preference events missing a boolean pillButtons fie
   assert.equal(fakeDocument.documentElement.dataset.buttonShape, 'classic')
 
   listener({})
+  await Promise.resolve()
   assert.equal(stateValue, false)
 
-  listener({ pillButtons: true })
+  persisted = { pillButtons: true }
+  listener({ pillButtons: false })
+  await Promise.resolve()
   assert.equal(stateValue, true)
 })
 

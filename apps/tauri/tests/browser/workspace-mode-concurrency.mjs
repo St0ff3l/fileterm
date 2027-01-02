@@ -36,6 +36,7 @@ window.failRead = false
 const snapshot = () => ({...window.server})
 window.emit = mode => { window.server.workspaceMode = mode; for (const cb of window.listeners) cb(snapshot()) }
 window.emitStale = mode => { for (const cb of window.listeners) cb({...snapshot(),workspaceMode:mode}) }
+window.emitLayout = patch => {window.server={...window.server,...patch};for(const cb of window.listeners)cb(snapshot())}
 const api = { platform:'web', isDesktop:false,
  getUiPreferences: async () => {const current=snapshot();if(window.holdRead)await new Promise(resolve=>window.pendingReads.push(resolve));window.completedReads++;if(window.failRead)throw new Error("read failed");return current},
  onUiPreferencesChanged: cb => {window.listeners.add(cb);return () => window.listeners.delete(cb)},
@@ -44,6 +45,7 @@ const api = { platform:'web', isDesktop:false,
 function App() {
  const [appMode] = useWorkspaceMode(api)
  const layout = useLayoutSettingsController({state:{desktopApi:api},initialWorkspaceMode:'standard',uiPreferences:{compactTabBar:false,pillButtons:false}})
+ window.layout = layout
  window.chooseMode = layout.setWorkspaceModePreference
  const context={...layout,t,desktopApi:api,topologyServiceProbeIntervalSeconds:5,overviewSectionOrder:[], overviewSectionMeta:{},suppressOverviewCardClickRef:{current:false}}
  return <SettingsModalProvider value={context}><output data-app>{appMode}</output><output data-error>{layout.workspaceModeError}</output><WorkspaceModeSettingsPanel/></SettingsModalProvider>
@@ -98,20 +100,20 @@ window.remount()
       window.holdRead = true
       window.emit('standard')
     })
-    await page.waitForFunction(() => window.pendingReads.length === 2)
+    await page.waitForFunction(() => window.pendingReads.length === 4)
     const beforeNewReads = await page.evaluate(() => {
       const count = window.completedReads
       window.holdRead = false
       window.emit('server-management')
       return count
     })
-    await page.waitForFunction((count) => window.completedReads >= count + 2, beforeNewReads)
+    await page.waitForFunction((count) => window.completedReads >= count + 4, beforeNewReads)
     const beforeOldReads = await page.evaluate(() => {
       const count = window.completedReads
       for (const release of window.pendingReads.splice(0)) release()
       return count
     })
-    await page.waitForFunction((count) => window.completedReads >= count + 2, beforeOldReads)
+    await page.waitForFunction((count) => window.completedReads >= count + 4, beforeOldReads)
     await page.evaluate(
       () => new Promise((resolve) => window.requestAnimationFrame(() => window.requestAnimationFrame(resolve)))
     )
@@ -147,6 +149,52 @@ window.remount()
     await page.waitForFunction(() => document.querySelector('input[value="server-management"]').checked)
     assert.equal(await server.isChecked(), true, 'opening settings reconciles a stale initial mode')
 
+    await page.evaluate(() => window.layout.setCompactTabBarPreference(true))
+    await page.waitForFunction(() => window.pending.length === 1)
+    await page.evaluate(() => window.emitLayout({ compactTabBar: false }))
+    await page.waitForFunction(() => window.layout.compactTabBar === false)
+    await page.evaluate(() => window.pending.shift().resolve())
+    await page.waitForFunction(() => !window.layout.isSavingCompactTabBar)
+    assert.equal(
+      await page.evaluate(() => window.layout.compactTabBar),
+      false,
+      'late compact bar save must not override a newer event'
+    )
+    await page.evaluate(() => window.layout.setPillButtonsPreference(true))
+    await page.waitForFunction(() => window.pending.length === 1)
+    await page.evaluate(() => window.emitLayout({ pillButtons: false }))
+    await page.waitForFunction(() => window.layout.pillButtons === false)
+    await page.evaluate(() => window.pending.shift().resolve())
+    await page.waitForFunction(() => !window.layout.isSavingPillButtons)
+    assert.equal(
+      await page.evaluate(() => window.layout.pillButtons),
+      false,
+      'late button shape save must not override a newer event'
+    )
+    await page.evaluate(() => window.layout.setCompactTabBarPreference(true))
+    await page.waitForFunction(() => window.pending.length === 1)
+    await page.evaluate(() => window.emitLayout({ compactTabBar: false }))
+    await page.waitForFunction(() => window.layout.compactTabBar === false)
+    await page.evaluate(() => window.pending.shift().reject())
+    await page.waitForFunction(() => !window.layout.isSavingCompactTabBar)
+    assert.equal(
+      await page.evaluate(() => window.layout.compactTabBar),
+      false,
+      'late failed compact bar save must not undo newer settings'
+    )
+    assert.ok(await page.evaluate(() => window.layout.compactTabBarError))
+    await page.evaluate(() => window.layout.setPillButtonsPreference(true))
+    await page.waitForFunction(() => window.pending.length === 1)
+    await page.evaluate(() => window.emitLayout({ pillButtons: false }))
+    await page.waitForFunction(() => window.layout.pillButtons === false)
+    await page.evaluate(() => window.pending.shift().reject())
+    await page.waitForFunction(() => !window.layout.isSavingPillButtons)
+    assert.equal(
+      await page.evaluate(() => window.layout.pillButtons),
+      false,
+      'late failed button shape save must not undo newer settings'
+    )
+    assert.ok(await page.evaluate(() => window.layout.pillButtonsError))
     console.log('workspace mode save and event ordering passed')
   } finally {
     await browser.close()
