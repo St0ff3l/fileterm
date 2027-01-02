@@ -21,6 +21,9 @@ fn linux_package() -> Option<(&'static str, PathBuf)> {
     if exe != std::path::Path::new("/usr/bin/fileterm-gpui") {
         return None;
     }
+    if super::super::pacman::owns(&exe, "file-term-gpui") {
+        return Some(("pacman", exe));
+    }
     for (tool, args, fmt) in [
         ("dpkg-query", vec!["-S"], "deb"),
         ("rpm", vec!["-qf", "--qf", "%{NAME}"], "rpm"),
@@ -83,7 +86,10 @@ pub(crate) fn target() -> Option<(String, String)> {
         let asset = if short == "x64" { "x86_64" } else { short };
         Some((
             format!("linux-{arch}-gpui-{}", fmt.to_ascii_lowercase()),
-            format!("linux-{asset}-gpui.{fmt}"),
+            format!(
+                "linux-{asset}-gpui.{}",
+                if fmt == "pacman" { "pkg.tar.zst" } else { fmt }
+            ),
         ))
     }
 }
@@ -176,6 +182,11 @@ pub async fn prepare_install(app: &AppHandle) -> Result<Prepared, String> {
             .await
             .map(Prepared::Portable);
     }
+    #[cfg(target_os = "linux")]
+    if file.ends_with(".pkg.tar.zst") {
+        super::super::pacman::install(&update.bytes, &update.update.version, "file-term-gpui")?;
+        return Ok(Prepared::Restart);
+    }
     stage(&update.bytes).map_err(|e| e.to_string())
 }
 
@@ -218,6 +229,9 @@ fn stage(bytes: &[u8]) -> std::io::Result<Prepared> {
         fs::write(&new, bytes)?;
         fs::set_permissions(&new, fs::Permissions::from_mode(0o755))?;
         return Ok(Prepared::Replace(old, new, dir));
+    }
+    if !matches!(fmt, "deb" | "rpm") {
+        return Err(std::io::ErrorKind::InvalidInput.into());
     }
     let dir = tempfile::tempdir()?;
     let pkg = dir.path().join(format!("update.{fmt}"));

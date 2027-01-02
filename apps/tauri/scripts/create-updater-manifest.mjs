@@ -36,6 +36,18 @@ for (const directory of bundleDirectories) {
     platforms[platform] = { signature, size: payload.size, url: assetUrl(artifact) }
   }
 
+  if (path.basename(bundleDirectory) === 'FileTerm-Linux-Arch') {
+    for (const arch of ['x86_64', 'arm64']) {
+      for (const suffix of ['', '-gpui']) {
+        await addPlatform(
+          `linux-${arch === 'arm64' ? 'aarch64' : arch}${suffix}-pacman`,
+          `FileTerm-${version}-linux-${arch}${suffix}.pkg.tar.zst`
+        )
+      }
+    }
+    continue
+  }
+
   const gpui = /^FileTerm-GPUI-(macos|windows|linux)-(x64|x86_64|arm64)$/.exec(path.basename(bundleDirectory))
   if (gpui) {
     const [, os, arch] = gpui

@@ -633,7 +633,7 @@ jobs:
           if-no-files-found: error
 
   build-arch-packages:
-    needs: [validate-release-tag, build-linux]
+    needs: [validate-release-tag, build-linux, build-gpui]
     runs-on: ubuntu-22.04
     steps:
       - name: Checkout
@@ -643,6 +643,12 @@ jobs:
         uses: actions/download-artifact@v7
         with:
           pattern: FileTerm-Linux-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/fileterm-linux-inputs
+
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: FileTerm-GPUI-linux-*
           merge-multiple: true
           path: ${{ runner.temp }}/fileterm-linux-inputs
 
@@ -656,11 +662,25 @@ jobs:
             "${RUNNER_TEMP}/fileterm-linux-inputs" \
             "${RUNNER_TEMP}/fileterm-arch-output"
 
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - name: Sign Arch updates
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          for pkg in "$RUNNER_TEMP"/fileterm-arch-output/*.pkg.tar.zst; do
+            npx --no-install tauri signer sign --app-version "${{ needs.validate-release-tag.outputs.version }}" "$pkg"
+            test -s "$pkg.sig"
+          done
+
       - name: Upload Arch packages
         uses: actions/upload-artifact@v6
         with:
           name: FileTerm-Linux-Arch
-          path: ${{ runner.temp }}/fileterm-arch-output/*.pkg.tar.zst
+          path: ${{ runner.temp }}/fileterm-arch-output/*.pkg.tar.zst*
           if-no-files-found: error
 
   release:
@@ -700,7 +720,7 @@ jobs:
       - name: Create combined desktop updater manifest
         run: |
           export GITHUB_REF_NAME="v${{ needs.validate-release-tag.outputs.version }}"
-          node ./apps/tauri/scripts/create-updater-manifest.mjs --merge ./FileTerm-Windows-x64 ./FileTerm-Windows-arm64 ./FileTerm-macOS-arm64 ./FileTerm-macOS-x64 ./FileTerm-Linux-x86_64 ./FileTerm-Linux-arm64 ./FileTerm-GPUI-{macos,windows}-{x64,arm64} ./FileTerm-GPUI-linux-{x86_64,arm64}
+          node ./apps/tauri/scripts/create-updater-manifest.mjs --merge ./FileTerm-Linux-Arch ./FileTerm-Windows-x64 ./FileTerm-Windows-arm64 ./FileTerm-macOS-arm64 ./FileTerm-macOS-x64 ./FileTerm-Linux-x86_64 ./FileTerm-Linux-arm64 ./FileTerm-GPUI-{macos,windows}-{x64,arm64} ./FileTerm-GPUI-linux-{x86_64,arm64}
 
       - name: Sign combined desktop updater manifest
         env:

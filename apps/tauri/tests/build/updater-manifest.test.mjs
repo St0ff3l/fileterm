@@ -268,6 +268,20 @@ test('GPUI signed updates keep separate targets for both architectures and every
         }
       }
     }
+    const archDir = path.join(root, 'FileTerm-Linux-Arch')
+    dirs.push(archDir)
+    await fs.mkdir(archDir)
+    for (const [asset, cpu] of [
+      ['arm64', 'aarch64'],
+      ['x86_64', 'x86_64']
+    ]) {
+      for (const suffix of ['', '-gpui']) {
+        const file = `FileTerm-9.0.0-linux-${asset}${suffix}.pkg.tar.zst`
+        expected[`linux-${cpu}${suffix}-pacman`] = file
+        await fs.writeFile(path.join(archDir, file), 'payload')
+        await fs.writeFile(path.join(archDir, file + '.sig'), file)
+      }
+    }
     const run = () =>
       spawnSync(process.execPath, [fileURLToPath(script), '--merge', ...dirs], {
         cwd: root,

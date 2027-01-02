@@ -64,6 +64,18 @@ mod macos;
 ))]
 mod appimage;
 
+#[cfg(any(
+    test,
+    all(
+        target_os = "linux",
+        any(
+            feature = "desktop",
+            all(feature = "gpui", feature = "portable-updater")
+        )
+    )
+))]
+mod pacman;
+
 #[cfg(all(feature = "desktop", any(target_os = "linux", all(test, unix))))]
 mod linux;
 

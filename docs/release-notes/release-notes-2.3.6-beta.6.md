@@ -19,7 +19,7 @@
 
 - **GPUI 桌面端**：提供独立的安装身份和数据目录；GPUI 仍处于测试阶段，部分功能和平台行为可能与 Tauri 不同。
 - **连接与工作区**：改进设置保存、终端补全、代理和隧道等操作的状态处理。
-- **数据与更新**：两个桌面端使用独立数据目录；GPUI 测试包的更新能力以实际发布的包类型为准。
+- **数据与更新**：两个桌面端使用独立数据目录；Arch 用户从本版起可在应用内更新各自的 Pacman 包。确认后需系统授权，安装成功后自动重启。
 
 ### 本版本包含的主要 PR 和问题修复
 
@@ -55,7 +55,7 @@ This beta brings GPUI and Tauri desktop improvements together and prepares separ
 
 - **GPUI desktop**: Uses a separate installation identity and data directory. GPUI remains experimental, and some features and platform behavior may differ from Tauri.
 - **Connections and workspace**: Improves state handling for saved settings, terminal completion, proxies, and tunnels.
-- **Data and updates**: The two desktop apps use separate data directories. Update support for GPUI depends on the package type actually released.
+- **Data and updates**: The two desktop apps use separate data directories. Starting with this beta, each Arch build can update its own Pacman package in the app. Installation requires system authorization and restarts the app on success.
 
 ### Main PRs and issues
 

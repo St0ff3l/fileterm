@@ -81,6 +81,17 @@ EOF
   fi
   cp "$repo_root/apps/tauri/packaging/arch/PKGBUILD" "$build_dir/PKGBUILD"
   python3 "$script_dir/verify-linux-icon-files.py" "$build_dir/stage"
+  gpui="$work_dir/$package_arch-gpui"
+  mkdir -p "$gpui/stage"
+  deb="$linux_artifacts_dir/FileTerm-${version}-linux-${asset_arch}-gpui.deb"
+  test "$(dpkg-deb -f "$deb" Architecture)" = "$expected_deb_arch"
+  test "$(dpkg-deb -f "$deb" Package)" = file-term-gpui
+  test "$(dpkg-deb -f "$deb" Version)" = "$version"
+  dpkg-deb -x "$deb" "$gpui/stage"
+  test -x "$gpui/stage/usr/bin/fileterm-gpui"
+  test -f "$gpui/stage/usr/share/applications/FileTerm GPUI.desktop"
+  install -Dm644 "$repo_root/LICENSE" "$gpui/stage/usr/share/licenses/file-term-gpui/LICENSE"
+  cp "$repo_root/apps/gpui/packaging/arch/PKGBUILD" "$gpui/PKGBUILD"
 done
 
 docker run --rm \
@@ -101,12 +112,24 @@ docker run --rm \
     for entry in x86_64:x86_64 arm64:aarch64; do
       asset_arch="${entry%%:*}"
       package_arch="${entry##*:}"
+      cd "/work/$package_arch-gpui"
+      runuser -u builder -- env FILETERM_VERSION="$FILETERM_VERSION" makepkg --config "/work/makepkg-$package_arch.conf" --noextract --nodeps --noconfirm --force
+      gpui=(file-term-gpui-*.pkg.tar.zst)
+      test "${#gpui[@]}" = 1
+      tar --zstd -tf "$gpui" | grep -Fx "usr/bin/fileterm-gpui"
+      cp "$gpui" "/work/FileTerm-${FILETERM_VERSION}-linux-${asset_arch}-gpui.pkg.tar.zst"
       cd "/work/$package_arch"
       runuser -u builder -- env FILETERM_VERSION="$FILETERM_VERSION" \
         makepkg --config "/work/makepkg-$package_arch.conf" \
           --noextract --nodeps --noconfirm --force
       package_file="$(find . -maxdepth 1 -type f -name "file-term-*.pkg.tar.zst" -print -quit)"
       test -n "$package_file"
+      for suffix in "" "-gpui"; do
+        metadata="$(LC_ALL=C pacman -Qip "/work/$package_arch$suffix/"*.pkg.tar.zst)"
+        grep -E "^Name +: file-term$suffix$" <<< "$metadata"
+        grep -E "^Architecture +: $package_arch$" <<< "$metadata"
+        grep "^Version " <<< "$metadata" | grep -F ": ${FILETERM_VERSION//-/_}-1"
+      done
       runuser -u builder -- mkdir verified-package
       runuser -u builder -- tar --zstd -xf "$package_file" -C verified-package
       runuser -u builder -- python3 /work/verify-linux-icon-files.py verified-package --icons-dir /work/src-tauri/icons
@@ -134,5 +157,5 @@ docker run --rm \
 for asset_arch in x86_64 arm64; do
   package_file="$work_dir/FileTerm-${version}-linux-${asset_arch}.pkg.tar.zst"
   test -f "$package_file"
-  mv "$package_file" "$output_dir/"
+  mv "$package_file" "$work_dir/FileTerm-${version}-linux-${asset_arch}-gpui.pkg.tar.zst" "$output_dir/"
 done

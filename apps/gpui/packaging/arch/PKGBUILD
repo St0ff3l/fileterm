@@ -1,0 +1,21 @@
+pkgname=file-term-gpui
+pkgver="${FILETERM_VERSION//-/_}"
+pkgrel=1
+pkgdesc="Remote terminal and file management workspace"
+arch=('x86_64' 'aarch64')
+url="https://github.com/St0ff3l/fileterm"
+license=('MIT')
+depends=(
+  'gtk3'
+  'webkit2gtk-4.1'
+  'alsa-lib' 'libxkbcommon-x11' 'vulkan-icd-loader' 'libxcb' 'libx11' 'wayland' 'fontconfig'
+  'openssl'
+  'xdg-utils'
+)
+options=('!strip' '!debug')
+source=()
+sha256sums=()
+
+package() {
+  cp -a "${startdir}/stage/." "${pkgdir}/"
+}
