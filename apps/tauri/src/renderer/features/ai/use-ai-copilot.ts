@@ -809,13 +809,22 @@ export function useAiCopilot() {
       try {
         const updated = await desktopApi.deleteAiMessage({ conversationId, messageId })
         if (mountedRef.current) {
-          const next = preserveLocalConversationTitle(conversationRef.current, updated)
-          if (
-            conversationRef.current?.id === conversationId &&
-            version === conversationSelectionRef.current.version &&
-            !chatInFlightRef.current
-          ) {
+          const current = conversationRef.current
+          let next = preserveLocalConversationTitle(current, updated)
+          if (current?.id === conversationId && !chatInFlightRef.current) {
+            if (version !== conversationSelectionRef.current.version) {
+              const messages = current.messages.filter((message) => message.id !== messageId)
+              next = {
+                ...current,
+                messages,
+                messageCount: Math.max(0, current.messageCount - (current.messages.length - messages.length)),
+                updatedAt: Number(updated.updatedAt) > Number(current.updatedAt) ? updated.updatedAt : current.updatedAt
+              }
+            }
             applyConversation(next)
+          }
+          if (conversationSelectionRef.current.pendingId === conversationId && !chatInFlightRef.current) {
+            void loadConversation(conversationId)
           }
           if (!chatInFlightRef.current || conversationRef.current?.id !== conversationId) {
             setConversations((current) =>
@@ -835,7 +844,7 @@ export function useAiCopilot() {
         return false
       }
     },
-    [applyConversation, isStreaming]
+    [applyConversation, isStreaming, loadConversation]
   )
 
   const newChat = useCallback(() => {

@@ -149,6 +149,73 @@ createRoot(document.getElementById('root')).render(<App/>)
     )
     assert.ok(await page.evaluate(() => window.ai.conversation.messages.some((item) => item.content === 'hello')))
     assert.deepEqual(errors, [])
+    const again = await browser.newPage()
+    await again.route('https://fixture.test/**', (route) =>
+      route.fulfill({ contentType: 'text/html', body: '<div id="root"></div>' })
+    )
+    await again.goto('https://fixture.test/')
+    await again.addScriptTag({ content: readFileSync(join(directory, 'bundle.js'), 'utf8') })
+    await again.waitForFunction(() => window.ai && !window.ai.isLoading)
+    await again.evaluate(() => void window.ai.loadConversation('a'))
+    await again.waitForFunction(() => window.reads.length === 1)
+    await again.evaluate(() => window.reads[0].resolve(window.conversation('a')))
+    await again.waitForFunction(() => window.ai.conversation?.id === 'a')
+    await again.evaluate(() => {
+      void window.ai.deleteMessage('a', 'message')
+      void window.ai.loadConversation('b')
+    })
+    await again.waitForFunction(() => window.reads.length === 2 && window.deletes.length === 1)
+    await again.evaluate(() => window.reads[1].resolve(window.conversation('b')))
+    await again.waitForFunction(() => window.ai.conversation?.id === 'b')
+    await again.evaluate(() => void window.ai.loadConversation('a'))
+    await again.waitForFunction(() => window.reads.length === 3)
+    await again.evaluate(() => {
+      const c = window.conversation('a')
+      window.reads[2].resolve({
+        ...c,
+        messageCount: 2,
+        messages: [...c.messages, { id: 'newer', role: 'user', content: 'newer', createdAt: '2' }]
+      })
+    })
+    await again.waitForFunction(() => window.ai.conversation?.id === 'a')
+    await again.evaluate(() =>
+      window.deletes[0].resolve({ ...window.conversation('a'), messageCount: 0, messages: [] })
+    )
+    await again.waitForTimeout(100)
+    assert.equal(
+      await again.evaluate(() => window.ai.conversation.messages.length),
+      1,
+      'returning to a conversation before its message deletion completes removes only the deleted message'
+    )
+    assert.equal(
+      await again.evaluate(() => window.ai.conversation.messages[0].id),
+      'newer',
+      'later messages survive a late deletion'
+    )
+    assert.equal(await again.evaluate(() => window.ai.conversation.messageCount), 1)
+    await again.evaluate(() => void window.ai.loadConversation('a'))
+    await again.waitForFunction(() => window.reads.length === 4)
+    await again.evaluate(() => window.reads[3].resolve(window.conversation('a')))
+    await again.waitForFunction(() => window.ai.conversation.messages[0]?.id === 'message')
+    await again.evaluate(() => {
+      void window.ai.deleteMessage('a', 'message')
+      void window.ai.loadConversation('b')
+    })
+    await again.waitForFunction(() => window.reads.length === 5 && window.deletes.length === 2)
+    await again.evaluate(() => window.reads[4].resolve(window.conversation('b')))
+    await again.waitForFunction(() => window.ai.conversation?.id === 'b')
+    await again.evaluate(() => void window.ai.loadConversation('a'))
+    await again.waitForFunction(() => window.reads.length === 6)
+    await again.evaluate(() =>
+      window.deletes[1].resolve({ ...window.conversation('a'), messageCount: 0, messages: [] })
+    )
+    await again.waitForFunction(() => window.reads.length === 7)
+    await again.evaluate(() => window.reads[5].resolve(window.conversation('a')))
+    await again.evaluate(() => window.reads[6].resolve({ ...window.conversation('a'), messageCount: 0, messages: [] }))
+    await again.waitForFunction(
+      () => window.ai.conversation?.id === 'a' && window.ai.conversation.messages.length === 0
+    )
+    await again.close()
     console.log('Passed: AI history selection, deletion, new chat and streaming races.')
   } finally {
     await browser.close()
