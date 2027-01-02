@@ -89,10 +89,16 @@ mod tests {
         let version = "3.0.0";
         for (arch, asset) in [("x86_64", "x64"), ("aarch64", "arm64")] {
             let payload = |manifest: &Value, version: &str, cpu: &str| {
-                selected_payload(manifest, version, (cpu == arch).then(|| (
-                    format!("windows-{cpu}-gpui-portable"),
-                    format!("windows-{asset}-gpui-portable.exe"),
-                )))
+                selected_payload(
+                    manifest,
+                    version,
+                    (cpu == arch).then(|| {
+                        (
+                            format!("windows-{cpu}-gpui-portable"),
+                            format!("windows-{asset}-gpui-portable.exe"),
+                        )
+                    }),
+                )
             };
             let target = format!("windows-{arch}-gpui-portable");
             let url = format!(

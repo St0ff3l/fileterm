@@ -24,7 +24,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
         with:
-          fetch-depth: 0
+          fetch-depth: ${{ github.event_name == 'workflow_dispatch' && 1 || 0 }}
 
       - id: version
         run: |
@@ -659,7 +659,10 @@ jobs:
         build-arch-packages,
         docker-web-publish
       ]
-    if: startsWith(github.ref, 'refs/tags/')
+    if: >-
+      !cancelled() && !failure() &&
+      ((github.event_name == 'push' && github.ref_type == 'tag' && needs.docker-web-publish.result == 'success') ||
+       (github.event_name == 'workflow_dispatch' && !inputs.gpui_trial))
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -679,7 +682,9 @@ jobs:
         run: npm ci --ignore-scripts
 
       - name: Create combined desktop updater manifest
-        run: node ./apps/tauri/scripts/create-updater-manifest.mjs --merge ./FileTerm-Windows-x64 ./FileTerm-Windows-arm64 ./FileTerm-macOS-arm64 ./FileTerm-macOS-x64 ./FileTerm-Linux-x86_64 ./FileTerm-Linux-arm64 ./FileTerm-GPUI-*
+        run: |
+          export GITHUB_REF_NAME="v${{ needs.validate-release-tag.outputs.version }}"
+          node ./apps/tauri/scripts/create-updater-manifest.mjs --merge ./FileTerm-Windows-x64 ./FileTerm-Windows-arm64 ./FileTerm-macOS-arm64 ./FileTerm-macOS-x64 ./FileTerm-Linux-x86_64 ./FileTerm-Linux-arm64 ./FileTerm-GPUI-{macos,windows}-{x64,arm64} ./FileTerm-GPUI-linux-{x86_64,arm64}
 
       - name: Sign combined desktop updater manifest
         env:
@@ -687,10 +692,21 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
           test -n "$TAURI_SIGNING_PRIVATE_KEY"
-          npx --no-install tauri signer sign --app-version "${GITHUB_REF_NAME#v}" latest.json
+          npx --no-install tauri signer sign --app-version "${{ needs.validate-release-tag.outputs.version }}" latest.json
           test -s latest.json.sig
 
+      - name: Upload trial update manifest
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v6
+        with:
+          name: FileTerm-Updater
+          path: |
+            latest.json
+            latest.json.sig
+          if-no-files-found: error
+
       - name: Publish GitHub Release
+        if: github.event_name == 'push' && github.ref_type == 'tag'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -728,7 +744,7 @@ jobs:
 
   update-winget:
     needs: release
-    if: ${{ github.ref_type == 'tag' && !contains(github.ref_name, '-') }}
+    if: ${{ github.event_name == 'push' && github.ref_type == 'tag' && !contains(github.ref_name, '-') }}
     permissions:
       contents: read
     uses: ./.github/workflows/winget.yml
@@ -740,7 +756,7 @@ jobs:
 
   microsoft-store:
     needs: release
-    if: github.ref_type == 'tag' && !contains(github.ref_name, '-')
+    if: github.event_name == 'push' && github.ref_type == 'tag' && !contains(github.ref_name, '-')
     permissions:
       contents: read
     uses: ./.github/workflows/microsoft-store.yml

@@ -58,6 +58,12 @@ pub mod portable;
 #[cfg(all(feature = "desktop", target_os = "macos"))]
 mod macos;
 
+#[cfg(any(
+    all(feature = "desktop", any(target_os = "linux", all(test, unix))),
+    all(feature = "gpui", feature = "portable-updater", target_os = "linux")
+))]
+mod appimage;
+
 #[cfg(all(feature = "desktop", any(target_os = "linux", all(test, unix))))]
 mod linux;
 

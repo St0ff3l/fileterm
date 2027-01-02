@@ -1,5 +1,7 @@
 use super::AppHandle;
-use std::{fs, path::PathBuf, process::Command};
+#[cfg(unix)]
+use std::path::PathBuf;
+use std::{fs, process::Command};
 use tempfile::TempDir;
 
 #[cfg(target_os = "linux")]
@@ -64,6 +66,9 @@ pub(crate) fn target() -> Option<(String, String)> {
         let exe = std::env::current_exe().ok()?;
         if !exe.ends_with("FileTerm GPUI.app/Contents/MacOS/fileterm-gpui")
             || exe.starts_with("/Volumes")
+            || exe
+                .components()
+                .any(|part| part.as_os_str() == "AppTranslocation")
         {
             return None;
         }
@@ -86,7 +91,9 @@ pub(crate) fn target() -> Option<(String, String)> {
 pub enum Prepared {
     #[cfg(windows)]
     Portable(super::super::portable::PreparedUpdate),
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "linux")]
+    Restart,
+    #[cfg(windows)]
     Launch(Command, TempDir),
     #[cfg(unix)]
     Replace(PathBuf, PathBuf, TempDir),
@@ -99,7 +106,12 @@ impl Prepared {
                 p.commit();
                 Ok(())
             }
-            #[cfg(not(target_os = "macos"))]
+            #[cfg(target_os = "linux")]
+            Self::Restart => Command::new("/usr/bin/fileterm-gpui")
+                .spawn()
+                .map(|_| ())
+                .map_err(|e| e.to_string()),
+            #[cfg(windows)]
             Self::Launch(mut cmd, dir) => {
                 cmd.spawn().map_err(|e| e.to_string())?;
                 let _ = dir.keep();
@@ -111,13 +123,24 @@ impl Prepared {
                 fs::rename(&old, &backup).map_err(|e| e.to_string())?;
                 let result = fs::rename(&new, &old).and_then(|_| {
                     #[cfg(target_os = "macos")]
-                    let launch = Command::new("/usr/bin/open").arg("-n").arg(&old).spawn();
+                    let launch = Command::new("/usr/bin/open")
+                        .arg("-n")
+                        .arg(&old)
+                        .status()
+                        .and_then(|status| {
+                            if status.success() {
+                                Ok(())
+                            } else {
+                                Err(std::io::Error::other("无法重新打开应用"))
+                            }
+                        });
                     #[cfg(target_os = "linux")]
                     let launch = Command::new(&old)
                         .env_remove("APPDIR")
                         .env_remove("APPIMAGE")
                         .env_remove("LD_LIBRARY_PATH")
-                        .spawn();
+                        .spawn()
+                        .map(|_| ());
                     launch
                 });
                 if let Err(err) = result {
@@ -188,6 +211,8 @@ fn stage(bytes: &[u8]) -> std::io::Result<Prepared> {
     use std::os::unix::fs::PermissionsExt;
     let (fmt, old) = linux_package().ok_or(std::io::ErrorKind::InvalidInput)?;
     if fmt == "AppImage" {
+        super::super::appimage::validate_appimage(bytes, std::env::consts::ARCH)
+            .map_err(std::io::Error::other)?;
         let dir = tempfile::tempdir_in(old.parent().ok_or(std::io::ErrorKind::InvalidInput)?)?;
         let new = dir.path().join("update.AppImage");
         fs::write(&new, bytes)?;
@@ -197,10 +222,19 @@ fn stage(bytes: &[u8]) -> std::io::Result<Prepared> {
     let dir = tempfile::tempdir()?;
     let pkg = dir.path().join(format!("update.{fmt}"));
     fs::write(&pkg, bytes)?;
-    let mut cmd = Command::new("/bin/sh");
-    cmd.args(["-c",r#"if [ "$1" = deb ]; then pkexec /usr/bin/dpkg -i "$2"; else pkexec /usr/bin/rpm -U "$2"; fi
-rm -f -- "$2"
-rmdir -- "$3"
-exec /usr/bin/fileterm-gpui"#,"update",fmt]).arg(pkg).arg(dir.path());
-    Ok(Prepared::Launch(cmd, dir))
+    let (tool, flag) = if fmt == "deb" {
+        ("/usr/bin/dpkg", "-i")
+    } else {
+        ("/usr/bin/rpm", "-U")
+    };
+    let status = Command::new("/usr/bin/pkexec")
+        .args([tool, flag])
+        .arg(pkg)
+        .status()?;
+    if !status.success() {
+        return Err(std::io::Error::other(format!(
+            "安装失败或授权已取消 ({status})"
+        )));
+    }
+    Ok(Prepared::Restart)
 }
