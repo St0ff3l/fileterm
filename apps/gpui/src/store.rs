@@ -12,7 +12,10 @@ use fileterm_lib::{
 use serde_json::{Value, json};
 use tokio::runtime::Runtime;
 
-pub(crate) struct VerifiedLibrary(Value);
+pub(crate) struct VerifiedLibrary {
+    library: Value,
+    idle_lock_minutes: u32,
+}
 
 pub struct Store {
     pub app: AppHandle,
@@ -101,14 +104,23 @@ impl Store {
             if !commands::app_verify_security_password(app.clone(), password)? {
                 return Ok(None);
             }
+            // Security changes are ignored while locked. Refresh the timer after verification.
+            let security = commands::app_get_security_settings(app.clone())?;
+            if !security.has_lock_password {
+                return Ok(None);
+            }
             let library = tokio::runtime::Handle::current()
                 .block_on(commands::app_get_connection_library(app))?;
-            Ok(Some(VerifiedLibrary(library)))
+            Ok(Some(VerifiedLibrary {
+                library,
+                idle_lock_minutes: security.idle_lock_minutes,
+            }))
         })
     }
 
-    pub(crate) fn unlock(&mut self, library: VerifiedLibrary) -> Result<(), String> {
-        self.accept_library(library.0)?;
+    pub(crate) fn unlock(&mut self, verified: VerifiedLibrary) -> Result<(), String> {
+        self.accept_library(verified.library)?;
+        self.idle_lock_minutes = verified.idle_lock_minutes;
         self.locked = false;
         Ok(())
     }
@@ -190,6 +202,9 @@ impl Store {
         if id.is_none() {
             profile.remove("certificateFingerprint");
         }
+        // The SSH service merges a missing value with the current key under
+        // its own lock. Never replay a stale key from the public snapshot.
+        profile.remove("trustedHostFingerprint");
         profile.extend(changes);
         for key in [
             "id",
@@ -237,13 +252,13 @@ impl Store {
         profile.as_object_mut().unwrap().remove("id");
         if let Some(source) = previous
             && (id.is_none()
-                || ["host", "port", "jumpProfileId", "jumpProfileIds"]
-                    .iter()
-                    .any(|key| source[*key] != profile[*key]))
+                || (matches!(source["type"].as_str(), Some("ssh" | "sftp" | "rdp"))
+                    && !crate::editor::same_endpoint(source, &profile)))
         {
             // Explicit null blocks the update command from restoring a pin
             // for another endpoint. Preserve a key accepted during testing.
-            profile["trustedHostFingerprint"] = trust;
+            profile["trustedHostFingerprint"] =
+                trust.as_str().filter(|pin| !pin.trim().is_empty()).into();
             profile["rdpFingerprint"] = rdp_trust;
         }
         if profile["password"].as_str().is_some_and(|s| !s.is_empty()) {
@@ -287,8 +302,11 @@ impl Store {
         }
     }
 
-    pub fn delete_profile(&mut self, id: &str) -> Result<(), String> {
-        self.apply(commands::app_delete_profile(self.app.clone(), id.into()))
+    pub(crate) fn delete_profile(
+        &self,
+        id: &str,
+    ) -> impl Future<Output = Result<Value, AppError>> + use<> {
+        commands::app_delete_profile(self.app.clone(), id.into())
     }
 
     pub fn save_folder(&mut self, id: Option<&str>, name: &str) -> Result<(), String> {
@@ -311,8 +329,11 @@ impl Store {
         }
     }
 
-    pub fn delete_folder(&mut self, id: &str) -> Result<(), String> {
-        self.apply(commands::app_delete_folder(self.app.clone(), id.into()))
+    pub(crate) fn delete_folder(
+        &self,
+        id: &str,
+    ) -> impl Future<Output = Result<Value, AppError>> + use<> {
+        commands::app_delete_folder(self.app.clone(), id.into())
     }
 
     pub fn move_item(&mut self, id: &str, parent: Option<&str>, order: f64) -> Result<(), String> {
@@ -339,6 +360,45 @@ impl Store {
             order,
         ))
     }
+}
+
+/// Called under the workspace library lock. The command accepting just an
+/// id cannot check a stale editor's endpoint and key before clearing it.
+pub(crate) fn clear_ssh_pin(app: &AppHandle, expected: &Value, pin: &str) -> Result<(), AppError> {
+    use fileterm_lib::services::profile_ops;
+    let changed = || AppError::Command("SSH host identity changed".into());
+    let id = expected["id"]
+        .as_str()
+        .filter(|id| !id.is_empty())
+        .ok_or_else(changed)?;
+    if expected["type"] != "ssh" || pin.trim().is_empty() {
+        return Err(changed());
+    }
+    let stored_pin = || {
+        let (profiles, _) = profile_ops::read_and_heal_profiles(app)?;
+        let profile = profiles
+            .iter()
+            .find(|p| p["id"] == id)
+            .ok_or_else(changed)?;
+        if !crate::editor::same_endpoint(profile, expected) {
+            return Err(changed());
+        }
+        Ok(profile["trustedHostFingerprint"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned())
+    };
+    let current = stored_pin()?;
+    if !current.is_empty() {
+        if current != pin {
+            return Err(changed());
+        }
+        profile_ops::clear_trusted_host_fingerprint(app, id)?;
+        if !stored_pin()?.is_empty() {
+            return Err(changed());
+        }
+    }
+    Ok(())
 }
 
 // Match packages/shared/src/connection-host.ts, including bracketed IPv6 and zone identifiers.
@@ -597,12 +657,12 @@ mod tests {
         assert_eq!(store.profiles[0]["group"], "B");
         store.move_item(&id, None, 1.5).unwrap();
         assert_eq!(store.profiles[1]["order"], 1.5);
-        store.delete_folder(&folder).unwrap();
+        store.apply(store.delete_folder(&folder)).unwrap();
         assert_eq!(store.profiles[0]["group"], "默认");
         commands::app_set_security_settings(
             store.app.clone(),
             serde_json::from_value(json!({
-                "lockPassword": "fixture", "lockEnabled": true, "idleLockMinutes": 3
+                "lockPassword": "fixture", "lockEnabled": true, "idleLockMinutes": 0
             }))
             .unwrap(),
         )
@@ -610,8 +670,14 @@ mod tests {
         drop(store);
         let mut store = open();
         assert!(store.locked && store.profiles.is_empty());
-        assert_eq!(store.idle_lock_minutes, 3);
-        assert!(store.delete_profile(&id).is_err());
+        assert_eq!(store.idle_lock_minutes, 0);
+        // A settings write can finish after the workspace has locked.
+        commands::app_set_security_settings(
+            store.app.clone(),
+            serde_json::from_value(json!({"idleLockMinutes": 3})).unwrap(),
+        )
+        .unwrap();
+        assert!(store.apply(store.delete_profile(&id)).is_err());
         assert!(
             store
                 .runtime
@@ -628,9 +694,11 @@ mod tests {
             .unwrap()
             .unwrap();
         assert!(store.locked && store.profiles.is_empty());
+        assert_eq!(store.idle_lock_minutes, 0);
         store.unlock(verified).unwrap();
+        assert_eq!(store.idle_lock_minutes, 3);
         assert_eq!(store.profiles.len(), 2);
-        store.delete_profile(&id).unwrap();
+        store.apply(store.delete_profile(&id)).unwrap();
         assert_eq!(store.profiles.len(), 1);
         commands::app_set_security_settings(
             store.app.clone(),

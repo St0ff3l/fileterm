@@ -55,27 +55,41 @@ impl Failure {
             Self::Timeout => tr(zh, "查询超时，请重试", "The query timed out. Try again."),
             Self::Docker => tr(
                 zh,
-                "SSH 会话找不到 Docker。",
-                "Docker is unavailable in this SSH session.",
+                "SSH 会话找不到 Docker。群晖 NAS 请在套件中心检查 Container Manager 或 Docker 是否已安装。",
+                "Docker was not found in the SSH session. On Synology NAS, check for Container Manager or Docker in Package Center.",
             ),
             Self::Tmux => tr(
                 zh,
-                "SSH 会话找不到 tmux。",
-                "tmux is unavailable in this SSH session.",
+                "SSH 会话找不到 tmux。请确认远端已安装 tmux，且 SSH 会话的 PATH 包含其安装目录。",
+                "tmux was not found in the SSH session. Check that tmux is installed on the remote host and available on the SSH PATH.",
             ),
             Self::Permission => tr(
                 zh,
-                "当前用户无权访问 Docker。",
-                "The current user cannot access Docker.",
+                "当前用户无权访问 Docker。点击 user 切换到拥有 Docker 权限的用户后重试。",
+                "The current user cannot access Docker. Click user to switch to an account with Docker access.",
             ),
             Self::RootDenied => tr(
                 zh,
-                "管理员权限也无法访问 Docker。",
-                "Docker access was denied even with sudo.",
+                "当前提权用户仍无权访问 Docker。请检查该用户的 Docker 权限。",
+                "The elevated account cannot access Docker. Check its Docker permissions.",
             ),
-            Self::Truncated => tr(zh, "统计输出已截断。", "Statistics were truncated."),
+            Self::Truncated => tr(zh, "输出已截断，部分内容未显示", "Output was truncated"),
             Self::Query => tr(zh, "主机工具查询失败", "Host tool query failed"),
         }
+    }
+}
+
+#[derive(PartialEq, Eq, Debug)]
+enum Load {
+    Idle,
+    Poll,
+    Manual,
+    Queued,
+}
+
+impl Load {
+    fn visible(&self) -> bool {
+        matches!(self, Self::Manual | Self::Queued)
     }
 }
 
@@ -90,11 +104,12 @@ struct Tools {
     owner: WeakEntity<Workspace>,
     cache: Entity<state::Cache>,
     access: Access,
+    elevated_sample: Option<std::time::Instant>,
     detail: state::Detail,
     scroll: ScrollHandle,
     sequence: u64,
     request: u64,
-    loading: bool,
+    load: Load,
     selected: Option<String>,
     limit: usize,
     sort: Sort,
@@ -116,6 +131,7 @@ impl Tools {
         cx.subscribe(&filter, |tools, _, e: &InputEvent, cx| {
             if matches!(e, InputEvent::Change) {
                 tools.limit = 100;
+                tools.discard_hidden_detail(cx);
                 tools.scroll.set_offset(Default::default());
                 cx.notify();
             }
@@ -126,13 +142,14 @@ impl Tools {
             runtime: ws.store.runtime.handle().clone(),
             id: id.into(),
             revision: revision.into(),
-            module: Module::Services,
+            module: cache.read(cx).module.unwrap_or(Module::Services),
             filter,
             lists: Default::default(),
-            loading: false,
+            load: Load::Idle,
             owner,
             cache,
             access: Default::default(),
+            elevated_sample: None,
             detail: Default::default(),
             scroll: ScrollHandle::new(),
             sequence: 0,
@@ -164,6 +181,8 @@ impl Tools {
             .p(unit(3.))
             .gap(unit(2.))
             .h(unit(36.))
+            .border_1()
+            .border_color(p.border)
             .rounded(unit(4.))
             .bg(p.input)
             .children(state::MODULES.map(|module| {
@@ -238,22 +257,30 @@ impl Tools {
             "command" => tr(zh, "命令", "Command"),
             _ => tr(zh, "内存", "Memory"),
         };
-        let summary = row.status.as_deref().unwrap_or(&row.summary);
+        let sample = self.lists[self.module as usize]
+            .as_ref()
+            .and_then(|l| l.samples.get(&row.id));
         div()
             .flex()
             .flex_col()
-            .line_height(crate::ui::text(16.))
+            .line_height(crate::ui::text(18.))
             .gap(unit(4.))
             .px(unit(10.))
-            .py(unit(6.))
+            .pt(unit(10.))
+            .pb(unit(10.))
             .text_size(crate::ui::text(12.))
             .border_b_1()
             .border_color(p.border)
             .children(
                 (self.module != Module::Services)
-                    .then_some(("summary", summary))
+                    .then_some(("summary", row.summary.as_str()))
                     .into_iter()
-                    .chain(row.fields.iter().map(|(key, value)| (*key, value.as_str())))
+                    .chain(
+                        row.fields
+                            .iter()
+                            .chain(sample.into_iter().flatten())
+                            .map(|(key, value)| (*key, value.as_str())),
+                    )
                     .filter(|(_, v)| !v.is_empty())
                     .map(|(key, value)| {
                         div()
@@ -311,16 +338,13 @@ impl Tools {
             .flex_col()
             .w_full()
             .when(rows.is_empty() && error.is_none(), |d| {
-                d.child(
-                    div()
-                        .p(unit(12.))
-                        .text_color(p.muted)
-                        .child(if self.loading {
-                            tr(zh, "正在读取…", "Loading…")
-                        } else {
-                            tr(zh, "没有匹配的记录", "No matching records")
-                        }),
-                )
+                d.child(div().p(unit(12.)).text_center().text_color(p.muted).child(
+                    if self.load.visible() {
+                        tr(zh, "正在读取…", "Loading…")
+                    } else {
+                        tr(zh, "没有匹配的记录", "No matching records")
+                    },
+                ))
             })
             .children(
                 rows.iter()
@@ -344,6 +368,7 @@ impl Tools {
                                     .id(("host-tool-row", index))
                                     .role(Role::Button)
                                     .aria_expanded(selected)
+                                    .focus_visible(move |s| s.border_2().border_color(p.outline))
                                     .aria_label(row.name.clone())
                                     .focusable()
                                     .tab_stop(true)
@@ -371,7 +396,7 @@ impl Tools {
                                             .w(relative(0.39))
                                             .truncate()
                                             .text_color(p.muted)
-                                            .child(row.summary.clone()),
+                                            .child(list.expect("row from list").summary(row)),
                                     )
                                     .child(icon(
                                         if selected {
@@ -427,21 +452,33 @@ impl Tools {
             .gap(unit(8.))
             .text_size(crate::ui::text(12.))
             .when_some(error, |d, e| {
-                d.child(div().text_color(p.muted).child(e.message(zh)))
+                d.child(
+                    div()
+                        .id("host-list-error")
+                        .test_support()
+                        .role(Role::Alert)
+                        .text_color(p.muted)
+                        .child(e.message(zh)),
+                )
             })
             .when_some(list.and_then(|l| l.stats_error), |d, e| {
-                d.child(div().text_color(p.warning).child(format!(
-                    "{} {}",
-                    tr(zh, "统计不可用。", "Statistics unavailable."),
-                    e.message(zh)
-                )))
+                d.child(
+                    div()
+                        .id("host-stats-error")
+                        .test_support()
+                        .role(Role::Status)
+                        .text_color(p.muted)
+                        .child(e.message(zh)),
+                )
             })
             .when(list.is_some_and(|l| l.truncated), |d| {
-                d.child(div().text_color(p.muted).child(tr(
-                    zh,
-                    "输出已截断，部分内容未显示",
-                    "Output was truncated",
-                )))
+                d.child(
+                    div()
+                        .id("host-truncated")
+                        .role(Role::Status)
+                        .text_color(p.muted)
+                        .child(Failure::Truncated.message(zh)),
+                )
             })
             .child(
                 div()
@@ -496,13 +533,12 @@ impl Workspace {
             .bg(p.sidebar)
             .flex()
             .flex_col()
-            .child(
-                div()
-                    .absolute()
-                    .inset_0()
-                    .border_l_1()
-                    .border_color(p.border_default),
-            )
+            .when(cfg!(target_os = "macos"), |d| {
+                d.border_1()
+                    .border_color(p.border_default)
+                    .rounded(unit(14.))
+                    .overflow_hidden()
+            })
             .child(
                 div()
                     .flex()
@@ -510,7 +546,11 @@ impl Workspace {
                     .gap(unit(8.))
                     .px(unit(16.))
                     .items_center()
-                    .h(unit(height))
+                    .h(unit(if cfg!(target_os = "macos") {
+                        height - 1.
+                    } else {
+                        height
+                    }))
                     .text_size(crate::ui::text(13.))
                     .line_height(crate::ui::text(18.2))
                     .text_color(p.muted)
@@ -518,7 +558,21 @@ impl Workspace {
                     .border_b_1()
                     .border_color(p.border_default)
                     .child(icon("app-server", 16., p.faint))
-                    .child(tr(zh, "主机工具", "Host tools")),
+                    .child(
+                        div()
+                            .min_w_0()
+                            .flex_1()
+                            .truncate()
+                            .window_control_area(WindowControlArea::Drag)
+                            .child(tr(zh, "主机工具", "Host tools")),
+                    )
+                    .when(cfg!(target_os = "macos"), |d| {
+                        d.child(
+                            p.close_button("host-tools-close", true)
+                                .accessibility_label(tr(zh, "收起主机工具", "Close host tools"))
+                                .on_click(cx.listener(|ws, _, w, cx| ws.toggle_host_tools(w, cx))),
+                        )
+                    }),
             )
             .child(self.host_tools_body(id, w, cx))
     }
@@ -532,6 +586,8 @@ impl Workspace {
             .flex_col()
             .min_h_0()
             .text_color(p.text);
+        // The outer panel keeps its module even while the SSH target is unavailable.
+        let cache = w.use_keyed_state("host-tool-cache", cx, |_, _| state::Cache::default());
         let session = &self.sessions.snapshot["sessions"][id];
         let tab = self
             .sessions
@@ -562,7 +618,6 @@ impl Workspace {
         };
         // The result lifetime is tied to this exact session revision. A closed
         // panel or a reconnected tab never reuses a previous session's data.
-        let cache = w.use_keyed_state("host-tool-cache", cx, |_, _| state::Cache::default());
         let owner = cx.weak_entity();
         let entity = w.use_keyed_state(format!("host-tools-{id}-{revision}"), cx, |w, cx| {
             Tools::new(self, owner, cache, id, revision, w, cx)
@@ -578,6 +633,7 @@ impl Workspace {
                 div()
                     .text_color(p.muted)
                     .text_size(crate::ui::text(12.))
+                    .line_height(crate::ui::text(17.))
                     .truncate()
                     .child(tab["title"].as_str().unwrap_or("SSH").to_owned()),
             )
@@ -603,8 +659,12 @@ impl Workspace {
                         p.icon_button("host-refresh")
                             .ghost()
                             .small()
+                            .w(unit(40.))
+                            .h(unit(28.))
+                            .map(crate::ui::button_tip(tr(zh, "刷新", "Refresh")))
                             .accessibility_label(tr(zh, "刷新", "Refresh"))
-                            .disabled(tools.loading)
+                            .loading(tools.load.visible())
+                            .disabled(tools.load.visible())
                             .child(icon("app-refresh", 14., p.muted))
                             .on_click(move |_, _, cx| {
                                 refresh.update(cx, |tools, cx| {
@@ -650,7 +710,9 @@ mod tests {
     use gpui_kit::test::TestWindowExt;
 
     #[gpui_kit::test]
-    fn tools_require_shell_support_and_reset_after_reconnect(cx: &mut gpui_kit::TestAppContext) {
+    fn tools_require_shell_support_and_keep_module_after_reconnect(
+        cx: &mut gpui_kit::TestAppContext,
+    ) {
         let (view, cx, root) = crate::visual::open_workspace(cx);
         cx.update(|w, cx| {
             view.update(cx, |ws, cx| {
@@ -690,8 +752,15 @@ mod tests {
                 cx.notify();
             });
             w.render_frame(cx);
-            assert_eq!(w.find(services).selected(), Some(true));
+            assert_eq!(w.find(("host-module",3usize)).selected(),Some(true));
             w.click("host-tools-handle", cx);
+            assert!(!view.read(cx).sessions.host_tools_open);
+            #[cfg(target_os="macos")]
+            {
+                view.update(cx,|ws,cx|ws.toggle_host_tools(w,cx));
+                w.render_frame(cx);
+                w.click("host-tools-close",cx);
+            }
             assert!(!view.read(cx).sessions.host_tools_open);
         });
         std::fs::remove_dir_all(root).unwrap();

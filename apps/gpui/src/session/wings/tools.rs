@@ -221,20 +221,23 @@ impl Workspace {
                     .flex_none()
                     .w(unit(width))
                     .h_full()
-                    .bg(p.sidebar)
-                    .rounded_l(unit(8.))
+                    .when(!cfg!(target_os = "macos"), |d| {
+                        d.bg(p.sidebar).rounded_l(unit(8.))
+                    })
                     .overflow_hidden()
                     .when(!cfg!(target_os = "macos"), |d| d.child(bar))
                     .child(div().flex_1().min_h_0().child(self.host_tools(id, w, cx)))
-                    .child(
-                        div()
-                            .absolute()
-                            .inset_0()
-                            .border_1()
-                            .border_r_0()
-                            .border_color(p.border_default)
-                            .rounded_l(unit(8.)),
-                    ),
+                    .when(!cfg!(target_os = "macos"), |d| {
+                        d.child(
+                            div()
+                                .absolute()
+                                .inset_0()
+                                .border_1()
+                                .border_r_0()
+                                .border_color(p.border_default)
+                                .rounded_l(unit(8.)),
+                        )
+                    }),
             )
             .child(
                 div()

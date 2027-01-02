@@ -1,3 +1,4 @@
+import { InlineNotice } from '../../components/common/inline-notice/inline-notice'
 import { FormDialogBody } from '../../components/common/dialog/form-dialog-body'
 import type { SshHostVerificationRequest } from '@fileterm/core'
 import { CloseButton } from '../common/close-button'
@@ -48,7 +49,11 @@ export function SshHostVerificationModal({
             </div>
           </fieldset>
 
-          {request.knownFingerprint ? <div className="modal-error">{t.sshHostVerificationChanged}</div> : null}
+          {request.knownFingerprint ? (
+            <InlineNotice tone="error" className="modal-error">
+              {t.sshHostVerificationChanged}
+            </InlineNotice>
+          ) : null}
 
           <fieldset className="ssh-fieldset ssh-verification-fieldset">
             <legend>{fingerprintLabel}</legend>

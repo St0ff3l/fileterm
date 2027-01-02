@@ -268,9 +268,8 @@ impl RenderOnce for ColorField {
             )
             .child(
                 div().w(unit(76.)).child(
-                    Input::new(&input)
+                    crate::ui::embedded_input(&input)
                         .small()
-                        .appearance(false)
                         .px_0()
                         .text_size(crate::ui::text(11.))
                         .aria_label(format!("{label} HEX"))
@@ -455,6 +454,7 @@ impl Workspace {
                 .as_array()
                 .is_some_and(|list| list.iter().any(|v| v["id"] == id))
         {
+            self.settings.field_conflicts.remove("theme-name");
             self.settings.editing_theme = Some(id);
             self.settings.theme_epoch += 1;
             self.settings.feedback = Some(
@@ -522,6 +522,7 @@ impl Workspace {
                         ws.settings.editing_theme = None;
                         ws.settings.theme_epoch += 1;
                         ws.settings.fields.remove("theme-name");
+                        ws.settings.field_conflicts.remove("theme-name");
                         ws.settings.feedback =
                             Some(tr(ws.zh, "自定义主题已删除。", "Custom theme deleted.").into());
                     }

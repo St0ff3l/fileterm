@@ -1,3 +1,4 @@
+import { Input } from '../../../../components/common/input/input'
 import { AlignedLabel } from '../../../../components/common/icon-label/icon-label'
 import { FeedbackBubble } from '../../../../components/common/feedback-bubble/feedback-bubble'
 import { SYSTEM_UI_FONT } from '../../../../app/font-stacks'
@@ -188,7 +189,8 @@ export function InterfaceSettingsPanel() {
           </div>
           <div className="theme-config-name-control">
             <span className="theme-config-label">{t.themeCustomName}</span>
-            <input
+            <Input
+              sizeVariant="embedded"
               aria-label={t.themeCustomName}
               className="theme-config-name-input"
               maxLength={128}

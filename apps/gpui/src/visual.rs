@@ -1,7 +1,7 @@
 #[cfg(windows)]
 mod dialogs;
 #[cfg(target_os = "macos")]
-mod region_previews;
+pub(crate) mod region_previews;
 #[cfg(windows)]
 pub(crate) struct PreviewDialogs;
 #[cfg(windows)]
@@ -77,7 +77,18 @@ pub(crate) fn open_workspace(
     &mut gpui_kit::VisualTestContext,
     PathBuf,
 ) {
-    let (mut store, root) = fixture();
+    let (store, root) = fixture();
+    let (view, cx) = workspace_with_store(cx, store);
+    (view, cx, root)
+}
+
+fn workspace_with_store(
+    cx: &mut gpui_kit::TestAppContext,
+    mut store: Store,
+) -> (
+    gpui_kit::Entity<Workspace>,
+    &mut gpui_kit::VisualTestContext,
+) {
     // Tokio must only wake GPUI's deterministic scheduler on the test thread.
     store.runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
@@ -95,7 +106,28 @@ pub(crate) fn open_workspace(
         gpui_kit::base::Root::new(view, w, cx)
     });
     cx.simulate_accessibility_activation();
-    (workspace.unwrap(), cx, root)
+    (workspace.unwrap(), cx)
+}
+
+pub(crate) fn key_phase(
+    w: &mut gpui_kit::Window,
+    cx: &mut gpui_kit::App,
+    key: &'static str,
+    pressed: bool,
+) {
+    use gpui_kit::{KeyDownEvent, KeyUpEvent, Keystroke, PlatformInput};
+    let keystroke = Keystroke::parse(key).unwrap();
+    let event = if pressed {
+        PlatformInput::KeyDown(KeyDownEvent {
+            keystroke,
+            is_held: false,
+            prefer_character_input: false,
+        })
+    } else {
+        PlatformInput::KeyUp(KeyUpEvent { keystroke })
+    };
+    w.dispatch_event(event, cx);
+    w.render_frame(cx);
 }
 
 // Drive both queues until the command has also delivered its result to the view.
@@ -1167,4 +1199,89 @@ fn native_frames() {
             .detach();
         });
     std::fs::remove_dir_all(root).unwrap();
+}
+
+#[gpui_kit::test]
+fn restart_after_checkpoint_opens_one_home(app: &mut gpui_kit::TestAppContext) {
+    const CHILD: &str = "FILETERM_TEST_RESTART_DIR";
+    assert!(storage::portable_config_directory().is_none());
+    let open = |root: PathBuf| {
+        Store::from_app(AppHandle::from_web(StandaloneRuntime::new(
+            root.clone(),
+            root.clone(),
+            root,
+        )))
+        .unwrap()
+    };
+    if let Some(path) = std::env::var_os(CHILD) {
+        let mut store = open(path.into());
+        assert!(store.profiles.is_empty());
+        store.save_profile(None,json!({"type":"ssh","host":"restart.example.test","port":22,"name":"restart","group":"默认","remotePath":"/","username":"demo","authType":"password"})).unwrap();
+        let (view, cx) = workspace_with_store(app, store);
+        cx.update(|w, cx| {
+            w.render_frame(cx);
+            w.click("app-plus", cx);
+            w.render_frame(cx);
+        });
+        cx.run_until_parked();
+        cx.update(|w, cx| {
+            view.update(cx, |ws, cx| {
+                assert_eq!(ws.sessions.order.len(), 2);
+                assert!(
+                    fileterm_lib::commands::app_get_ui_state_item(
+                        ws.store.app.clone(),
+                        crate::tabs::state::KEY.into()
+                    )
+                    .unwrap()
+                    .is_some()
+                );
+                ws.store
+                    .runtime
+                    .block_on(fileterm_lib::services::transfers::ensure_loaded(
+                        &ws.store.app,
+                    ))
+                    .unwrap();
+                ws.prepare_exit(w, cx);
+            });
+        });
+        cx.run_until_parked();
+        cx.update(|_, cx| {
+            view.read(cx).store.runtime.block_on(async {
+                for _ in 0..4 {
+                    tokio::task::yield_now().await;
+                }
+            })
+        });
+        app.run_until_parked();
+        app.update(|cx| {
+            assert!(cx.windows().is_empty());
+            assert!(view.read(cx).exit_checkpoint.is_some());
+            view.read(cx).finish_main_window_close(false);
+        });
+        return;
+    }
+    let root = tempfile::tempdir().unwrap();
+    let status = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "visual::restart_after_checkpoint_opens_one_home"])
+        .env(CHILD, root.path())
+        .status()
+        .unwrap();
+    assert!(status.success());
+    let store = open(root.path().into());
+    assert_eq!(store.profiles.len(), 1);
+    assert_eq!(store.profiles[0]["host"], "restart.example.test");
+    assert!(
+        fileterm_lib::commands::app_get_ui_state_item(
+            store.app.clone(),
+            crate::tabs::state::KEY.into()
+        )
+        .unwrap()
+        .is_none()
+    );
+    let (view, cx) = workspace_with_store(app, store);
+    cx.update(|w, cx| {
+        assert_home(w, cx);
+        assert_eq!(view.read(cx).sessions.order.len(), 1);
+        assert_eq!(view.read(cx).page, Page::Overview);
+    });
 }

@@ -40,8 +40,40 @@ fn status_code(s: &str) -> &str {
     }
 }
 
+// Keep controls mounted while focus moves between the checkbox, path and quick actions.
+fn controls(id: String, w: &mut Window, cx: &mut App) -> (Stateful<Div>, bool) {
+    let state = w.use_keyed_state(id.clone(), cx, |_, cx| (cx.focus_handle(), false));
+    let (focus, hovered) = state.read(cx);
+    let visible = *hovered || focus.contains_focused(w, cx);
+    let row = row()
+        .id(id)
+        .track_focus(focus)
+        .on_hover(move |inside, _, cx| {
+            state.update(cx, |state, cx| {
+                state.1 = *inside;
+                cx.notify();
+            });
+        });
+    (row, visible)
+}
+
 impl Panel<'_> {
-    pub(super) fn changes(&self, cx: &Context<Workspace>) -> impl IntoElement + use<> {
+    fn group_title(&self, staged: bool) -> &'static str {
+        let git = self.b.kind == "git";
+        if !git {
+            tr(self.zh, "变更", "Changes")
+        } else if staged {
+            tr(self.zh, "已暂存", "Staged")
+        } else {
+            tr(self.zh, "未暂存", "Unstaged")
+        }
+    }
+
+    pub(super) fn changes(
+        &self,
+        w: &mut Window,
+        cx: &mut Context<Workspace>,
+    ) -> impl IntoElement + use<> {
         let Self { b, p, zh, .. } = *self;
         let git = b.kind == "git";
         let filter = b.filter.read(cx).value().to_lowercase();
@@ -63,13 +95,8 @@ impl Panel<'_> {
                 continue;
             }
             any = true;
-            let title = if !git {
-                tr(zh, "变更", "Changes")
-            } else if staged {
-                tr(zh, "已暂存", "Staged")
-            } else {
-                tr(zh, "未暂存", "Unstaged")
-            };
+            let title = self.group_title(staged);
+            let (group_row, visible) = controls(format!("vc-group-{staged}"), w, cx);
             let header = self.folder(staged, String::new(), title.to_owned(), cx);
             let closed = b.collapsed.contains(&(staged, String::new()));
             let paths = items
@@ -87,9 +114,7 @@ impl Panel<'_> {
                 .px(unit(4.))
                 .pb(unit(4.))
                 .child(
-                    row()
-                        .id(format!("vc-group-{staged}"))
-                        .group("vc-row")
+                    group_row
                         .h(unit(22.))
                         .px(unit(4.))
                         .gap(unit(4.))
@@ -97,10 +122,10 @@ impl Panel<'_> {
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(p.muted)
                         .child(header)
-                        .when(!targets.is_empty(), |d| {
-                            d.child(self.quick(staged, targets, false, cx))
+                        .when(visible && !targets.is_empty(), |d| {
+                            d.child(self.quick(staged, targets, false, Some(title), cx))
                         })
-                        .child(self.check(staged, paths, true, cx))
+                        .child(self.check(staged, paths, true, visible, cx))
                         .child(badge(p, items.len(), staged)),
                 );
             if !closed {
@@ -109,10 +134,10 @@ impl Panel<'_> {
                     for item in items {
                         tree.insert(item)
                     }
-                    group = self.tree(group, staged, &tree, "", 0, cx);
+                    group = self.tree(group, staged, &tree, ("", 0), w, cx);
                 } else {
                     for item in items {
-                        group = group.child(self.file(staged, item, 0, cx))
+                        group = group.child(self.file(staged, item, 0, w, cx))
                     }
                 }
             }
@@ -149,9 +174,9 @@ impl Panel<'_> {
         mut group: Div,
         staged: bool,
         tree: &Tree,
-        prefix: &str,
-        level: usize,
-        cx: &Context<Workspace>,
+        (prefix, level): (&str, usize),
+        w: &mut Window,
+        cx: &mut Context<Workspace>,
     ) -> Div {
         for (name, start) in &tree.folders {
             let mut folder = start;
@@ -171,11 +196,11 @@ impl Panel<'_> {
                     .child(self.folder(staged, key.clone(), display, cx)),
             );
             if !closed {
-                group = self.tree(group, staged, folder, &key, level + 1, cx)
+                group = self.tree(group, staged, folder, (&key, level + 1), w, cx)
             }
         }
         for item in &tree.files {
-            group = group.child(self.file(staged, item, level, cx))
+            group = group.child(self.file(staged, item, level, w, cx))
         }
         group
     }
@@ -223,7 +248,14 @@ impl Panel<'_> {
             }))
     }
 
-    fn check(&self, staged: bool, paths: Vec<String>, all: bool, cx: &Context<Workspace>) -> Div {
+    fn check(
+        &self,
+        staged: bool,
+        paths: Vec<String>,
+        all: bool,
+        visible: bool,
+        cx: &Context<Workspace>,
+    ) -> Div {
         let b = self.b;
         let selected = if b.staged == staged {
             paths.iter().filter(|s| b.selected.contains(*s)).count()
@@ -231,19 +263,21 @@ impl Panel<'_> {
             0
         };
         let name = if all {
-            tr(self.zh, "全选", "Select all")
+            tr(self.zh, "全选", "Select All")
         } else {
             &paths[0]
         };
         div()
             .flex_none()
-            .w(unit(13.))
-            .when(selected == 0, |d| {
-                d.opacity(0.).group_hover("vc-row", |s| s.opacity(1.))
-            })
+            .w(unit(12.))
+            .when(selected == 0 && !visible, |d| d.opacity(0.))
             .child(
                 SelectionControl::new(format!("vc-check-{staged}-{all}-{name}"))
-                    .square(name.to_owned())
+                    .small_square(if all || b.kind == "git" {
+                        format!("{} · {name}", self.group_title(staged))
+                    } else {
+                        name.to_owned()
+                    })
                     .disabled(self.editing || self.busy)
                     .checked(selected == paths.len())
                     .mixed(selected > 0 && selected < paths.len())
@@ -266,6 +300,7 @@ impl Panel<'_> {
         staged: bool,
         paths: Vec<String>,
         revert: bool,
+        group: Option<&str>,
         cx: &Context<Workspace>,
     ) -> Div {
         let Self { p, zh, b, .. } = *self;
@@ -285,17 +320,19 @@ impl Panel<'_> {
                 "app-plus",
             )
         };
-        div()
-            .invisible()
-            .group_hover("vc-row", |s| s.visible())
-            .child(
-                glyph(
-                    p,
-                    format!("vc-quick-{action}-{}", paths[0]),
-                    glyph_name,
-                    label,
-                    false,
-                )
+        let (id, description) = match group {
+            Some(title) => (format!("vc-all-{action}"), format!("{label} · {title}")),
+            None => (
+                format!("vc-quick-{action}-{}", paths[0]),
+                format!("{label} {}", paths[0]),
+            ),
+        };
+        div().flex_none().child(
+            tool(p, id)
+                .px_0()
+                .tooltip(label)
+                .accessibility_label(description)
+                .child(inherited_icon(glyph_name, 11.))
                 .w(unit(18.))
                 .h(unit(18.))
                 .disabled(self.busy || self.editing)
@@ -312,7 +349,7 @@ impl Panel<'_> {
                         ws.run_version(&key, json!({"action":action,"paths":paths}), false, w, cx);
                     }
                 })),
-            )
+        )
     }
 
     fn file(
@@ -320,7 +357,8 @@ impl Panel<'_> {
         staged: bool,
         r: &Value,
         level: usize,
-        cx: &Context<Workspace>,
+        w: &mut Window,
+        cx: &mut Context<Workspace>,
     ) -> impl IntoElement + use<> {
         let Self { p, b, .. } = *self;
         let path = string(&r["path"]);
@@ -345,8 +383,8 @@ impl Panel<'_> {
             req["staged"] = staged.into()
         }
         let id = self.key.to_owned();
-        row()
-            .group("vc-row")
+        let (file_row, visible) = controls(format!("vc-row-{staged}-{path}"), w, cx);
+        file_row
             .h(unit(22.))
             .gap(unit(4.))
             .pl(unit(if b.tree { 6. + 8. * level as f32 } else { 4. }))
@@ -357,7 +395,7 @@ impl Panel<'_> {
                 |d| d.bg(p.accent_muted),
                 |d| d.hover(move |s| s.bg(p.hover)),
             )
-            .child(self.check(staged, vec![path.to_owned()], false, cx))
+            .child(self.check(staged, vec![path.to_owned()], false, visible, cx))
             .child(
                 row()
                     .id(format!("vc-file-{staged}-{path}"))
@@ -387,14 +425,21 @@ impl Panel<'_> {
                         ))
                     }),
             )
-            .when(
-                !staged
-                    && !matches!(status, "unversioned" | "ignored")
-                    && !(git && r["conflicted"] == true),
-                |d| d.child(self.quick(staged, vec![path.into()], true, cx)),
-            )
-            .when(git || status == "unversioned", |d| {
-                d.child(self.quick(staged, vec![path.into()], false, cx))
+            .when(visible, |d| {
+                d.child(
+                    row()
+                        .flex_none()
+                        .gap(unit(1.))
+                        .when(
+                            !staged
+                                && !matches!(status, "unversioned" | "ignored")
+                                && !(git && r["conflicted"] == true),
+                            |d| d.child(self.quick(staged, vec![path.into()], true, None, cx)),
+                        )
+                        .when(git || status == "unversioned", |d| {
+                            d.child(self.quick(staged, vec![path.into()], false, None, cx))
+                        }),
+                )
             })
             .child(
                 div()

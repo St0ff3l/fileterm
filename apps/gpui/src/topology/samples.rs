@@ -35,6 +35,7 @@ pub(super) struct Samples {
     results: HashMap<String, Value>,
     epoch: u64,
     busy: bool,
+    timer: Option<gpui_kit::Task<()>>,
 }
 
 impl Samples {
@@ -104,92 +105,107 @@ impl Workspace {
     pub(super) fn sync_topology_samples(&mut self, reenter: bool, cx: &mut Context<Self>) {
         let next = targets(&self.topology.board, &self.store.profiles);
         let samples = &mut self.topology.samples;
-        if !samples.configure(next, reenter) || samples.targets.is_empty() || cfg!(test) {
+        if !samples.configure(next, reenter) {
             return;
         }
-        let epoch = samples.epoch;
-        cx.spawn(async move |ws, cx| {
+        self.reset_topology_interval(cx);
+        self.probe_topology(cx);
+    }
+
+    pub(crate) fn reset_topology_interval(&mut self, cx: &mut Context<Self>) {
+        let period = interval(&self.store.preferences);
+        let samples = &mut self.topology.samples;
+        samples.timer = None;
+        if samples.targets.is_empty() || self.page != Page::Topology || self.store.locked {
+            return;
+        }
+        samples.timer = Some(cx.spawn(async move |ws, cx| {
             loop {
-                let Ok(Some(job)) = ws.update(cx, |ws, cx| {
-                    if ws.store.locked || ws.page != Page::Topology || !ws.topology.loaded {
-                        return None;
-                    }
-                    if ws.topology.samples.epoch != epoch {
-                        return None;
+                cx.background_executor().timer(period).await;
+                if ws
+                    .update(cx, |ws, cx| {
+                        if ws.page != Page::Topology || ws.store.locked || !ws.topology.loaded {
+                            return false;
+                        }
+                        ws.probe_topology(cx);
+                        true
+                    })
+                    .ok()
+                    != Some(true)
+                {
+                    break;
+                }
+            }
+        }));
+    }
+
+    fn probe_topology(&mut self, cx: &mut Context<Self>) {
+        if self.store.locked || self.page != Page::Topology || !self.topology.loaded {
+            return;
+        }
+        if targets(&self.topology.board, &self.store.profiles) != self.topology.samples.targets {
+            self.sync_topology_samples(false, cx);
+            return;
+        }
+        let samples = &mut self.topology.samples;
+        let epoch = samples.epoch;
+        let Some(batch) = samples.begin(epoch) else {
+            return;
+        };
+        if cfg!(test) {
+            return;
+        }
+        let job = self.store.runtime.spawn(async move {
+            let targets = serde_json::from_value(Value::Array(batch)).map_err(|e| e.to_string())?;
+            commands::app_probe_topology_services(targets)
+                .await
+                .map(|items| {
+                    items
+                        .into_iter()
+                        .map(|item| json!(item))
+                        .collect::<Vec<_>>()
+                })
+                .map_err(|e| e.to_string())
+        });
+        cx.spawn(async move |ws, cx| {
+            let result = job.await.map_err(|e| e.to_string()).and_then(|r| r);
+            let fresh = result.is_ok();
+            if ws
+                .update(cx, |ws, cx| {
+                    if ws.store.locked
+                        || ws.page != Page::Topology
+                        || ws.topology.samples.epoch != epoch
+                    {
+                        return false;
                     }
                     if targets(&ws.topology.board, &ws.store.profiles)
                         != ws.topology.samples.targets
                     {
                         ws.sync_topology_samples(false, cx);
-                        return None;
-                    }
-                    let batch = ws.topology.samples.begin(epoch)?;
-                    Some(ws.store.runtime.spawn(async move {
-                        let targets = serde_json::from_value(Value::Array(batch))
-                            .map_err(|e| e.to_string())?;
-                        commands::app_probe_topology_services(targets)
-                            .await
-                            .map(|items| {
-                                items
-                                    .into_iter()
-                                    .map(|item| json!(item))
-                                    .collect::<Vec<_>>()
-                            })
-                            .map_err(|e| e.to_string())
-                    }))
-                }) else {
-                    break;
-                };
-                let result = job.await.map_err(|e| e.to_string()).and_then(|r| r);
-                let Ok(Some(period)) = ws.update(cx, |ws, cx| {
-                    if ws.store.locked
-                        || ws.page != Page::Topology
-                        || ws.topology.samples.epoch != epoch
-                    {
-                        return None;
-                    }
-                    let current = targets(&ws.topology.board, &ws.store.profiles);
-                    if current != ws.topology.samples.targets {
-                        ws.sync_topology_samples(false, cx);
-                        return None;
+                        return false;
                     }
                     if !ws.topology.samples.complete(epoch, result) {
-                        return None;
+                        return false;
                     }
                     cx.notify();
-                    Some(interval(&ws.store.preferences))
-                }) else {
-                    break;
-                };
-                // Repaint when a good sample expires, even at 120/300s intervals.
-                let expire = Duration::from_millis(MAX_AGE_MS as u64 + 1);
-                if period > expire {
-                    cx.background_executor().timer(expire).await;
-                    if ws
-                        .update(cx, |ws, cx| {
-                            if ws.page != Page::Topology
-                                || ws.store.locked
-                                || ws.topology.samples.epoch != epoch
-                            {
-                                return false;
-                            }
-                            cx.notify();
-                            true
-                        })
-                        .ok()
-                        != Some(true)
-                    {
-                        break;
-                    }
-                }
-                cx.background_executor()
-                    .timer(if period > expire {
-                        period - expire
-                    } else {
-                        period
-                    })
-                    .await;
+                    fresh
+                })
+                .ok()
+                != Some(true)
+            {
+                return;
             }
+            cx.background_executor()
+                .timer(Duration::from_millis(MAX_AGE_MS as u64 + 1))
+                .await;
+            let _ = ws.update(cx, |ws, cx| {
+                if ws.page == Page::Topology
+                    && !ws.store.locked
+                    && ws.topology.samples.epoch == epoch
+                {
+                    cx.notify();
+                }
+            });
         })
         .detach();
     }
@@ -256,4 +272,35 @@ mod tests {
             120
         );
     }
+}
+
+#[gpui_kit::test]
+fn interval_change_reschedules_without_restarting_a_running_probe(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    let (view, cx, root) = crate::visual::open_workspace(cx);
+    cx.update(|w, cx| {
+        view.update(cx, |ws, cx| {
+            ws.page = Page::Topology;
+            ws.topology.loaded = true;
+            ws.store.profiles = vec![json!({"id":"a","type":"ssh"})];
+            ws.topology.board.add("a", 1.);
+            ws.topology.board.node_mut("a").unwrap()["services"] =
+                json!([{"id":"s","host":"example.invalid","port":22}]);
+            ws.store.preferences["topologyServiceProbeIntervalSeconds"] = 300.into();
+            ws.sync_topology_samples(true, cx);
+            let epoch = ws.topology.samples.epoch;
+            assert!(ws.topology.samples.busy);
+            ws.set_preference(json!({"topologyServiceProbeIntervalSeconds":20}), w, cx);
+            assert_eq!(epoch, ws.topology.samples.epoch);
+            assert!(ws.topology.samples.complete(epoch, Ok(vec![])));
+        });
+    });
+    cx.run_until_parked();
+    for (seconds, busy) in [(19, false), (1, true)] {
+        cx.executor().advance_clock(Duration::from_secs(seconds));
+        cx.run_until_parked();
+        cx.update(|_, cx| assert_eq!(view.read(cx).topology.samples.busy, busy));
+    }
+    let _ = std::fs::remove_dir_all(root);
 }

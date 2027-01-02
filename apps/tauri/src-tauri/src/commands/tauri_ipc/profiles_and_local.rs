@@ -26,6 +26,24 @@ pub(crate) async fn app_version_control(
 }
 
 #[tauri::command]
+pub async fn app_svn_cli(window: WebviewWindow, install: bool) -> Result<&'static str, AppError> {
+    use crate::sessions::svn::cli;
+    if !matches!(
+        window.label(),
+        "main" | "connection-manager" | "connection-form"
+    ) {
+        return Err(AppError::Command("SVN requires a connection window".into()));
+    }
+    if install {
+        cli::install().await.map_err(AppError::Command)?;
+        return Ok("installed");
+    }
+    tokio::task::spawn_blocking(cli::status)
+        .await
+        .map_err(|e| AppError::Command(e.to_string()))
+}
+
+#[tauri::command]
 pub async fn app_svn(
     app: AppHandle,
     window: WebviewWindow,
@@ -302,12 +320,14 @@ pub async fn app_test_connection(
     window: WebviewWindow,
     profile_id: Option<String>,
     input: serde_json::Value,
+    test_id: Option<String>,
 ) -> Result<(), AppError> {
-    shared::app_test_connection(
+    shared::app_test_connection_with_id(
         crate::runtime_app(&app),
         window.label().to_string(),
         profile_id,
         input,
+        test_id,
     )
     .await
 }
@@ -381,6 +401,22 @@ pub async fn app_update_command_template(
     input: serde_json::Value,
 ) -> Result<serde_json::Value, AppError> {
     shared::app_update_command_template(crate::runtime_app(&app), command_id, input).await
+}
+
+#[tauri::command]
+pub async fn app_update_command_template_checked(
+    app: AppHandle,
+    command_id: String,
+    input: serde_json::Value,
+    expected: serde_json::Value,
+) -> Result<serde_json::Value, AppError> {
+    shared::app_update_command_template_checked(
+        crate::runtime_app(&app),
+        command_id,
+        input,
+        expected,
+    )
+    .await
 }
 
 #[tauri::command]

@@ -296,12 +296,12 @@ pub struct WorkspaceState {
     /// Supported desktop packages keep the verified updater payload in memory until the user
     /// confirms the restart. It is intentionally never persisted to user data.
     #[cfg(all(
-        any(feature = "desktop", all(windows, feature = "portable-updater")),
+        any(feature = "desktop", all(feature = "gpui", feature = "portable-updater")),
         any(target_os = "windows", target_os = "macos", target_os = "linux")
     ))]
     pub update_plan: Arc<Mutex<Option<crate::services::updates::DownloadPlan>>>,
     #[cfg(all(
-        any(feature = "desktop", all(windows, feature = "portable-updater")),
+        any(feature = "desktop", all(feature = "gpui", feature = "portable-updater")),
         any(target_os = "windows", target_os = "macos", target_os = "linux")
     ))]
     pub downloaded_update:

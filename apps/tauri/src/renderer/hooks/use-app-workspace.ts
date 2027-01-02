@@ -591,6 +591,9 @@ export function useAppWorkspace({
     errorMessage: sshInteractionError,
     isResolving: isSshInteractionResolving,
     waitForSshInteractionListener,
+    beginConnectionTest,
+    endConnectionTest,
+    cancelConnectionTest,
     cancelCredentials,
     submitCredentials,
     cancelKeyboardInteractive,
@@ -604,7 +607,6 @@ export function useAppWorkspace({
     desktopApi,
     isMainWorkspaceWindow,
     isConnectionFormWindow,
-    isConnectionFormOpen: showConnectionForm,
     onCanceled: closeCanceledTemporaryTab,
     onHostTrustAccepted: (request) => {
       setForm((current) => acceptConnectionTestHostTrust(current, request, editingProfileId))
@@ -837,6 +839,9 @@ export function useAppWorkspace({
     cancelSudoPassword,
     submitSudoPassword,
     waitForSshInteractionListener,
+    beginConnectionTest,
+    endConnectionTest,
+    cancelConnectionTest,
     launchLocalAgent,
     isWorkspaceTransitionActive: entranceKey === activeWorkspaceOrderKey
   }

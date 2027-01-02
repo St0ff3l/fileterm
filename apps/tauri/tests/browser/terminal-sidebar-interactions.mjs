@@ -26,6 +26,8 @@ import { TerminalInteractionSettingsSection } from './apps/tauri/src/renderer/fe
 import { ShortcutSettingsPanel } from './apps/tauri/src/renderer/features/settings/settings-modal/panels/shortcut-settings-panel'
 import { FeedbackBubbleViewport } from './apps/tauri/src/renderer/components/common/feedback-bubble/feedback-bubble'
 import { TerminalView } from './apps/tauri/src/renderer/components/terminal-view'
+import {getTerminalZoomLockedPreference} from './apps/tauri/src/renderer/app/terminal-zoom-lock-preference'
+window.zoomLocked=getTerminalZoomLockedPreference
 import { SystemSidebarShell } from './apps/tauri/src/renderer/features/system/system-sidebar-shell'
 import { t } from './apps/tauri/src/renderer/i18n'
 import './apps/tauri/src/renderer/styles/index.css'
@@ -44,6 +46,10 @@ window.mountSettings = () => {
 }
 function Fixture() {
   const [connected, setConnected] = useState(false)
+  const [active, setActive] = useState(true)
+  const [session, setSession] = useState('original')
+  window.switchPane = (active) => flushSync(() => setActive(active))
+  window.replaceSession = () => flushSync(() => setSession((id) => id + '-next'))
   const [collapsed, setCollapsed] = useState(false)
   const [width, setWidth] = useState(214)
   const [revision, setRevision] = useState(0)
@@ -69,7 +75,7 @@ function Fixture() {
     </div>
     <div style={{flex:1,minWidth:0}}>
       <TerminalView profileId="profile" tabId="tab" sessionType="ssh" deviceMode="network-device" connected={connected}
-        connecting={!connected} bootText={connected ? 'fixture shell\\r\\n$ ' : ''}
+        isActive={active} sessionRevision={session} connecting={!connected} bootText={connected ? 'fixture shell\\r\\n$ ' : ''}
         onActivate={() => {}} onStatus={() => {}}/>
     </div>
   </div>
@@ -120,6 +126,14 @@ try {
   )
   await page.goto('http://localhost/')
   await page.evaluate(() => {
+    window.prefListeners = new Set()
+    window.persistedZoomLock = false
+    window.pendingZoomReads = []
+    window.holdZoomReads = false
+    window.completedZoomReads = 0
+    window.emitZoomPreference = (value) => {
+      for (const callback of window.prefListeners) callback({ terminalZoomLocked: value })
+    }
     window.writes = []
     window.clipboardReads = 0
     window.clipboardText = 'printf paste-fixture'
@@ -128,14 +142,22 @@ try {
       getSnapshot: async () => ({ profiles: [], sessions: {} }),
       onWorkspaceSnapshot: async () => () => {},
       getTerminalCommandHistory: async () => [],
-      getUiPreferences: async () => ({ terminalZoomLocked: false }),
+      getUiPreferences: async () => {
+        const value = window.persistedZoomLock
+        if (window.holdZoomReads) await new Promise((resolve) => window.pendingZoomReads.push(resolve))
+        window.completedZoomReads++
+        return { terminalZoomLocked: value }
+      },
       getUiStateItem: async () => null,
       setUiStateItem: async () => {},
       setUiPreferences: async (patch) => patch,
       writeClipboardText: async (value) => {
         window.copied = value
       },
-      onUiPreferencesChanged: () => () => {},
+      onUiPreferencesChanged: (callback) => {
+        window.prefListeners.add(callback)
+        return () => window.prefListeners.delete(callback)
+      },
       onTerminalData: () => () => {},
       onTerminalState: () => () => {},
       onTerminalZoomRequest: () => () => {},
@@ -154,6 +176,34 @@ try {
   await page.addScriptTag({ content: readFileSync(join(directory, 'bundle.js'), 'utf8') })
   const host = page.locator('.terminal-inner')
   await page.locator('.xterm-helper-textarea').waitFor({ state: 'attached' })
+  await page.evaluate(() => {
+    window.persistedZoomLock = true
+    window.emitZoomPreference(false)
+  })
+  await page.waitForTimeout(100)
+  assert.equal(await page.evaluate(() => window.zoomLocked()), true, 'stale events must not unlock terminal zoom')
+  await page.evaluate(() => {
+    window.persistedZoomLock = false
+    window.emitZoomPreference(true)
+  })
+  await page.waitForFunction(() => window.zoomLocked() === false)
+  await page.evaluate(() => {
+    window.holdZoomReads = true
+    window.persistedZoomLock = true
+    window.emitZoomPreference(true)
+  })
+  await page.waitForFunction(() => window.pendingZoomReads.length === 1)
+  const completedZoomReads = await page.evaluate(() => {
+    const before = window.completedZoomReads
+    window.holdZoomReads = false
+    window.persistedZoomLock = false
+    window.emitZoomPreference(false)
+    return before
+  })
+  await page.waitForFunction((count) => window.completedZoomReads > count, completedZoomReads)
+  await page.evaluate(() => window.pendingZoomReads.shift()())
+  await page.waitForTimeout(100)
+  assert.equal(await page.evaluate(() => window.zoomLocked()), false, 'old reads must not relock terminal zoom')
   const toggle = page.locator('.system-sidebar-toggle')
   const paste = await page.evaluate(() => window.labels.paste)
   // Connect and right-click immediately, before any paste/clipboard action.
@@ -279,6 +329,35 @@ try {
   await page.keyboard.press('Escape')
   await page.locator('.confirm-action-dialog').waitFor({ state: 'detached' })
   assert.equal(await page.evaluate(() => window.writes.some((text) => text.includes('first'))), false)
+  await host.click({ button: 'right', modifiers: ['Shift'], position: { x: 100, y: 80 } })
+  await page.locator('.terminal-context-menu').waitFor()
+  await page.evaluate(() => window.replaceSession())
+  await page.locator('.terminal-context-menu').waitFor({ state: 'detached', timeout: 2000 })
+  for (const change of ['pane', 'session', 'focus']) {
+    await page.evaluate(() => {
+      window.fileterm.readClipboardText = () =>
+        new Promise((resolve) => {
+          window.finishRead = resolve
+        })
+    })
+    await host.click({ button: 'right', position: { x: 100, y: 80 } })
+    await page.waitForFunction(() => Boolean(window.finishRead))
+    await page.evaluate(async (change) => {
+      if (change === 'pane') {
+        window.switchPane(false)
+        window.switchPane(true)
+      } else if (change === 'session') window.replaceSession()
+      const input = document.body.appendChild(document.createElement('input'))
+      input.id = 'next-target'
+      input.focus()
+      window.finishRead('stale-paste')
+      window.finishRead = null
+      await new Promise((resolve) => window.requestAnimationFrame(resolve))
+    }, change)
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'next-target')
+    assert.equal(await page.evaluate(() => window.writes.some((text) => text.includes('stale-paste'))), false)
+    await page.locator('#next-target').evaluate((node) => node.remove())
+  }
   await page.evaluate(() => {
     window.fileterm.platform = 'win32'
     document.documentElement.dataset.platform = 'win32'
@@ -298,7 +377,7 @@ try {
   assert.equal(await reset.innerText(), 'Ctrl+0')
   assert.deepEqual(errors, [])
   console.log(
-    'PASS: connect then immediately right-click without paste, production React, 40 real xterm pastes, 360 open-menu parent updates, 40 sidebar cycles, live scrollback, selection copy, right-click paste, Shift menu and multiline confirmation'
+    'PASS: connect then immediately right-click without paste, production React, 40 real xterm pastes, 360 open-menu parent updates, 40 sidebar cycles, live scrollback, selection copy, right-click paste, Shift menu, multiline confirmation and stale clipboard reads'
   )
 } finally {
   await browser?.close()

@@ -1,6 +1,8 @@
 mod about;
 pub(crate) mod agent;
 mod appearance;
+#[cfg(all(test, target_os = "macos"))]
+pub(crate) use appearance::capture_icon_choices;
 mod bindings;
 mod colors;
 mod controls;
@@ -28,7 +30,7 @@ use gpui_kit::{
     component::{
         Sizable,
         button::{Button, ButtonVariants},
-        input::{Input, InputEvent, InputState},
+        input::{InputEvent, InputState},
     },
     prelude::*,
     *,
@@ -61,7 +63,7 @@ const TABS: &[Tab] = &[
         glyph: "material-palette",
         zh: "外观与布局",
         en: "Appearance & Layout",
-        terms: "appearance theme follow system 跟随系统 浅色 深色 color font ui window startup size menu bar tray icon macos layout tab tabs host group row compact height titlebar file panel 外观 界面 主题 颜色 字体 窗口 启动 大小 菜单栏 托盘 图标 布局 标签 标签页 二级 主机 分组 单行 紧凑 高度 标题栏 文件区域 interface 缩放 字号",
+        terms: "appearance theme follow system 跟随系统 浅色 深色 color font ui window startup size menu bar tray icon macos layout tab tabs host group row compact height titlebar file panel file icon theme fileterm monochrome jetbrains version control git svn 外观 界面 主题 颜色 字体 窗口 启动 大小 菜单栏 托盘 图标 布局 标签 标签页 二级 主机 分组 单行 紧凑 高度 标题栏 文件区域 文件图标主题 版本控制 版本控制图标主题 单色 彩色 interface 缩放 字号",
     },
     Tab {
         key: "workspace",
@@ -160,11 +162,14 @@ struct Ticket {
 pub(crate) struct Settings {
     pending: HashMap<&'static str, Ticket>,
     sequence: u64,
+    removal: Option<security::Removal>,
     focus_backup: bool,
     tab_focus: HashMap<&'static str, FocusHandle>,
     tab: &'static str,
     search: Entity<InputState>,
     fields: HashMap<&'static str, Entity<InputState>>,
+    field_conflicts: HashMap<&'static str, String>,
+    field_focus: Option<&'static str>,
     draft: Value,
     initial_lock_enabled: bool,
     feedback: Option<String>,
@@ -204,6 +209,7 @@ impl Settings {
         Self {
             pending: HashMap::new(),
             sequence: 0,
+            removal: None,
             focus_backup: false,
             tab_focus: TABS
                 .iter()
@@ -212,6 +218,8 @@ impl Settings {
             tab: "interface",
             search,
             fields: HashMap::new(),
+            field_conflicts: HashMap::new(),
+            field_focus: None,
             draft: Value::Null,
             initial_lock_enabled: false,
             feedback: None,
@@ -239,6 +247,8 @@ impl Settings {
         self.theme_epoch += 1;
         self.providers = None;
         self.fields.clear();
+        self.field_conflicts.clear();
+        self.field_focus = None;
         self.editing_theme = None;
         self.draft = Value::Null;
         self.feedback = None;
@@ -291,7 +301,7 @@ impl Settings {
         self.select(tabs[index].key);
         true
     }
-    #[cfg(all(test, windows))]
+    #[cfg(all(test, any(windows, target_os = "macos")))]
     pub(crate) fn preview_tab(&mut self, tab: &'static str, data: &Value) {
         self.select(tab);
         self.draft = match tab {
@@ -311,7 +321,16 @@ impl Settings {
         self.fields
             .get(key)
             .map(|v| v.read(cx).value().to_string())
+            .or_else(|| self.field_conflicts.get(key).cloned())
             .unwrap_or_default()
+    }
+
+    fn defer_conflicted_field(&mut self, key: &str, zh: bool) -> bool {
+        if !self.field_conflicts.contains_key(key) {
+            return false;
+        }
+        self.feedback = Some(tr(zh, "该设置已在其他窗口更改。草稿已保留，按 Enter 确认覆盖。", "This setting changed in another window. Your draft is preserved; press Enter to overwrite.").into());
+        true
     }
 }
 
@@ -329,27 +348,33 @@ impl Workspace {
         if self.store.locked {
             return false;
         }
-        let local = events::LocalEdit::from_patch(&patch);
-        let result = serde_json::from_value(patch)
-            .map_err(|e| e.to_string())
-            .and_then(|input| {
-                // Saving Exec or monitoring defaults also schedules backend
-                // monitor cleanup. The GPUI foreground is outside Tokio.
-                let _runtime = self.store.runtime.enter();
-                commands::app_set_ui_preferences(self.store.app.clone(), input)
-                    .map_err(|e| e.to_string())
-            })
-            .and_then(|prefs| serde_json::to_value(prefs).map_err(|e| e.to_string()));
-        match result {
-            Ok(value) => {
-                self.apply_settings_preferences(value, local, w, cx);
-                true
-            }
+        match self.try_persist_preference(patch, w, cx) {
+            Ok(()) => true,
             Err(error) => {
                 self.show_error(error, cx);
                 false
             }
         }
+    }
+
+    fn try_persist_preference(
+        &mut self,
+        patch: Value,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<(), String> {
+        let local = events::LocalEdit::from_patch(&patch);
+        let input = serde_json::from_value(patch).map_err(|e| e.to_string())?;
+        let prefs = {
+            // Saving Exec or monitoring defaults also schedules backend
+            // monitor cleanup. The GPUI foreground is outside Tokio.
+            let _runtime = self.store.runtime.enter();
+            commands::app_set_ui_preferences(self.store.app.clone(), input)
+                .map_err(|e| e.to_string())?
+        };
+        let value = serde_json::to_value(prefs).map_err(|e| e.to_string())?;
+        self.apply_settings_preferences(value, local, w, cx);
+        Ok(())
     }
 
     pub fn settings(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -493,6 +518,9 @@ impl Workspace {
             .use_keyed_state(id.clone(), cx, |_, _| ScrollHandle::new())
             .read(cx)
             .clone();
+        if self.settings.tab == "security" && self.settings.focus_backup {
+            handle.scroll_to_bottom();
+        }
         let overflowing = handle.max_offset().y > px(0.);
         let gutter = if overflowing { 8. } else { 0. };
         let content_width = width - side_width - 2. * (outer + inner + 1.) - gutter;
@@ -528,6 +556,15 @@ impl Workspace {
             .id(id)
             .track_scroll(&handle)
             .overflow_y_scroll();
+        let sync_error = self
+            .settings
+            .sync
+            .error_ticket
+            .filter(|_| self.settings.tab == "sync")
+            .zip(self.settings.feedback.as_deref())
+            .map(|(ticket, message)| {
+                crate::editor::feedback::error_notice(message, p, zh, w, cx, Some(ticket))
+            });
         let body = div()
             .flex()
             .flex_col()
@@ -540,18 +577,24 @@ impl Workspace {
                     .min_h_0()
                     .child(scroll::vertical(list, &handle, p)),
             )
-            .when_some(self.settings.feedback.clone(), |d, msg| {
-                d.child(
-                    div()
-                        .px_4()
-                        .py_2()
-                        .text_size(crate::ui::text(12.))
-                        .text_color(p.muted)
-                        .border_t_1()
-                        .border_color(p.border)
-                        .child(msg),
-                )
-            });
+            .when_some(
+                self.settings
+                    .feedback
+                    .clone()
+                    .filter(|_| sync_error.is_none()),
+                |d, msg| {
+                    d.child(
+                        div()
+                            .px_4()
+                            .py_2()
+                            .text_size(crate::ui::text(12.))
+                            .text_color(p.muted)
+                            .border_t_1()
+                            .border_color(p.border)
+                            .child(msg),
+                    )
+                },
+            );
         let no_motion = crate::motion::Entrance::default();
         let motion = if standalone {
             &no_motion
@@ -595,5 +638,6 @@ impl Workspace {
                     .child(body)
                     .test_support(),
             )
+            .children(sync_error)
     }
 }

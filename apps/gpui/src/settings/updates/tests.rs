@@ -1,6 +1,6 @@
 use super::{
     Action, RELEASES, progress, release,
-    routes::{added, latest, remove},
+    routes::{added, latest, remove, route_removal_description},
     status_label,
 };
 use fileterm_lib::services::updates::RoutePreferences;
@@ -8,6 +8,10 @@ use serde_json::json;
 
 #[test]
 fn route_inputs_validate_and_report_only_the_latest_channel_and_mode() {
+    let route = "https://mirror.example.com";
+    assert_eq!(route_removal_description(route, "github", false), route);
+    assert!(route_removal_description(route, route, false).contains("all remaining routes"));
+    assert!(route_removal_description(route, route, true).contains("其余所有线路"));
     let p = RoutePreferences::default();
     for raw in [
         "http://example.invalid",
@@ -205,4 +209,87 @@ fn update_controls_keep_their_width_and_respect_distribution(cx: &mut gpui_kit::
     });
     cx.run_until_parked();
     crate::settings::tests::cleanup(root);
+}
+
+#[gpui_kit::test]
+fn removing_an_update_route_requires_confirmation_and_preserves_cancelled_choice(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    use super::RouteProbe;
+    use gpui_kit::{component::WindowExt, test::TestWindowExt};
+    let (view, cx, root) = crate::visual::open_workspace(cx);
+    cx.update(|w, cx| {
+        cx.set_global(RouteProbe(|_| Box::pin(async { Ok(json!({})) })));
+        view.update(cx, |ws, cx| {
+            ws.page = crate::Page::Settings;
+            ws.settings.select("updates");
+            ws.store.preferences["updateRoutes"] = json!(RoutePreferences::default());
+            cx.notify();
+        });
+        w.render_frame(cx);
+        view.update(cx, |ws, cx| {
+            ws.load_update_fixture(cx);
+            ws.update_status_changed(json!({"state":"idle","updateMode":"in-app"}), cx);
+        });
+        w.render_frame(cx);
+        w.click("remove-route-1", cx);
+        w.render_frame(cx);
+        assert!(w.has_active_dialog(cx));
+        w.click("cancel", cx);
+        w.render_frame(cx);
+        assert!(!w.has_active_dialog(cx));
+        assert_eq!(
+            view.read(cx).store.preferences["updateRoutes"]["builtins"]
+                .as_array()
+                .unwrap()
+                .len(),
+            1
+        );
+    });
+    cx.run_until_parked();
+    crate::settings::tests::cleanup(root);
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+#[ignore = "renders update route confirmation with Metal"]
+fn update_route_confirmation_preview() {
+    use crate::visual::region_previews::{capture, render_regions};
+    use gpui_kit::{component::WindowExt, px, size, test::TestWindowExt};
+    render_regions(Some(|app, view, dir| {
+        let main = app.update(|cx| view.read(cx).main_window);
+        app.update(|cx| cx.set_global(super::RouteProbe(|_| Box::pin(async { Ok(json!({})) }))));
+        app.update_window(main, |_, w, cx| {
+            view.update(cx, |ws, cx| ws.open_settings_window(w, cx))
+        })
+        .unwrap();
+        app.run_until_parked();
+        let child = app.update(|cx| {
+            view.read(cx)
+                .forms
+                .iter()
+                .find(|f| f.kind == "settings")
+                .and_then(|f| f.handle)
+                .unwrap()
+        });
+        app.update_window(child, |_, w, _| w.resize(size(px(1040.), px(680.))))
+            .unwrap();
+        app.simulate_window_scale_factor_change(child, 1.25);
+        app.run_until_parked();
+        app.update_window(child, |_, w, cx| {
+            w.render_frame(cx);
+            w.click("settings-updates", cx);
+            view.update(cx, |ws, cx| {
+                ws.store.preferences["updateRoutes"] = json!(RoutePreferences::default());
+                ws.load_update_fixture(cx);
+                ws.update_status_changed(json!({"state":"idle","updateMode":"in-app"}), cx);
+            });
+            w.render_frame(cx);
+            w.click("remove-route-1", cx);
+            w.render_frame(cx);
+            assert!(w.has_active_dialog(cx));
+            capture(dir, "settings-update-route-remove", w, cx);
+        })
+        .unwrap();
+    }));
 }

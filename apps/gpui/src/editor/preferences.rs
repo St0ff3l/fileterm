@@ -72,7 +72,7 @@ impl Form<'_, '_> {
         stack(10.).child(pane).child(encoding)
     }
 
-    fn reliability_label(&self, title: gpui_kit::SharedString) -> Div {
+    pub(super) fn reliability_label(&self, title: gpui_kit::SharedString) -> Div {
         // Keep the 14px label and its 6px gap in one box at fractional DPI.
         div()
             .min_h(unit(20.))
@@ -95,7 +95,8 @@ impl Form<'_, '_> {
         let zh = self.zh;
         let p = self.palette;
         let current = self.editor.form["reconnectMode"].as_str().unwrap_or("none");
-        let mut choices = toggle_group(p).mb(unit(12.));
+        let serial = self.editor.form["type"] == "serial";
+        let mut choices = toggle_group(p).mb(unit(12.)).when(serial, |d| d.mx_0());
         for (mode, label, hint) in [
             (
                 "none",
@@ -161,13 +162,41 @@ impl Form<'_, '_> {
                 })
                 .child(div().flex().child(button))
                 .child(self.preference_hint(hint).ml(unit(22.)));
-            if selected && mode == "auto" {
+            if !serial && selected && mode == "auto" {
                 choice = choice.child(self.reconnect_limit());
             }
             choices = choices.child(choice);
         }
-        self.preference_group(tr(zh, "断线行为", "Disconnect behavior"))
-            .child(choices)
+        let group = self
+            .preference_group(tr(zh, "断线行为", "Disconnect behavior"))
+            .child(choices);
+        if !serial {
+            return group;
+        }
+        // Serial keeps its retry limit outside the radio group, including in manual modes.
+        group
+            .mt(unit(10.))
+            .child(
+                self.input(
+                    "reconnectMaxAttempts",
+                    tr(
+                        zh,
+                        "最大自动重连次数（0 不限）",
+                        "Max auto-reconnect attempts (0 unlimited)",
+                    ),
+                    "0",
+                )
+                .mt(unit(6.)),
+            )
+            .child(
+                self.preference_hint(tr(
+                    zh,
+                    "自动重连使用 2、4、8…秒退避，最多等待 30 秒。",
+                    "Automatic reconnect backs off at 2, 4, 8… seconds and caps at 30 seconds.",
+                ))
+                .ml(unit(22.))
+                .mt(unit(6.)),
+            )
     }
 
     fn reconnect_limit(&mut self) -> Div {

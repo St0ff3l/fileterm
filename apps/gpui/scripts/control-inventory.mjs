@@ -13,6 +13,11 @@ const shared = [
   'icon_button',
   'close_button',
   'form_input',
+  'embedded_input',
+  'embedded_textarea',
+  'form_textarea',
+  'compact_input',
+  'selection::radio_card',
   'FileField::path',
   'FileField::filter',
   'menu_item',
@@ -222,7 +227,9 @@ function selfTest() {
       'struct Toggle { } impl Toggle { } let x=Toggle { id:1 };',
       'div().text_size(px(12.)).bg(rgb(0x123456));',
       '#[gpui::test] fn other(){ Input::new(1); }',
-      'form_input(&state);'
+      'form_input(&state);',
+      'ui::embedded_input(&state);',
+      'selection::radio_card(id);'
     ].join('\n')
   )
   assert.deepEqual(
@@ -235,7 +242,9 @@ function selfTest() {
       [8, 'Toggle'],
       [9, 'text_size'],
       [9, 'rgb'],
-      [11, 'form_input']
+      [11, 'form_input'],
+      [12, 'embedded_input'],
+      [13, 'selection::radio_card']
     ]
   )
   assert.equal(rows[6].level, '违规')

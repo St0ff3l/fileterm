@@ -159,7 +159,15 @@ pub(crate) async fn send_worker_cmd_with_response_timeout_cancellable<T>(
         .ok_or_else(|| AppError::Storage("Session not found".to_string()))?
         .clone();
     drop(workers);
+    send_worker_cmd_on_sender(sender, response_timeout, cancellation, make_cmd).await
+}
 
+async fn send_worker_cmd_on_sender<T>(
+    sender: mpsc::Sender<WorkerCmd>,
+    response_timeout: Duration,
+    cancellation: Option<&CancellationToken>,
+    make_cmd: impl FnOnce(oneshot::Sender<Result<T, String>>) -> WorkerCmd,
+) -> Result<T, AppError> {
     let (tx, rx) = oneshot::channel();
     let cmd = make_cmd(tx);
     if cancellation.is_some_and(|token| token.is_cancelled()) {

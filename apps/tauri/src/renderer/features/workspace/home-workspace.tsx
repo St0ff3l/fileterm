@@ -134,7 +134,11 @@ export function HomeWorkspace({
   onImportConnections(source?: 'files' | 'folder'): void
   onExportConnections(): void
   onCreateCommand(input: CommandTemplateInput): Promise<boolean> | boolean | void
-  onUpdateCommand(commandId: string, input: CommandTemplateInput): Promise<boolean> | boolean | void
+  onUpdateCommand(
+    commandId: string,
+    input: CommandTemplateInput,
+    expected?: CommandTemplate
+  ): Promise<boolean> | boolean | void
   onDeleteCommand(commandId: string): Promise<boolean> | boolean | void
   onCreateCommandFolder(name: string): Promise<boolean> | boolean | void
   onDeleteCommandFolder(folderId: string): Promise<boolean> | boolean | void
@@ -602,7 +606,7 @@ export function HomeWorkspace({
           )}
           {currentPage === 'mcp-call-log' && (
             <div key={pageEntryKey('mcp-call-log')} className="page-transition" data-nav-direction={navDirection}>
-              <McpCallLogPage onTotalChange={setMcpCallCount} />
+              <McpCallLogPage maskConnectionAddresses={maskConnectionAddresses} onTotalChange={setMcpCallCount} />
             </div>
           )}
           {currentPage === 'settings' && (

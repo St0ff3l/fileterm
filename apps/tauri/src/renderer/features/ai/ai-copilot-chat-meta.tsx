@@ -1,4 +1,5 @@
-import { AlignedLabel } from '../../components/common/icon-label/icon-label'
+import { Input } from '../../components/common/input/input'
+import { Button } from '../../components/common/button/button'
 import { MaterialIcon } from '../../components/common/material-icon/material-icon'
 import type { AiConversation } from '@fileterm/core'
 import { t } from '../../i18n'
@@ -60,7 +61,8 @@ export function AiCopilotChatMeta({
                   void saveConversationTitle()
                 }}
               >
-                <input
+                <Input
+                  sizeVariant="embedded"
                   aria-label={t.aiCopilotConversationTitle}
                   autoFocus
                   disabled={isStreaming}
@@ -68,12 +70,21 @@ export function AiCopilotChatMeta({
                   value={conversationTitleDraft}
                   onChange={(event) => setConversationTitleDraft(event.target.value)}
                 />
-                <button disabled={isStreaming || !conversationTitleDraft.trim()} title={t.save} type="submit">
-                  <MaterialIcon name="check" aria-hidden="true" className="material-symbols-outlined" />
-                  <AlignedLabel alignTo="button">{t.save}</AlignedLabel>
-                </button>
-                <button
+                <Button
+                  size="compact"
+                  variant="ghost"
+                  icon={<MaterialIcon name="check" aria-hidden="true" className="material-symbols-outlined" />}
+                  disabled={isStreaming || !conversationTitleDraft.trim()}
+                  title={t.save}
+                  type="submit"
+                >
+                  {t.save}
+                </Button>
+                <Button
+                  size="compact"
+                  variant="ghost"
                   disabled={isStreaming}
+                  icon={<MaterialIcon name="close" aria-hidden="true" className="material-symbols-outlined" />}
                   title={t.cancel}
                   type="button"
                   onClick={() => {
@@ -81,24 +92,31 @@ export function AiCopilotChatMeta({
                     setConversationTitleDraft(conversation.title)
                   }}
                 >
-                  <MaterialIcon name="close" aria-hidden="true" className="material-symbols-outlined" />
-                  <AlignedLabel alignTo="button">{t.cancel}</AlignedLabel>
-                </button>
+                  {t.cancel}
+                </Button>
               </form>
             ) : isDeleteConfirmationOpen ? (
               <div className="ai-copilot-conversation-delete-confirm">
                 <span>{t.aiCopilotDeleteConversationConfirm}</span>
-                <button
+                <Button
+                  size="compact"
+                  variant="ghost"
                   className="is-danger"
                   disabled={isStreaming}
                   type="button"
                   onClick={() => void deleteCurrentConversation()}
                 >
-                  <AlignedLabel alignTo="button">{t.delete}</AlignedLabel>
-                </button>
-                <button disabled={isStreaming} type="button" onClick={() => setIsDeleteConfirmationOpen(false)}>
-                  <AlignedLabel alignTo="button">{t.cancel}</AlignedLabel>
-                </button>
+                  {t.delete}
+                </Button>
+                <Button
+                  size="compact"
+                  variant="ghost"
+                  disabled={isStreaming}
+                  type="button"
+                  onClick={() => setIsDeleteConfirmationOpen(false)}
+                >
+                  {t.cancel}
+                </Button>
               </div>
             ) : (
               <div>

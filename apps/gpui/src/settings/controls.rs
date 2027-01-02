@@ -56,8 +56,14 @@ pub(super) fn radio_options<T: Copy + PartialEq + 'static, const N: usize>(
 pub(super) fn panel() -> Div {
     div().flex().flex_col().gap(unit(20.)).w_full().min_w_0()
 }
-pub(super) fn field_placeholder(key: &str, zh: bool) -> Option<&'static str> {
+pub(super) fn field_placeholder(
+    key: &str,
+    zh: bool,
+    ai: &providers::Form,
+    sync: &sync::SyncState,
+) -> Option<&'static str> {
     match key {
+        "apiKey" => Some(ai.key_placeholder(zh)),
         "name" => Some(tr(
             zh,
             "例如：OpenAI 或本地 Ollama",
@@ -89,6 +95,13 @@ pub(super) fn field_placeholder(key: &str, zh: bool) -> Option<&'static str> {
         )),
         "url" => Some("https://dav.example.com/remote.php/dav/files/me"),
         "remotePath" => Some("fileterm-connections.json"),
+        "secretAccessKey" if sync.has_saved_secret() => Some(tr(
+            zh,
+            "留空以保留已保存密钥",
+            "Leave blank to keep the saved key",
+        )),
+        "endpoint" => Some("https://<account-id>.r2.cloudflarestorage.com"),
+        "region" => Some("auto"),
         "object-path" => Some("fileterm/connections.json"),
         "password" => Some(tr(
             zh,
@@ -234,15 +247,11 @@ pub(super) use crate::ui::select::select;
 pub(super) fn pref<'a>(prefs: &'a Value, path: &str) -> &'a Value {
     path.split('.').fold(prefs, |v, key| &v[key])
 }
-pub(super) fn patch(prefs: &Value, path: &str, value: Value) -> Value {
+pub(super) fn patch(path: &str, value: Value) -> Value {
     let Some((root, key)) = path.split_once('.') else {
         return json!({(path):value});
     };
-    let mut object = if root == "terminalInteraction" {
-        prefs[root].clone()
-    } else {
-        json!({})
-    };
+    let mut object = json!({});
     object[key] = value;
     json!({(root):object})
 }
@@ -272,15 +281,22 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> Div {
         let generation = self.settings.generation;
+        let initial = self
+            .settings
+            .field_conflicts
+            .get(key)
+            .cloned()
+            .unwrap_or_else(|| initial.to_owned());
+        let restore_focus = self.settings.field_focus == Some(key);
         let input = self.settings.fields.entry(key).or_insert_with(|| {
             let input = cx.new(|cx| {
-                let mut input = InputState::new(w, cx)
-                    .default_value(initial.to_owned())
-                    .masked(masked);
+                let mut input = InputState::new(w, cx).default_value(initial).masked(masked);
                 if key == "theme-name" {
                     input = input.validate(|s, _| s.encode_utf16().count() <= 128);
                 }
-                if let Some(text) = field_placeholder(key, self.zh) {
+                if let Some(text) =
+                    field_placeholder(key, self.zh, &self.settings.ai, &self.settings.sync)
+                {
                     input = input.placeholder(text);
                 }
                 input
@@ -290,12 +306,25 @@ impl Workspace {
                     return;
                 }
                 if matches!(event, InputEvent::Change) {
-                    ws.settings.feedback = None;
+                    if ws
+                        .settings
+                        .field_conflicts
+                        .get(key)
+                        .is_some_and(|original| field.read(cx).value().as_ref() != original)
+                    {
+                        ws.settings.field_conflicts.remove(key);
+                    }
+                    if !ws.settings.field_conflicts.contains_key(key) {
+                        ws.settings.feedback = None;
+                    }
                     cx.notify();
                 }
                 if matches!(event, InputEvent::Blur | InputEvent::PressEnter { .. })
                     && !field.read(cx).is_composing()
                 {
+                    if matches!(event, InputEvent::PressEnter { .. }) {
+                        ws.settings.field_conflicts.remove(key);
+                    }
                     match key {
                         "history-limit" if matches!(event, InputEvent::PressEnter { .. }) => {
                             ws.history_enter(w, cx)
@@ -309,12 +338,24 @@ impl Workspace {
             .detach();
             input
         });
-        let height = unit(if key == "mcp-filter" { 32. } else { 36. });
+        if restore_focus {
+            self.settings.field_focus = None;
+            input.update(cx, |field, cx| field.focus(w, cx));
+        }
+        let budget = key.starts_with("budget-");
+        let height = unit(if budget {
+            30.
+        } else if key == "mcp-filter" {
+            32.
+        } else {
+            36.
+        });
         div().min_w_0().h(height).child(
             crate::ui::form_input(input, self.palette, w, cx)
-                .when(key == "mcp-filter", |field| {
+                .when(budget || key == "mcp-filter", |field| {
                     Styled::h(field, height).text_size(crate::ui::text(12.))
                 })
+                .readonly(key == "endpoint" && self.settings.draft["provider"] == "bitiful-s4")
                 .disabled(disabled)
                 .aria_label(title)
                 .id(key)
@@ -351,7 +392,7 @@ impl Workspace {
                     {
                         return;
                     }
-                    ws.set_preference(patch(&ws.store.preferences, path, json!(enabled)), w, cx);
+                    ws.set_preference(patch(path, json!(enabled)), w, cx);
                 })),
             )
             .when(grouped, |d| {
@@ -411,7 +452,7 @@ impl Workspace {
                 {
                     return;
                 }
-                ws.set_preference(patch(&ws.store.preferences, path, v), w, cx);
+                ws.set_preference(patch(path, v), w, cx);
             },
         ))
     }

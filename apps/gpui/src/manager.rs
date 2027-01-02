@@ -1,7 +1,6 @@
 mod actions;
 pub(crate) mod dashboard;
 mod exchange;
-pub(crate) use exchange::write_export;
 pub(crate) mod hosts;
 mod rows;
 pub(crate) use rows::Preview;
@@ -17,7 +16,7 @@ use gpui_kit::{
     AnyWindowHandle, BoxShadow, Context, Div, Entity, Focusable, FontWeight, MouseButton, Pixels,
     ScrollHandle, Size, TestSupportExt, Window,
     component::{
-        input::{Input, InputEvent, InputState},
+        input::{InputEvent, InputState},
         scroll::ScrollableElement,
     },
     container_query, div,
@@ -47,6 +46,10 @@ pub(crate) struct Manager {
     folder_input: Entity<InputState>,
     editing: Option<String>,
     exchanging: bool,
+    #[cfg(test)]
+    pub(crate) hold_delete: bool,
+    #[cfg(test)]
+    pub(crate) hold_import: bool,
 }
 
 impl Manager {
@@ -166,6 +169,10 @@ impl Manager {
             editing: None,
             drawer: false,
             exchanging: false,
+            #[cfg(test)]
+            hold_delete: false,
+            #[cfg(test)]
+            hold_import: false,
         }
     }
 
@@ -180,6 +187,15 @@ impl Manager {
             .iter()
             .find(|f| f["id"] == self.active)
             .and_then(|f| f["name"].as_str())
+    }
+
+    // Tauri broadcasts the sort preference to every window for this library.
+    // Keep its two views in sync without sharing their filters or folder drafts.
+    fn set_sort(&mut self, sort: Sort) {
+        self.sort = sort;
+        if let Some(child) = self.other.as_mut() {
+            child.sort = sort;
+        }
     }
 
     fn enter_folder(&mut self, id: String) {
@@ -200,8 +216,7 @@ fn columns() -> Div {
         .when(cfg!(target_os = "windows"), |row| row.pt(unit(3.)))
         .gap(unit(10.))
         .pl(unit(14.))
-        // Both header and body reserve the renderer's 8px scrollbar gutter.
-        .pr(unit(22.))
+        .pr(unit(14.))
 }
 
 fn column(weight: f32) -> Div {
@@ -226,10 +241,9 @@ impl Workspace {
             self.show_error(err, cx);
         }
         match app_get_ui_state_item(self.store.app.clone(), Manager::sort_key(page)) {
-            Ok(value) => {
-                self.manager_mut(page).sort =
-                    Sort::parse(value.as_deref().unwrap_or_default(), commands)
-            }
+            Ok(value) => self
+                .manager_mut(page)
+                .set_sort(Sort::parse(value.as_deref().unwrap_or_default(), commands)),
             Err(error) => self.show_error(error.to_string(), cx),
         }
     }
@@ -329,33 +343,53 @@ impl Workspace {
                 "settings-close",
             ),
             Page::Commands => (
-                "app-terminal",
+                "material-terminal",
                 tr(self.zh, "命令管理器", "Command Manager"),
                 "manager-close",
             ),
             _ => (
-                "app-connections",
+                "material-settings_ethernet",
                 tr(self.zh, "连接管理器", "Connection Manager"),
                 "manager-close",
             ),
         };
         let p = self.palette;
+        let drag_space = || {
+            div()
+                .w(unit(8.))
+                .flex_none()
+                .min_w_0()
+                .h_full()
+                .window_control_area(gpui_kit::WindowControlArea::Drag)
+        };
         div()
             .flex()
             .items_center()
             .flex_none()
-            .h(unit(44.))
-            .px(unit(16.))
+            .h(unit(if page == Page::Settings { 44. } else { 48. }))
+            .pr(unit(16.))
+            .pl(unit(if page == Page::Settings { 16. } else { 18. }))
             .gap(unit(8.))
-            .bg(if p.dark { p.sidebar } else { p.modal })
+            .bg(if page == Page::Settings && !p.dark {
+                p.modal
+            } else {
+                p.sidebar
+            })
             .border_b_1()
             .border_color(p.border)
-            .child(icon(glyph, 16., p.faint))
+            .child(icon(
+                glyph,
+                16.,
+                if page == Page::Settings {
+                    p.faint
+                } else {
+                    p.highlight
+                },
+            ))
             .child(
                 div()
-                    .flex_1()
-                    .min_w_0()
-                    .when(page == Page::Settings, |d| d.flex_none().pr(unit(16.)))
+                    .flex_none()
+                    .when(page == Page::Settings, |d| d.pr(unit(16.)))
                     .h_full()
                     .flex()
                     .items_center()
@@ -364,16 +398,9 @@ impl Workspace {
                     .font_weight(FontWeight::MEDIUM)
                     .child(title),
             )
+            .when(page != Page::Settings, |d| d.child(drag_space()))
             .child(search)
-            .when(page != Page::Settings, |d| {
-                d.child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .h_full()
-                        .window_control_area(gpui_kit::WindowControlArea::Drag),
-                )
-            })
+            .when(page != Page::Settings, |d| d.child(drag_space()))
             .child(
                 p.close_button(id, false)
                     .accessibility_label(tr(self.zh, "关闭", "Close"))
@@ -381,7 +408,13 @@ impl Workspace {
             )
     }
 
-    fn manager_content(&self, page: Page, width: f32, window: &Window, cx: &Context<Self>) -> Div {
+    fn manager_content(
+        &self,
+        page: Page,
+        width: f32,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let standalone = window.window_handle() != self.main_window;
         let viewport_width = crate::ui::design(window.viewport_size().width);
         let zh = self.zh;
@@ -395,12 +428,12 @@ impl Workspace {
         } else {
             24.
         };
-        let sidebar_width = if narrow {
-            (width * 0.25).max(148.)
-        } else {
+        let sidebar_width = if standalone {
             crate::ui::layout(224., 112.)
+        } else {
+            224.
         };
-        let table_width = width - 2. * inset - sidebar_width - 2.;
+        let table_width = width - 2. * inset - sidebar_width - if standalone { 0. } else { 2. };
         let (items, groups) = self.library(page);
         let tree = Tree::new(items, groups);
         let folders = tree.folders();
@@ -415,16 +448,23 @@ impl Workspace {
             controls.sort,
             self.store.preferences["maskConnectionAddresses"] == true,
         );
-        let creating = controls.editing.as_deref() == Some("");
+        let creating = controls.active.is_empty() && controls.editing.as_deref() == Some("");
         let mut rows = div()
             .id("connection-rows")
+            // Only connection tables reserve a stable scrollbar gutter.
+            .when(!commands, |d| d.pr(unit(8.)))
             .flex_1()
             .min_h_0()
-            .pb(unit(144.))
+            .when(!standalone, |d| {
+                d.pb(unit(4. * crate::ui::layout(36., 32.)))
+            })
             .overflow_y_scroll()
             .track_scroll(&controls.scroll)
             .when(creating, |body| {
-                body.child(self.folder_editor(page, window, 0, cx))
+                body.child(
+                    self.folder_editor(page, window, 0, cx)
+                        .when(!entries.is_empty(), |row| row.border_b_1()),
+                )
             });
         if entries.is_empty() && !creating {
             let label = match (commands, searching) {
@@ -439,6 +479,9 @@ impl Workspace {
             };
             rows = rows.child(
                 div()
+                    .id("manager-empty")
+                    .test_support()
+                    .aria_label(label)
                     .flex()
                     .items_center()
                     .justify_center()
@@ -449,11 +492,7 @@ impl Workspace {
             );
         }
         for (node, depth) in entries {
-            if controls.editing.as_deref() == Some(node.id) {
-                rows = rows.child(self.folder_editor(page, window, depth, cx));
-            } else {
-                rows = rows.child(self.connection_row(page, handle, node, depth, cx));
-            }
+            rows = rows.child(self.connection_row(page, window, node, depth, cx));
             if node.folder()
                 && !searching
                 && controls.expanded.contains(node.id)
@@ -463,6 +502,8 @@ impl Workspace {
                     columns()
                         .h(unit(crate::ui::layout(36., 32.)))
                         .pl(unit((depth + 2) as f32 * 18.))
+                        .bg(p.chip)
+                        .border_l(unit((depth + 1) as f32))
                         .border_color(p.border)
                         .text_size(crate::ui::text(13.))
                         .text_color(p.faint)
@@ -473,6 +514,7 @@ impl Workspace {
 
         let side = self
             .manager_side(sidebar_width)
+            .when(standalone, |d| d.rounded_none())
             .child(self.folder_link(page, handle, None, 0, items.len(), cx))
             .children(folders.into_iter().map(|(node, depth, count)| {
                 self.folder_link(page, handle, Some(node), depth, count, cx)
@@ -482,7 +524,7 @@ impl Workspace {
             .flex()
             .flex_col()
             .size_full()
-            .min_w(unit(if commands { 410. } else { 610. }))
+            .min_w_0()
             .child(
                 self.connection_header(page, handle, cx)
                     .id("manager-head")
@@ -496,17 +538,18 @@ impl Workspace {
             .flex_1()
             .min_w_0()
             .h_full()
-            .child(div().size_full().child(data).overflow_x_scrollbar())
+            .child(data)
             .child(self.drawer_at(page, handle, table_width, viewport_width, cx));
-        let search = self.manager_search(
+        let search = self.search_field(
             &controls.search,
-            width,
+            280.,
             Manager::search_placeholder(page, zh),
             window,
             cx,
+            true,
         );
         let title = if standalone {
-            self.standalone_header(page, search, cx)
+            self.standalone_header(page, search.flex_1().test_support(), cx)
         } else {
             div()
                 .flex()
@@ -514,7 +557,6 @@ impl Workspace {
                 .items_center()
                 .pt(unit(8.))
                 .pb(unit(16.))
-                .pr(unit(if narrow { 0. } else { 12. }))
                 .gap(unit(12.))
                 .child(icon(
                     if commands {
@@ -529,7 +571,7 @@ impl Workspace {
                     div()
                         .flex_1()
                         .truncate()
-                        .text_size(crate::ui::text(if narrow { 20. } else { 24. }))
+                        .text_size(crate::ui::text(24.))
                         .font_weight(FontWeight::NORMAL)
                         .line_height(crate::ui::text(30.))
                         .child(if commands {
@@ -538,7 +580,7 @@ impl Workspace {
                             tr(zh, "连接管理器", "Connection Manager")
                         }),
                 )
-                .child(search)
+                .child(search.ml(unit(12.)).mr(unit(12.)).test_support())
         };
         let entrance = crate::motion::Entrance::default();
         let motion = if standalone {
@@ -568,17 +610,28 @@ impl Workspace {
                     .test_support(),
             )
             .when(standalone, |d| {
+                let folder = controls
+                    .active_folder(groups)
+                    .unwrap_or_else(|| {
+                        if commands {
+                            tr(zh, "全部命令", "All Commands")
+                        } else {
+                            tr(zh, "全部连接", "All Connections")
+                        }
+                    })
+                    .to_owned();
                 d.child(
                     div()
+                        .id("manager-footer")
                         .flex_none()
                         .flex()
                         .items_center()
-                        .justify_between()
+                        .gap(unit(9.))
                         .border_t_1()
                         .border_color(p.border)
-                        .bg(p.bg)
-                        .h(unit(28.))
-                        .px(unit(12.))
+                        .bg(if p.dark { p.bg } else { p.sidebar })
+                        .h(unit(32.))
+                        .px(unit(16.))
                         .text_size(crate::ui::text(12.))
                         .text_color(p.muted)
                         .child(format!(
@@ -590,7 +643,19 @@ impl Workspace {
                                 tr(zh, "个连接", "connections")
                             }
                         ))
-                        .child(format!("{} {}", groups.len(), tr(zh, "个分组", "groups"))),
+                        .child(div().flex_none().w(unit(1.)).h(unit(14.)).bg(p.border))
+                        .child(format!("{} {}", groups.len(), tr(zh, "个分组", "folders")))
+                        .child(div().flex_1())
+                        .child(
+                            div()
+                                .id("manager-active-folder")
+                                .aria_label(folder.clone())
+                                .min_w_0()
+                                .truncate()
+                                .child(folder)
+                                .test_support(),
+                        )
+                        .test_support(),
                 )
             })
     }
@@ -603,7 +668,7 @@ impl Workspace {
         window: &Window,
         cx: &Context<Self>,
     ) -> impl IntoElement + use<> {
-        self.workspace_search(
+        self.search_field(
             field,
             (width * 0.4).min(if window.window_handle() != self.main_window {
                 260.
@@ -613,7 +678,9 @@ impl Workspace {
             label,
             window,
             cx,
+            true,
         )
+        .test_support()
     }
 
     pub(crate) fn workspace_search(
@@ -624,11 +691,25 @@ impl Workspace {
         window: &Window,
         cx: &Context<Self>,
     ) -> impl IntoElement + use<> {
+        self.search_field(field, width, label, window, cx, false)
+            .test_support()
+    }
+
+    fn search_field(
+        &self,
+        field: &Entity<InputState>,
+        width: f32,
+        label: &'static str,
+        window: &Window,
+        cx: &Context<Self>,
+        manager: bool,
+    ) -> gpui_kit::Stateful<Div> {
         let p = self.palette;
         let input = field.clone();
         let focused = field.focus_handle(cx).is_focused(window);
         div()
             .id("manager-search")
+            .relative()
             .w(unit(width))
             .h(unit(36.))
             .flex()
@@ -640,7 +721,12 @@ impl Workspace {
             .bg(p.card)
             .border_1()
             .border_color(p.border)
-            .when(focused, |d| {
+            .when(focused && manager, |d| {
+                // .connection-manager-search:focus-within uses --input-focus-shadow.
+                // The inline card background remains unchanged underneath it.
+                p.focused_field(d, "manager-search-focus-inset").bg(p.card)
+            })
+            .when(focused && !manager, |d| {
                 d.border_color(p.border_default).shadow(vec![
                     BoxShadow::new(unit(0.), unit(2.), p.focus_ring)
                         .blur_radius(unit(6.))
@@ -659,15 +745,13 @@ impl Workspace {
                         d.opacity(0.76)
                     })
                     .child(
-                        Input::new(field)
+                        crate::ui::embedded_input(field)
                             .aria_label(label)
-                            .appearance(false)
                             .cleanable(true)
                             .px_0()
                             .text_size(crate::ui::text(13.)),
                     ),
             )
-            .test_support()
     }
 
     pub(crate) fn manager_side(&self, sidebar_width: f32) -> Div {
@@ -764,14 +848,12 @@ impl Workspace {
                 if library {
                     ws.library.set_sort(choice);
                 } else {
-                    let manager = ws.manager_at_mut(page, handle);
-                    manager.sort = choice;
-                    manager.scroll.set_offset(Default::default());
+                    ws.manager_mut(page).set_sort(choice);
                 }
                 cx.notify();
             },
         )
-        .sort_header(labels[0].1, tr(zh, "排序", "Sort"))
+        .sort_header(labels[0].1, tr(zh, "排序方式", "Sort by"))
     }
 
     fn connection_header(&self, page: Page, handle: AnyWindowHandle, cx: &Context<Self>) -> Div {
@@ -789,8 +871,8 @@ impl Workspace {
         ];
         let menu = self.sort_menu(page, sort, labels, cx);
         columns()
+            .when(!commands, |row| row.pr(unit(22.)))
             .h(unit(crate::ui::layout(34., 16.)))
-            .rounded_tr(unit(9.))
             .border_b_1()
             .bg(self.palette.sidebar)
             .border_color(self.palette.border)
@@ -809,6 +891,10 @@ impl Workspace {
                     .child(fixed(64.).child(sort.heading(labels[2])))
                     .child(column(0.75).child(tr(zh, "备注", "Note")))
             })
-            .child(fixed(74.).child(tr(zh, "操作", "Actions")))
+            .child(
+                fixed(74.)
+                    .when(commands, |d| d.text_right())
+                    .child(tr(zh, "操作", "Actions")),
+            )
     }
 }

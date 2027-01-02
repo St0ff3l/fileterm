@@ -41,7 +41,6 @@
   margin-inline-start: 21px;
   padding: 5px 9px;
   border: 1px solid color-mix(in srgb, var(--status-danger) 24%, transparent);
-  border-radius: var(--radius-md, 6px);
   background: color-mix(in srgb, var(--status-danger) 8%, var(--surface-panel));
   color: var(--status-danger);
   font-size: var(--ui-font-size-11px, 11px);

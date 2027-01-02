@@ -204,7 +204,13 @@ impl Form<'_, '_> {
                     .to_owned(),
             ));
         }
-        let hint = if conflict {
+        let hint = if !enabled {
+            Some(tr(
+                zh,
+                "当前平台无法使用此 Windows 网卡。可切回系统默认。",
+                "This Windows interface is unavailable on this platform. You can select System default.",
+            ))
+        } else if conflict {
             Some(tr(
                 zh,
                 "网卡绑定与 SSH 别名、跳板、代理或独立选路冲突。",
@@ -226,7 +232,10 @@ impl Form<'_, '_> {
             None
         };
         let title = tr(zh, "SSH 出站网卡", "SSH outbound interface");
-        let mut line = row().child(self.choices("adapterId", "", options).flex_1());
+        let mut line = row().child(
+            self.choices_with_disabled("adapterId", "", options, missing.then_some(linked))
+                .flex_1(),
+        );
         if enabled {
             line = line.child(
                 self.palette
@@ -300,6 +309,45 @@ mod tests {
         assert!(form["sshNetworkInterface"].is_null());
     }
 
+    #[cfg(not(windows))]
+    #[gpui_kit::test]
+    fn imported_windows_binding_can_be_cleared_without_an_adapter_provider(
+        cx: &mut gpui_kit::TestAppContext,
+    ) {
+        let (view, cx, dir) = crate::visual::open_workspace(cx);
+        cx.update(|w, cx| {
+            crate::services::register(cx);
+            assert!(cx.try_global::<NetworkInterfaces>().is_none());
+            view.update(cx, |ws, cx| {
+                ws.edit_profile(None, false, w, cx);
+                ws.editor.as_mut().unwrap().form["sshNetworkInterface"] =
+                    json!({"adapterId":"v4","displayName":"Ethernet"});
+            });
+            w.render_frame(cx);
+            w.click("editor-section-network", cx);
+            w.render_frame(cx);
+        });
+        cx.run_until_parked();
+        cx.update(|w, cx| {
+            w.render_frame(cx);
+            assert!(w.try_find("editor-route-refresh").is_none());
+            assert!(w.try_find("editor-adapter-refresh").is_none());
+            w.click("editor-select-adapterId", cx);
+        });
+        cx.run_until_parked();
+        cx.update(|w, cx| {
+            w.render_frame(cx);
+            w.click(("dropdown-option", 0usize), cx);
+        });
+        cx.run_until_parked();
+        cx.update(|w, cx| {
+            w.render_frame(cx);
+            assert!(view.read(cx).editor.as_ref().unwrap().form["sshNetworkInterface"].is_null());
+            assert!(w.try_find("editor-select-adapterId").is_none());
+        });
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
     #[gpui_kit::test]
     fn adapter_provider_is_injected_and_route_payload_clears_manual_proxy(
         cx: &mut gpui_kit::TestAppContext,
@@ -313,6 +361,8 @@ mod tests {
             }));
             view.update(cx, |ws, cx| {
                 ws.edit_profile(None, false, w, cx);
+                ws.editor.as_mut().unwrap().form["sshNetworkInterface"] =
+                    json!({"adapterId":"v4","displayName":"demo"});
                 ws.editor
                     .as_mut()
                     .unwrap()

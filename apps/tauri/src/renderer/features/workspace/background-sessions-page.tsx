@@ -1,3 +1,4 @@
+import { Input } from '../../components/common/input/input'
 import {
   ManagerSortHeader,
   managerSortColumnLabel
@@ -88,7 +89,11 @@ export function BackgroundSessionsPage({
     ['source', t.sessionSource],
     ['status', t.backgroundSessionStatus]
   ])
-  const [pendingClose, setPendingClose] = useState<WorkspaceTab | null>(null)
+  const [pendingClose, setPendingClose] = useState<{
+    tab: WorkspaceTab
+    sessionRevision?: string
+    sshConnectionId?: string
+  } | null>(null)
   const profileById = useMemo(() => new Map(profiles.map((profile) => [profile.id, profile])), [profiles])
 
   const stateByTabId = useMemo(
@@ -131,7 +136,8 @@ export function BackgroundSessionsPage({
         </span>
         <label className="connection-manager-search">
           <AppIcon name="search" size={14} />
-          <input
+          <Input
+            sizeVariant="embedded"
             aria-label={t.filterBackgroundSessions}
             placeholder={t.filterBackgroundSessions}
             type="search"
@@ -166,7 +172,7 @@ export function BackgroundSessionsPage({
                     className="manager-row background-session-row"
                     onClick={() => void onAttach(tab.id)}
                     onKeyDown={(event) => {
-                      if (event.key === 'Enter' || event.key === ' ') {
+                      if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) {
                         event.preventDefault()
                         void onAttach(tab.id)
                       }
@@ -226,7 +232,11 @@ export function BackgroundSessionsPage({
                         className="manager-icon-action danger"
                         onClick={(event) => {
                           event.stopPropagation()
-                          setPendingClose(tab)
+                          setPendingClose({
+                            tab,
+                            sessionRevision: sessions[tab.id]?.aiSessionRevision,
+                            sshConnectionId: sessions[tab.id]?.sshConnectionId
+                          })
                         }}
                         title={t.closeBackgroundSession}
                         type="button"
@@ -252,12 +262,21 @@ export function BackgroundSessionsPage({
       {pendingClose ? (
         <ConfirmActionDialog
           confirmLabel={t.closeBackgroundSession}
-          description={`${t.closeBackgroundSessionConfirmPrefix}${pendingClose.title}${t.closeBackgroundSessionConfirmSuffix}`}
+          description={`${t.closeBackgroundSessionConfirmPrefix}${pendingClose.tab.title}${t.closeBackgroundSessionConfirmSuffix}`}
           onClose={() => setPendingClose(null)}
           onConfirm={() => {
-            const tabId = pendingClose.id
+            const original = pendingClose.tab
+            const current = tabs.find((tab) => tab.id === original.id && tab.isBackground === true)
+            const session = sessions[original.id]
             setPendingClose(null)
-            void onClose(tabId)
+            if (
+              current &&
+              current.profileId === original.profileId &&
+              current.sessionType === original.sessionType &&
+              session?.aiSessionRevision === pendingClose.sessionRevision &&
+              session?.sshConnectionId === pendingClose.sshConnectionId
+            )
+              void onClose(original.id)
           }}
           title={t.closeBackgroundSession}
         />

@@ -6,6 +6,7 @@ import { TOPOLOGY_STORAGE_KEY } from '../../../src/renderer/features/server-mana
 import { hydrateServerInsights } from '../../../src/renderer/features/server-management/server-insights-store'
 import '../../../src/renderer/features/workspace/home-workspace.css'
 import data from '../../../../gpui/src/visual/server_regions.json'
+import batchFilter from '../../../../gpui/src/visual/server_batch_filter.json'
 
 const noop = () => {}
 const subscribe = () => noop
@@ -51,8 +52,18 @@ const common = {
   onUpdateConnectionOrder: noop
 }
 export function ServerPreview({ id, settings }) {
-  const overview = id === 'server-overview' || id === 'server-list'
-  const topology = id === 'server-topology'
+  const overview = id === 'server-overview' || id === 'server-list' || id === 'server-batch-filter-selected'
+  const props =
+    id === 'server-batch-filter-selected'
+      ? {
+          ...common,
+          profiles: batchFilter.profiles,
+          workspaceTabs: batchFilter.tabs,
+          sessions: batchFilter.sessions,
+          onOpenVersionControl: noop
+        }
+      : common
+  const topology = id.startsWith('server-topology')
   React.useEffect(() => {
     void hydrateServerInsights()
   }, [])
@@ -76,7 +87,7 @@ export function ServerPreview({ id, settings }) {
         onResizeStart={noop}
         onWidthChange={noop}
         management={{
-          ...common,
+          ...props,
           activeSessionTabId: null,
           page: overview ? 'overview' : topology ? 'server-topology' : 'settings',
           navigate: noop
@@ -87,7 +98,7 @@ export function ServerPreview({ id, settings }) {
           <div className={'home-content-body scrollbar-scroll ' + (overview ? 'is-server-management-overview' : '')}>
             <div className="page-transition">
               {overview ? (
-                <ServerManagementOverview {...common} />
+                <ServerManagementOverview {...props} />
               ) : topology ? (
                 <ServerTopologyPage {...common} />
               ) : (

@@ -77,8 +77,17 @@ impl Selection {
         rows: &[Row],
         tabs: impl IntoIterator<Item = &'a Value>,
         sessions: &Value,
+        profiles: &[Value],
     ) {
         self.available = eligible(tabs, sessions);
+        self.checked.retain(|id| {
+            self.available.contains_key(id)
+                && profiles.iter().any(|profile| {
+                    profile["id"].as_str() == Some(id.as_str())
+                        && profile["type"] == "ssh"
+                        && profile["deviceMode"] != "network-device"
+                })
+        });
         self.available.retain(|id, _| {
             rows.iter().any(|r| {
                 r.id == id
@@ -86,14 +95,23 @@ impl Selection {
                     && r.node.text("deviceMode") != "network-device"
             })
         });
-        self.checked.retain(|id| self.available.contains_key(id));
     }
     pub(super) fn toggle(&mut self, id: &str, selected: bool) {
+        if !self.available.contains_key(id) {
+            return;
+        }
+        self.checked.retain(|id| self.available.contains_key(id));
         if !selected {
             self.checked.remove(id);
-        } else if self.available.contains_key(id) && self.checked.len() < LIMIT {
+        } else if self.checked.len() < LIMIT {
             self.checked.insert(id.to_owned());
         }
+    }
+    pub(super) fn visible_count(&self) -> usize {
+        self.checked
+            .iter()
+            .filter(|id| self.available.contains_key(*id))
+            .count()
     }
     pub(super) fn hosts(&self, rows: &[Row]) -> Vec<Host> {
         rows.iter()
@@ -163,7 +181,13 @@ mod tests {
         s.toggle("missing", true);
         s.toggle("16", true);
         assert!(s.checked.contains("16"));
-        s.sync(&[], &[], &Value::Null);
+        s.available.remove("16");
+        assert!(s.checked.contains("16"));
+        assert_eq!(s.visible_count(), 15);
+        s.toggle("0", true);
+        assert!(!s.checked.contains("16"));
+        assert_eq!(s.visible_count(), 16);
+        s.sync(&[], &[], &Value::Null, &[]);
         assert!(s.checked.is_empty());
     }
 }

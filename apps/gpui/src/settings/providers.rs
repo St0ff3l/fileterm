@@ -2,7 +2,7 @@
 //! with Copilot. Network operations require an explicit test or refresh.
 use super::{controls::*, *};
 use fileterm_lib::{runtime::AppHandle, services::ai::AiProviderSummary};
-use gpui_kit::component::Disableable;
+use gpui_kit::component::{Disableable, WindowExt};
 pub(super) use model::Form;
 use model::{from_saved, payload, strings};
 
@@ -40,7 +40,7 @@ impl Action {
 enum Reply {
     Providers(Vec<AiProviderSummary>, Option<String>),
     Models(Vec<String>),
-    Test(bool),
+    Test(String),
 }
 
 async fn execute(app: AppHandle, op: Action, input: Value) -> Result<Reply, String> {
@@ -85,7 +85,7 @@ async fn execute(app: AppHandle, op: Action, input: Value) -> Result<Reply, Stri
         Action::Test => {
             commands::app_test_ai_provider(app, serde_json::from_value(input).map_err(invalid)?)
                 .await
-                .map(|result| Reply::Test(result.ok))
+                .map(|result| Reply::Test(result.message))
                 .map_err(failed)
         }
     }
@@ -211,10 +211,14 @@ impl Workspace {
                 }
             }
         };
+        let previous = self.settings.feedback.take();
         let Some(ticket) = self.settings.begin(op.id()) else {
             return;
         };
         cx.notify();
+        if op != Action::Load {
+            self.settings.feedback = previous;
+        }
         if cfg!(test) {
             return;
         }
@@ -260,6 +264,14 @@ impl Workspace {
         if !current || !self.ai_current(ticket.generation) {
             return;
         }
+        if op == Action::Delete
+            && reply.is_ok()
+            && let Some((handle, dialog)) = self.settings.ai.delete_dialog.take()
+        {
+            cx.defer(move |cx| {
+                let _ = handle.update(cx, |_, w, cx| w.close_dialog_by_id(dialog, cx));
+            });
+        }
         if op == Action::Save {
             self.settings.ai.clear_key = false;
             self.settings.fields.remove("apiKey");
@@ -278,8 +290,12 @@ impl Workspace {
                 self.settings.providers = Some(list);
                 self.select_provider(selected.as_deref(), cx);
                 match op {
-                    Action::Save => tr(zh, "服务商已保存。", "Provider saved."),
-                    Action::Delete => tr(zh, "服务商已删除。", "Provider deleted."),
+                    Action::Save => tr(
+                        zh,
+                        "Provider 已保存；API Key 不会再次显示。",
+                        "Provider saved. The API key will not be shown again.",
+                    ),
+                    Action::Delete => tr(zh, "AI Provider 已删除。", "AI Provider deleted."),
                     _ => return,
                 }
                 .to_owned()
@@ -290,20 +306,18 @@ impl Workspace {
                 if n == 0 {
                     tr(
                         zh,
-                        "未返回模型，仍可手动输入。",
-                        "No models returned. Enter an ID manually.",
+                        "Provider 没有返回可用模型；仍可手动输入模型 ID。",
+                        "The Provider returned no models; you can still enter a model ID manually.",
                     )
                     .into()
                 } else {
-                    format!("{} {n}", tr(zh, "已更新模型列表", "Models refreshed"))
+                    format!(
+                        "{} ({n})",
+                        tr(zh, "已获取最新模型列表", "Latest model list loaded")
+                    )
                 }
             }
-            Ok(Reply::Test(ok)) => if ok {
-                tr(zh, "服务商测试成功。", "Provider test succeeded.")
-            } else {
-                tr(zh, "服务商测试失败。", "Provider test failed.")
-            }
-            .into(),
+            Ok(Reply::Test(message)) => message,
             Err(error) => {
                 if op == Action::Load || error == "AI_PROVIDER_SAVED_RELOAD_FAILED" {
                     self.settings.providers = None;

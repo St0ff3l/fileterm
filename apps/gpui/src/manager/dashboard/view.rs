@@ -155,7 +155,10 @@ impl Workspace {
             .h(unit(34.))
             .text_size(crate::ui::text(12.))
             .text_color(p.muted)
-            .bg(p.section);
+            .bg(p.section)
+            .when(self.has_batch_targets(), |d| {
+                d.child(div().w(unit(38.)).flex_none())
+            });
         for (i, title) in titles.into_iter().enumerate() {
             let mut cell = column(WEIGHTS[i])
                 .px(unit(8.))
@@ -188,9 +191,7 @@ impl Workspace {
                 .test_support(),
             );
         }
-        header.when(self.has_batch_targets(), |d| {
-            d.child(div().w(unit(38.)).flex_none())
-        })
+        header
     }
     pub(super) fn dashboard_line(&self, row: &Row, cx: &Context<Self>) -> Div {
         let p = self.palette;
@@ -202,6 +203,16 @@ impl Workspace {
             .text_size(crate::ui::text(12.))
             .border_b_1()
             .border_color(p.border_default)
+            .when(self.has_batch_targets(), |d| {
+                d.child(
+                    div()
+                        .w(unit(38.))
+                        .flex_none()
+                        .flex()
+                        .justify_center()
+                        .child(self.batch_check(row, cx)),
+                )
+            })
             .children(row.columns.iter().enumerate().map(|(i, text)| {
                 column(WEIGHTS[i])
                     .px(unit(8.))
@@ -227,14 +238,6 @@ impl Workspace {
                         }
                     })
             }))
-            .when(self.has_batch_targets(), |d| {
-                d.child(
-                    div()
-                        .w(unit(38.))
-                        .flex_none()
-                        .child(self.batch_check(row, cx)),
-                )
-            })
     }
     fn dashboard_address(&self, row: &Row, with_port: bool) -> Address {
         let profile = row.node.data;

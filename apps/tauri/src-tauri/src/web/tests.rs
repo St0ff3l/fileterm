@@ -759,3 +759,362 @@ async fn browser_download_prepares_and_streams_files_and_folders() {
     }
     worker.abort();
 }
+
+#[tokio::test]
+async fn discard_import_plan_via_web_rpc_preserves_other_plans() {
+    let temp = TempDirGuard::new("fileterm-web-import-discard");
+    let state = test_state(&temp);
+    let app = state.app.clone();
+    let source =
+        r#"[{"name":"fixture","type":"ssh","host":"example.invalid","password":"fixture-secret"}]"#;
+    let first = fileterm_runtime::services::connections::create_import_plan(&app, source, "a.json")
+        .await
+        .unwrap();
+    let second =
+        fileterm_runtime::services::connections::create_import_plan(&app, source, "b.json")
+            .await
+            .unwrap();
+    let first = first["id"].as_str().unwrap();
+    let second = second["id"].as_str().unwrap();
+    let response = build_router(state).oneshot(
+        Request::builder().method("POST").uri("/api/rpc")
+            .header(HOST, "127.0.0.1:18420")
+            .header(ORIGIN, "http://127.0.0.1:18420")
+            .header("content-type", "application/json")
+            .body(Body::from(serde_json::to_vec(&json!({"command":"app_discard_connection_json_import", "args":{"planId":first}})).unwrap()))
+            .unwrap()
+    ).await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let workspace = app.state::<crate::services::workspace::WorkspaceState>();
+    let plans = workspace.connection_import_plans.read().await;
+    assert!(!plans.contains_key(first));
+    assert!(plans.contains_key(second));
+}
+
+#[tokio::test]
+async fn history_compare_and_set_rpc_preserves_newer_entries() {
+    let temp = TempDirGuard::new("fileterm-web-history-cas");
+    let router = build_router(test_state(&temp));
+    let call = |command: &str, args: Value| {
+        Request::builder()
+            .method("POST")
+            .uri("/api/rpc")
+            .header(HOST, "127.0.0.1:18420")
+            .header(ORIGIN, "http://127.0.0.1:18420")
+            .header("content-type", "application/json")
+            .body(Body::from(
+                serde_json::to_vec(&json!({ "command": command, "args": args })).unwrap(),
+            ))
+            .unwrap()
+    };
+    let send = |next: &str| {
+        call(
+            "app_compare_and_set_terminal_command_history",
+            json!({
+                "profileId": "profile", "expected": [], "entries": [{"command": next, "createdAt": 1}]
+            }),
+        )
+    };
+    let first = router.clone().oneshot(send("first")).await.unwrap();
+    assert_eq!(first.status(), StatusCode::OK);
+    let body: Value =
+        serde_json::from_slice(&axum::body::to_bytes(first.into_body(), 4096).await.unwrap())
+            .unwrap();
+    assert_eq!(body["data"], true);
+    let stale = router.clone().oneshot(send("stale")).await.unwrap();
+    assert_eq!(stale.status(), StatusCode::OK);
+    let body: Value =
+        serde_json::from_slice(&axum::body::to_bytes(stale.into_body(), 4096).await.unwrap())
+            .unwrap();
+    assert_eq!(body["data"], false);
+    let read = router
+        .oneshot(call(
+            "app_get_terminal_command_history",
+            json!({"profileId": "profile"}),
+        ))
+        .await
+        .unwrap();
+    let body: Value =
+        serde_json::from_slice(&axum::body::to_bytes(read.into_body(), 4096).await.unwrap())
+            .unwrap();
+    assert_eq!(body["data"], json!([{"command":"first", "createdAt":1}]));
+}
+
+#[tokio::test]
+async fn checked_command_update_rpc_rejects_stale_template() {
+    let temp = TempDirGuard::new("fileterm-web-command-edit-cas");
+    let state = test_state(&temp);
+    let original = json!({"id":"cmd", "type":"command-template", "name":"Example", "command":"old", "order":1, "appendCarriageReturn":true});
+    fileterm_runtime::storage::write_json_array(
+        &state.app,
+        "commands.json",
+        std::slice::from_ref(&original),
+    )
+    .unwrap();
+    let router = build_router(state);
+    let request = |command: &str| {
+        Request::builder()
+        .method("POST")
+        .uri("/api/rpc")
+        .header(HOST, "127.0.0.1:18420")
+        .header(ORIGIN, "http://127.0.0.1:18420")
+        .header("content-type", "application/json")
+        .body(Body::from(serde_json::to_vec(&json!({"command":"app_update_command_template_checked", "args":{
+            "commandId":"cmd", "expected":original, "input":{"name":"Example", "command":command, "order":1, "appendCarriageReturn":true}
+        }})).unwrap()))
+        .unwrap()
+    };
+    let first = router.clone().oneshot(request("first")).await.unwrap();
+    assert_eq!(first.status(), StatusCode::OK);
+    let stale = router.oneshot(request("stale")).await.unwrap();
+    assert_ne!(stale.status(), StatusCode::OK);
+}
+
+#[tokio::test]
+async fn ui_state_compare_and_set_rpc_rejects_stale_value() {
+    let temp = TempDirGuard::new("fileterm-web-ui-state-cas");
+    let router = build_router(test_state(&temp));
+    let call = |expected: Value, value: &str| {
+        Request::builder()
+            .method("POST")
+            .uri("/api/rpc")
+            .header(HOST, "127.0.0.1:18420")
+            .header(ORIGIN, "http://127.0.0.1:18420")
+            .header("content-type", "application/json")
+            .body(Body::from(
+                serde_json::to_vec(&json!({
+                    "command": "app_compare_and_set_ui_state_item",
+                    "args": {"key": "ssh-key-manager-ui", "expected": expected, "value": value}
+                }))
+                .unwrap(),
+            ))
+            .unwrap()
+    };
+    for (expected, value, result) in [
+        (Value::Null, "first", true),
+        (Value::Null, "stale", false),
+        (json!("first"), "next", true),
+    ] {
+        let response = router.clone().oneshot(call(expected, value)).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let body: Value = serde_json::from_slice(
+            &axum::body::to_bytes(response.into_body(), 4096)
+                .await
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(body["data"], result);
+    }
+}
+
+#[tokio::test]
+async fn proxy_test_rpc_connects_to_the_requested_target() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let temp = TempDirGuard::new("fileterm-web-proxy-target");
+    let router = build_router(test_state(&temp));
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let proxy = tokio::spawn(async move {
+        let (mut socket, _) = listener.accept().await.unwrap();
+        let mut data = Vec::new();
+        let mut buffer = [0u8; 256];
+        loop {
+            let count =
+                tokio::time::timeout(std::time::Duration::from_secs(3), socket.read(&mut buffer))
+                    .await
+                    .unwrap()
+                    .unwrap();
+            if count == 0 {
+                break;
+            }
+            data.extend_from_slice(&buffer[..count]);
+            if data.windows(4).any(|window| window == b"\r\n\r\n") {
+                break;
+            }
+        }
+        socket
+            .write_all(b"HTTP/1.1 200 Connection Established\r\n\r\n")
+            .await
+            .unwrap();
+        String::from_utf8_lossy(&data).to_string()
+    });
+    let request = Request::builder()
+        .method("POST")
+        .uri("/api/rpc")
+        .header(HOST, "127.0.0.1:18420")
+        .header(ORIGIN, "http://127.0.0.1:18420")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            serde_json::to_vec(
+                &json!({"command":"app_test_proxy_profile", "args":{"input":{
+                    "type":"http", "host":"127.0.0.1", "port":port, "target":"example.test:443"
+                }}}),
+            )
+            .unwrap(),
+        ))
+        .unwrap();
+    let response = router.oneshot(request).await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let body: Value = serde_json::from_slice(
+        &axum::body::to_bytes(response.into_body(), 4096)
+            .await
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(body["data"]["success"], true);
+    assert!(proxy
+        .await
+        .unwrap()
+        .starts_with("CONNECT example.test:443 HTTP/1.1\r\n"));
+}
+
+#[tokio::test]
+async fn serial_transfer_rpc_rejects_a_stale_session_revision() {
+    use crate::services::workspace::{WorkspaceState, WorkspaceTab, WorkspaceTabStatus};
+
+    let temp = TempDirGuard::new("fileterm-web-serial-revision");
+    let path = temp.path().join("synthetic.txt");
+    std::fs::write(&path, b"fixture").unwrap();
+    let state = test_state(&temp);
+    let app = state.app.clone();
+    let workspace = app.state::<WorkspaceState>();
+    workspace.tabs.write().await.push(WorkspaceTab {
+        id: "serial".into(),
+        profile_id: "profile".into(),
+        session_type: "serial".into(),
+        title: "Serial".into(),
+        layout: "terminal".into(),
+        status: WorkspaceTabStatus::Connected,
+        is_background: false,
+        source: None,
+        pane_root: None,
+        pane_root_tab_id: None,
+    });
+    workspace.touch_ai_session_revision("serial").await;
+    let router = build_router(state);
+    let request = |revision: &str| {
+        Request::builder()
+            .method("POST")
+            .uri("/api/rpc")
+            .header(HOST, "127.0.0.1:18420")
+            .header(ORIGIN, "http://127.0.0.1:18420")
+            .header("content-type", "application/json")
+            .body(Body::from(
+                serde_json::to_vec(&json!({"command":"app_serial_transfer", "args":{
+                    "tabId":"serial", "direction":"send", "mode":"raw", "localPath":path,
+                    "expectedSessionRevision":revision
+                }}))
+                .unwrap(),
+            ))
+            .unwrap()
+    };
+    let stale = router.clone().oneshot(request("0")).await.unwrap();
+    assert_eq!(stale.status(), StatusCode::BAD_REQUEST);
+    let body = axum::body::to_bytes(stale.into_body(), 4096).await.unwrap();
+    assert!(String::from_utf8_lossy(&body).contains("串口会话已更改"));
+    assert!(workspace
+        .serial_transfer_cancellations
+        .read()
+        .await
+        .is_empty());
+    let cancel = Request::builder()
+        .method("POST")
+        .uri("/api/rpc")
+        .header(HOST, "127.0.0.1:18420")
+        .header(ORIGIN, "http://127.0.0.1:18420")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            serde_json::to_vec(&json!({"command":"app_serial_cancel_transfer", "args":{
+                "tabId":"serial", "expectedSessionRevision":"0"
+            }}))
+            .unwrap(),
+        ))
+        .unwrap();
+    let stale_cancel = router.oneshot(cancel).await.unwrap();
+    assert_eq!(stale_cancel.status(), StatusCode::BAD_REQUEST);
+    let body = axum::body::to_bytes(stale_cancel.into_body(), 4096)
+        .await
+        .unwrap();
+    assert!(String::from_utf8_lossy(&body).contains("串口会话已更改"));
+}
+
+#[tokio::test]
+async fn command_template_rpc_preserves_sparse_parameters_and_rejects_stale_targets() {
+    use crate::services::workspace::{WorkspaceState, WorkspaceTab, WorkspaceTabStatus};
+
+    let temp = TempDirGuard::new("fileterm-web-command-sparse");
+    let state = test_state(&temp);
+    let app = state.app.clone();
+    let workspace = app.state::<WorkspaceState>();
+    let template = "echo [p#3] [p#1] [p#1000000000]";
+    crate::storage::write_json_array(
+        &app,
+        "commands.json",
+        &[json!({"id":"cmd","command":template})],
+    )
+    .unwrap();
+    workspace.tabs.write().await.push(WorkspaceTab {
+        id: "tab".into(),
+        profile_id: "profile".into(),
+        session_type: "ssh".into(),
+        title: "Server".into(),
+        layout: "terminal-file".into(),
+        status: WorkspaceTabStatus::Connected,
+        is_background: false,
+        source: None,
+        pane_root: None,
+        pane_root_tab_id: None,
+    });
+    let (sender, mut input) = tokio::sync::mpsc::unbounded_channel();
+    workspace
+        .terminal_inputs
+        .write()
+        .await
+        .insert("tab".into(), sender);
+    workspace.touch_ai_session_revision("tab").await;
+    let router = build_router(state);
+    let request = |options: Value| {
+        Request::builder()
+            .method("POST")
+            .uri("/api/rpc")
+            .header(HOST, "127.0.0.1:18420")
+            .header(ORIGIN, "http://127.0.0.1:18420")
+            .header("content-type", "application/json")
+            .body(Body::from(
+                serde_json::to_vec(&json!({"command":"app_execute_command_template","args":{
+                    "tabId":"tab", "commandId":"cmd", "args":[], "options":options
+                }}))
+                .unwrap(),
+            ))
+            .unwrap()
+    };
+    let values = json!({"1":"one","3":"three","1000000000":"big"});
+    let stale = router
+        .clone()
+        .oneshot(request(
+            json!({"expectedTemplate":template,"parameterValues":values,"sessionRevision":"0"}),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(stale.status(), StatusCode::BAD_REQUEST);
+    assert!(input.try_recv().is_err());
+    let changed = router
+        .clone()
+        .oneshot(request(
+            json!({"expectedTemplate":"changed","parameterValues":values}),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(changed.status(), StatusCode::BAD_REQUEST);
+    assert!(input.try_recv().is_err());
+    let result = router.oneshot(request(json!({"expectedTemplate":template,"parameterValues":values,"appendCarriageReturn":false}))).await.unwrap();
+    assert_eq!(result.status(), StatusCode::OK);
+    let body: Value = serde_json::from_slice(
+        &axum::body::to_bytes(result.into_body(), 4096)
+            .await
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(body["data"]["renderedCommand"], "echo three one big");
+    assert_eq!(input.try_recv().unwrap().as_str(), "echo three one big");
+}

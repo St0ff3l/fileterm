@@ -1,5 +1,13 @@
+mod dialog;
+#[cfg(test)]
+mod interaction_tests;
+#[cfg(test)]
+mod list_tests;
+#[cfg(test)]
+mod paths_tests;
+
 use crate::ui::unit;
-use std::{collections::HashSet, fs::OpenOptions, io::Write, path::Path};
+use std::collections::HashSet;
 
 use fileterm_lib::{
     commands,
@@ -7,7 +15,7 @@ use fileterm_lib::{
 };
 use gpui_kit::{
     Context, PathPromptOptions, Window,
-    component::{WindowExt, button::ButtonVariant, scroll::ScrollableElement},
+    component::{WindowExt, button::ButtonVariant},
     div,
     prelude::*,
 };
@@ -17,6 +25,8 @@ use crate::{Palette, Workspace, tr, ui::select::select};
 
 struct Preview {
     plan_id: Option<String>,
+    submitting: bool,
+    error: Option<String>,
     items: Vec<Value>,
     selected: HashSet<String>,
     strategy: &'static str,
@@ -35,30 +45,99 @@ struct ItemLabel {
     name: String,
     detail: String,
     status: String,
-    ignored: String,
+    ignored: Option<String>,
 }
+
 impl ItemLabel {
     fn accessible(&self) -> String {
-        format!(
-            "{} · {} · {} {}",
-            self.name, self.detail, self.status, self.ignored
-        )
+        let mut label = format!("{} · {} · {}", self.name, self.detail, self.status);
+        if let Some(ignored) = &self.ignored {
+            label.push_str(" · ");
+            label.push_str(ignored);
+        }
+        label
+    }
+
+    fn cells(self, index: usize, narrow: bool, invalid: bool, p: Palette) -> impl IntoElement {
+        use crate::ui::text;
+        use gpui_kit::{FontWeight, TestSupportExt};
+
+        let small = || {
+            div()
+                .whitespace_normal()
+                .text_color(p.faint)
+                .text_size(text(11.))
+                .line_height(text(15.4))
+        };
+        let main = div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_w_0()
+            .gap(unit(3.))
+            .child(
+                div()
+                    .id(("import-name", index))
+                    .test_support()
+                    .truncate()
+                    .text_size(text(13.))
+                    .line_height(text(18.2))
+                    .font_weight(FontWeight::BOLD)
+                    .child(self.name),
+            )
+            .child(
+                small()
+                    .id(("import-detail", index))
+                    .test_support()
+                    .child(self.detail),
+            )
+            .when_some(self.ignored, |main, fields| {
+                main.child(
+                    small()
+                        .id(("import-ignored", index))
+                        .test_support()
+                        .child(fields),
+                )
+            });
+
+        div()
+            .flex()
+            .items_center()
+            .flex_1()
+            .min_w_0()
+            .gap(unit(11.))
+            .child(main)
+            .when(!narrow, |d| {
+                d.child(
+                    small()
+                        .id(("import-status", index))
+                        .test_support()
+                        .flex_basis(unit(0.))
+                        .flex_grow(0.6)
+                        .min_w(unit(120.))
+                        .text_right()
+                        .when(invalid, |d| d.text_color(p.danger))
+                        .child(self.status),
+                )
+            })
     }
 }
+
 fn item_label(item: &Value, masked: bool, zh: bool) -> ItemLabel {
     let name = item["name"].as_str().unwrap_or_default();
     let kind = item["type"].as_str().unwrap_or_default().to_uppercase();
+    // Import plans may carry a source filename in place of a host. Do not
+    // expose either source through the visible text or the checkbox name.
     let mut address = if masked {
         "••••".to_owned()
     } else {
         item["host"]
             .as_str()
-            .filter(|s| !s.is_empty())
             .or_else(|| item["sourceLabel"].as_str())
             .unwrap_or("—")
             .to_owned()
     };
-    if let Some(port) = item["port"].as_u64() {
+    if let Some(port) = item["port"].as_u64().filter(|port| *port > 0) {
         address.push_str(&format!(":{port}"));
     }
     if !masked && let Some(user) = item["username"].as_str().filter(|s| !s.is_empty()) {
@@ -76,25 +155,23 @@ fn item_label(item: &Value, masked: bool, zh: bool) -> ItemLabel {
     } else {
         tr(zh, "可导入", "Ready to import")
     };
-    let mut label = String::new();
-    let ignored = item["unsupportedFields"]
+    let fields = item["unsupportedFields"]
         .as_array()
         .into_iter()
         .flatten()
         .filter_map(Value::as_str)
         .collect::<Vec<_>>();
-    if !ignored.is_empty() {
-        label.push_str(&format!(
-            "   {}{}",
-            tr(zh, "忽略字段：", "Ignored fields: "),
-            ignored.join(", ")
-        ));
-    }
     ItemLabel {
         name: name.into(),
         detail: format!("{kind} · {address}"),
         status: status.into(),
-        ignored: label.trim().into(),
+        ignored: (!fields.is_empty()).then(|| {
+            format!(
+                "{}{}",
+                tr(zh, "忽略字段：", "Ignored fields: "),
+                fields.join(", ")
+            )
+        }),
     }
 }
 
@@ -116,8 +193,12 @@ impl Preview {
 
 impl Render for Preview {
     fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        use crate::ui::{selection::SelectionControl, text};
+        use gpui_kit::{FontWeight, TestSupportExt};
+
         let zh = self.zh;
         let p = *cx.global::<Palette>();
+        let narrow = w.viewport_size().width <= unit(600.);
         let choices = [
             ("skip", tr(zh, "跳过重复项", "Skip duplicates")),
             (
@@ -125,7 +206,7 @@ impl Render for Preview {
                 tr(
                     zh,
                     "覆盖连接信息（保留未提供的凭据）",
-                    "Overwrite connection details (keep omitted credentials)",
+                    "Overwrite connection details (keep credentials not provided)",
                 ),
             ),
             (
@@ -133,81 +214,7 @@ impl Render for Preview {
                 tr(zh, "另存为新的连接", "Create as a new connection"),
             ),
         ];
-        use crate::ui::text;
-        use gpui_kit::FontWeight;
-        let rows = self
-            .items
-            .iter()
-            .enumerate()
-            .map(|(index, item)| {
-                let id = ready_id(item).map(str::to_owned);
-                let label = item_label(item, self.masked, zh);
-                let invalid = id.is_none();
-                let status = div()
-                    .max_w(gpui_kit::relative(0.42))
-                    .whitespace_normal()
-                    .text_size(text(11.))
-                    .text_color(if invalid { p.danger } else { p.faint })
-                    .child(label.status.clone());
-                let checked = id.as_ref().is_some_and(|id| self.selected.contains(id));
-                let on_change = cx.listener(move |s, on: &bool, w, cx| {
-                    let Some(id) = id.as_ref() else {
-                        return;
-                    };
-                    if *on {
-                        s.selected.insert(id.clone());
-                    } else {
-                        s.selected.remove(id);
-                    }
-                    w.refresh();
-                    cx.notify();
-                });
-                crate::ui::selection::SelectionControl::new(("connection-import-item", index))
-                    .label(label.accessible())
-                    .checked(checked)
-                    .disabled(invalid)
-                    .into_checkbox(w, cx, on_change)
-                    .w_full()
-                    .flex_none()
-                    .gap(unit(12.))
-                    .items_center()
-                    .px(unit(20.))
-                    .py(unit(12.))
-                    .border_t_1()
-                    .border_color(p.border)
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .flex_1()
-                            .min_w_0()
-                            .gap(unit(4.))
-                            .child(
-                                div()
-                                    .truncate()
-                                    .font_weight(FontWeight::MEDIUM)
-                                    .child(label.name),
-                            )
-                            .child(
-                                div()
-                                    .truncate()
-                                    .text_color(p.faint)
-                                    .text_size(text(11.))
-                                    .child(label.detail),
-                            )
-                            .when(!label.ignored.is_empty(), |d| {
-                                d.child(
-                                    div()
-                                        .text_size(text(11.))
-                                        .text_color(p.faint)
-                                        .whitespace_normal()
-                                        .child(label.ignored),
-                                )
-                            }),
-                    )
-                    .child(status)
-            })
-            .collect::<Vec<_>>();
+        let strategy_label = tr(zh, "发现重复连接时", "When duplicate connections are found");
         let strategy = select(
             "import-strategy",
             json!(self.strategy),
@@ -218,24 +225,150 @@ impl Render for Preview {
             p,
             cx,
             move |s, value, _, cx| {
-                if let Some(&(id, _)) = choices.iter().find(|(id, _)| value == *id) {
+                if !s.submitting
+                    && let Some(&(id, _)) = choices.iter().find(|(id, _)| value == *id)
+                {
                     s.strategy = id;
                     cx.notify();
                 }
             },
+        )
+        .aria_label(strategy_label)
+        .disabled(self.submitting);
+
+        let rows = self
+            .items
+            .iter()
+            .enumerate()
+            .map(|(index, item)| {
+                let id = ready_id(item).map(str::to_owned);
+                let invalid = id.is_none();
+                let disabled = invalid || self.submitting;
+                let checked = id.as_ref().is_some_and(|id| self.selected.contains(id));
+                let label = item_label(item, self.masked, zh);
+                let change = cx.listener(move |s, on: &bool, w, cx| {
+                    let Some(id) = &id else {
+                        return;
+                    };
+                    if s.submitting {
+                        return;
+                    }
+                    if *on {
+                        s.selected.insert(id.clone());
+                    } else {
+                        s.selected.remove(id);
+                    }
+                    w.refresh();
+                    cx.notify();
+                });
+                let checkbox = SelectionControl::new(("connection-import-item", index))
+                    .label(label.accessible())
+                    .checked(checked)
+                    .disabled(disabled)
+                    .into_checkbox(w, cx, change);
+                let cells = label.cells(index, narrow, invalid, p);
+                let row = div()
+                    .id(("import-row", index))
+                    .test_support()
+                    .w_full()
+                    .flex_none()
+                    .when(index + 1 < self.items.len(), |d| {
+                        d.border_b_1().border_color(p.border)
+                    });
+                if disabled {
+                    // Only the control is dimmed during commit. Invalid rows additionally
+                    // dim all content, independently of the disabled indicator.
+                    row.flex()
+                        .items_center()
+                        .gap(unit(11.))
+                        .px(unit(20.))
+                        .py(unit(11.))
+                        .when(invalid, |d| d.opacity(0.66))
+                        .child(checkbox.flex_none())
+                        .child(cells)
+                } else {
+                    row.child(
+                        checkbox
+                            .w_full()
+                            .items_center()
+                            .gap(unit(11.))
+                            .px(unit(20.))
+                            .py(unit(11.))
+                            .child(cells),
+                    )
+                }
+            })
+            .collect::<Vec<_>>();
+
+        let hint = tr(
+            zh,
+            "密码、私钥和代理密码不会显示在此预览中；它们只在确认后由主进程写入本地 secret storage。",
+            "Passwords, private keys, and proxy passwords are hidden here; after confirmation they are written by the main process to local secret storage.",
         );
-        let narrow = w.viewport_size().width < unit(520.);
-        div().flex().flex_col().gap(unit(12.)).text_size(text(12.)).line_height(text(17.)).mx(-unit(16.))
-            .child(div().px(unit(20.)).text_color(p.faint).whitespace_normal().child(tr(
-                zh,
-                "密码、私钥和代理密码不会显示在此预览中，它们只在确认后由主进程写入本地 secret storage。",
-                "Passwords, private keys and proxy passwords are hidden. Credentials are stored locally after confirmation.",
-            )))
-            .child(div().flex().items_center().gap(unit(12.)).px(unit(20.))
-                .when(narrow, |d| d.flex_col().items_start())
-                .child(tr(zh, "发现重复连接时", "When duplicate connections are found"))
-                .child(div().when(!narrow,|d|d.flex_1()).min_w_0().w_full().child(strategy)))
-            .child(div().flex().flex_col().max_h(unit(284.)).children(rows).overflow_y_scrollbar())
+        div()
+            .flex()
+            .flex_col()
+            .w_full()
+            .min_h_0()
+            .min_w_0()
+            .text_size(text(12.))
+            .line_height(text(16.8))
+            .text_color(p.text)
+            .font_weight(FontWeight::NORMAL)
+            .child(
+                div()
+                    .id("import-hint")
+                    .test_support()
+                    .flex_none()
+                    .mx(unit(20.))
+                    .mt(unit(16.))
+                    .mb(unit(8.))
+                    .text_color(p.faint)
+                    .line_height(text(18.6))
+                    .whitespace_normal()
+                    .child(hint),
+            )
+            .child(
+                div()
+                    .id("import-strategy-row")
+                    .test_support()
+                    .flex()
+                    .flex_none()
+                    .gap(unit(12.))
+                    .mx(unit(20.))
+                    .mt(unit(8.))
+                    .mb(unit(12.))
+                    .when_else(
+                        narrow,
+                        |d| d.flex_col().items_start(),
+                        |d| d.items_center().justify_between(),
+                    )
+                    .child(div().flex_none().whitespace_nowrap().child(strategy_label))
+                    .child(
+                        div()
+                            .min_w_0()
+                            .when_else(narrow, |d| d.w_full(), |d| d.flex_1())
+                            .child(strategy),
+                    ),
+            )
+            .child(
+                div()
+                    .id("import-list")
+                    .test_support()
+                    .w_full()
+                    .min_h_0()
+                    .flex()
+                    .flex_col()
+                    .border_t_1()
+                    .border_b_1()
+                    .border_color(p.border)
+                    .child(crate::scroll::bounded(
+                        "import-scroll",
+                        720.,
+                        div().w_full().flex().flex_col().children(rows),
+                        p,
+                    )),
+            )
     }
 }
 
@@ -265,6 +398,8 @@ impl Workspace {
         self.manager.exchanging = true;
         cx.spawn_in(window, async move |view, cx| {
             let result = match paths.await {
+                // A successful portal response may contain no local file URLs.
+                Ok(Ok(Some(paths))) if paths.is_empty() => Ok(None),
                 Ok(Ok(Some(paths)))
                     if view
                         .update(cx, |ws, _| {
@@ -302,183 +437,35 @@ impl Workspace {
                 && view
                     .update_in(cx, |ws, window, cx| match result {
                         Ok(Some(plan)) => ws.preview_import(plan, window, cx),
-                        Err(error) => ws.show_error(error, cx),
+                        Err(error) => {
+                            let error = crate::editor::localize_connection_error(&error, ws.zh);
+                            let message = if ws.store.preferences["maskConnectionAddresses"] == true
+                            {
+                                tr(
+                                    ws.zh,
+                                    "读取连接配置失败",
+                                    "Read connection configuration failed",
+                                )
+                                .to_owned()
+                            } else if ws.zh {
+                                format!("读取连接配置失败：{error}")
+                            } else {
+                                let error = error
+                                    .replace("连接 JSON 无效:", "Invalid connection JSON:")
+                                    .replace(
+                                        "连接 JSON 必须是对象或数组",
+                                        "Connection JSON must be an object or array",
+                                    );
+                                format!("Read connection configuration failed: {error}")
+                            };
+                            ws.exchange_notice(source, message, cx);
+                        }
                         Ok(None) => {}
                     })
                     .is_ok();
             if !shown && let Some(id) = pending {
                 plans.blocking_write().remove(&id);
             }
-        })
-        .detach();
-    }
-
-    pub(crate) fn preview_import(
-        &mut self,
-        mut plan: Value,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let id = plan["id"].as_str().unwrap_or_default().to_owned();
-        let items = plan["items"]
-            .as_array_mut()
-            .map(std::mem::take)
-            .unwrap_or_default();
-        let zh = self.zh;
-        let plans = self
-            .store
-            .app
-            .state::<WorkspaceState>()
-            .connection_import_plans
-            .clone();
-        if self.store.locked || items.is_empty() || id.is_empty() {
-            plans.blocking_write().remove(&id);
-            if !self.store.locked {
-                self.show_error(
-                    tr(zh, "未找到连接配置", "No connection profiles found").into(),
-                    cx,
-                );
-            }
-            return;
-        }
-        let selected = items
-            .iter()
-            .filter_map(ready_id)
-            .map(str::to_owned)
-            .collect();
-        let preview = cx.new(|cx: &mut Context<Preview>| {
-            // Closing the dialog (including an idle lock) must release uncommitted inputs.
-            cx.on_release(move |preview, _| {
-                if let Some(id) = preview.plan_id.take() {
-                    plans.blocking_write().remove(&id);
-                }
-            })
-            .detach();
-            Preview {
-                plan_id: Some(id),
-                items,
-                selected,
-                strategy: "skip",
-                zh,
-                masked: self.store.preferences["maskConnectionAddresses"] == true,
-            }
-        });
-        let view = cx.weak_entity();
-        window.open_alert_dialog(cx, move |dialog, w, cx| {
-            let preview = preview.clone();
-            let state = preview.read(cx);
-            let disabled = state.options().is_none();
-            let count = format!(
-                "{} {} / {}{}",
-                tr(zh, "已选择", "Selected"),
-                state.selected.len(),
-                state.items.iter().filter_map(ready_id).count(),
-                tr(zh, " 项", "")
-            );
-            let view = view.clone();
-            crate::ui::confirm::form(
-                dialog,
-                w,
-                cx,
-                tr(zh, "导入预览", "Import Preview"),
-                Some("app-eye"),
-                760.,
-                false,
-            )
-            .leading(
-                div()
-                    .flex_1()
-                    .text_color(cx.global::<Palette>().faint)
-                    .text_size(crate::ui::text(12.))
-                    .child(count),
-            )
-            .ok_disabled(disabled)
-            .ok_text(tr(zh, "确认导入", "Confirm Import"))
-            .cancel_text(tr(zh, "取消", "Cancel"))
-            .child(preview.clone())
-            .on_ok(move |_, window, cx| {
-                let Some(options) = preview.read(cx).options() else {
-                    return false;
-                };
-                let _ = view.update(cx, |ws, cx| {
-                    if ws.store.locked || ws.manager.exchanging {
-                        return;
-                    }
-                    if let Some(id) = preview.update(cx, |preview, _| preview.plan_id.take()) {
-                        ws.commit_import(id, options, window, cx);
-                    }
-                });
-                true
-            })
-        });
-    }
-
-    fn commit_import(
-        &mut self,
-        id: String,
-        options: Value,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.manager.exchanging = true;
-        let task = self
-            .store
-            .runtime
-            .spawn(commands::app_commit_connection_json_import(
-                self.store.app.clone(),
-                id,
-                options,
-            ));
-        cx.spawn_in(window, async move |view, cx| {
-            let result = task
-                .await
-                .map_err(|e| e.to_string())
-                .and_then(|r| r.map_err(|e| e.to_string()));
-            let Ok(Some(result)) = view.update(cx, |ws, cx| {
-                ws.manager.exchanging = false;
-                cx.notify();
-                if ws.store.locked {
-                    return None;
-                }
-                let reload = ws.store.reload();
-                Some(result.and_then(|r| reload.map(|_| r)))
-            }) else {
-                return;
-            };
-            let _ = view.update_in(cx, |ws, window, cx| {
-                if ws.store.locked {
-                    return;
-                }
-                match result {
-                    Err(err) => ws.show_error(err, cx),
-                    Ok(result) => {
-                        let zh = ws.zh;
-                        let counts = format!(
-                            "{} {}   ·   {} {}   ·   {} {}   ·   {} {}",
-                            tr(zh, "已导入", "Imported"),
-                            result["imported"],
-                            tr(zh, "已覆盖", "Updated"),
-                            result["overwritten"],
-                            tr(zh, "已跳过", "Skipped"),
-                            result["skipped"],
-                            tr(zh, "失败", "Failed"),
-                            result["failed"]
-                        );
-                        window.open_alert_dialog(cx, move |dialog, _, cx| {
-                            crate::ui::confirm::action(
-                                dialog,
-                                cx,
-                                tr(zh, "导入结果", "Import results"),
-                                Some(counts.clone()),
-                            )
-                            .cancel_text("")
-                            .ok_text(tr(zh, "确定", "OK"))
-                            .on_ok(|_, _, _| true)
-                        });
-                    }
-                }
-                cx.notify();
-            });
         })
         .detach();
     }
@@ -513,49 +500,72 @@ impl Workspace {
     }
 
     fn choose_export_path(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.store.locked || self.manager.exchanging {
+        let source = window.window_handle();
+        if self.store.locked
+            || self.manager.exchanging
+            || !self.manager_live(crate::Page::Connections, source)
+        {
             return;
         }
-        let dir = dirs::document_dir()
-            .or_else(dirs::home_dir)
-            .unwrap_or_default();
-        let source = window.window_handle();
-        let path = cx.prompt_for_new_path(&dir, Some("fileterm-connections.fileterm.json"));
+        let path = crate::services::save::Save::Connections.pick(
+            cx,
+            "fileterm-connections.fileterm.json",
+            None,
+        );
+        let zh = self.zh;
         let app = self.store.app.clone();
-        let runtime = self.store.runtime.handle().clone();
         self.manager.exchanging = true;
         cx.spawn_in(window, async move |view, cx| {
-            let result = match path.await {
-                Ok(Ok(Some(path)))
-                    if view
-                        .update(cx, |ws, _| {
-                            !ws.store.locked && ws.manager_live(crate::Page::Connections, source)
-                        })
-                        .unwrap_or(false) =>
-                {
-                    runtime
-                        .spawn_blocking(move || {
-                            let lock = app.state::<WorkspaceState>().library_mutation.clone();
-                            let bytes = {
-                                let _guard = lock.blocking_lock();
-                                connections::export_bundle(&app, "fileterm")
-                                    .map_err(|e| e.to_string())?
-                            };
-                            write_export(&path, &bytes).map_err(|e| e.to_string())
-                        })
-                        .await
-                        .map_err(|e| e.to_string())
-                        .and_then(|r| r)
-                }
-                Ok(Err(error)) => Err(error.to_string()),
-                _ => Ok(()),
+            let live = |ws: &Self, _: &gpui_kit::App| {
+                !ws.store.locked && ws.manager_live(crate::Page::Connections, source)
             };
+            let result = async {
+                let path = match path.await {
+                    Ok(Some(path)) if view.read_with(cx, live).unwrap_or(false) => path,
+                    Err(error) => return Err(error),
+                    _ => return Ok(()),
+                };
+                let bytes = cx
+                    .background_executor()
+                    .spawn(async move {
+                        let lock = app.state::<WorkspaceState>().library_mutation.clone();
+                        let _guard = lock.lock().await;
+                        connections::export_bundle(&app, "fileterm").map_err(std::io::Error::other)
+                    })
+                    .await?;
+                // The library lock may have delayed the snapshot past an idle lock
+                // or the close of the manager that authorized this plaintext export.
+                if !view.read_with(cx, live).unwrap_or(false) {
+                    return Ok(());
+                }
+                cx.background_executor()
+                    .spawn(async move { path.write(&bytes).map(|_| ()) })
+                    .await
+                    .map_err(|error| {
+                        let reason = tr(zh, "无法写入导出文件", "Cannot write export file");
+                        std::io::Error::new(error.kind(), format!("{reason}: {error}"))
+                    })
+            }
+            .await;
             let _ = view.update(cx, |ws, cx| {
                 ws.manager.exchanging = false;
-                if !ws.store.locked
+                if live(ws, cx)
                     && let Err(error) = result
                 {
-                    ws.show_error(error, cx);
+                    let message = if error.kind() == std::io::ErrorKind::AlreadyExists {
+                        tr(
+                            ws.zh,
+                            "导出连接失败：文件已存在，请选择其他文件名。",
+                            "Export connections failed: The file already exists. Choose another name.",
+                        )
+                        .to_owned()
+                    } else if ws.store.preferences["maskConnectionAddresses"] == true {
+                        tr(ws.zh, "导出连接失败", "Export connections failed").to_owned()
+                    } else {
+                        let reason = crate::editor::localize_connection_error(&error.to_string(), ws.zh);
+                        format!("{}{reason}", tr(ws.zh, "导出连接失败：", "Export connections failed: "))
+                    };
+                    ws.exchange_notice(source, message, cx);
                 }
                 cx.notify();
             });
@@ -564,22 +574,9 @@ impl Workspace {
     }
 }
 
-pub(crate) fn write_export(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    let mut options = OpenOptions::new();
-    options.write(true).create_new(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600);
-    }
-    let mut file = options.open(path)?;
-    file.write_all(bytes)?;
-    file.sync_all()
-}
-
 #[cfg(test)]
 mod tests {
-    use super::write_export;
+    use crate::services::save::Target;
     use fileterm_lib::services::{WorkspaceState, connections};
     use gpui_kit::{component::WindowExt, test::TestWindowExt};
     use std::{fs, io::ErrorKind};
@@ -591,7 +588,9 @@ mod tests {
         cx.update(|window, cx| {
             workspace.update(cx, |ws, cx| {
                 let app = &ws.store.app;
-                write_export(&path, &connections::export_bundle(app, "fileterm").unwrap()).unwrap();
+                Target::new_file(path.clone())
+                    .write(&connections::export_bundle(app, "fileterm").unwrap())
+                    .unwrap();
                 let plan = ws
                     .store
                     .runtime
@@ -624,9 +623,12 @@ mod tests {
     #[test]
     fn export_does_not_overwrite_existing_files() {
         let path = std::env::temp_dir().join(fileterm_lib::storage::new_id("export"));
-        write_export(&path, b"first").unwrap();
+        Target::new_file(path.clone()).write(b"first").unwrap();
         assert_eq!(
-            write_export(&path, b"second").unwrap_err().kind(),
+            Target::new_file(path.clone())
+                .write(b"second")
+                .unwrap_err()
+                .kind(),
             ErrorKind::AlreadyExists
         );
         assert_eq!(fs::read(&path).unwrap(), b"first");
@@ -672,6 +674,8 @@ mod tests {
             .collect();
         let mut preview = Preview {
             plan_id: Some("test".into()),
+            submitting: false,
+            error: None,
             items,
             selected,
             strategy: "skip",

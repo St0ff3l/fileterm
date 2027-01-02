@@ -7,9 +7,9 @@ import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { build } from 'esbuild'
 
 const require = createRequire(import.meta.url)
+const { build } = require(process.env.ESBUILD_MODULE_PATH || 'esbuild')
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE_PATH || 'playwright')
 const root = fileURLToPath(new URL('../../../../', import.meta.url)).replaceAll('\\', '/')
 const baseline = process.env.FILETERM_PERF_BASELINE === '1'
@@ -25,19 +25,21 @@ import { Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
 import { useAppShellState } from './apps/tauri/src/renderer/hooks/use-app-shell-state'
 import { emptyState } from './apps/tauri/src/renderer/app/app-data'
+import {DEFAULT_SSH_CONNECTION_DEFAULTS,DEFAULT_RESOURCE_MONITORING_METRICS,DEFAULT_RESOURCE_MONITORING_METRIC_ORDER,DEFAULT_OVERVIEW_SECTION_ORDER,createDefaultThemeConfig} from '@fileterm/core'
 import { getRendererWorkSnapshot, resetRendererWork } from './apps/tauri/src/renderer/lib/renderer-work-log'
 const noop=()=>{}
 const listeners=new Map()
 const subscribe=(name,callback)=>{listeners.set(name,callback);return ()=>listeners.delete(name)}
 const monitoring={generation:1,revision:1,phase:'healthy',attempt:0,maxAttempts:5,intervalSeconds:1}
 const snapshot={...emptyState,activeTabId:'tab',sessions:{tab:{profileId:'p',connected:true,remotePath:'/',remoteFiles:[],monitoring,capabilities:{resourceMonitoring:true}}}}
-window.fileterm=new Proxy({platform:'win32',getSnapshot:async()=>snapshot,getUiPreferences:async()=>({terminalZoomLocked:false}),getUiStateItem:async()=>null,setUiStateItem:async()=>{},setUiPreferences:async()=>{},getSecuritySettings:async()=>({lockEnabled:false,idleLockMinutes:0}),listImportedFonts:async()=>[],listLocalDirectory:async()=>({path:'/',items:[]}),isCurrentWindowMaximized:async()=>false,writeDiagnosticLog:async()=>{},onWorkspaceSnapshot:async callback=>subscribe('snapshot',callback),onTransferUpdate:callback=>subscribe('transfer',callback),onSessionMetrics:callback=>subscribe('metrics',callback)}, {get:(target,key)=>key in target?target[key]:String(key).startsWith('on')?()=>noop:undefined})
+window.preferenceListeners=new Set();window.pendingPreferences=[];window.holdPreferences=false;window.preferences={followSystemTheme:false,theme:'fileterm-dark',themeConfig:createDefaultThemeConfig('dark'),customThemes:[],locale:'enUS',connectionDefaults:{...DEFAULT_SSH_CONNECTION_DEFAULTS},terminalZoomLocked:false,uiZoomLocked:false,uiZoomPercent:100,uiFontScalePercent:100,rememberWindowSize:false,filePanelRememberRatio:true,transferSidebarCollapsedByDefault:true,resourceMonitoringMetrics:[...DEFAULT_RESOURCE_MONITORING_METRICS],resourceMonitoringMetricOrder:[...DEFAULT_RESOURCE_MONITORING_METRIC_ORDER],overviewShowStats:true,overviewShowRecent:true,overviewShowAllConnections:true,overviewShowQuickActions:true,overviewSectionOrder:[...DEFAULT_OVERVIEW_SECTION_ORDER],terminalFontWeight:400,terminalLineHeight:1,terminalRenderer:'webgl',marker:'current'};window.emitPreference=value=>{for(const callback of window.preferenceListeners)callback({...window.preferences,marker:value})}
+window.fileterm=new Proxy({platform:'win32',getSnapshot:async()=>snapshot,getUiPreferences:async()=>{const value={...window.preferences};if(window.holdPreferences)await new Promise(resolve=>window.pendingPreferences.push(resolve));return value},onUiPreferencesChanged:callback=>{window.preferenceListeners.add(callback);return()=>window.preferenceListeners.delete(callback)},getUiStateItem:async()=>null,setUiStateItem:async()=>{},setUiPreferences:async()=>{},getSecuritySettings:async()=>({lockEnabled:false,idleLockMinutes:0}),listImportedFonts:async()=>[],listLocalDirectory:async()=>({path:'/',items:[]}),isCurrentWindowMaximized:async()=>false,writeDiagnosticLog:async()=>{},onWorkspaceSnapshot:async callback=>subscribe('snapshot',callback),onTransferUpdate:callback=>subscribe('transfer',callback),onSessionMetrics:callback=>subscribe('metrics',callback)}, {get:(target,key)=>key in target?target[key]:String(key).startsWith('on')?()=>noop:undefined})
 let release
 const gate=new Promise(resolve=>release=resolve)
 window.hold=true
 function Fixture(){
- const shell=useAppShellState({searchParams:new URLSearchParams(),initialUiPreferences:{},desktopApi:window.fileterm,isConnectionFormWindow:false,isMainWorkspaceWindow:true,isConnectionManagerWindow:false,rendererPlatform:'win32'})
- window.current=shell.workspace
+ const shell=useAppShellState({searchParams:new URLSearchParams(),initialUiPreferences:window.preferences,desktopApi:window.fileterm,isConnectionFormWindow:false,isMainWorkspaceWindow:true,isConnectionManagerWindow:false,rendererPlatform:'win32'})
+ window.current=shell.workspace;window.shell=shell
  if(window.hold&&shell.workspace.transfers.length)throw gate
  return <output>{shell.workspace.sessions.tab?.monitoring?.revision}</output>
 }
@@ -109,6 +111,32 @@ window.run=async()=>{
       console.error(await page.evaluate(() => ({ body: document.body.innerText, ready: typeof window.ready })))
       throw error
     })
+  await page.evaluate(() => window.emitPreference('obsolete'))
+  await page.waitForTimeout(100)
+  assert.equal(
+    await page.evaluate(() => window.shell.settingsUiPreferences.marker),
+    'current',
+    'old preference events must not replace persisted settings'
+  )
+  await page.evaluate(() => {
+    window.holdPreferences = true
+    window.preferences.marker = 'old'
+    window.emitPreference('old')
+  })
+  await page.waitForFunction(() => window.pendingPreferences.length > 0)
+  await page.evaluate(() => {
+    window.holdPreferences = false
+    window.preferences.marker = 'new'
+    window.emitPreference('new')
+  })
+  await page.waitForFunction(() => window.shell.settingsUiPreferences.marker === 'new')
+  await page.evaluate(() => window.pendingPreferences.splice(0).forEach((resolve) => resolve()))
+  await page.waitForTimeout(100)
+  assert.equal(
+    await page.evaluate(() => window.shell.settingsUiPreferences.marker),
+    'new',
+    'old preference reads must not replace newer settings'
+  )
   const result = await page.evaluate(() => window.run())
   console.log(JSON.stringify({ baseline, ...result }))
   assert.deepEqual(errors, [])

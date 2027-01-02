@@ -5,6 +5,7 @@ mod files;
 mod host_tools;
 pub(crate) mod insights;
 mod layout;
+mod opening;
 mod panes;
 mod serial;
 mod sidebar;
@@ -19,7 +20,7 @@ mod wings;
 
 use crate::{Page, Store, Workspace, icon, tabs::Tab, tr};
 use fileterm_lib::{
-    AppError, commands,
+    commands,
     runtime::{StreamChannel, TerminalOutputDelivery},
 };
 use gpui_kit::{prelude::*, *};
@@ -49,6 +50,7 @@ pub struct Sessions {
     desktop: Option<desktop::Desktop>,
     desktop_fullscreen: desktop::Fullscreen,
     desktop_settings: HashMap<String, desktop::Options>,
+    share_task: Option<(String, Task<()>)>,
     open_shares: Option<(
         String,
         Vec<fileterm_lib::services::rdp_shared_folders::RdpSharedFolder>,
@@ -58,8 +60,11 @@ pub struct Sessions {
     pub(crate) home_ids: crate::tabs::state::HomeIds,
     pub home: usize,
     pub tab_scroll: ScrollHandle,
+    active_version: Option<String>,
     pub(crate) versions: HashMap<String, version::Board>,
-    pub(crate) version_targets: Vec<(String, String)>,
+    pub(crate) version_targets: HashMap<usize, (String, String)>,
+    pub(crate) tool_home_origins: std::collections::BTreeSet<Page>,
+    pub(crate) transfer_initial_path: Option<String>,
     transfer: Option<Entity<files::transfer::Board>>,
     pub transfer_queue: bool,
     pub(crate) upload_notices: crate::status::UploadNotices,
@@ -89,11 +94,24 @@ pub struct Sessions {
     chat: Option<Entity<copilot::Chat>>,
     pub(crate) focus: FocusHandle,
     input: mpsc::Sender<terminal::Write>,
-    pub(crate) opening: bool,
+    // Every foreground open must settle before batch reconnect or hidden-error cleanup.
+    pub(crate) pending_opens: usize,
+    pub(crate) pending_updates: usize,
+    last_open_revision: u64,
+    pub(crate) activation_request: u64,
     connecting_profiles: std::collections::HashSet<String>,
 }
 
 impl Sessions {
+    #[cfg(test)]
+    pub(crate) fn take_profile_request(&mut self, id: &str) -> bool {
+        if !self.connecting_profiles.remove(id) {
+            return false;
+        }
+        self.pending_opens -= 1;
+        true
+    }
+
     pub(crate) fn refresh_history_limit(&mut self, preferences: &Value) {
         let limit = terminal::history_limit(preferences);
         if limit != self.history_limit {
@@ -155,7 +173,11 @@ impl Sessions {
                 ) {
                     // Inputs and their Enter handlers must belong to the window showing the prompt.
                     let Some(view) = this.upgrade() else { break };
-                    let owner = view.read_with(cx, |ws, _| ws.interaction_owner(&event.payload));
+                    let Some(owner) =
+                        view.read_with(cx, |ws, _| ws.interaction_owner(&event.payload))
+                    else {
+                        continue;
+                    };
                     let _ = owner.update(cx, |_, w, cx| {
                         view.update(cx, |ws, cx| {
                             if event.event == "ssh:interaction" {
@@ -186,6 +208,7 @@ impl Sessions {
                             "ssh-route:activity" | "ssh-route:policy-changed" => {
                                 this.editor_route_event(&event.event, &data, cx);
                             }
+                            "sshKeys:changed" => this.key_library_changed(&data, cx),
                             "serial:ports-changed" => this.serial_ports_changed(&data, cx),
                             "action:approval-request" if data["source"] == "ai-copilot" => {
                                 this.copilot_approval(&data, cx);
@@ -290,14 +313,18 @@ impl Sessions {
             desktop: None,
             desktop_fullscreen: Default::default(),
             desktop_settings: HashMap::new(),
+            share_task: None,
             open_shares: None,
             insights: insights::Insights::new(&store.app),
             order: vec![Tab::Home(Page::Overview)],
             home_ids: Default::default(),
             home: 0,
             tab_scroll: ScrollHandle::new(),
+            active_version: None,
             versions: HashMap::new(),
-            version_targets: vec![],
+            version_targets: HashMap::new(),
+            tool_home_origins: Default::default(),
+            transfer_initial_path: None,
             transfer: None,
             transfer_queue: false,
             upload_notices: Default::default(),
@@ -327,7 +354,10 @@ impl Sessions {
             chat: None,
             focus: cx.focus_handle(),
             input,
-            opening: false,
+            pending_opens: 0,
+            pending_updates: 0,
+            last_open_revision: 0,
+            activation_request: 0,
             connecting_profiles: Default::default(),
         }
     }
@@ -368,7 +398,7 @@ impl Sessions {
                         && tab["status"] == "connected"
                 })
         });
-        self.sync_tabs();
+        self.sync_snapshot_tabs(snapshot["activeTabId"].as_str());
         self.desktop_settings
             .retain(|id, _| self.tabs.iter().any(|t| t["id"] == *id));
         if self
@@ -414,13 +444,15 @@ impl Sessions {
         self.insights.observe(&self.snapshot, &snapshot, cx);
         self.serial.retain(|id, panel| {
             let session = &snapshot["sessions"][id];
-            if session["connected"] != true {
+            if session["connected"] != true || panel.revision != session["aiSessionRevision"] {
+                panel.picker = None;
                 panel.stop_quick();
+                panel.dismiss_line_dialog(cx);
             }
             !session.is_null() && panel.revision == session["aiSessionRevision"]
         });
         if let Some(tasks) = snapshot["transfers"].as_array_mut() {
-            crate::library::reconcile_transfers(&self.snapshot["transfers"], tasks);
+            crate::library::reconcile_transfers(&self.snapshot, tasks);
         }
         self.upload_notices.retain(
             snapshot["transfers"]
@@ -434,220 +466,7 @@ impl Sessions {
     }
 }
 
-impl Workspace {
-    pub(crate) fn interaction_owner(
-        &self,
-        payload: &serde_json::Value,
-    ) -> gpui_kit::AnyWindowHandle {
-        // A queue shares focus restoration and window-bound input subscriptions.
-        if let Some(current) = self.interactions.front() {
-            return current.owner;
-        }
-        if payload["tabId"]
-            .as_str()
-            .is_some_and(|id| id.starts_with("connection-test-"))
-            && let Some(child) = self.editor_window
-        {
-            return child;
-        }
-        self.main_window
-    }
-
-    pub(crate) fn finish_open(
-        &mut self,
-        active: Option<String>,
-        w: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if !self.store.locked {
-            if let Err(e) = self.store.reload() {
-                self.show_error(e, cx);
-            }
-            if active
-                .as_ref()
-                .is_some_and(|id| !self.sessions.tabs.iter().any(|t| t["id"] == *id))
-            {
-                return;
-            }
-            self.sessions.active = active;
-            self.sessions.stop_stale_paste();
-            if let Some(id) = self.sessions.active.clone() {
-                self.remember_host(&id);
-            }
-            self.sessions.inspector = None;
-            self.reveal_tab(self.sessions.selected());
-            if self.can_navigate() {
-                self.sessions.focus.focus(w, cx);
-            }
-        }
-    }
-
-    pub(crate) fn snapshot_task(
-        &mut self,
-        task: impl Future<Output = Result<Value, AppError>> + Send + 'static,
-        open: bool,
-        window: &Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.run_snapshot(task, open, None, window, cx);
-    }
-
-    pub(crate) fn connect_server(&mut self, id: String, w: &mut Window, cx: &mut Context<Self>) {
-        if !self.server_mode()
-            || self
-                .store
-                .profiles
-                .iter()
-                .any(|p| p["id"] == id && matches!(p["type"].as_str(), Some("rdp" | "vnc" | "svn")))
-        {
-            return self.open_profile(id, w, cx);
-        }
-        if self.store.locked || !self.sessions.connecting_profiles.insert(id.clone()) {
-            return;
-        }
-        let existing = self
-            .sessions
-            .tabs
-            .iter()
-            .find(|t| {
-                t["profileId"] == id && matches!(t["status"].as_str(), Some("closed" | "error"))
-            })
-            .and_then(|t| t["id"].as_str())
-            .map(str::to_owned);
-        let app = self.store.app.clone();
-        let profile = id.clone();
-        self.run_snapshot(
-            async move {
-                match existing {
-                    Some(tab) => commands::app_reconnect_tab(app, tab).await,
-                    None => commands::app_open_profile_background(app, profile).await,
-                }
-            },
-            false,
-            Some(id),
-            w,
-            cx,
-        );
-    }
-
-    fn run_snapshot(
-        &mut self,
-        task: impl Future<Output = Result<Value, AppError>> + Send + 'static,
-        open: bool,
-        connecting: Option<String>,
-        window: &Window,
-        cx: &mut Context<Self>,
-    ) {
-        if open {
-            if self.sessions.opening || self.store.locked {
-                return;
-            }
-            self.sessions.opening = true;
-            cx.notify();
-        }
-        let origin = if open && !self.server_mode() {
-            self.sessions.open_origin()
-        } else {
-            None
-        };
-        let job = self.store.runtime.spawn(task);
-        cx.spawn_in(window, async move |this, cx| {
-            let result = job
-                .await
-                .map_err(|e| e.to_string())
-                .and_then(|r| r.map_err(|e| e.to_string()));
-            let _ = this.update_in(cx, |this, w, cx| {
-                if let Some(profile) = connecting {
-                    this.sessions.connecting_profiles.remove(&profile);
-                }
-                if open {
-                    this.sessions.opening = false;
-                }
-                match result {
-                    Err(e) => this.show_error(e, cx),
-                    Ok(snapshot) => {
-                        let active = snapshot["activeTabId"].as_str().map(str::to_owned);
-                        this.sessions.apply(snapshot, cx);
-                        if open {
-                            if !this.store.locked
-                                && let (Some(origin), Some(id)) = (origin, active.as_deref())
-                            {
-                                this.replace_open_home(origin, id);
-                            }
-                            this.finish_open(active, w, cx);
-                        }
-                        cx.notify();
-                    }
-                }
-            });
-        })
-        .detach();
-    }
-    pub fn local_terminal(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        self.snapshot_task(
-            commands::app_open_local_terminal(self.store.app.clone(), None),
-            true,
-            w,
-            cx,
-        );
-    }
-    pub fn open_profile(&mut self, id: String, w: &mut Window, cx: &mut Context<Self>) {
-        if w.window_handle() != self.main_window {
-            let main = self.main_window;
-            let view = cx.weak_entity();
-            cx.defer(move |cx| {
-                let _ = main.update(cx, |_, w, cx| {
-                    #[cfg(any(windows, target_os = "linux"))]
-                    crate::tray::restore(w, cx);
-                    #[cfg(not(any(windows, target_os = "linux")))]
-                    w.activate_window();
-                    let _ = view.update(cx, |ws, cx| ws.open_profile(id, w, cx));
-                });
-            });
-            return;
-        }
-        self.snapshot_task(
-            commands::app_open_profile(self.store.app.clone(), id),
-            true,
-            w,
-            cx,
-        );
-    }
-    pub fn close_session(&mut self, id: String, w: &mut Window, cx: &mut Context<Self>) {
-        self.snapshot_task(
-            commands::app_close_tab(self.store.app.clone(), id),
-            false,
-            w,
-            cx,
-        );
-    }
-    pub fn activate_session(&mut self, id: String, w: &mut Window, cx: &mut Context<Self>) {
-        if self
-            .sessions
-            .server_tabs()
-            .any(|t| t["id"] == id && t["isBackground"] == true)
-        {
-            return self.snapshot_task(
-                commands::app_attach_background_session(self.store.app.clone(), id),
-                true,
-                w,
-                cx,
-            );
-        }
-        self.sessions.inspector = None;
-        self.remember_host(&id);
-        self.sessions.active = Some(id.clone());
-        self.sessions.stop_stale_paste();
-        self.sessions.focus.focus(w, cx);
-        self.snapshot_task(
-            commands::app_activate_tab(self.store.app.clone(), id),
-            false,
-            w,
-            cx,
-        );
-        cx.notify();
-    }
-}
+impl Workspace {}
 
 fn update_remote_files(snapshot: &mut Value, mut event: Value) -> bool {
     let Some(id) = event["tabId"].as_str() else {

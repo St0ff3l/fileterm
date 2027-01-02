@@ -1,41 +1,64 @@
-//! A key import belongs to the current editor, never to a serialized profile.
-//! Only the selected public key ID survives cancel, protocol change or save.
-use super::{
-    Choice, Editor,
-    fields::{Form, row},
-};
-use crate::ui::PanelButton as _;
-use crate::{Workspace, tr, ui::unit};
+//! Both the connection editor and the SSH challenge own a transient dialog.
+//! A unique dialog ID gates every async completion, never just the active window.
+mod dialog;
+pub(crate) use dialog::FileField;
+
+mod field;
+#[cfg(test)]
+mod tests;
+
+use super::{Choice, Editor};
+use crate::{Workspace, tr};
 use fileterm_lib::{commands, storage};
 use gpui_kit::{
-    App, Context, Div, Entity, PathPromptOptions, Window,
-    component::{
-        Disableable, Sizable,
-        button::ButtonVariants,
-        input::{InputState, TextareaState},
-    },
-    div,
+    App, Context, Entity, FocusHandle, Focusable, PathPromptOptions, Window,
+    component::input::{InputEvent, InputState, TextareaState},
     prelude::*,
 };
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::path::PathBuf;
+
+pub(crate) use field::KeyField;
 
 enum Source {
     File(Option<PathBuf>),
     Text(Entity<TextareaState>),
 }
-pub(super) struct KeyImport {
+pub(crate) struct KeyImport {
     id: String,
     note: Entity<InputState>,
     source: Source,
+    focus: FocusHandle,
+    previous: Option<FocusHandle>,
+    existing: Option<String>,
+    choosing: bool,
     busy: bool,
     revealed: bool,
     error: Option<String>,
 }
 
+// Match JS String.trim, including byte-order marks in pasted labels.
+fn trimmed(text: &str) -> &str {
+    text.trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}')
+}
+
+pub(crate) fn selected_file(file: &Value) -> Option<(PathBuf, Option<String>)> {
+    let path = file["sourcePath"]
+        .as_str()
+        .filter(|path| !path.is_empty())?;
+    let note = file["existingKey"].as_object().map(|_| {
+        file["existingKey"]["note"]
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .unwrap_or("—")
+            .to_owned()
+    });
+    Some((path.into(), note))
+}
+
 impl KeyImport {
     fn input(&self, cx: &App, zh: bool) -> Result<commands::ImportSshKeyInput, &'static str> {
-        let note = self.note.read(cx).value().trim().to_owned();
+        let note = trimmed(&self.note.read(cx).value()).to_owned();
         if note.is_empty() {
             return Err(tr(zh, "请填写密钥备注", "Enter a key note"));
         }
@@ -44,7 +67,7 @@ impl KeyImport {
             Source::File(None) => return Err(tr(zh, "请选择私钥文件", "Choose a key file")),
             Source::Text(editor) => {
                 let text = editor.read(cx).value();
-                if text.trim().is_empty() || text.len() > 1024 * 1024 {
+                if trimmed(&text).is_empty() || text.len() > 1024 * 1024 {
                     return Err(tr(
                         zh,
                         "请输入不超过 1 MB 的私钥文本",
@@ -62,434 +85,487 @@ impl KeyImport {
     }
 }
 
-impl Editor {
-    fn key_options(&self, zh: bool) -> Vec<Choice> {
-        let mut list = vec![Choice(
-            String::new(),
-            tr(zh, "选择已导入的私钥", "Choose an imported key").into(),
-        )];
-        list.extend(self.keys.iter().filter_map(|k| {
-            let mut parts = Vec::new();
-            if let Some(note) = k["note"].as_str().filter(|s| !s.trim().is_empty()) {
-                parts.push(note.to_string());
+pub(crate) fn key_options(keys: &[Value], zh: bool) -> Vec<Choice> {
+    let mut list = vec![Choice(
+        String::new(),
+        tr(zh, "请选择已导入的密钥", "Choose an imported key").into(),
+    )];
+    list.extend(keys.iter().filter_map(|k| {
+        let mut parts = Vec::new();
+        if let Some(note) = k["note"].as_str().filter(|s| !s.trim().is_empty()) {
+            parts.push(note.to_string());
+        }
+        parts.push(k["name"].as_str()?.to_owned());
+        if let Some(fp) = k["fingerprint"].as_str().filter(|s| !s.is_empty()) {
+            let len = fp.chars().count();
+            parts.push(if len > 22 {
+                format!(
+                    "{}…{}",
+                    fp.chars().take(12).collect::<String>(),
+                    fp.chars().skip(len - 8).collect::<String>()
+                )
+            } else {
+                fp.into()
+            });
+        }
+        Some(Choice(k["id"].as_str()?.into(), parts.join(" · ")))
+    }));
+    list
+}
+
+fn metadata(k: &Value) -> Value {
+    json!({"id":k["id"], "name":k["name"], "fingerprint":k["fingerprint"], "note":k["note"]})
+}
+
+pub(crate) fn library(
+    result: Result<Vec<Value>, fileterm_lib::AppError>,
+) -> (Vec<Value>, Option<Result<String, String>>) {
+    match result {
+        Ok(rows) => (rows.iter().map(metadata).collect(), None),
+        Err(error) => (vec![], Some(Err(error.to_string()))),
+    }
+}
+
+impl KeyImport {
+    pub(crate) fn new(
+        path: Option<PathBuf>,
+        w: &mut Window,
+        cx: &mut Context<Workspace>,
+        zh: bool,
+    ) -> Self {
+        let id = storage::new_id("import");
+        let previous = w.focused(cx);
+        let note = cx.new(|cx| {
+            InputState::new(w, cx)
+                .placeholder(tr(
+                    zh,
+                    "例如：生产服务器部署密钥",
+                    "e.g. Production deployment key",
+                ))
+                .validate(|s, _| s.encode_utf16().count() <= 120)
+        });
+        let request = id.clone();
+        cx.subscribe_in(&note, w, move |ws, _, event: &InputEvent, w, cx| {
+            if matches!(event, InputEvent::PressEnter { .. })
+                && ws.current_import(&request).is_some_and(|d| d.can_save(cx))
+            {
+                ws.submit_key(&request, w, cx);
+            } else if matches!(event, InputEvent::Change) {
+                cx.notify();
             }
-            parts.push(k["name"].as_str()?.to_owned());
-            if let Some(fp) = k["fingerprint"].as_str().filter(|s| !s.is_empty()) {
-                let len = fp.chars().count();
-                parts.push(if len > 22 {
-                    format!(
-                        "{}…{}",
-                        fp.chars().take(12).collect::<String>(),
-                        fp.chars().skip(len - 8).collect::<String>()
-                    )
-                } else {
-                    fp.into()
-                });
-            }
-            Some(Choice(k["id"].as_str()?.into(), parts.join(" · ")))
-        }));
-        list
+        })
+        .detach();
+        note.update(cx, |input, cx| input.focus(w, cx));
+        Self {
+            id,
+            previous,
+            focus: cx.focus_handle(),
+            note,
+            source: Source::File(path),
+            choosing: false,
+            busy: false,
+            revealed: false,
+            existing: None,
+            error: None,
+        }
     }
 
+    fn can_save(&self, cx: &App) -> bool {
+        !self.busy
+            && !self.choosing
+            && !trimmed(&self.note.read(cx).value()).is_empty()
+            && match &self.source {
+                Source::Text(t) => !trimmed(&t.read(cx).value()).is_empty(),
+                Source::File(path) => path.is_some(),
+            }
+    }
+
+    fn finish_file(&mut self, result: Result<Option<Value>, String>) {
+        if !self.choosing {
+            return;
+        }
+        self.choosing = false;
+        self.error = None;
+        match result {
+            Ok(Some(file)) => {
+                if let Some((path, note)) = crate::editor::key_import::selected_file(&file) {
+                    self.source = Source::File(Some(path));
+                    self.existing = note;
+                }
+            }
+            Ok(None) => {}
+            Err(error) => self.error = Some(error),
+        }
+    }
+
+    pub(crate) fn cancel(
+        slot: &mut Option<Self>,
+        notice: &mut Option<Result<String, String>>,
+        w: &mut Window,
+        cx: &mut App,
+    ) {
+        if slot.as_ref().is_some_and(|d| !d.busy)
+            && let Some(d) = slot.take()
+        {
+            *notice = d.error.map(Err);
+            if let Some(previous) = d.previous {
+                w.focus(&previous, cx);
+            }
+        }
+    }
+
+    pub(crate) fn finish(
+        slot: &mut Option<Self>,
+        keys: &mut Vec<Value>,
+        notice: &mut Option<Result<String, String>>,
+        request: &str,
+        result: Result<Option<Value>, String>,
+        zh: bool,
+    ) -> Option<String> {
+        let d = slot.as_mut().filter(|d| d.id == request && d.busy)?;
+        d.busy = false;
+        let data = match result {
+            Ok(Some(data)) => data,
+            Ok(None) => {
+                *slot = None;
+                return None;
+            }
+            Err(message) => {
+                d.error = Some(message);
+                return None;
+            }
+        };
+        let key = &data["key"];
+        let Some(id) = key["id"].as_str().filter(|s| !s.is_empty()) else {
+            d.error = Some(tr(zh, "导入结果缺少密钥标识", "Missing imported key ID").into());
+            return None;
+        };
+        let name = key["name"].as_str().unwrap_or_default();
+        let message = if data["duplicate"] == true {
+            tr(
+                zh,
+                "该密钥已存在，已选中“{name}”。",
+                "This key already exists. Selected “{name}”.",
+            )
+        } else {
+            tr(
+                zh,
+                "已导入并选中“{name}”。",
+                "Imported and selected “{name}”.",
+            )
+        };
+        keys.retain(|k| k["id"] != id);
+        keys.insert(0, metadata(key));
+        *slot = None;
+        *notice = Some(Ok(message.replace("{name}", name)));
+        Some(id.to_owned())
+    }
+}
+
+impl Editor {
     fn finish_key_import(
         &mut self,
         request: &str,
         result: Result<Option<Value>, String>,
         zh: bool,
     ) {
-        let Some(draft) = self
-            .key_import
-            .as_mut()
-            .filter(|d| d.id == request && d.busy)
-        else {
-            return;
-        };
-        draft.busy = false;
-        let data = match result {
-            Err(message) => {
-                draft.error = Some(message);
-                return;
-            }
-            Ok(None) => return,
-            Ok(Some(data)) => data,
-        };
-        let key = &data["key"];
-        let Some(id) = key["id"].as_str().filter(|s| !s.is_empty()) else {
-            draft.error = Some(tr(zh, "导入结果缺少密钥标识", "Missing imported key ID").into());
-            return;
-        };
-        self.keys.retain(|k| k["id"] != id);
-        self.keys.push(serde_json::json!({"id":id,"name":key["name"],"fingerprint":key["fingerprint"],"note":key["note"]}));
-        self.key_import = None;
-        self.change("privateKeyId", id.into());
-        self.revision = storage::new_id("draft");
-        self.feedback = Some(Ok(if data["duplicate"] == true {
-            tr(zh, "已选中密钥库中已有的私钥", "Selected the existing key")
-        } else {
-            tr(zh, "已导入并选中私钥", "Imported and selected the key")
+        let mut notice = None;
+        if let Some(id) = KeyImport::finish(
+            &mut self.key_import,
+            &mut self.keys,
+            &mut notice,
+            request,
+            result,
+            zh,
+        ) {
+            self.change("privateKeyId", id.into());
+            self.key_notice = notice;
         }
-        .into()));
     }
 }
 
 impl Workspace {
-    fn begin_key_import(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        let Some(editor) = &mut self.editor else {
+    pub(crate) fn retire_key_imports(&mut self) {
+        if let Some(e) = self.editor.as_mut() {
+            e.key_import = None;
+            e.key_notice = None;
+        }
+        for i in &mut self.interactions {
+            *i.login_import() = None;
+        }
+    }
+
+    pub(crate) fn key_library_changed(&mut self, data: &Value, cx: &mut Context<Self>) {
+        let Some(rows) = data.as_array() else {
             return;
         };
-        if editor.key_import.is_some()
-            || self.store.locked
-            || editor.testing
-            || editor.form["authType"] != "privateKey"
-        {
+        if self.store.locked {
             return;
         }
-        let zh = self.zh;
-        let note = cx.new(|cx| {
-            InputState::new(w, cx)
-                .placeholder(tr(zh, "密钥备注", "Key note"))
-                .validate(|s, _| s.encode_utf16().count() <= 120)
-        });
-        let path = editor.form["privateKeyPath"]
-            .as_str()
-            .filter(|p| !p.trim().is_empty())
-            .map(PathBuf::from);
-        editor.key_import = Some(KeyImport {
-            id: storage::new_id("import"),
-            note,
-            source: Source::File(path),
-            busy: false,
-            revealed: false,
-            error: None,
-        });
+        self.refresh_key_manager(rows, cx);
+        let keys: Vec<_> = rows.iter().map(metadata).collect();
+        if let Some(e) = self.editor.as_mut() {
+            e.keys.clone_from(&keys);
+            if matches!(e.key_notice, Some(Err(_))) {
+                e.key_notice = None;
+            }
+        }
+        self.login_library_changed(keys, cx);
         cx.notify();
     }
 
-    fn choose_key_file(&mut self, cx: &mut Context<Self>) {
-        let Some(draft) = self.editor.as_mut().and_then(|e| e.key_import.as_mut()) else {
+    fn begin_key_import(&mut self, legacy: bool, w: &mut Window, cx: &mut Context<Self>) {
+        let Some(e) = self.editor.as_mut() else {
             return;
         };
-        if self.store.locked || draft.busy || cfg!(test) {
+        if self.store.locked
+            || e.busy()
+            || e.key_import.is_some()
+            || e.form["authType"] != "privateKey"
+        {
             return;
         }
-        draft.busy = true;
-        let id = draft.id.clone();
+        let path = if legacy {
+            e.form["privateKeyPath"].as_str().map(PathBuf::from)
+        } else {
+            None
+        };
+        e.key_notice = None;
+        e.key_import = Some(KeyImport::new(path, w, cx, self.zh));
+        cx.notify();
+    }
+
+    fn current_import(&mut self, id: &str) -> Option<&mut KeyImport> {
+        if self.store.locked {
+            return None;
+        }
+        if let Some(d) = self
+            .interactions
+            .iter_mut()
+            .filter_map(|item| item.login_import().as_mut())
+            .find(|d| d.id == id)
+        {
+            return Some(d);
+        }
+        self.editor
+            .as_mut()?
+            .key_import
+            .as_mut()
+            .filter(|d| d.id == id)
+    }
+
+    pub(crate) fn cancel_key_import(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        if self.store.locked {
+            return;
+        }
+        if let Some(item) = self
+            .interactions
+            .iter_mut()
+            .find(|i| i.owner == w.window_handle())
+        {
+            item.cancel_login_import(w, cx);
+        } else if let Some(e) = self.editor.as_mut() {
+            KeyImport::cancel(&mut e.key_import, &mut e.key_notice, w, cx);
+        }
+        cx.notify();
+    }
+
+    fn switch_source(&mut self, id: &str, text: bool, w: &mut Window, cx: &mut Context<Self>) {
+        let zh = self.zh;
+        let Some(d) = self.current_import(id) else {
+            return;
+        };
+        if d.busy || d.choosing || matches!(d.source, Source::Text(_)) == text {
+            return;
+        }
+        d.existing = None;
+        d.revealed = false;
+        d.source = if text {
+            let state = cx.new(|cx| {
+                TextareaState::new(w, cx)
+                    .rows(7)
+                    .soft_wrap(false)
+                    .placeholder(tr(
+                        zh,
+                        "粘贴 -----BEGIN OPENSSH PRIVATE KEY----- …",
+                        "Paste -----BEGIN OPENSSH PRIVATE KEY----- …",
+                    ))
+            });
+            cx.subscribe(&state, |_, _, _: &InputEvent, cx| cx.notify())
+                .detach();
+            w.focus(&state.read(cx).focus_handle(cx), cx);
+            Source::Text(state)
+        } else {
+            Source::File(None)
+        };
+        cx.notify();
+    }
+
+    fn choose_key_file(&mut self, id: &str, cx: &mut Context<Self>) {
+        let Some(d) = self.current_import(id) else {
+            return;
+        };
+        if d.busy || d.choosing || !matches!(d.source, Source::File(_)) {
+            return;
+        }
+        d.choosing = true;
+        cx.notify();
+        if cfg!(test) {
+            return;
+        }
+        let id = id.to_owned();
         let files = cx.prompt_for_paths(PathPromptOptions {
             files: true,
             directories: false,
             multiple: false,
             prompt: None,
         });
-        cx.notify();
         cx.spawn(async move |ws, cx| {
-            let picked = files.await;
-            let _ = ws.update(cx, |ws, cx| {
-                if ws.store.locked {
-                    return;
+            let result = match files.await {
+                Ok(Ok(Some(mut paths))) if !paths.is_empty() => {
+                    let Some(job) = ws
+                        .update(cx, |ws, _| {
+                            ws.current_import(&id).filter(|d| d.choosing)?;
+                            let app = ws.store.app.clone();
+                            let path = paths.remove(0);
+                            Some(ws.store.runtime.spawn_blocking(move || {
+                                fileterm_lib::services::ssh_keys::inspect_file_for_selection(
+                                    &app, path,
+                                )
+                            }))
+                        })
+                        .ok()
+                        .flatten()
+                    else {
+                        return;
+                    };
+                    job.await
+                        .map_err(|e| e.to_string())
+                        .and_then(|r| r.map(Some).map_err(|e| e.to_string()))
                 }
-                let Some(draft) = ws
-                    .editor
-                    .as_mut()
-                    .and_then(|e| e.key_import.as_mut())
-                    .filter(|d| d.id == id)
-                else {
-                    return;
-                };
-                draft.busy = false;
-                match picked {
-                    Ok(Ok(Some(paths))) => {
-                        draft.source = Source::File(paths.into_iter().next());
-                        draft.revealed = false;
-                        draft.error = None;
-                    }
-                    Ok(Err(error)) => draft.error = Some(error.to_string()),
-                    _ => {}
-                }
-                cx.notify();
-            });
-        })
-        .detach();
-    }
-
-    fn import_editor_key(&mut self, cx: &mut Context<Self>) {
-        let Some(draft) = self.editor.as_mut().and_then(|e| e.key_import.as_mut()) else {
-            return;
-        };
-        if self.store.locked || draft.busy {
-            return;
-        }
-        let input = match draft.input(cx, self.zh) {
-            Ok(input) => input,
-            Err(error) => {
-                draft.error = Some(error.into());
-                cx.notify();
-                return;
-            }
-        };
-        draft.busy = true;
-        draft.error = None;
-        draft.revealed = false;
-        let id = draft.id.clone();
-        cx.notify();
-        if cfg!(test) {
-            return;
-        } // Synthetic completions use finish_key_import directly.
-        let app = self.store.app.clone();
-        let job = self
-            .store
-            .runtime
-            .spawn_blocking(move || commands::app_import_ssh_key(app, Some(input)));
-        cx.spawn(async move |ws, cx| {
-            let result = job
-                .await
-                .map_err(|e| e.to_string())
-                .and_then(|r| r.map_err(|e| e.to_string()));
+                Ok(Err(e)) => Err(e.to_string()),
+                _ => Ok(None),
+            };
             let _ = ws.update(cx, |ws, cx| {
-                if let Some(editor) = &mut ws.editor
-                    && !ws.store.locked
-                {
-                    editor.finish_key_import(&id, result, ws.zh);
+                if let Some(d) = ws.current_import(&id) {
+                    d.finish_file(result);
                     cx.notify();
                 }
             });
         })
         .detach();
     }
-}
 
-impl Form<'_, '_> {
-    pub(super) fn private_key(&mut self) -> Div {
+    fn submit_key(&mut self, id: &str, w: &mut Window, cx: &mut Context<Self>) {
         let zh = self.zh;
-        let title = tr(zh, "私钥", "Private key");
-        let mut body = div().flex().flex_col().gap(unit(8.)).child(
-            row()
-                .child(
-                    self.choices("privateKeyId", title, self.editor.key_options(zh))
-                        .flex_1(),
-                )
-                .child(
-                    self.palette
-                        .action_button("editor-key-new")
-                        .small()
-                        .compact_label(tr(zh, "导入私钥", "Import key"))
-                        .disabled(self.editor.testing || self.editor.key_import.is_some())
-                        .on_click(self.cx.listener(|ws, _, w, cx| ws.begin_key_import(w, cx))),
-                ),
-        );
-        let Some(draft) = &self.editor.key_import else {
-            return body;
+        let Some(d) = self.current_import(id) else {
+            return;
         };
-        let busy = draft.busy;
-        body = body.child(
-            crate::ui::form_input(&draft.note, self.palette, self.window, self.cx)
-                .id("editor-key-note")
-                .aria_label(tr(zh, "密钥备注", "Key note"))
-                .disabled(busy),
-        );
-        let file = match &draft.source {
-            Source::File(path) => path
-                .as_ref()
-                .and_then(|p| p.file_name())
-                .map(|f| f.to_string_lossy().into_owned())
-                .unwrap_or_else(|| tr(zh, "未选择文件", "No file selected").to_owned()),
-            Source::Text(_) => tr(zh, "私钥文本", "Key text").into(),
-        };
-        let label = if matches!(&draft.source, Source::File(_)) {
-            tr(zh, "粘贴文本", "Paste as text")
-        } else if draft.revealed {
-            tr(zh, "隐藏文本", "Hide text")
-        } else {
-            tr(zh, "显示文本", "Show text")
-        };
-        body = body.child(
-            row()
-                .child(div().flex_1().min_w_0().truncate().child(file))
-                .child(
-                    self.palette
-                        .action_button("editor-key-file")
-                        .small()
-                        .compact_label(tr(zh, "选择文件", "Choose file"))
-                        .disabled(busy)
-                        .on_click(self.cx.listener(|ws, _, _, cx| ws.choose_key_file(cx))),
-                )
-                .child(
-                    self.palette
-                        .action_button("editor-key-text")
-                        .small()
-                        .compact_label(label)
-                        .disabled(busy)
-                        .on_click(self.cx.listener(|ws, _, w, cx| {
-                            if let Some(d) = ws.editor.as_mut().and_then(|e| e.key_import.as_mut())
-                                && !d.busy
-                                && !ws.store.locked
-                            {
-                                if matches!(d.source, Source::File(_)) {
-                                    d.source = Source::Text(
-                                        cx.new(|cx| TextareaState::new(w, cx).rows(4)),
-                                    );
-                                    d.error = None;
-                                } else {
-                                    d.revealed = !d.revealed;
-                                }
-                                cx.notify();
-                            }
-                        })),
-                ),
-        );
-        if let Source::Text(state) = &draft.source {
-            let hidden = !draft.revealed;
-            body = body.child(
-                div()
-                    .relative()
-                    .h(unit(110.))
-                    .bg(self.palette.input)
-                    .rounded(unit(4.))
-                    .child(
-                        div().size_full().when(hidden, |d| d.opacity(0.)).child(
-                            crate::ui::form_textarea(state, self.palette, self.window, self.cx)
-                                .h(unit(110.))
-                                .disabled(busy)
-                                .aria_label(tr(zh, "私钥文本", "Key text")),
-                        ),
-                    )
-                    .when(hidden, |d| {
-                        d.child(
-                            div()
-                                .absolute()
-                                .left(unit(10.))
-                                .top(unit(10.))
-                                .text_color(self.palette.muted)
-                                .child(tr(
-                                    zh,
-                                    "在这里粘贴，内容默认隐藏",
-                                    "Paste here. Contents are hidden.",
-                                )),
-                        )
-                    }),
-            );
+        if d.busy || d.choosing {
+            return;
         }
-        body.when_some(draft.error.clone(), |d, error| {
-            d.child(div().text_color(self.palette.danger).child(error))
+        let input = match d.input(cx, zh) {
+            Ok(input) => input,
+            Err(error) => {
+                d.error = Some(error.into());
+                cx.notify();
+                return;
+            }
+        };
+        d.busy = true;
+        d.error = None;
+        d.revealed = false;
+        let id = id.to_owned();
+        cx.notify();
+        if cfg!(test) {
+            return;
+        }
+        let app = self.store.app.clone();
+        let job = self
+            .store
+            .runtime
+            .spawn_blocking(move || commands::app_import_ssh_key(app, Some(input)));
+        cx.spawn_in(w, async move |ws, cx| {
+            let result = job
+                .await
+                .map_err(|e| e.to_string())
+                .and_then(|r| r.map_err(|e| e.to_string()));
+            let _ = ws.update_in(cx, |ws, w, cx| {
+                ws.complete_key(&id, result, w, cx);
+            });
         })
-        .child(
-            row()
-                .justify_end()
-                .child(
-                    self.palette
-                        .action_button("editor-key-dismiss")
-                        .ghost()
-                        .small()
-                        .compact_label(tr(zh, "取消", "Cancel"))
-                        .disabled(busy)
-                        .on_click(self.cx.listener(|ws, _, _, cx| {
-                            if let Some(e) = &mut ws.editor {
-                                e.key_import = None;
-                                cx.notify();
-                            }
-                        })),
-                )
-                .child(
-                    self.palette
-                        .action_button("editor-key-submit")
-                        .primary()
-                        .small()
-                        .disabled(busy)
-                        .loading(busy)
-                        .compact_label(tr(zh, "导入并选择", "Import and select"))
-                        .on_click(self.cx.listener(|ws, _, _, cx| ws.import_editor_key(cx))),
-                ),
-        )
+        .detach();
+    }
+
+    fn complete_key(
+        &mut self,
+        id: &str,
+        result: Result<Option<Value>, String>,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(d) = self.current_import(id).filter(|d| d.busy) else {
+            return;
+        };
+        let previous = d.previous.clone();
+        if let Some(e) = self
+            .editor
+            .as_mut()
+            .filter(|e| e.key_import.as_ref().is_some_and(|d| d.id == id))
+        {
+            e.finish_key_import(id, result, self.zh);
+        } else if let Some(item) = self
+            .interactions
+            .iter_mut()
+            .find(|i| i.owner == w.window_handle())
+        {
+            item.finish_login_import(id, result, self.zh, w, cx);
+        }
+        if self.current_import(id).is_none()
+            && let Some(previous) = previous
+        {
+            w.focus(&previous, cx);
+        }
+        cx.notify();
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::Source;
-    use gpui_kit::test::TestWindowExt;
-    use serde_json::json;
-
-    #[gpui_kit::test]
-    fn lock_retires_the_temporary_key_import_without_applying_a_late_selection(
-        cx: &mut gpui_kit::TestAppContext,
-    ) {
-        let (view, cx, dir) = crate::visual::open_workspace(cx);
-        let id = cx.update(|w, cx| {
-            view.update(cx, |ws, cx| {
-                ws.edit_profile(None, false, w, cx);
-                let e = ws.editor.as_mut().unwrap();
-                e.change("authType", "privateKey".into());
-                ws.begin_key_import(w, cx);
-                let d = ws.editor.as_mut().unwrap().key_import.as_mut().unwrap();
-                d.busy = true;
-                let id = d.id.clone();
-                ws.store.locked = true;
-                cx.notify();
-                id
-            })
-        });
-        cx.update(|_, cx| {
-            view.update(cx, |ws, cx| {
-                let e = ws.editor.as_mut().unwrap();
-                assert!(e.key_import.is_none());
-                e.finish_key_import(&id, Ok(Some(json!({"key":{"id":"late"}}))), false);
-                assert_ne!(e.form["privateKeyId"], "late");
-                ws.store.locked = false;
-                cx.notify();
-            });
-        });
-        std::fs::remove_dir_all(dir).unwrap();
+#[cfg(all(test, target_os = "macos"))]
+impl Workspace {
+    pub(crate) fn preview_file(&mut self, data: &Value, duplicate: bool, cx: &mut Context<Self>) {
+        let draft = self
+            .interactions
+            .front_mut()
+            .and_then(|i| i.login_import().as_mut())
+            .or_else(|| self.editor.as_mut()?.key_import.as_mut())
+            .unwrap();
+        assert!(draft.choosing);
+        draft.finish_file(Ok(Some(json!({"sourcePath":"/fixture/demo_ed25519","existingKey":duplicate.then_some(&data["key"])}))));
+        cx.notify();
     }
 
-    #[gpui_kit::test]
-    fn scoped_import_validates_note_deduplicates_and_ignores_stale_results(
-        cx: &mut gpui_kit::TestAppContext,
+    pub(crate) fn preview_login_import(
+        &mut self,
+        data: &Value,
+        state: &str,
+        w: &mut Window,
+        cx: &mut Context<Self>,
     ) {
-        let (view, cx, dir) = crate::visual::open_workspace(cx);
-        cx.update(|w,cx|{
-            view.update(cx,|ws,cx|{
-                ws.edit_profile(None,false,w,cx);
-                let e=ws.editor.as_mut().unwrap();
-                e.change("authType","privateKey".into());
-                e.change("privateKeyPath","fixture-only".into());
-                ws.begin_key_import(w,cx);
-                ws.import_editor_key(cx);
-                let d=ws.editor.as_mut().unwrap().key_import.as_mut().unwrap();
-                assert!(d.error.is_some());
-                d.note.update(cx,|input,cx|input.set_value("lab",w,cx));
-                assert!(matches!(d.source,Source::File(Some(_))));
-                assert!(d.input(cx,false).unwrap().content.is_none());
-                ws.import_editor_key(cx);
-                let e=ws.editor.as_mut().unwrap();
-                let id=e.key_import.as_ref().unwrap().id.clone();
-                e.finish_key_import("old",Err("obsolete".into()),false);
-                assert!(e.key_import.as_ref().unwrap().busy);
-                e.finish_key_import(&id,Err("error".into()),false);
-                assert_eq!(e.key_import.as_ref().unwrap().error.as_deref(),Some("error"));
-                ws.import_editor_key(cx);
-                let e=ws.editor.as_mut().unwrap();
-                e.finish_key_import(&id,Ok(Some(json!({"key":{"id":"fixture","name":"only","content":"discard","note":"lab"},"duplicate":true}))),false);
-                assert_eq!(e.form["privateKeyId"],"fixture");
-                assert!(e.form["privateKeyPath"].is_null());
-                assert!(e.keys[0].get("content").is_none());
-                assert!(e.key_import.is_none());
-                assert_eq!(e.key_options(false)[1].1,"lab · only");
-                ws.begin_key_import(w,cx);
-                let e=ws.editor.as_mut().unwrap();
-                e.change("protocol","telnet".into());
-                assert!(e.key_import.is_none());
-                e.finish_key_import(&id,Ok(None),false);
-                assert!(e.form["privateKeyId"].is_null());
-                e.change("protocol","ssh-config".into());
-                e.change("host","one".into());
-                e.change("host","two".into());
-                assert_eq!(e.form["name"],"two");
-                e.change("name","Custom".into());
-                e.change("host","three".into());
-                assert_eq!(e.form["name"],"Custom");
-            });
-            w.render_frame(cx);
-            w.click("editor-cancel",cx);
-        });
-        std::fs::remove_dir_all(dir).unwrap();
+        let draft = self
+            .interactions
+            .front_mut()
+            .and_then(|i| i.login_import().as_mut())
+            .or_else(|| self.editor.as_mut()?.key_import.as_mut())
+            .unwrap();
+        assert!(draft.busy);
+        let id = draft.id.clone();
+        let result = match state {
+            "import-error" => Err(data["error"].as_str().unwrap().to_owned()),
+            "imported" | "existing" => Ok(Some(
+                json!({"key":data["key"],"duplicate":state=="existing"}),
+            )),
+            _ => panic!("unknown preview state {state}"),
+        };
+        self.complete_key(&id, result, w, cx);
     }
 }

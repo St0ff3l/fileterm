@@ -1,3 +1,4 @@
+import { Input } from '../../components/common/input/input'
 import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import './ssh-tunnel-panel.css'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
@@ -188,7 +189,8 @@ export function SshTunnelPanel({ tabId }: { tabId: string }) {
                   <p className="ssh-tunnel-kind-hint">{tunnelKindHint}</p>
                   <label className="ssh-tunnel-field-grid__full">
                     {t.tunnelName}
-                    <input
+                    <Input
+                      sizeVariant="embedded"
                       value={draft.name}
                       placeholder={t.tunnelNamePlaceholder}
                       onChange={(event) => setDraft((value) => ({ ...value, name: event.target.value }))}
@@ -202,7 +204,8 @@ export function SshTunnelPanel({ tabId }: { tabId: string }) {
                 <div className="ssh-tunnel-field-grid">
                   <label>
                     {t.tunnelBindHost}
-                    <input
+                    <Input
+                      sizeVariant="embedded"
                       value={draft.bindHost}
                       required
                       onChange={(event) => setDraft((value) => ({ ...value, bindHost: event.target.value }))}
@@ -210,7 +213,8 @@ export function SshTunnelPanel({ tabId }: { tabId: string }) {
                   </label>
                   <label>
                     {t.tunnelBindPort}
-                    <input
+                    <Input
+                      sizeVariant="embedded"
                       className="ssh-tunnel-port-input"
                       min="1"
                       max="65535"
@@ -224,7 +228,8 @@ export function SshTunnelPanel({ tabId }: { tabId: string }) {
                     <>
                       <label>
                         {t.tunnelTargetHost}
-                        <input
+                        <Input
+                          sizeVariant="embedded"
                           value={draft.targetHost}
                           required
                           onChange={(event) => setDraft((value) => ({ ...value, targetHost: event.target.value }))}
@@ -232,7 +237,8 @@ export function SshTunnelPanel({ tabId }: { tabId: string }) {
                       </label>
                       <label>
                         {t.tunnelTargetPort}
-                        <input
+                        <Input
+                          sizeVariant="embedded"
                           className="ssh-tunnel-port-input"
                           min="1"
                           max="65535"

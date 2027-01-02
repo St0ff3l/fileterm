@@ -50,22 +50,13 @@ pub async fn app_window_action(
     use tauri::Emitter;
     match action.as_str() {
         "show" => {
-            if let Err(error) = window.unminimize() {
-                crate::services::logging::warn(
-                    &crate::runtime_app(&app),
-                    "window",
-                    format!(
-                        "unminimize before show failed label={}: {error}",
-                        window.label()
-                    ),
-                );
+            crate::show_window_with_session_lock(&app, &window).await?;
+        }
+        "lock-session" => {
+            if window.label() != "main" {
+                return Err(AppError::Window("只有主窗口可以锁定会话".into()));
             }
-            window
-                .show()
-                .map_err(|error| AppError::Window(error.to_string()))?;
-            window
-                .set_focus()
-                .map_err(|error| AppError::Window(error.to_string()))?;
+            crate::lock_session_windows(&app).await?;
         }
         "minimize" => {
             let _ = window.minimize();
@@ -134,6 +125,20 @@ pub(crate) async fn quit_application(app: &tauri::AppHandle) -> Result<(), AppEr
     let quit_registry = app.state::<crate::QuitPreparationRegistry>();
     if !quit_registry.try_begin() {
         return Ok(());
+    }
+    let locked = app
+        .state::<crate::SessionLockRegistry>()
+        .data
+        .lock()
+        .map_or(true, |state| state.locked);
+    let has_editors = app
+        .webview_windows()
+        .keys()
+        .any(|label| label.starts_with("file-editor-"));
+    if crate::locked_quit_needs_editor_review(locked, has_editors) {
+        quit_registry.cancel();
+        crate::show_main_window(app);
+        return Err(AppError::Window("请先解锁，再确认独立编辑器并退出".into()));
     }
     let editors_approved = match crate::request_file_editors_for_quit(app).await {
         Ok(approved) => approved,

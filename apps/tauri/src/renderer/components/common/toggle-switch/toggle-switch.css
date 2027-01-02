@@ -46,3 +46,14 @@
   transform: translateX(14px);
   background: var(--action-primary-text);
 }
+
+.ft-toggle-switch:focus-visible {
+  box-shadow: var(--input-focus-shadow);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ft-toggle-switch,
+  .ft-toggle-switch-thumb {
+    transition: none;
+  }
+}

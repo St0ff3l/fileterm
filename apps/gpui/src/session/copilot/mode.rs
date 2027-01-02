@@ -82,6 +82,29 @@ impl Chat {
         true
     }
 
+    pub(super) fn refresh_after_tool(&mut self, cx: &mut Context<Self>) -> bool {
+        let Ok(state) = api::app_get_ai_copilot_mode_state(self.window_label.clone()) else {
+            return true;
+        };
+        let changed = state.mode != self.mode || state.attach_terminal_context != self.attach;
+        if changed {
+            // Never carry approvals from an older mode into a new context.
+            self.abandon();
+            self.reload_conversation();
+            self.error = Some(
+                tr(
+                    self.zh,
+                    "模式已变更，请核对后重新发送。",
+                    "Mode changed. Check it and resend.",
+                )
+                .into(),
+            );
+        }
+        self.accept_mode(Some(state));
+        cx.notify();
+        !changed
+    }
+
     pub(super) fn mode_current(&self) -> bool {
         self.mode_ready
             && api::app_get_ai_copilot_mode_state(self.window_label.clone()).is_ok_and(|state| {

@@ -1,3 +1,4 @@
+import { Input, Textarea } from '../../components/common/input/input'
 import { useId } from 'react'
 import type { ConnectionDeviceRole, CreateProfileInput } from '@fileterm/core'
 import { normalizeConnectionHost } from '@fileterm/shared'
@@ -27,7 +28,11 @@ export function ConnectionIdentitySection({
       <div className="ssh-grid ssh-grid-general">
         <label className="span-2">
           {t.name}:
-          <input value={form.name} onChange={(event) => setForm((prev) => ({ ...prev, name: event.target.value }))} />
+          <Input
+            sizeVariant="embedded"
+            value={form.name}
+            onChange={(event) => setForm((prev) => ({ ...prev, name: event.target.value }))}
+          />
         </label>
         <div className="span-2 ssh-general-taxonomy-row">
           <label>
@@ -70,7 +75,8 @@ export function ConnectionIdentitySection({
             <>
               <label className="span-2">
                 {t.host}:
-                <input
+                <Input
+                  sizeVariant="embedded"
                   placeholder="example.com / 192.168.1.10 / 2001:db8::10"
                   spellCheck={false}
                   value={form.host}
@@ -96,7 +102,7 @@ export function ConnectionNoteField({ form, setForm }: { form: CreateProfileInpu
     <div className="ssh-grid">
       <label className="full">
         {t.note}:
-        <textarea
+        <Textarea
           value={form.note ?? ''}
           onChange={(event) => setForm((prev) => ({ ...prev, note: event.target.value }))}
         />

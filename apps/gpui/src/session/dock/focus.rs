@@ -52,6 +52,12 @@ impl Workspace {
         }
     }
 
+    pub(crate) fn reset_dock_taps(&mut self) {
+        for dock in self.sessions.docks.values_mut() {
+            dock.modifier = Default::default();
+        }
+    }
+
     pub(in crate::session) fn dock_modifiers(
         &mut self,
         e: &ModifiersChangedEvent,
@@ -67,7 +73,10 @@ impl Workspace {
             dock.modifier = Default::default();
             return;
         }
-        if !dock.modifier.changed(e.modifiers, Instant::now()) {
+        if !dock
+            .modifier
+            .changed(e.modifiers, cx.background_executor().now())
+        {
             return;
         }
         if input || search {
@@ -148,6 +157,47 @@ mod tests {
         assert!(!tap(cmd, 500, false));
         assert!(tap(cmd, 899, false));
         assert!(!tap(cmd, 900, false));
+    }
+
+    #[gpui_kit::test]
+    fn double_tap_cannot_cross_blur_or_the_timeout(cx: &mut gpui_kit::TestAppContext) {
+        let (view, cx, root) = crate::visual::open_workspace(cx);
+        cx.update(|w, cx| {
+            w.activate_window();
+            crate::visual::connected_workspace(&view, w, cx);
+        });
+        cx.run_until_parked();
+        let tap = |cx: &mut gpui_kit::VisualTestContext| {
+            cx.simulate_modifiers_change(Modifiers {
+                control: true,
+                ..Default::default()
+            });
+            cx.simulate_modifiers_change(Modifiers::none());
+        };
+        tap(cx);
+        cx.deactivate_window();
+        cx.update(|w, _| w.activate_window());
+        cx.run_until_parked();
+        tap(cx);
+        cx.update(|w, cx| assert!(view.read(cx).sessions.focus.is_focused(w)));
+        cx.executor().advance_clock(Duration::from_millis(400));
+        tap(cx);
+        cx.update(|w, cx| assert!(view.read(cx).sessions.focus.is_focused(w)));
+        cx.executor().advance_clock(Duration::from_millis(399));
+        tap(cx);
+        cx.update(|w, cx| {
+            view.update(cx, |ws, cx| {
+                assert!(
+                    ws.dock_mut()
+                        .unwrap()
+                        .input
+                        .read(cx)
+                        .focus_handle(cx)
+                        .is_focused(w)
+                )
+            })
+        });
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[gpui_kit::test]

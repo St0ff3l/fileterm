@@ -34,6 +34,9 @@ fn preview_delivery_and_stale_completion_are_bound_to_the_original_pane(
             s.params[&10].update(cx, |v, cx| v.set_value("ten", w, cx));
             assert_eq!(s.resolved(true, cx), "ten [p#2] ten");
             assert_eq!(s.prepare(ws.read(cx), cx).unwrap().payload, "ten  ten");
+            s.clear_param(10, w, cx);
+            assert_eq!(s.template.read(cx).value().as_ref(), "[p#10] [p#2] [p#10]");
+            assert!(!s.ready(cx));
             s.change_folder("folder".into(), w, cx);
             assert!(s.params.is_empty() && s.append);
             assert_eq!(s.visible().count(), 1);
@@ -74,6 +77,39 @@ fn preview_delivery_and_stale_completion_are_bound_to_the_original_pane(
             assert!(s.prepare(ws.read(cx), cx).is_none());
         });
     });
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[gpui_kit::test]
+fn temporary_command_preserves_append_setting_in_new_form(cx: &mut gpui_kit::TestAppContext) {
+    let (ws, cx, root) = open_workspace(cx);
+    cx.update(|w, cx| {
+        ws.update(cx, |ws, _| seed(ws));
+        let source = Target::current(ws.read(cx)).unwrap();
+        let center = ws.update(cx, |workspace, cx| {
+            cx.new(|cx| Center::new(ws.downgrade(), source, workspace, w, cx))
+        });
+        center.update(cx, |center, cx| {
+            center.change_folder(TEMPORARY.into(), w, cx);
+            center
+                .temporary
+                .update(cx, |input, cx| input.set_value("printf 'a&b=中'", w, cx));
+            center.append = false;
+            center.to_library(w, cx);
+        });
+    });
+    cx.run_until_parked();
+    cx.update(|_, cx| {
+        let handle = ws.read(cx).forms[0].handle.unwrap();
+        handle
+            .update(cx, |_, w, cx| {
+                w.render_frame(cx);
+                assert_eq!(w.find("command-cr").checked(), Some(false));
+                w.remove_window();
+            })
+            .unwrap();
+    });
+    cx.run_until_parked();
     fs::remove_dir_all(root).unwrap();
 }
 
@@ -294,6 +330,92 @@ fn files_command_tab_switches_to_temporary_history_without_sending(
         assert!(w.try_find("cmd-sending").is_some());
         w.click("file-tab-files", cx);
         assert!(w.try_find("command-center").is_none());
+    });
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[gpui_kit::test]
+fn split_command_targets_only_broadcast_to_visible_tabs(cx: &mut gpui_kit::TestAppContext) {
+    let (ws, cx, root) = open_workspace(cx);
+    cx.update(|w, cx| {
+        ws.update(cx, |ws, _| {
+            seed(ws);
+            let snapshot = &mut ws.sessions.snapshot;
+            snapshot["activePaneTabIdByRoot"]["mock"] = "right".into();
+            for id in ["right", "peer"] {
+                let mut tab = snapshot["tabs"][0].clone();
+                tab["id"] = id.into();
+                if id == "right" {
+                    tab["paneRootTabId"] = "mock".into();
+                }
+                snapshot["tabs"].as_array_mut().unwrap().push(tab);
+                snapshot["sessions"][id] = json!({"connected":true,"aiSessionRevision":id});
+            }
+            for id in ["mock", "peer"] {
+                ws.sessions.order.push(crate::tabs::Tab::Session(id.into()));
+            }
+        });
+        let source = Target::current(ws.read(cx)).unwrap();
+        assert_eq!(source.id, "right");
+        assert_eq!(source.tab_id(), "mock");
+        let center = ws.update(cx, |workspace, cx| {
+            cx.new(|cx| Center::new(ws.downgrade(), source, workspace, w, cx))
+        });
+        center.update(cx, |s, cx| {
+            s.params[&10].update(cx, |v, cx| v.set_value("ten", w, cx));
+            assert_eq!(s.targets.len(), 2);
+            let ids = |s: &Center, cx: &App| {
+                s.prepare(ws.read(cx), cx)
+                    .unwrap()
+                    .targets
+                    .into_iter()
+                    .map(|t| t.id)
+                    .collect::<Vec<_>>()
+            };
+            assert_eq!(ids(s, cx), ["right"]);
+            s.preferences.send_scope = "all-ssh".into();
+            assert_eq!(ids(s, cx), ["mock", "peer"]);
+            s.preferences.send_scope = "selected-ssh".into();
+            s.preferences.selected_tab_ids = vec!["right".into(), "peer".into()];
+            assert_eq!(ids(s, cx), ["peer"]);
+            ws.update(cx, |ws, _| {
+                ws.sessions.snapshot["activePaneTabIdByRoot"]["mock"] = "mock".into()
+            });
+            assert!(s.prepare(ws.read(cx), cx).is_none());
+        });
+    });
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[gpui_kit::test]
+fn stale_command_center_preserves_newer_history_and_reports_conflict(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    let (ws, cx, root) = open_workspace(cx);
+    cx.update(|w, cx| {
+        ws.update(cx, |ws, _| seed(ws));
+        let source = Target::current(ws.read(cx)).unwrap();
+        let first = ws.update(cx, |workspace, cx| {
+            cx.new(|cx| Center::new(ws.downgrade(), source.clone(), workspace, w, cx))
+        });
+        let second = ws.update(cx, |workspace, cx| {
+            cx.new(|cx| Center::new(ws.downgrade(), source, workspace, w, cx))
+        });
+        first.update(cx, |center, cx| {
+            center.sent_history("first".into(), true, cx)
+        });
+        second.update(cx, |center, cx| {
+            center.sent_history("stale".into(), true, cx);
+            assert!(center.history.items.is_empty());
+            assert!(center.message.as_ref().is_some_and(Result::is_err));
+        });
+        let stored = commands::app_get_terminal_command_history(
+            ws.read(cx).store.app.clone(),
+            "demo".into(),
+        )
+        .unwrap();
+        assert_eq!(stored.len(), 1);
+        assert_eq!(stored[0].command, "first");
     });
     fs::remove_dir_all(root).unwrap();
 }

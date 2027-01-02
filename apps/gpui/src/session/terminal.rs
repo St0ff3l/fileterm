@@ -68,6 +68,7 @@ pub(super) struct Terminal {
     composition: String,
     composition_selection: std::ops::Range<usize>,
     search: Option<search::Search>,
+    paste_wait: Option<Rc<Cell<bool>>>,
     find_case: bool,
     find_regex: bool,
 }
@@ -94,6 +95,7 @@ pub(super) fn parser(limit: usize) -> Terminal {
         composition: String::new(),
         composition_selection: 0..0,
         search: None,
+        paste_wait: None,
         find_case: false,
         find_regex: false,
     }
@@ -121,13 +123,18 @@ impl Terminal {
         }
         self.cursor_visible = true;
         if alt != self.screen().alternate_screen() {
-            if let Some(search) = &mut self.search {
-                search.results.clear();
-                search.current = 0;
-            }
-            self.selection = None;
-            self.drag = None;
+            self.reset_screen_selection();
         }
+    }
+
+    fn reset_screen_selection(&mut self) {
+        if let Some(search) = &mut self.search {
+            search.results.clear();
+            search.current = 0;
+            search.dirty = true;
+        }
+        self.selection = None;
+        self.drag = None;
     }
 
     fn flush_output(&mut self) {
@@ -236,9 +243,14 @@ impl Write {
         if self.receipt.as_ref().is_some_and(|tx| tx.is_closed()) {
             return Ok(());
         }
-        commands::app_write_terminal(app, self.id, self.data, Some(self.ime), self.revision)
-            .await?;
-        if let Some(tx) = self.receipt {
+        let result =
+            commands::app_write_terminal(app, self.id, self.data, Some(self.ime), self.revision)
+                .await;
+        let Some(tx) = self.receipt else {
+            return result;
+        };
+        // Paste and serial quick send report dropped receipts in their original pane.
+        if result.is_ok() {
             let _ = tx.send(());
         }
         Ok(())
@@ -317,6 +329,7 @@ impl Workspace {
         &mut self,
         id: &str,
         area: Size<Pixels>,
+        pane_close: Option<Div>,
         w: &Window,
         cx: &mut Context<Self>,
     ) -> Div {
@@ -546,6 +559,7 @@ impl Workspace {
             .overflow_hidden()
             .bg(self.terminal_colors.bg)
             .child(interactive)
+            .children(pane_close)
             .children(suggestions)
             .children(search);
         match serial {

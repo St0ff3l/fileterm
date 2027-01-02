@@ -3,15 +3,17 @@ mod links;
 mod macos;
 pub(crate) use links::Links;
 mod menubar;
+mod tools;
 use crate::motion;
 use crate::ui::unit;
 use crate::{Page, Workspace, icon, tabs::Tab, tr};
 use gpui_kit::{
     base::{animation::Lerp, transition},
-    component::{Sizable, TitleBar},
+    component::{Disableable, Sizable, TitleBar},
     prelude::*,
     *,
 };
+pub(crate) use tools::back_to_home;
 
 /// A selected navigation item retains its highlight when the pointer leaves.
 /// Other buttons use the shorter hover transition from foundations.css.
@@ -20,6 +22,7 @@ pub(crate) struct HoverButton {
     button: Stateful<Div>,
     selected: Option<bool>,
     selected_only: bool,
+    fast: bool,
     style: Box<dyn FnOnce(Stateful<Div>, f32) -> Stateful<Div>>,
 }
 
@@ -32,6 +35,7 @@ impl HoverButton {
             button,
             selected: None,
             selected_only: false,
+            fast: false,
             style: Box::new(style),
         }
     }
@@ -39,6 +43,13 @@ impl HoverButton {
     pub(crate) fn selected_only(mut self, active: bool) -> Self {
         self.selected_only = true;
         self.selected = Some(active);
+        self
+    }
+
+    /// Interactive options using --transition-fast, including keyboard selection.
+    pub(crate) fn fast_transition(mut self, selected: bool) -> Self {
+        self.fast = true;
+        self.selected = Some(selected);
         self
     }
 
@@ -59,7 +70,9 @@ impl RenderOnce for HoverButton {
                 } else {
                     0.
                 };
-            let policy = if self.selected.is_some() && !self.selected_only {
+            let policy = if self.fast {
+                base::Transition::new(std::time::Duration::from_millis(100)).ease(motion::ease_out)
+            } else if self.selected.is_some() && !self.selected_only {
                 motion::movement()
             } else {
                 motion::hover()
@@ -165,13 +178,8 @@ impl Workspace {
                     ])
                 })
                 .tooltip(move |w, cx| crate::ui::compact_tip(label, w, cx))
-                .on_click(cx.listener(move |this, _, _, cx| match page {
-                    Some(page) => {
-                        if server && page == Page::Overview {
-                            this.hosts.folder = None;
-                        }
-                        this.navigate(page, cx)
-                    }
+                .on_click(cx.listener(move |this, _, w, cx| match page {
+                    Some(page) => this.open_sidebar_page(page, w, cx),
                     None => this.open_docs(cx),
                 }));
             HoverButton::new(button, move |d, amount| {
@@ -348,11 +356,28 @@ impl Workspace {
         }
     }
 
-    pub fn tabs(&mut self, cx: &Context<Self>) -> impl IntoElement + use<> {
+    pub fn tabs(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let p = self.palette;
         let zh = self.zh;
         let height = self.tab_bar_height();
-        let ai_open = self.sessions.copilot_open;
+        let tool_page = matches!(self.page, Page::Transfers | Page::VersionControl(_));
+        let in_session = self.sessions.active.is_some();
+        let ai_open = in_session && self.sessions.copilot_open;
+        let order = self.sessions.tab_snapshot();
+        let visible = self
+            .sessions
+            .visible_tabs(self.server_mode())
+            .into_iter()
+            .map(|index| {
+                let handles = w.use_keyed_state(order.focus_key(index), cx, |_, cx| {
+                    (
+                        cx.focus_handle().tab_stop(true),
+                        cx.focus_handle().tab_stop(true),
+                    )
+                });
+                (index, handles.read(cx).clone())
+            })
+            .collect::<Vec<_>>();
         let tool = |name: &'static str, label: &'static str| {
             p.flat_button(name, cx)
                 .small()
@@ -377,7 +402,6 @@ impl Workspace {
                 ))
         };
         let selected_index = self.sessions.selected();
-        let in_session = self.sessions.active.is_some();
         let desktop = self.sessions.is_desktop()
             || self.sessions.active.as_ref().is_some_and(|id| {
                 self.sessions
@@ -385,14 +409,16 @@ impl Workspace {
                     .iter()
                     .any(|tab| tab["id"] == *id && tab["sessionType"] == "svn")
             });
-        let order = self.sessions.tab_snapshot();
-        let tab = |position: usize, index: usize, entry: &Tab| {
+        let tab = |position: usize, item: (usize, (FocusHandle, FocusHandle))| {
+            let (index, (focus, close_focus)) = item;
+            let entry = &self.sessions.order[index];
+            let keyboard = order.clone();
             let select = order.clone();
             let close = order.clone();
             let selected = selected_index == index;
             let mut version = matches!(entry, Tab::Home(Page::VersionControl(_)));
             let label = match entry {
-                Tab::Home(page @ Page::VersionControl(_)) => page.title(zh).to_owned(),
+                Tab::Home(Page::VersionControl(i)) => self.version_tab_title(*i),
                 Tab::Home(Page::Transfers) => Page::Transfers.title(zh).to_owned(),
                 Tab::Home(_) => tr(zh, "新建标签", "New Tab").to_owned(),
                 Tab::Monitor(id, page) => {
@@ -417,8 +443,7 @@ impl Workspace {
                 .role(Role::Tab)
                 .aria_selected(selected)
                 .aria_label(label.clone())
-                .focusable()
-                .tab_stop(true)
+                .track_focus(&focus)
                 .flex()
                 .items_center()
                 .justify_center()
@@ -483,8 +508,7 @@ impl Workspace {
                         .id(("close", index))
                         .role(Role::Button)
                         .aria_label(format!("{} {}", tr(zh, "关闭", "Close"), label_copy))
-                        .focusable()
-                        .tab_stop(true)
+                        .track_focus(&close_focus)
                         .focus_visible(move |s| {
                             s.shadow(vec![
                                 BoxShadow::new(unit(0.), unit(0.), p.danger)
@@ -513,6 +537,26 @@ impl Workspace {
                         ))
                     },
                 ));
+            // Tabs activate on key-down. The nested close button keeps native Space release.
+            let button =
+                button.capture_key_down(cx.listener(move |ws, event: &KeyDownEvent, w, cx| {
+                    let key = event.keystroke.key.as_str();
+                    let close = close_focus.is_focused(w) && key == "enter";
+                    if event.keystroke.modifiers.modified()
+                        || !(close || focus.is_focused(w) && matches!(key, "enter" | "space"))
+                    {
+                        return;
+                    }
+                    w.prevent_default();
+                    cx.stop_propagation();
+                    if !event.is_held && keyboard.matches(&mut ws.sessions) {
+                        if close {
+                            ws.close_tab(index, w, cx);
+                        } else {
+                            ws.switch_tab(index, w, cx);
+                        }
+                    }
+                }));
             self.tab_events(button, index, order.clone(), label_copy, cx)
         };
         let row = div()
@@ -553,8 +597,12 @@ impl Workspace {
                     .bg(p.sidebar)
                     .border_r_1()
                     .border_color(p.workspace_divider())
+                    .when(tool_page && !in_session && !self.server_mode(), |d| {
+                        d.child(tools::wordmark())
+                    })
                     .when(
                         !cfg!(target_os = "macos")
+                            && (!tool_page || in_session || self.server_mode())
                             && (self.server_mode()
                                 || !in_session
                                 || desktop
@@ -603,11 +651,10 @@ impl Workspace {
                     .map(|tabs| crate::scroll::horizontal(tabs, &self.sessions.tab_scroll, cx))
                     .test_support()
                     .children(
-                        self.sessions
-                            .visible_tabs(self.server_mode())
+                        visible
                             .into_iter()
                             .enumerate()
-                            .map(|(pos, i)| tab(pos, i, &self.sessions.order[i])),
+                            .map(|(pos, item)| tab(pos, item)),
                     )
                     .when(!self.server_mode() || in_session, |d| {
                         let label = tr(zh, "新标签页", "New Tab");
@@ -679,16 +726,23 @@ impl Workspace {
                             cx.notify();
                         })),
                     )
-                    .when(in_session, |d| {
+                    .when(in_session || tool_page, |d| {
                         d.child(
                             tool(
                                 "material-auto_awesome",
-                                if ai_open {
+                                if !in_session {
+                                    tr(
+                                        zh,
+                                        "打开一个终端后可用",
+                                        "Available after opening a terminal",
+                                    )
+                                } else if ai_open {
                                     tr(zh, "关闭 AI Copilot", "Close AI Copilot")
                                 } else {
                                     tr(zh, "打开 AI Copilot", "Open AI Copilot")
                                 },
                             )
+                            .disabled(!in_session)
                             .toggled(ai_open)
                             .when(ai_open, |b| b.bg(p.accent_muted))
                             .on_click(cx.listener(|ws, _, _, cx| {

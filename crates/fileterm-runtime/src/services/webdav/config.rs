@@ -51,6 +51,7 @@ fn sha256_hex(bytes: &[u8]) -> String {
 
 fn public_config(config: &StoredConfig) -> Value {
     serde_json::json!({
+        "revision": config.revision.as_deref().unwrap_or(""),
         "enabled": config.enabled,
         "url": config.url,
         "username": config.username,
@@ -61,7 +62,16 @@ fn public_config(config: &StoredConfig) -> Value {
     })
 }
 
+fn config_lock(app: &AppHandle) -> Result<fs::File, AppError> {
+    crate::storage::lock_store(&workspace_file(app, ".webdav-config.lock")?)
+}
+
 fn read_config(app: &AppHandle) -> Result<StoredConfig, AppError> {
+    let _guard = config_lock(app)?;
+    read_config_unlocked(app)
+}
+
+fn read_config_unlocked(app: &AppHandle) -> Result<StoredConfig, AppError> {
     let path = config_path(app)?;
     let (config, migrated) = read_config_at(&path)?;
     if migrated {

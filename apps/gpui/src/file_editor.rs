@@ -1,9 +1,13 @@
 mod controls;
 mod conversion;
 mod languages;
+mod location;
 mod model;
 #[cfg(test)]
 mod regression;
+#[cfg(all(test, target_os = "macos"))]
+pub(crate) use regression::capture_states;
+mod search;
 mod syntax;
 pub(crate) use syntax::DiffSyntax;
 mod view;
@@ -26,6 +30,7 @@ pub(crate) struct Document {
     owner: WeakEntity<Workspace>,
     tab: Option<String>,
     path: String,
+    search: search::Search,
     input: Entity<EditorState>,
     syntax_colors: Rc<Cell<crate::Palette>>,
     original: String,
@@ -35,6 +40,8 @@ pub(crate) struct Document {
     endings: Endings,
     crlf: bool,
     encoding: &'static str,
+    jump_row: Option<usize>,
+    open_menu: Option<&'static str>,
     loading: bool,
     loaded: bool,
     wrap: bool,
@@ -44,6 +51,9 @@ pub(crate) struct Document {
     saved: Option<Task<()>>,
     error: Option<String>,
     pub saving: bool,
+    pub(crate) close_after_save: bool,
+    pub(crate) quit_after_save: bool,
+    pub(crate) discard_quit: std::rc::Weak<Cell<bool>>,
 }
 
 impl Workspace {
@@ -91,7 +101,8 @@ impl Workspace {
                     let input = cx.new(|cx| {
                         EditorState::new(w, cx)
                             .line_number(true)
-                            .searchable(true)
+                            .tab_size(location::indentation(&contents))
+                            .searchable(false)
                             .replaceable(true)
                             .language(language)
                             .show_whitespaces(whitespace)
@@ -129,6 +140,7 @@ impl Workspace {
                         tab,
                         path,
                         input,
+                        search: search::Search::new(w, cx),
                         syntax_colors,
                         original: text,
                         baseline_crlf: crlf,
@@ -139,6 +151,8 @@ impl Workspace {
                         baseline,
                         crlf,
                         encoding,
+                        jump_row: None,
+                        open_menu: None,
                         loading: false,
                         loaded: error.is_none(),
                         wrap: true,
@@ -146,6 +160,9 @@ impl Workspace {
                         saved: None,
                         error,
                         saving: false,
+                        close_after_save: false,
+                        quit_after_save: false,
+                        discard_quit: Default::default(),
                     }
                 });
                 Content::File(doc)
@@ -189,6 +206,22 @@ impl Document {
         w.defer(cx, move |w, cx| {
             let _ = owner.update(cx, |ws, cx| ws.close_form(w, cx));
         });
+    }
+
+    fn finish_saving(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        self.saving = false;
+        // The deferred close rechecks the updated baseline or shows the discard prompt.
+        let quitting = std::mem::take(&mut self.quit_after_save);
+        if std::mem::take(&mut self.close_after_save) && self.source_available(cx) {
+            if quitting {
+                let owner = self.owner.clone();
+                w.defer(cx, move |_, cx| {
+                    let _ = owner.update(cx, |ws, cx| ws.resume_editor_quit(cx));
+                });
+            } else {
+                self.close(w, cx);
+            }
+        }
     }
 
     fn save(&mut self, w: &mut Window, cx: &mut Context<Self>) {
@@ -256,8 +289,8 @@ impl Document {
         cx.notify();
         cx.spawn_in(w, async move |doc, cx| {
             let result = job.await.map_err(|e| e.to_string()).and_then(|r| r);
-            let _ = doc.update(cx, |doc, cx| {
-                doc.saving = false;
+            let _ = doc.update_in(cx, |doc, w, cx| {
+                doc.finish_saving(w, cx);
                 if !doc.source_available(cx) {
                     cx.notify();
                     return;

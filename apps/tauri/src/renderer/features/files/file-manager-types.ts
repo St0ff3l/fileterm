@@ -10,6 +10,7 @@ export type InternalFileDrag = {
   startX: number
   startY: number
   pointerId: number
+  scopeRevision: number
   active: boolean
 }
 

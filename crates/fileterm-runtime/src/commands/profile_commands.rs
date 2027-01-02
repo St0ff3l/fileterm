@@ -117,6 +117,17 @@ pub async fn app_test_connection(
     profile_id: Option<String>,
     input: serde_json::Value,
 ) -> Result<(), AppError> {
+    app_test_connection_with_id(app, window_label, profile_id, input, None).await
+}
+
+pub async fn app_test_connection_with_id(
+    app: AppHandle,
+    window_label: String,
+    profile_id: Option<String>,
+    input: serde_json::Value,
+    test_id: Option<String>,
+) -> Result<(), AppError> {
+    let test_tab_id = connection_test_tab_id(test_id)?;
     let library_guard = lock_library_after_transfer_hydration(&app).await?;
     let profile = crate::services::profile_ops::profile_for_connection_test(
         &app,
@@ -188,7 +199,6 @@ pub async fn app_test_connection(
         return Err(AppError::Command(error));
     }
 
-    let test_tab_id = format!("connection-test-{}", uuid::Uuid::new_v4());
     let profile_type = resolved_profile
         .get("type")
         .and_then(serde_json::Value::as_str)
@@ -225,9 +235,7 @@ pub async fn app_test_connection(
         }
         "rdp" | "vnc" => Err("Remote desktop requires FileTerm desktop".into()),
         #[cfg(feature = "desktop-tools")]
-        "svn" if !app.is_web() => {
-            crate::sessions::svn::test_connection(&resolved_profile).await
-        }
+        "svn" if !app.is_web() => crate::sessions::svn::test_connection(&resolved_profile).await,
         "svn" => Err("SVN requires FileTerm desktop".into()),
         "ftp" => crate::sessions::ftp::test_connection(&resolved_profile).await,
         "telnet" => crate::sessions::telnet::test_connection(&resolved_profile).await,
@@ -260,6 +268,26 @@ pub async fn app_test_connection(
     result.map_err(AppError::Command)
 }
 
+fn connection_test_tab_id(test_id: Option<String>) -> Result<String, AppError> {
+    match test_id {
+        None => Ok(format!("connection-test-{}", uuid::Uuid::new_v4())),
+        Some(id)
+            if id.len() <= 100
+                && id.strip_prefix("connection-test-").is_some_and(|suffix| {
+                    !suffix.is_empty()
+                        && suffix
+                            .bytes()
+                            .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+                }) =>
+        {
+            Ok(id)
+        }
+        Some(_) => Err(AppError::Command(
+            "Invalid connection test identifier".into(),
+        )),
+    }
+}
+
 pub async fn app_delete_profile(
     app: AppHandle,
     profile_id: String,
@@ -280,6 +308,10 @@ fn clear_deleted_profile_from_mcp_policy(
     app: &AppHandle,
     profile_id: &str,
 ) -> Result<(), AppError> {
+    let _preferences_lock = crate::storage::lock_store(&crate::storage::workspace_file(
+        app,
+        ".ui-preferences.lock",
+    )?)?;
     let mut preferences = app_get_ui_preferences(app.clone())?;
     let original_len = preferences.mcp_agent.allowed_profile_ids.len();
     preferences
@@ -290,11 +322,11 @@ fn clear_deleted_profile_from_mcp_policy(
         return Ok(());
     }
 
-    let path = crate::storage::state_path(app)?;
-    let content = serde_json::to_string_pretty(&preferences)
+    let value = serde_json::to_value(&preferences)
         .map_err(|error| AppError::Serialization(error.to_string()))?;
-    std::fs::write(path, content).map_err(|error| AppError::Storage(error.to_string()))?;
+    write_json_object(app, "ui-preferences.json", &value)?;
     let _ = app.emit("app:ui-preferences-changed", &preferences);
+    drop(_preferences_lock);
     Ok(())
 }
 
@@ -368,6 +400,22 @@ pub async fn app_update_command_template(
     get_workspace_snapshot_and_emit(&app).await
 }
 
+pub async fn app_update_command_template_checked(
+    app: AppHandle,
+    command_id: String,
+    input: serde_json::Value,
+    expected: serde_json::Value,
+) -> Result<serde_json::Value, AppError> {
+    let _guard = lock_library_after_transfer_hydration(&app).await?;
+    crate::services::profile_ops::update_command_template_checked(
+        &app,
+        &command_id,
+        input,
+        Some(&expected),
+    )?;
+    get_workspace_snapshot_and_emit(&app).await
+}
+
 pub async fn app_delete_command_template(
     app: AppHandle,
     command_id: String,
@@ -413,7 +461,19 @@ pub async fn app_execute_command_template(
     } else {
         rendered_command.clone()
     };
-    send_terminal_input(&state, &tab_id, payload, false, None).await?;
+    let revision = match options
+        .as_ref()
+        .and_then(|value| value.get("sessionRevision"))
+    {
+        None | Some(Value::Null) => None,
+        Some(Value::String(value)) if !value.is_empty() => Some(value.as_str()),
+        Some(_) => {
+            return Err(AppError::Command(
+                "Invalid terminal session revision".into(),
+            ))
+        }
+    };
+    send_terminal_input(&state, &tab_id, payload, false, revision).await?;
 
     Ok(serde_json::json!({ "renderedCommand": rendered_command }))
 }
@@ -433,7 +493,35 @@ pub(crate) fn prepare_command_template(
         .get("command")
         .and_then(Value::as_str)
         .ok_or_else(|| AppError::Storage(format!("Command is invalid: {command_id}")))?;
-    let rendered_command = render_command_template(template, args);
+    if options
+        .and_then(|value| value.get("expectedTemplate"))
+        .is_some_and(|expected| expected.as_str() != Some(template))
+    {
+        return Err(AppError::Command(
+            "The command template changed. Review it again.".into(),
+        ));
+    }
+    let rendered_command = if let Some(values) =
+        options.and_then(|value| value.get("parameterValues"))
+    {
+        let values = values
+            .as_object()
+            .ok_or_else(|| AppError::Command("Invalid command parameters".into()))?;
+        if values.values().any(|value| !value.is_string()) {
+            return Err(AppError::Command("Invalid command parameters".into()));
+        }
+        let command =
+            render_command_template_with(template, |index| match values.get(&index.to_string()) {
+                Some(Value::String(value)) => Some(value),
+                _ => None,
+            });
+        if command.trim().is_empty() {
+            return Err(AppError::Command("The command is empty".into()));
+        }
+        command
+    } else {
+        render_command_template(template, args)
+    };
     let append_carriage_return = options
         .and_then(|value| value.get("appendCarriageReturn"))
         .and_then(Value::as_bool)
@@ -466,4 +554,32 @@ fn render_command_template_with<'a>(
                 .unwrap_or_default()
         })
         .into_owned()
+}
+
+#[cfg(test)]
+mod connection_test_id_tests {
+    use super::connection_test_tab_id;
+
+    #[test]
+    fn test_identifier_is_scoped_and_old_callers_get_a_fresh_id() {
+        let first = connection_test_tab_id(None).unwrap();
+        let second = connection_test_tab_id(None).unwrap();
+        assert!(first.starts_with("connection-test-"));
+        assert_ne!(first, second);
+        assert_eq!(
+            connection_test_tab_id(Some("connection-test-client-12".into())).unwrap(),
+            "connection-test-client-12"
+        );
+        for invalid in [
+            "connection-test-",
+            "session-1",
+            "connection-test-../../x",
+            "connection-test-a b",
+        ] {
+            assert!(connection_test_tab_id(Some(invalid.into())).is_err());
+        }
+        assert!(
+            connection_test_tab_id(Some(format!("connection-test-{}", "x".repeat(100)))).is_err()
+        );
+    }
 }

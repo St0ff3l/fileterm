@@ -1,0 +1,158 @@
+{
+  "scenes": [
+    "auth-ssh-pin",
+    "auth-ssh-hover",
+    "auth-ssh-narrow",
+    "auth-ssh-busy",
+    "auth-ssh-reset",
+    "auth-sftp-pin",
+    "auth-sftp-reset",
+    "auth-ssh-clear",
+    "auth-ssh-undo",
+    "auth-ssh-reveal",
+    "auth-ssh-otp",
+    "auth-rdp-general",
+    "auth-rdp-clear",
+    "auth-rdp-pin",
+    "auth-rdp-reset",
+    "auth-rdp-standard",
+    "auth-rdp-login",
+    "auth-rdp-prompt",
+    "auth-rdp-nla",
+    "auth-rdp-tls",
+    "auth-vnc",
+    "auth-vnc-clipboard",
+    "auth-vnc-proxy",
+    "auth-vnc-forward",
+    "auth-telnet",
+    "auth-serial",
+    "auth-serial-scanning",
+    "auth-serial-failure",
+    "auth-serial-identified",
+    "auth-serial-anonymous",
+    "auth-serial-manual",
+    "auth-serial-software",
+    "auth-serial-parity",
+    "auth-serial-half",
+    "auth-serial-conflict",
+    "auth-serial-terminal",
+    "auth-serial-lines",
+    "auth-serial-pacing",
+    "auth-serial-retry",
+    "auth-serial-enter",
+    "auth-serial-auto",
+    "auth-ssh-key",
+    "auth-ssh-legacy",
+    "auth-ssh-migrate",
+    "auth-ssh-keynote"
+  ],
+  "base": {
+    "id": "preview",
+    "host": "server.example",
+    "name": "Production",
+    "username": "deploy",
+    "group": "默认",
+    "hasSavedPassword": true,
+    "remotePath": "/"
+  },
+  "ssh": {
+    "port": 22,
+    "authType": "password",
+    "remotePath": ".",
+    "trustedHostFingerprint": "SHA256:fixture",
+    "hasSavedSudoPassword": true,
+    "hasSavedSuPassword": true,
+    "hasSavedOtpSecret": true
+  },
+  "sftp": {
+    "port": 22,
+    "authType": "password",
+    "remotePath": ".",
+    "trustedHostFingerprint": "SHA256:fixture",
+    "hasSavedSudoPassword": true,
+    "hasSavedSuPassword": true,
+    "hasSavedOtpSecret": true
+  },
+  "rdp": {
+    "port": 3389,
+    "rdpDomain": "LAB",
+    "desktopClipboard": true,
+    "rdpFingerprint": "0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF"
+  },
+  "vnc": {
+    "port": 5900,
+    "hasSavedPassword": false,
+    "desktopClipboard": false
+  },
+  "telnet": {
+    "port": 23,
+    "authType": "password"
+  },
+  "serial": {
+    "port": 0,
+    "host": "",
+    "devicePath": "/dev/cu.usbserial",
+    "baudRate": 115200,
+    "dataBits": 8,
+    "stopBits": 1,
+    "parity": "none",
+    "flowControl": "none",
+    "authType": "password"
+  },
+  "ports": [
+    {
+      "product": "Demo",
+      "manufacturer": "Example",
+      "vendorId": 123,
+      "productId": 456,
+      "portType": "usb",
+      "portName": "/dev/cu.demo10"
+    },
+    {
+      "product": "Demo",
+      "manufacturer": "Example",
+      "vendorId": 123,
+      "productId": 456,
+      "portType": "usb",
+      "portName": "/dev/cu.demo2",
+      "serialNumber": "TEST-2"
+    }
+  ],
+  "jump": { "id": "example-jump", "type": "ssh", "name": "Gateway", "host": "gateway.example.org", "port": 22 },
+  "overrides": {
+    "proxy": { "proxy": { "type": "socks5", "host": "localhost", "port": 1080 } },
+    "parity": {
+      "parity": "mark"
+    },
+    "lines": {
+      "flowControl": "hardware"
+    },
+    "auto": {
+      "reconnectMaxAttempts": 5
+    },
+    "half": {
+      "rs485Mode": "half-duplex",
+      "rs485DelayRtsAfterSendMs": 10
+    },
+    "conflict": {
+      "rs485Mode": "half-duplex",
+      "flowControl": "hardware"
+    },
+    "key": {
+      "authType": "privateKey",
+      "privateKeyPath": ""
+    },
+    "legacy": {
+      "authType": "privateKey",
+      "privateKeyPath": "/fixture/demo_ed25519"
+    },
+    "migrate": {
+      "authType": "privateKey",
+      "privateKeyPath": "/fixture/demo_ed25519"
+    },
+    "keynote": {
+      "authType": "privateKey",
+      "privateKeyPath": ""
+    }
+  }
+}

@@ -33,7 +33,7 @@ pub fn pane(id: String, content: impl IntoElement, p: Palette) -> impl IntoEleme
         list: div().id(id).size_full().overflow_y_scroll().child(content),
         handle: None,
         fit_content: false,
-        offsets: None,
+        snap: None,
         p,
     }
 }
@@ -53,7 +53,7 @@ pub fn bounded(
             .child(content),
         handle: None,
         fit_content: true,
-        offsets: None,
+        snap: None,
         p,
     }
 }
@@ -72,7 +72,7 @@ pub fn metrics(
             .child(content),
         handle: None,
         fit_content: false,
-        offsets: Some(offsets),
+        snap: Some(Snap::Metrics(offsets)),
         p,
     }
 }
@@ -82,8 +82,37 @@ pub fn vertical(list: Stateful<Div>, handle: &ScrollHandle, p: Palette) -> impl 
         list,
         handle: Some(handle.clone()),
         fit_content: false,
-        offsets: None,
+        snap: None,
         p,
+    }
+}
+
+pub fn table(
+    list: Stateful<Div>,
+    handle: &ScrollHandle,
+    p: Palette,
+    row_height: Pixels,
+) -> impl IntoElement {
+    Viewport {
+        list,
+        handle: Some(handle.clone()),
+        fit_content: false,
+        snap: Some(Snap::Rows(row_height.into())),
+        p,
+    }
+}
+
+enum Snap {
+    Metrics(Vec<f32>),
+    Rows(f32),
+}
+
+impl Snap {
+    fn target(&self, offset: f32) -> f32 {
+        match self {
+            Self::Metrics(values) => nearest_row(values, offset),
+            Self::Rows(height) => (offset / height).round() * height,
+        }
     }
 }
 
@@ -92,7 +121,7 @@ struct Viewport {
     fit_content: bool,
     list: Stateful<Div>,
     handle: Option<ScrollHandle>,
-    offsets: Option<Vec<f32>>,
+    snap: Option<Snap>,
     p: Palette,
 }
 
@@ -152,6 +181,26 @@ impl Geometry {
     fn scroll_to(self, handle: &ScrollHandle, top: f32) {
         handle.set_offset(point(handle.offset().x, px(-top.clamp(0., self.max))));
     }
+
+    fn scroll_key(self, handle: &ScrollHandle, key: &str, line: f32, page: f32) -> bool {
+        let to = match key {
+            "home" => 0.,
+            "end" => self.max,
+            "up" => self.offset - line,
+            "down" => self.offset + line,
+            "pageup" => self.offset - page,
+            "pagedown" => self.offset + page,
+            _ => return false,
+        };
+        self.scroll_to(handle, to);
+        true
+    }
+}
+
+pub fn content_key(handle: &ScrollHandle, key: &str) -> bool {
+    let g = Geometry::read(handle);
+    // A focused renderer <pre> scrolls 40 CSS pixels or seven eighths of its viewport.
+    g.max > 0. && g.scroll_key(handle, key, unit(40.).into(), g.height * 0.875)
 }
 
 fn nearest_row(offsets: &[f32], y: f32) -> f32 {
@@ -188,8 +237,8 @@ impl RenderOnce for Viewport {
             if g.offset != state.read(cx).last {
                 state.update(cx, |s, cx| {
                     s.last = g.offset;
-                    if let Some(offsets) = self.offsets.as_ref().filter(|_| !dragging) {
-                        let to = nearest_row(offsets, g.offset);
+                    if let Some(snap) = self.snap.as_ref().filter(|_| !dragging) {
+                        let to = snap.target(g.offset);
                         let handle = h.clone();
                         s.snap = (to != g.offset && g.offset < g.max).then(|| {
                             cx.spawn(async move |weak, cx| {
@@ -232,7 +281,11 @@ impl RenderOnce for Viewport {
                 .absolute()
                 .top(unit(2.))
                 .bottom(unit(2.))
-                .right(unit(if self.offsets.is_some() { -10. } else { 2. }))
+                .right(unit(if matches!(self.snap, Some(Snap::Metrics(_))) {
+                    -10.
+                } else {
+                    2.
+                }))
                 .w(unit(8.))
                 .role(Role::ScrollBar)
                 .aria_label("Scroll")
@@ -249,17 +302,9 @@ impl RenderOnce for Viewport {
                     let h = h.clone();
                     let state = state.clone();
                     move |e, _, cx| {
-                        let page = (g.height - 32.).max(32.);
-                        let to = match e.keystroke.key.as_str() {
-                            "home" => 0.,
-                            "end" => g.max,
-                            "up" => g.offset - 32.,
-                            "down" => g.offset + 32.,
-                            "pageup" => g.offset - page,
-                            "pagedown" => g.offset + page,
-                            _ => return,
-                        };
-                        g.scroll_to(&h, to);
+                        if !g.scroll_key(&h, &e.keystroke.key, 32., (g.height - 32.).max(32.)) {
+                            return;
+                        }
                         reveal(&state, cx);
                         cx.stop_propagation();
                     }
@@ -321,7 +366,10 @@ impl RenderOnce for Viewport {
                             });
                             w.on_mouse_event(move |e: &MouseUpEvent, phase, _, cx| {
                                 if phase.capture() && e.button == MouseButton::Left {
-                                    state.update(cx, |s, _| s.dragging = None);
+                                    state.update(cx, |s, _| {
+                                        s.dragging = None;
+                                        s.last = -1.;
+                                    });
                                     reveal(&state, cx);
                                     cx.stop_propagation();
                                 }
@@ -339,6 +387,13 @@ impl RenderOnce for Viewport {
 #[cfg(test)]
 mod tests {
     use super::{Geometry, nearest_row};
+    #[test]
+    fn table_scroll_snaps_at_half_a_row() {
+        let snap = super::Snap::Rows(30.);
+        assert_eq!(snap.target(14.), 0.);
+        assert_eq!(snap.target(15.), 30.);
+        assert_eq!(snap.target(59.), 60.);
+    }
     #[test]
     fn compact_metrics_match_the_reference_viewport() {
         let g = Geometry {

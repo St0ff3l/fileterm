@@ -9,6 +9,9 @@ use serde_json::{Map, Value};
 
 use crate::AppError;
 
+mod pair;
+pub(crate) use pair::{recover_json_pair, write_json_pair};
+
 pub(crate) const TRANSFER_DATABASE: &str = "transfers.db";
 const LEGACY_MIGRATION_VERSION: u32 = 1;
 const LEGACY_MIGRATION_MARKER: &str = "legacy-fileterm-migration.json";

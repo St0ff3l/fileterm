@@ -21,7 +21,7 @@ function load(path, dependencies = {}) {
   )
   return exports
 }
-const i18n = { t: { untitledTab: 'New Tab' } }
+const i18n = { t: { untitledTab: 'New Tab', commandNoAvailableTargets: 'No targets' } }
 const groups = load('../../src/renderer/features/layout/host-groups.ts')
 const utils = load('../../src/renderer/hooks/workspace-tabs-utils.ts', {
   '../i18n': i18n,
@@ -32,7 +32,7 @@ const { buildOrderedTabs, nextTabAfterClose, reconcileTabOrder } = utils
 const { createWorkspaceTabsSessionActions } = load('../../src/renderer/hooks/workspace-tabs-session-actions.ts', {
   '@fileterm/core': { isDesktopOnlySession },
   '../app/app-utils': { homeTabKey: (id) => `home:${id}`, sessionTabKey: (id) => `session:${id}` },
-  '../features/common/session-send-targets': {},
+  '../features/common/session-send-targets': load('../../src/renderer/features/common/session-send-targets.ts'),
   '../i18n': i18n,
   './profile-open-guard': profileOpenGuard,
   './session-tab-memory': load('../../src/renderer/hooks/session-tab-memory.ts'),
@@ -664,4 +664,19 @@ test('the failure detail is the last transcript line without the failure prefix'
   )
   assert.equal(utils.resolveSessionFailureDetail(''), '')
   assert.equal(utils.resolveSessionFailureDetail(undefined), '')
+})
+
+test('an unavailable selected SSH target does not complete a dock send', async () => {
+  const notices = []
+  const writes = []
+  const actions = createWorkspaceTabsSessionActions({
+    desktopApi: { writeTerminal: async (id) => writes.push(id) },
+    activePaneTab: { sessionType: 'ssh', id: 'right', paneRootTabId: 'root' },
+    activeTerminalDockSendState: { scope: 'selected-ssh', selectedTabIds: ['gone'] },
+    sessionSendTargets: [{ tabId: 'root' }],
+    onStatusMessage: (notice) => notices.push(notice)
+  })
+  await assert.rejects(actions.sendTerminalCommand('demo'), /No targets/)
+  assert.deepEqual(notices, ['No targets'])
+  assert.deepEqual(writes, [])
 })

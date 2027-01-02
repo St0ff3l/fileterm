@@ -1,3 +1,4 @@
+import { Input, Textarea } from '../../components/common/input/input'
 import type { CreateProfileInput } from '@fileterm/core'
 import { t } from '../../i18n'
 import { DropdownSelect } from '../common/dropdown-select'
@@ -138,7 +139,8 @@ export function ConnectionTerminalSection({
               </div>
               <label>
                 {t.serialCharDelay}:
-                <input
+                <Input
+                  sizeVariant="embedded"
                   inputMode="numeric"
                   min={0}
                   max={60000}
@@ -154,7 +156,8 @@ export function ConnectionTerminalSection({
               </label>
               <label>
                 {t.serialLineDelay}:
-                <input
+                <Input
+                  sizeVariant="embedded"
                   inputMode="numeric"
                   min={0}
                   max={60000}
@@ -171,7 +174,8 @@ export function ConnectionTerminalSection({
               <p className="ssh-field-hint span-2">{t.serialPacingHint}</p>
               <label>
                 {t.serialReceiveIdleTimeout}:
-                <input
+                <Input
+                  sizeVariant="embedded"
                   inputMode="numeric"
                   min={250}
                   max={600000}
@@ -187,7 +191,8 @@ export function ConnectionTerminalSection({
               </label>
               <label>
                 {t.serialWriteTimeoutSetting}:
-                <input
+                <Input
+                  sizeVariant="embedded"
                   inputMode="numeric"
                   min={250}
                   max={600000}
@@ -204,7 +209,8 @@ export function ConnectionTerminalSection({
               <p className="ssh-field-hint span-2">{t.serialTimeoutHint}</p>
               <label>
                 {t.serialTransferMaxFileBytes}:
-                <input
+                <Input
+                  sizeVariant="embedded"
                   inputMode="numeric"
                   min={1024 * 1024}
                   max={64 * 1024 * 1024 * 1024}
@@ -227,7 +233,8 @@ export function ConnectionTerminalSection({
               </label>
               <label>
                 {t.serialTransferMaxBatchBytes}:
-                <input
+                <Input
+                  sizeVariant="embedded"
                   inputMode="numeric"
                   min={form.serialTransferMaxFileBytes ?? 1024 * 1024}
                   max={256 * 1024 * 1024 * 1024}
@@ -246,7 +253,8 @@ export function ConnectionTerminalSection({
               </label>
               <label>
                 {t.serialTransferMaxFiles}:
-                <input
+                <Input
+                  sizeVariant="embedded"
                   inputMode="numeric"
                   min={1}
                   max={4096}
@@ -303,7 +311,8 @@ export function ConnectionTerminalSection({
                 </div>
                 <label className="serial-reconnect-limit">
                   {t.serialReconnectMaxAttempts}:
-                  <input
+                  <Input
+                    sizeVariant="embedded"
                     inputMode="numeric"
                     min={0}
                     max={4294967295}
@@ -445,7 +454,7 @@ export function ConnectionTerminalSection({
                   <p className="advanced-toggle-hint">{t.telnetCrNulHint}</p>
                   <label className="full">
                     {t.telnetLoginScript}:
-                    <textarea
+                    <Textarea
                       rows={4}
                       spellCheck={false}
                       value={form.loginScript ?? ''}

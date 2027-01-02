@@ -26,6 +26,7 @@ import {
   type RemoteFilesUpdate,
   type SessionMetricsUpdate,
   type TransferTask,
+  type UiPreferences,
   type WorkspaceSnapshot
 } from '@fileterm/core'
 import { emptyState, localPreviewFiles, previewLocalPath, previewState } from '../app/app-data'
@@ -51,13 +52,8 @@ function isThemeMode(val: unknown): val is ThemeMode {
     val === 'default-light'
   )
 }
-import {
-  sameSyncedUiPreferences,
-  syncedUiPreferencesFrom,
-  uploadFailureBanner,
-  useLatestRef,
-  type SyncedUiPreferences
-} from './workspace-ipc-sync-utils'
+import { uploadFailureBanner, useLatestRef, type SyncedUiPreferences } from './workspace-ipc-sync-utils'
+import { useSyncedUiPreferences } from './use-synced-ui-preferences'
 
 const SNAPSHOT_LISTENER_READY_TIMEOUT_MS = 5_000
 
@@ -86,7 +82,7 @@ export function useWorkspaceIpcSync({
   overviewShowAllConnections,
   overviewShowQuickActions,
   overviewSectionOrder,
-  initialUiPreferencesLoaded,
+  initialUiPreferences,
   onFollowSystemThemeChange,
   onThemeModeChange,
   onThemeConfigChange,
@@ -115,12 +111,6 @@ export function useWorkspaceIpcSync({
   const [localItems, setLocalItems] = useState<LocalFileItem[]>(localPreviewFiles)
   const [isLocalDirectoryLoading, setIsLocalDirectoryLoading] = useState(false)
   const [hasLoadedInitialSnapshot, setHasLoadedInitialSnapshot] = useState(false)
-  const [hasHydratedUiPreferences, setHasHydratedUiPreferences] = useState(
-    () => !desktopApi || initialUiPreferencesLoaded
-  )
-  const [canPersistUiPreferences, setCanPersistUiPreferences] = useState(() =>
-    Boolean(desktopApi && initialUiPreferencesLoaded)
-  )
   const [isMaximized, setIsMaximized] = useState(false)
   const [windowCloseRequest, setWindowCloseRequest] = useState<WorkspaceWindowCloseRequest | null>(null)
   const [closeActiveRequestVersion, setCloseActiveRequestVersion] = useState(0)
@@ -151,7 +141,6 @@ export function useWorkspaceIpcSync({
   const onOverviewSectionOrderChangeRef = useLatestRef(onOverviewSectionOrderChange)
   const onErrorRef = useLatestRef(onError)
   const onStatusMessageRef = useLatestRef(onStatusMessage)
-  const lastPersistedUiPreferencesRef = useRef<SyncedUiPreferences | null>(null)
   const latestWorkspaceRevisionRef = useRef<number | null>(null)
   const nextWindowCloseRequestIdRef = useRef(0)
   const nextSplitPaneRequestIdRef = useRef(0)
@@ -258,171 +247,40 @@ export function useWorkspaceIpcSync({
     }
   }, [desktopApi])
 
-  useEffect(() => {
-    if (!desktopApi) {
-      return
-    }
-
-    return desktopApi.onUiPreferencesChanged((preferences) => {
-      setTerminalInteraction(preferences.terminalInteraction)
-      setTerminalRendererPreference(preferences.terminalRenderer)
-      setTerminalZoomLockedPreference(preferences.terminalZoomLocked)
-      setTerminalFontWeight(preferences.terminalFontWeight)
-      setTerminalLineHeight(preferences.terminalLineHeight)
-      lastPersistedUiPreferencesRef.current = syncedUiPreferencesFrom(preferences)
-      if (isThemeMode(preferences.theme)) {
-        onThemeModeChangeRef.current(preferences.theme)
-      }
-      onFollowSystemThemeChangeRef.current(preferences.followSystemTheme ?? false)
-      onThemeConfigChangeRef.current(preferences.themeConfig)
-      onCustomThemesChangeRef.current(preferences.customThemes)
-      if (preferences.locale === 'enUS' || preferences.locale === 'zhCN') {
-        onLocaleChangeRef.current(preferences.locale)
-      }
-      onConnectionDefaultsChangeRef.current(preferences.connectionDefaults)
-      onTerminalZoomLockedChangeRef.current(preferences.terminalZoomLocked)
-      onUiZoomLockedChangeRef.current(preferences.uiZoomLocked)
-      onUiZoomPercentChangeRef.current(preferences.uiZoomPercent)
-      onUiFontScalePercentChangeRef.current(preferences.uiFontScalePercent)
-      onRememberWindowSizeChangeRef.current(preferences.rememberWindowSize)
-      onFilePanelRememberRatioChangeRef.current(preferences.filePanelRememberRatio)
-      onTransferSidebarCollapsedByDefaultChangeRef.current(preferences.transferSidebarCollapsedByDefault)
-      onResourceMonitoringMetricsChangeRef.current(preferences.resourceMonitoringMetrics)
-      onResourceMonitoringMetricOrderChangeRef.current(preferences.resourceMonitoringMetricOrder)
-      onOverviewShowStatsChangeRef.current(preferences.overviewShowStats)
-      onOverviewShowRecentChangeRef.current(preferences.overviewShowRecent)
-      onOverviewShowAllConnectionsChangeRef.current(preferences.overviewShowAllConnections)
-      onOverviewShowQuickActionsChangeRef.current(preferences.overviewShowQuickActions)
-      onOverviewSectionOrderChangeRef.current(preferences.overviewSectionOrder)
-    })
-  }, [desktopApi])
-
-  useEffect(() => {
-    if (!desktopApi || initialUiPreferencesLoaded) {
-      setHasHydratedUiPreferences(true)
-      setCanPersistUiPreferences(Boolean(desktopApi))
-      return
-    }
-
-    let canceled = false
-
-    void desktopApi
-      .getUiPreferences()
-      .then((preferences) => {
-        if (canceled) {
-          return
-        }
-        setTerminalInteraction(preferences.terminalInteraction)
-        setTerminalRendererPreference(preferences.terminalRenderer)
-        setTerminalZoomLockedPreference(preferences.terminalZoomLocked)
-        setTerminalFontWeight(preferences.terminalFontWeight)
-        setTerminalLineHeight(preferences.terminalLineHeight)
-        lastPersistedUiPreferencesRef.current = syncedUiPreferencesFrom(preferences)
-        setCanPersistUiPreferences(true)
-        if (isThemeMode(preferences.theme)) {
-          onThemeModeChangeRef.current(preferences.theme)
-        }
-        onFollowSystemThemeChangeRef.current(preferences.followSystemTheme ?? false)
-        onThemeConfigChangeRef.current(preferences.themeConfig)
-        onCustomThemesChangeRef.current(preferences.customThemes)
-        if (preferences.locale === 'enUS' || preferences.locale === 'zhCN') {
-          onLocaleChangeRef.current(preferences.locale)
-        }
-        onConnectionDefaultsChangeRef.current(preferences.connectionDefaults)
-        onTerminalZoomLockedChangeRef.current(preferences.terminalZoomLocked)
-        onUiZoomLockedChangeRef.current(preferences.uiZoomLocked)
-        onUiZoomPercentChangeRef.current(preferences.uiZoomPercent)
-        onUiFontScalePercentChangeRef.current(preferences.uiFontScalePercent)
-        onRememberWindowSizeChangeRef.current(preferences.rememberWindowSize)
-        onFilePanelRememberRatioChangeRef.current(preferences.filePanelRememberRatio)
-        onTransferSidebarCollapsedByDefaultChangeRef.current(preferences.transferSidebarCollapsedByDefault)
-        onResourceMonitoringMetricsChangeRef.current(preferences.resourceMonitoringMetrics)
-        onResourceMonitoringMetricOrderChangeRef.current(preferences.resourceMonitoringMetricOrder)
-        onOverviewShowStatsChangeRef.current(preferences.overviewShowStats)
-        onOverviewShowRecentChangeRef.current(preferences.overviewShowRecent)
-        onOverviewShowAllConnectionsChangeRef.current(preferences.overviewShowAllConnections)
-        onOverviewShowQuickActionsChangeRef.current(preferences.overviewShowQuickActions)
-        onOverviewSectionOrderChangeRef.current(preferences.overviewSectionOrder)
-      })
-      .catch((error: unknown) => {
-        if (!canceled) {
-          setCanPersistUiPreferences(false)
-          onErrorRef.current('读取界面偏好', error)
-        }
-      })
-      .finally(() => {
-        if (!canceled) {
-          setHasHydratedUiPreferences(true)
-        }
-      })
-
-    return () => {
-      canceled = true
-    }
-  }, [desktopApi, initialUiPreferencesLoaded])
-
-  useEffect(() => {
-    if (!desktopApi || !hasHydratedUiPreferences || !canPersistUiPreferences) {
-      return
-    }
-
-    const nextPreferences: SyncedUiPreferences = {
-      followSystemTheme,
-      theme: themeMode,
-      themeConfig,
-      customThemes,
-      locale,
-      connectionDefaults,
-      terminalZoomLocked,
-      uiZoomLocked,
-      uiZoomPercent,
-      uiFontScalePercent,
-      rememberWindowSize,
-      filePanelRememberRatio,
-      transferSidebarCollapsedByDefault,
-      resourceMonitoringMetrics,
-      resourceMonitoringMetricOrder,
-      overviewShowStats,
-      overviewShowRecent,
-      overviewShowAllConnections,
-      overviewShowQuickActions,
-      overviewSectionOrder
-    }
-    if (
-      lastPersistedUiPreferencesRef.current &&
-      sameSyncedUiPreferences(lastPersistedUiPreferencesRef.current, nextPreferences)
-    ) {
-      return
-    }
-
-    lastPersistedUiPreferencesRef.current = nextPreferences
-    let canceled = false
-    void desktopApi.setUiPreferences(nextPreferences).catch((error: unknown) => {
-      if (!canceled) {
-        if (
-          lastPersistedUiPreferencesRef.current &&
-          sameSyncedUiPreferences(lastPersistedUiPreferencesRef.current, nextPreferences)
-        ) {
-          lastPersistedUiPreferencesRef.current = null
-        }
-        onErrorRef.current('同步界面偏好', error)
-      }
-    })
-
-    return () => {
-      canceled = true
-    }
-  }, [
-    canPersistUiPreferences,
-    connectionDefaults,
-    desktopApi,
-    hasHydratedUiPreferences,
+  const applyUiPreferences = (preferences: UiPreferences) => {
+    setTerminalInteraction(preferences.terminalInteraction)
+    setTerminalRendererPreference(preferences.terminalRenderer)
+    setTerminalZoomLockedPreference(preferences.terminalZoomLocked)
+    setTerminalFontWeight(preferences.terminalFontWeight)
+    setTerminalLineHeight(preferences.terminalLineHeight)
+    if (isThemeMode(preferences.theme)) onThemeModeChangeRef.current(preferences.theme)
+    onFollowSystemThemeChangeRef.current(preferences.followSystemTheme ?? false)
+    onThemeConfigChangeRef.current(preferences.themeConfig)
+    onCustomThemesChangeRef.current(preferences.customThemes)
+    if (preferences.locale === 'enUS' || preferences.locale === 'zhCN') onLocaleChangeRef.current(preferences.locale)
+    onConnectionDefaultsChangeRef.current(preferences.connectionDefaults)
+    onTerminalZoomLockedChangeRef.current(preferences.terminalZoomLocked)
+    onUiZoomLockedChangeRef.current(preferences.uiZoomLocked)
+    onUiZoomPercentChangeRef.current(preferences.uiZoomPercent)
+    onUiFontScalePercentChangeRef.current(preferences.uiFontScalePercent)
+    onRememberWindowSizeChangeRef.current(preferences.rememberWindowSize)
+    onFilePanelRememberRatioChangeRef.current(preferences.filePanelRememberRatio)
+    onTransferSidebarCollapsedByDefaultChangeRef.current(preferences.transferSidebarCollapsedByDefault)
+    onResourceMonitoringMetricsChangeRef.current(preferences.resourceMonitoringMetrics)
+    onResourceMonitoringMetricOrderChangeRef.current(preferences.resourceMonitoringMetricOrder)
+    onOverviewShowStatsChangeRef.current(preferences.overviewShowStats)
+    onOverviewShowRecentChangeRef.current(preferences.overviewShowRecent)
+    onOverviewShowAllConnectionsChangeRef.current(preferences.overviewShowAllConnections)
+    onOverviewShowQuickActionsChangeRef.current(preferences.overviewShowQuickActions)
+    onOverviewSectionOrderChangeRef.current(preferences.overviewSectionOrder)
+  }
+  const currentUiPreferences: SyncedUiPreferences = {
+    followSystemTheme,
+    theme: themeMode,
+    themeConfig,
+    customThemes,
     locale,
-    overviewShowAllConnections,
-    overviewShowRecent,
-    overviewShowStats,
-    overviewShowQuickActions,
-    overviewSectionOrder,
+    connectionDefaults,
     terminalZoomLocked,
     uiZoomLocked,
     uiZoomPercent,
@@ -432,11 +290,19 @@ export function useWorkspaceIpcSync({
     transferSidebarCollapsedByDefault,
     resourceMonitoringMetrics,
     resourceMonitoringMetricOrder,
-    customThemes,
-    themeConfig,
-    followSystemTheme,
-    themeMode
-  ])
+    overviewShowStats,
+    overviewShowRecent,
+    overviewShowAllConnections,
+    overviewShowQuickActions,
+    overviewSectionOrder
+  }
+  useSyncedUiPreferences({
+    desktopApi,
+    initialPreferences: initialUiPreferences,
+    current: currentUiPreferences,
+    apply: applyUiPreferences,
+    onError: (scope, error) => onErrorRef.current(scope, error)
+  })
 
   useEffect(() => {
     if (!desktopApi || !isMainWorkspaceWindow) {

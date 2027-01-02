@@ -154,6 +154,7 @@ impl Workspace {
         let (p, zh) = (self.palette, self.zh);
         let title = label(zh, "network");
         let obscured = state.read(cx).obscured;
+        let enabled = state.read(cx).can_open_details;
         let interfaces = list(metrics, "networkInterfaces")
             .iter()
             .filter_map(|v| v.as_str().map(str::to_owned))
@@ -272,22 +273,26 @@ impl Workspace {
                     .gap(unit(8.))
                     .text_size(crate::ui::text(11.))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .when(!obscured, |d| d.tab_index(0))
+                    .when(enabled, |d| d.tab_index(0).cursor_pointer())
                     .role(Role::Button)
                     .aria_label(title)
-                    .cursor_pointer()
                     .tooltip(move |w, cx| crate::ui::compact_tip(title, w, cx))
                     .child(rate("tx", "app-arrow-up", p.network_tx))
                     .child(rate("rx", "app-arrow-down", p.network_rx))
-                    .on_key_down(cx.listener(|ws, e: &KeyDownEvent, w, cx| {
-                        if matches!(e.keystroke.key.as_str(), "enter" | "space") && !ws.store.locked
+                    .on_key_down(cx.listener(move |ws, e: &KeyDownEvent, w, cx| {
+                        if enabled
+                            && !e.is_held
+                            && matches!(e.keystroke.key.as_str(), "enter" | "space")
+                            && !ws.store.locked
                         {
                             w.prevent_default();
                             cx.stop_propagation();
                             ws.network_details(w, cx);
                         }
                     }))
-                    .on_click(cx.listener(|ws, _, w, cx| ws.network_details(w, cx)))
+                    .when(enabled, |d| {
+                        d.on_click(cx.listener(|ws, _, w, cx| ws.network_details(w, cx)))
+                    })
                     .test_support(),
             )
             .child(picker);
@@ -302,10 +307,9 @@ impl Workspace {
                 div()
                     .id("network-history")
                     .test_support()
-                    .when(!obscured, |d| d.tab_index(0))
+                    .when(enabled, |d| d.tab_index(0).cursor_pointer())
                     .role(Role::Button)
                     .aria_label(title)
-                    .cursor_pointer()
                     .mt(unit(4.))
                     .mx(unit(8.))
                     .p(unit(4.))
@@ -314,15 +318,20 @@ impl Workspace {
                     .hover(move |s| s.bg(p.hover))
                     .tooltip(move |w, cx| crate::ui::compact_tip(title, w, cx))
                     .child(chart(history, p, offset))
-                    .on_key_down(cx.listener(|ws, e: &KeyDownEvent, w, cx| {
-                        if matches!(e.keystroke.key.as_str(), "enter" | "space") && !ws.store.locked
+                    .on_key_down(cx.listener(move |ws, e: &KeyDownEvent, w, cx| {
+                        if enabled
+                            && !e.is_held
+                            && matches!(e.keystroke.key.as_str(), "enter" | "space")
+                            && !ws.store.locked
                         {
                             w.prevent_default();
                             cx.stop_propagation();
                             ws.network_details(w, cx);
                         }
                     }))
-                    .on_click(cx.listener(|ws, _, w, cx| ws.network_details(w, cx))),
+                    .when(enabled, |d| {
+                        d.on_click(cx.listener(|ws, _, w, cx| ws.network_details(w, cx)))
+                    }),
             )
     }
 }

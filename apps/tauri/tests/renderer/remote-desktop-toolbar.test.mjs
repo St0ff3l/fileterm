@@ -603,3 +603,17 @@ test('DesktopSessionStats and formatDesktopDataRate format throughput, fps, late
   assert.match(html, /RDP · 60 FPS/)
   assert.match(html, /app-icon-lock/)
 })
+
+test('the native RDP folder picker receives the originating tab and profile', async () => {
+  const calls = []
+  const { addRdpSharedFolder } = loadRendererModule('../bridge/tauri-api.ts', {
+    '@tauri-apps/api/core': { invoke: (command, args) => calls.push([command, { ...args }]) },
+    '@tauri-apps/api/window': {},
+    './events/subscriptions': {},
+    './events/terminal-output': {},
+    './runtime-metadata': {},
+    './shared-api': {}
+  })
+  await addRdpSharedFolder('profile-1', 'desk-2')
+  assert.deepEqual(calls, [['app_add_rdp_shared_folder', { profileId: 'profile-1', tabId: 'desk-2' }]])
+})

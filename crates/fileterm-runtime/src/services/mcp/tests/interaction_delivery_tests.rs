@@ -252,6 +252,7 @@ async fn rejected_saved_login_is_terminal_and_preserves_credentials() {
     let root = env::temp_dir().join(format!("fileterm-ssh-errors-{}", uuid::Uuid::new_v4()));
     fs::create_dir_all(&root).unwrap();
     let runtime = StandaloneRuntime::new(root.clone(), root.clone(), root.clone());
+    let mut events = runtime.subscribe_events();
     let app = AppHandle::from_web(runtime.clone());
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let key =
@@ -288,6 +289,24 @@ async fn rejected_saved_login_is_terminal_and_preserves_credentials() {
         .is_empty());
     let (profiles, _) = profile_ops::read_and_heal_profiles(&app).unwrap();
     assert!(profiles[0]["password"] == "test-only");
+    tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            let event = events.recv().await.unwrap();
+            if event.event == "workspace:snapshot"
+                && event.payload["tabs"].as_array().is_some_and(|tabs| {
+                    tabs.iter().any(|tab| {
+                        tab["profileId"] == profile["id"] && tab["status"] == "error"
+                    })
+                })
+            {
+                break;
+            }
+        }
+    })
+    .await
+    .expect("SSH worker did not publish its final error snapshot");
     server.abort();
+    let _ = server.await;
+    crate::services::logging::flush();
     fs::remove_dir_all(root).unwrap();
 }

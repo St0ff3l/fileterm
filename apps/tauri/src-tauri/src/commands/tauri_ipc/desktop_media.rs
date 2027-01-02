@@ -370,18 +370,55 @@ pub(crate) async fn app_get_rdp_share_status(
         .unwrap_or_default())
 }
 
+async fn can_pick_share(state: &WorkspaceState, tab_id: &str, profile_id: &str) -> bool {
+    if state.active_tab_id.read().await.as_deref() != Some(tab_id) {
+        return false;
+    }
+    if !state.tabs.read().await.iter().any(|tab| {
+        tab.id == tab_id
+            && tab.profile_id == profile_id
+            && tab.session_type == "rdp"
+            && !tab.is_background
+    }) {
+        return false;
+    }
+    !state
+        .sessions
+        .read()
+        .await
+        .get(tab_id)
+        .is_some_and(|s| s.rdp_standard_security == Some(true))
+}
+
 #[tauri::command]
 pub async fn app_add_rdp_shared_folder(
     app: AppHandle,
     window: WebviewWindow,
     profile_id: String,
+    tab_id: String,
 ) -> Result<Vec<rdp_shared_folders::RdpSharedFolder>, AppError> {
     check_window(&window)?;
-    let selected = rfd::AsyncFileDialog::new().pick_folders().await;
     let app = crate::runtime_app(&app);
+    let state = app.state::<WorkspaceState>();
+    if !can_pick_share(&state, &tab_id, &profile_id).await {
+        return rdp_shared_folders::list_for_profile(&app, &profile_id);
+    }
+    let generation = || async {
+        state
+            .desktop_frames
+            .read()
+            .await
+            .get(&tab_id)
+            .map(|frame| frame.generation)
+    };
+    let original = generation().await;
+    let selected = rfd::AsyncFileDialog::new().pick_folders().await;
     let Some(selected) = selected else {
         return rdp_shared_folders::list_for_profile(&app, &profile_id);
     };
+    if !can_pick_share(&state, &tab_id, &profile_id).await || generation().await != original {
+        return rdp_shared_folders::list_for_profile(&app, &profile_id);
+    }
     let folders = rdp_shared_folders::add_folders(
         &app,
         &profile_id,
@@ -491,4 +528,31 @@ pub async fn app_apply_rdp_monitor_layout(
     }
     let result = tokio::time::timeout(std::time::Duration::from_secs(5), rx).await;
     Ok(matches!(result, Ok(Ok(true))))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn share_picker_requires_the_original_foreground_rdp_tab() {
+        let state = WorkspaceState::default();
+        *state.active_tab_id.write().await = Some("desk".into());
+        state.tabs.write().await.push(
+            serde_json::from_value(serde_json::json!({
+                "id":"desk", "profileId":"p", "sessionType":"rdp", "title":"Demo",
+                "layout":"desktop", "status":"idle"
+            }))
+            .unwrap(),
+        );
+        assert!(can_pick_share(&state, "desk", "p").await);
+        assert!(!can_pick_share(&state, "desk", "other").await);
+        *state.active_tab_id.write().await = Some("other".into());
+        assert!(!can_pick_share(&state, "desk", "p").await);
+        *state.active_tab_id.write().await = Some("desk".into());
+        state.tabs.write().await[0].session_type = "vnc".into();
+        assert!(!can_pick_share(&state, "desk", "p").await);
+        state.tabs.write().await.clear();
+        assert!(!can_pick_share(&state, "desk", "p").await);
+    }
 }

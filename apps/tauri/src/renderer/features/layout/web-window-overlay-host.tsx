@@ -1,16 +1,17 @@
 import './web-window-overlay-host.css'
-import { lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent, type RefObject } from 'react'
 import type { ConnectionProfile, CreateProfileInput, RemoteSystemPlatform } from '@fileterm/core'
 import { defaultForm, profileToCopyForm, profileToForm } from '../../app/app-data'
 import { isDarkTheme } from '../../app/theme-config'
-import { invalidateChangedConnectionHostTrust } from '../../hooks/connection-host-trust'
+import { acceptConnectionTestHostTrust, invalidateChangedConnectionHostTrust } from '../../hooks/connection-host-trust'
 import { useFileEditor } from '../../hooks/use-file-editor'
 import { FileEditorReadError } from '../files/file-editor-read-error'
 import { t } from '../../i18n'
 import { APP_EVENT, onAppEvent, type WebWindowRequest } from '../../lib/app-events'
 import { CloseButton } from '../common/close-button'
 import { ConfirmActionDialog } from '../common/confirm-action-dialog'
-import { CommandEditorModal, emptyCommandForm, toCommandTemplateInput } from '../commands/command-editor-modal'
+import { emptyCommandForm } from '../commands/command-editor-modal'
+import { CommandFormHost } from '../commands/command-form-host'
 import { CommandManagerModal } from '../commands/command-manager-modal'
 import { ConnectionFormHost } from '../connections/connection-form-host'
 import { ConnectionImportPreviewModal } from '../connections/connection-import-preview-modal'
@@ -33,6 +34,7 @@ type OverlayStackEntry = {
 export function WebWindowOverlayHost({ model }: { model: AppViewModel }) {
   const [stack, setStack] = useState<OverlayStackEntry[]>([])
   const nextIdRef = useRef(1)
+  const busyEntries = useRef(new Set<number>())
   const topEntry = stack.at(-1) ?? null
 
   const closeTop = useCallback(() => {
@@ -41,6 +43,10 @@ export function WebWindowOverlayHost({ model }: { model: AppViewModel }) {
 
   const closeAll = useCallback(() => {
     setStack([])
+  }, [])
+
+  const closeEntry = useCallback((id: number) => {
+    setStack((current) => current.filter((entry) => entry.id !== id))
   }, [])
 
   useEffect(() => {
@@ -73,7 +79,7 @@ export function WebWindowOverlayHost({ model }: { model: AppViewModel }) {
   useEffect(() => {
     if (!topEntry) return
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && topEntry.request.kind !== 'file-editor') {
+      if (event.key === 'Escape' && topEntry.request.kind !== 'file-editor' && !busyEntries.current.has(topEntry.id)) {
         closeTop()
       }
     }
@@ -98,7 +104,14 @@ export function WebWindowOverlayHost({ model }: { model: AppViewModel }) {
           <div
             className={`web-overlay-frame ${entry.request.kind === 'file-editor' ? 'web-overlay-frame--editor' : ''}`}
           >
-            <WebOverlayContent model={model} request={entry.request} onClose={closeTop} onCloseAll={closeAll} />
+            <WebOverlayContent
+              model={model}
+              request={entry.request}
+              entryId={entry.id}
+              busyEntries={busyEntries}
+              onClose={() => closeEntry(entry.id)}
+              onCloseAll={closeAll}
+            />
           </div>
         </div>
       ))}
@@ -109,11 +122,15 @@ export function WebWindowOverlayHost({ model }: { model: AppViewModel }) {
 function WebOverlayContent({
   model,
   request,
+  entryId,
+  busyEntries,
   onClose,
   onCloseAll
 }: {
   model: AppViewModel
   request: WebWindowRequest
+  entryId: number
+  busyEntries: RefObject<Set<number>>
   onClose(): void
   onCloseAll(): void
 }) {
@@ -143,6 +160,18 @@ function WebOverlayContent({
     handleDeleteProfile
   } = data
 
+  useEffect(
+    () => () => {
+      busyEntries.current.delete(entryId)
+    },
+    [busyEntries, entryId]
+  )
+
+  const setEntryBusy = (busy: boolean) => {
+    if (busy) busyEntries.current.add(entryId)
+    else busyEntries.current.delete(entryId)
+  }
+
   if (request.kind === 'connection-manager') {
     return (
       <>
@@ -171,7 +200,7 @@ function WebOverlayContent({
         {connectionImportPlan ? (
           <ConnectionImportPreviewModal
             plan={connectionImportPlan}
-            onClose={() => setConnectionImportPlan(null)}
+            onClose={() => setConnectionImportPlan()}
             onCommit={commitConnectionJsonPreview}
           />
         ) : null}
@@ -191,37 +220,36 @@ function WebOverlayContent({
         onUpdateFolder={updateCommandFolder}
         onUpdateOrder={updateCommandOrder}
         onCreateCommand={(input) => saveCommandTemplate(null, input)}
-        onUpdateCommand={(commandId, input) => saveCommandTemplate(commandId, input)}
+        onUpdateCommand={(commandId, input, expected) => saveCommandTemplate(commandId, input, expected)}
         onDeleteCommand={deleteCommandTemplate}
       />
     )
   }
 
   if (request.kind === 'command-form') {
-    const editingCommand =
-      request.mode === 'edit'
-        ? (workspace.commandTemplates.find((item) => item.id === request.commandId) ?? null)
-        : null
-
     return (
-      <CommandEditorModal
+      <CommandFormHost
         folders={workspace.commandFolders || []}
-        initialValue={
-          editingCommand
-            ? toCommandTemplateInput(editingCommand)
-            : {
-                ...emptyCommandForm,
-                command: request.command ?? '',
-                parentId: request.folderId || undefined
-              }
-        }
-        mode={editingCommand ? 'edit' : request.mode}
+        templates={workspace.commandTemplates}
+        loaded={shell.hasLoadedInitialSnapshot}
+        commandId={request.commandId}
+        initialValue={{
+          ...emptyCommandForm,
+          command: request.command ?? '',
+          appendCarriageReturn: request.appendCarriageReturn ?? emptyCommandForm.appendCarriageReturn,
+          parentId: request.folderId || undefined
+        }}
+        mode={request.mode}
         isSubmitting={isBusy}
         standalone
         onClose={onClose}
-        onSubmit={async (input) => {
-          await saveCommandTemplate(editingCommand?.id ?? null, input)
-          onClose()
+        onSave={async (id, input, expected) => {
+          busyEntries.current.add(entryId)
+          try {
+            return await saveCommandTemplate(id, input, expected)
+          } finally {
+            busyEntries.current.delete(entryId)
+          }
         }}
       />
     )
@@ -229,17 +257,26 @@ function WebOverlayContent({
 
   if (request.kind === 'connection-form') {
     return (
-      <WebConnectionFormOverlay model={model} mode={request.mode} profileId={request.profileId} onClose={onClose} />
+      <WebConnectionFormOverlay
+        model={model}
+        mode={request.mode}
+        profileId={request.profileId}
+        entryId={entryId}
+        busyEntries={busyEntries}
+        onClose={onClose}
+      />
     )
   }
 
   if (request.kind === 'proxy-form') {
     return (
       <ProxyFormHost
+        key={`${request.mode}:${request.profileId ?? ''}`}
         mode={request.mode}
         proxyId={request.profileId ?? null}
         initialType={request.proxyType ?? 'socks5'}
         standalone
+        onBusyChange={setEntryBusy}
         onClose={onClose}
       />
     )
@@ -248,10 +285,12 @@ function WebOverlayContent({
   if (request.kind === 'tunnel-form') {
     return (
       <TunnelFormHost
+        key={`${request.mode}:${request.profileId ?? ''}`}
         mode={request.mode}
         tunnelId={request.profileId ?? null}
         initialType={request.tunnelType ?? 'ssh'}
         standalone
+        onBusyChange={setEntryBusy}
         onClose={onClose}
       />
     )
@@ -276,11 +315,15 @@ function WebConnectionFormOverlay({
   model,
   mode,
   profileId,
+  entryId,
+  busyEntries,
   onClose
 }: {
   model: AppViewModel
   mode: 'create' | 'edit'
   profileId?: string
+  entryId: number
+  busyEntries: RefObject<Set<number>>
   onClose(): void
 }) {
   const { shell, workspace: workspaceState, data } = model
@@ -294,7 +337,13 @@ function WebConnectionFormOverlay({
     applySnapshot,
     formatAppError
   } = shell
-  const { connectionGroupOptions, waitForSshInteractionListener } = workspaceState
+  const {
+    connectionGroupOptions,
+    waitForSshInteractionListener,
+    beginConnectionTest,
+    endConnectionTest,
+    cancelConnectionTest
+  } = workspaceState
   const { handleClearHostFingerprint } = data
 
   const sourceProfile: ConnectionProfile | undefined = workspace.profiles.find((profile) => profile.id === profileId)
@@ -311,6 +360,17 @@ function WebConnectionFormOverlay({
   )
   const [formError, setFormError] = useState<string | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const activeTestRef = useRef<string | null>(null)
+  const testInFlightRef = useRef(false)
+  const mountedRef = useRef(false)
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+      busyEntries.current.delete(entryId)
+      if (activeTestRef.current) cancelConnectionTest(activeTestRef.current)
+    }
+  }, [busyEntries, cancelConnectionTest, entryId])
 
   const setForm = useCallback((updater: CreateProfileInput | ((current: CreateProfileInput) => CreateProfileInput)) => {
     setFormState((current) =>
@@ -321,21 +381,49 @@ function WebConnectionFormOverlay({
 
   const handleTestConnection = useCallback(
     async (omitSaved = false) => {
-      if (!desktopApi || sourceMissing) return false
+      if (!desktopApi || sourceMissing || testInFlightRef.current) return false
+      testInFlightRef.current = true
+      busyEntries.current.add(entryId)
       setIsSubmitting(true)
       setFormError(null)
+      let testId: string | undefined
       try {
         await waitForSshInteractionListener()
-        await desktopApi.testConnection(form, omitSaved ? undefined : editingProfile?.id)
+        if (!mountedRef.current) return false
+        testId = beginConnectionTest((request) => {
+          setForm((current) => acceptConnectionTestHostTrust(current, request, editingProfile?.id ?? null))
+        })
+        activeTestRef.current = testId
+        await desktopApi.testConnection(form, omitSaved ? undefined : editingProfile?.id, testId)
+        const confirmed = await endConnectionTest(testId)
+        if (activeTestRef.current === testId) activeTestRef.current = null
+        testId = undefined
+        if (!confirmed) throw new Error(t.connectionTestConfirmationTimeout)
         return true
       } catch (error) {
         setFormError(formatAppError('测试连接', error))
         return false
       } finally {
-        setIsSubmitting(false)
+        if (testId) await endConnectionTest(testId)
+        if (activeTestRef.current === testId) activeTestRef.current = null
+        testInFlightRef.current = false
+        busyEntries.current.delete(entryId)
+        if (mountedRef.current) setIsSubmitting(false)
       }
     },
-    [desktopApi, editingProfile?.id, form, formatAppError, sourceMissing, waitForSshInteractionListener]
+    [
+      desktopApi,
+      editingProfile?.id,
+      form,
+      formatAppError,
+      sourceMissing,
+      waitForSshInteractionListener,
+      beginConnectionTest,
+      endConnectionTest,
+      busyEntries,
+      entryId,
+      setForm
+    ]
   )
 
   const saveInFlight = useRef(false)
@@ -343,6 +431,7 @@ function WebConnectionFormOverlay({
     event.preventDefault()
     if (!desktopApi || isSubmitting || sourceMissing || saveInFlight.current) return false
     saveInFlight.current = true
+    busyEntries.current.add(entryId)
     setIsSubmitting(true)
     setFormError(null)
     try {
@@ -363,7 +452,8 @@ function WebConnectionFormOverlay({
       return false
     } finally {
       saveInFlight.current = false
-      setIsSubmitting(false)
+      busyEntries.current.delete(entryId)
+      if (mountedRef.current) setIsSubmitting(false)
     }
   }
 

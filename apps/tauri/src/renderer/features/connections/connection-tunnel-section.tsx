@@ -54,7 +54,7 @@ export function ConnectionTunnelSection({
     () => (form.tunnelProfileId ? (sshTunnels.find((tunnel) => tunnel.id === form.tunnelProfileId) ?? null) : null),
     [form.tunnelProfileId, sshTunnels]
   )
-  const [isEditingTunnel, setIsEditingTunnel] = useState(false)
+  const [editingTunnel, setEditingTunnel] = useState<TunnelProfile | null>(null)
   const [isCreatingTunnel, setIsCreatingTunnel] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
 
@@ -145,7 +145,7 @@ export function ConnectionTunnelSection({
     try {
       const saved = await saveTunnel(input)
       if (saved.type === 'ssh') applySavedTunnel(saved)
-      setIsEditingTunnel(false)
+      setEditingTunnel(null)
       setIsCreatingTunnel(false)
     } finally {
       setIsSubmitting(false)
@@ -166,7 +166,7 @@ export function ConnectionTunnelSection({
     if (window.fileterm?.openTunnelFormWindow) {
       void window.fileterm.openTunnelFormWindow('edit', selectedTunnel.id)
     } else {
-      setIsEditingTunnel(true)
+      setEditingTunnel(selectedTunnel)
     }
   }
 
@@ -278,12 +278,12 @@ export function ConnectionTunnelSection({
         ) : null}
       </div>
 
-      {selectedTunnel && isEditingTunnel ? (
+      {editingTunnel ? (
         <TunnelEditDialog
-          initialTunnel={selectedTunnel}
-          isOpen={isEditingTunnel}
+          initialTunnel={editingTunnel}
+          isOpen
           isSubmitting={isSubmitting}
-          onClose={() => setIsEditingTunnel(false)}
+          onClose={() => setEditingTunnel(null)}
           onSave={handleTunnelSave}
         />
       ) : null}

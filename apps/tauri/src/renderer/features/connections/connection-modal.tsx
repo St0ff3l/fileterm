@@ -119,7 +119,9 @@ export function ConnectionModal({
   const [saveConfirmation, setSaveConfirmation] = useState<number | null>(null)
   const [testedForm, setTestedForm] = useState<CreateProfileInput | null>(null)
   const routingMode = getSshRoutingMode(form)
-  const serialPortRefreshInFlightRef = useRef(false)
+  const serialPortRefreshInFlightRef = useRef<number | null>(null)
+  const serialPortScanSequenceRef = useRef(0)
+  const serialPortVersionRef = useRef(0)
   const graphical = form.type === 'rdp' || form.type === 'vnc'
   const supportsNetwork =
     graphical || form.type === 'ssh' || form.type === 'sftp' || form.type === 'telnet' || form.type === 'ftp'
@@ -276,25 +278,33 @@ export function ConnectionModal({
 
   const refreshSerialPorts = useCallback(async () => {
     const desktopApi = window.fileterm
-    if (!desktopApi || form.type !== 'serial' || serialPortRefreshInFlightRef.current) {
+    if (!desktopApi || form.type !== 'serial' || serialPortRefreshInFlightRef.current !== null) {
       return
     }
 
-    serialPortRefreshInFlightRef.current = true
+    const request = ++serialPortScanSequenceRef.current
+    const version = serialPortVersionRef.current
+    serialPortRefreshInFlightRef.current = request
     const refreshStartedAt = performance.now()
     setIsLoadingSerialPorts(true)
     setSerialPortLoadError(null)
     try {
       const ports = await desktopApi.listSerialPorts()
-      setSerialPorts(
-        [...ports].sort((left, right) => left.portName.localeCompare(right.portName, undefined, { numeric: true }))
-      )
+      if (serialPortVersionRef.current === version) {
+        setSerialPorts(
+          [...ports].sort((left, right) => left.portName.localeCompare(right.portName, undefined, { numeric: true }))
+        )
+      }
     } catch (error) {
-      setSerialPortLoadError(error instanceof Error ? error.message : String(error))
+      if (serialPortVersionRef.current === version) {
+        setSerialPortLoadError(error instanceof Error ? error.message : String(error))
+      }
     } finally {
       await waitForMinimumBusyDuration(refreshStartedAt)
-      serialPortRefreshInFlightRef.current = false
-      setIsLoadingSerialPorts(false)
+      if (serialPortRefreshInFlightRef.current === request) {
+        serialPortRefreshInFlightRef.current = null
+        setIsLoadingSerialPorts(false)
+      }
     }
   }, [form.type])
 
@@ -302,9 +312,13 @@ export function ConnectionModal({
     if (form.type !== 'serial') {
       setSerialPorts([])
       setSerialPortLoadError(null)
+      setIsLoadingSerialPorts(false)
       return
     }
+    let active = true
     const stopWatching = window.fileterm?.onSerialPortsChanged((ports) => {
+      if (!active) return
+      serialPortVersionRef.current += 1
       setSerialPorts(
         [...ports].sort((left, right) => left.portName.localeCompare(right.portName, undefined, { numeric: true }))
       )
@@ -313,6 +327,9 @@ export function ConnectionModal({
     void refreshSerialPorts()
     const timer = window.setInterval(() => void refreshSerialPorts(), 3000)
     return () => {
+      active = false
+      serialPortVersionRef.current += 1
+      serialPortRefreshInFlightRef.current = null
       stopWatching?.()
       window.clearInterval(timer)
     }

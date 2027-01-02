@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { resolveThemeModeForConfig } from '../app/theme-appearance'
 import {
   createCodexThemeConfig,
@@ -10,8 +10,6 @@ import {
   DEFAULT_RESOURCE_MONITORING_METRIC_ORDER,
   DEFAULT_SSH_CONNECTION_DEFAULTS,
   normalizeThemeConfig,
-  type ActionApprovalRequest,
-  type ConnectionImportPlan,
   type FileTermDesktopApi,
   type OverviewSectionId,
   type ResourceMonitoringMetric,
@@ -33,6 +31,8 @@ import { detectWebCodecsH264Support } from '../features/workspace/desktop-h264'
 import { setDesktopCapabilities } from '../../bridge/tauri-api'
 import { useWorkspaceIpcSync } from './use-workspace-ipc-sync'
 import { useSessionSecurity } from './use-session-security'
+import { useActionApprovalQueue } from './use-action-approval-queue'
+import { useConnectionImportPlan } from './use-connection-import-plan'
 import { useResolvedTheme, useThemeMode, type ThemeMode } from './use-theme-mode'
 import { useWorkspaceMode } from '../features/layout/use-workspace-mode'
 import { useCompactTabBar } from '../features/layout/use-compact-tab-bar'
@@ -180,32 +180,24 @@ export function useAppShellState({
     if (!desktopApi) return
 
     let canceled = false
-    let receivedPreferenceChange = false
-    const unsubscribe = desktopApi.onUiPreferencesChanged((preferences) => {
-      receivedPreferenceChange = true
-      setSettingsUiPreferences(preferences)
-    })
-
-    if (!initialUiPreferences) {
+    let request = 0
+    const refresh = () => {
+      const current = ++request
       void desktopApi
         .getUiPreferences()
         .then((preferences) => {
-          if (!canceled && !receivedPreferenceChange) setSettingsUiPreferences(preferences)
+          if (!canceled && current === request) setSettingsUiPreferences(preferences)
         })
         .catch(() => undefined)
     }
+    const unsubscribe = desktopApi.onUiPreferencesChanged(refresh)
+    if (!initialUiPreferences) refresh()
 
     return () => {
       canceled = true
       unsubscribe()
     }
   }, [desktopApi, initialUiPreferences])
-
-  const [connectionImportPlan, setConnectionImportPlan] = useState<ConnectionImportPlan | null>(null)
-  const [actionApprovalRequests, setActionApprovalRequests] = useState<ActionApprovalRequest[]>([])
-  const [resolvingActionApprovalId, setResolvingActionApprovalId] = useState<string | null>(null)
-  const [riskAcknowledgedRequestId, setRiskAcknowledgedRequestId] = useState<string | null>(null)
-  const resolvingActionApprovalIdsRef = useRef(new Set<string>())
 
   const [sidebarWidth, setSidebarWidth] = useState(DEFAULT_SIDEBAR_WIDTH)
   const [aiCopilotWidth, setAiCopilotWidth] = useState(368)
@@ -230,6 +222,17 @@ export function useAppShellState({
     reportAppError(setError, scope, err, details)
 
   const sessionSecurity = useSessionSecurity(desktopApi, isMainWorkspaceWindow)
+  const {
+    actionApprovalRequests,
+    resolvingActionApprovalId,
+    riskAcknowledgedRequestId,
+    setRiskAcknowledgedRequestId,
+    resolveActionApproval
+  } = useActionApprovalQueue(desktopApi, isMainWorkspaceWindow, sessionSecurity.isLocked, setError)
+  const { connectionImportPlan, setConnectionImportPlan, finishConnectionImportPlan, openConnectionImportPreview } =
+    useConnectionImportPlan(desktopApi, sessionSecurity.isLocked, (scope, cause) =>
+      reportAppError(setError, scope, cause)
+    )
 
   useEffect(() => {
     if (!desktopApi) return
@@ -259,13 +262,6 @@ export function useAppShellState({
     }
   }, [desktopApi])
 
-  const openConnectionImportPreview = (source: 'files' | 'folder' = 'files') => {
-    void desktopApi
-      ?.previewConnectionImport(source)
-      .then((plan) => plan && setConnectionImportPlan(plan))
-      .catch((cause) => reportAppError(setError, '读取连接配置', cause))
-  }
-
   const commitConnectionJsonPreview = async (
     selectedItemIds: string[],
     conflictStrategy: 'skip' | 'overwrite' | 'create'
@@ -276,7 +272,7 @@ export function useAppShellState({
         selectedItemIds,
         conflictStrategy
       })
-      setConnectionImportPlan(null)
+      finishConnectionImportPlan(connectionImportPlan.id)
       setError(
         `连接导入：新增 ${result.imported}，覆盖 ${result.overwritten ?? 0}，跳过 ${result.skipped}，失败 ${result.failed}`
       )
@@ -329,51 +325,7 @@ export function useAppShellState({
     void detectWebCodecsH264Support()
       .then((supported) => setDesktopCapabilities(supported, detectDeflateRawSupport()))
       .catch(() => undefined)
-
-    return desktopApi.onActionApprovalRequest((request) => {
-      // Copilot renders its approval inline beside the streamed tool call.
-      // Keep the global dialog for MCP and Copilot tool approvals only.
-      if (request.source === 'ai-copilot') {
-        return
-      }
-      setActionApprovalRequests((current) => {
-        if (current.some((item) => item.requestId === request.requestId)) {
-          return current
-        }
-        return [...current, request]
-      })
-    })
   }, [desktopApi, isMainWorkspaceWindow])
-
-  useEffect(() => {
-    const requestId = actionApprovalRequests[0]?.requestId ?? null
-    setRiskAcknowledgedRequestId((current) => (current === requestId ? current : null))
-  }, [actionApprovalRequests])
-
-  const resolveActionApproval = useCallback(
-    async (approved: boolean) => {
-      const request = actionApprovalRequests[0]
-      if (!desktopApi || !request || resolvingActionApprovalIdsRef.current.has(request.requestId)) {
-        return
-      }
-      if (approved && request.requiresRiskAcknowledgement && riskAcknowledgedRequestId !== request.requestId) {
-        return
-      }
-
-      resolvingActionApprovalIdsRef.current.add(request.requestId)
-      setResolvingActionApprovalId(request.requestId)
-      try {
-        await desktopApi.resolveActionApproval(request.requestId, approved)
-        setActionApprovalRequests((current) => current.filter((item) => item.requestId !== request.requestId))
-      } catch (cause) {
-        setError(cause instanceof Error ? cause.message : String(cause))
-      } finally {
-        resolvingActionApprovalIdsRef.current.delete(request.requestId)
-        setResolvingActionApprovalId((current) => (current === request.requestId ? null : current))
-      }
-    },
-    [actionApprovalRequests, desktopApi, riskAcknowledgedRequestId]
-  )
 
   const ipc = useWorkspaceIpcSync({
     desktopApi,
@@ -400,7 +352,7 @@ export function useAppShellState({
     overviewShowAllConnections,
     overviewShowQuickActions,
     overviewSectionOrder,
-    initialUiPreferencesLoaded: initialUiPreferences !== undefined,
+    initialUiPreferences,
     onFollowSystemThemeChange: setFollowSystemTheme,
     onThemeModeChange: setThemeMode,
     onThemeConfigChange: setStoredThemeConfig,

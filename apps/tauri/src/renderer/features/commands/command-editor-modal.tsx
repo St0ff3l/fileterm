@@ -1,3 +1,5 @@
+import { Input } from '../../components/common/input/input'
+import { InlineNotice } from '../../components/common/inline-notice/inline-notice'
 import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import './command-editor-modal.css'
 import { VerticalScrollbar } from '../common/vertical-scrollbar'
@@ -150,12 +152,13 @@ export function CommandEditorModal({
     setIsSubmitting(true)
     setSubmitError(null)
     try {
-      await onSubmit({
+      const saved = await onSubmit({
         ...form,
         name: form.name.trim(),
         command: form.command.trim(),
         description: form.description?.trim() || undefined
       })
+      if (saved === false) setSubmitError(t.commandTemplateSaveFailed)
     } catch (error) {
       setSubmitError(error instanceof Error ? error.message : String(error))
     } finally {
@@ -171,7 +174,8 @@ export function CommandEditorModal({
           <div className="command-editor-row">
             <label className="command-editor-field">
               <span className="command-editor-field__label">{t.name}</span>
-              <input
+              <Input
+                sizeVariant="embedded"
                 type="text"
                 value={form.name}
                 className={showValidation && !form.name?.trim() ? 'is-invalid' : ''}
@@ -196,7 +200,8 @@ export function CommandEditorModal({
           </div>
           <label className="command-editor-field">
             <span className="command-editor-field__label">{t.note}</span>
-            <input
+            <Input
+              sizeVariant="embedded"
               type="text"
               value={form.description ?? ''}
               onChange={(event) => {
@@ -322,7 +327,11 @@ export function CommandEditorModal({
           <div className="command-form-standalone-body">
             <div className="command-form-standalone-page scrollbar-scroll">
               {editorFields}
-              {submitError ? <div className="modal-error">{submitError}</div> : null}
+              {submitError ? (
+                <InlineNotice tone="error" className="modal-error" role="alert">
+                  {submitError}
+                </InlineNotice>
+              ) : null}
             </div>
             {footerActions}
           </div>
@@ -335,7 +344,11 @@ export function CommandEditorModal({
     <CommandDialogShell title={title} isSubmitting={submitLocked} onClose={onClose} footer={footerActions}>
       <div className="command-editor-dialog-form">
         {editorFields}
-        {submitError ? <div className="modal-error">{submitError}</div> : null}
+        {submitError ? (
+          <InlineNotice tone="error" className="modal-error" role="alert">
+            {submitError}
+          </InlineNotice>
+        ) : null}
       </div>
     </CommandDialogShell>
   )

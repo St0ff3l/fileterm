@@ -350,3 +350,85 @@ fn search_uses_grid_columns_instead_of_utf8_offsets() {
     assert_eq!(hits[0].anchor, (0, 5));
     assert_eq!(hits[1].head, (0, 14));
 }
+
+#[gpui_kit::test]
+fn find_shortcut_toggles_once_per_press(cx: &mut gpui_kit::TestAppContext) {
+    use gpui_kit::test::TestWindowExt;
+    let (view, cx, _root) = crate::visual::open_workspace(cx);
+    cx.update(|w, cx| {
+        crate::visual::connected_workspace(&view, w, cx);
+        view.update(cx, |ws, cx| {
+            ws.shortcuts.model = ws.shortcuts.model.change("find", "F7".into()).unwrap();
+            ws.sessions.focus.focus(w, cx);
+            let mut key = gpui_kit::KeyDownEvent {
+                keystroke: gpui_kit::Keystroke::parse("f7").unwrap(),
+                is_held: false,
+                prefer_character_input: false,
+            };
+            ws.terminal_key(&key, w, cx);
+            assert!(ws.active_terminal().unwrap().search.is_some());
+            ws.terminal_find(w, cx);
+            assert!(ws.active_terminal().unwrap().search.is_some());
+            ws.sessions.focus.focus(w, cx);
+            ws.terminal_key(&key, w, cx);
+            assert!(ws.active_terminal().unwrap().search.is_none());
+            assert!(ws.terminal_has_focus(w, cx));
+            key.is_held = true;
+            ws.terminal_key(&key, w, cx);
+            assert!(ws.active_terminal().unwrap().search.is_none());
+        });
+        for open in [true, false] {
+            w.render_frame(cx);
+            w.click("app-search", cx);
+            assert_eq!(
+                view.read(cx).active_terminal().unwrap().search.is_some(),
+                open
+            );
+        }
+    });
+}
+
+#[gpui_kit::test]
+fn clear_screen_keeps_query_and_reindexes_the_retained_prompt(cx: &mut gpui_kit::TestAppContext) {
+    use gpui_kit::test::TestWindowExt;
+    let (view, cx, root) = crate::visual::open_workspace(cx);
+    let field = cx.update(|w, cx| {
+        crate::visual::connected_workspace(&view, w, cx);
+        view.update(cx, |ws, cx| {
+            ws.active_terminal_mut()
+                .unwrap()
+                .process(b"\r\nMarker\r\nMarker> ");
+            ws.terminal_find(w, cx);
+            let term = ws.active_terminal_mut().unwrap();
+            term.find_case = true;
+            term.find_regex = true;
+            term.search.as_ref().unwrap().input.clone()
+        })
+    });
+    cx.update(|w, cx| field.update(cx, |s, cx| s.replace_all("Mark.r", w, cx)));
+    cx.run_until_parked();
+    cx.update(|w, cx| {
+        view.update(cx, |ws, cx| {
+            let term = ws.active_terminal_mut().unwrap();
+            assert_eq!(term.search.as_ref().unwrap().results.len(), 2);
+            term.clear_display();
+            assert!(term.selection.is_none());
+            assert!(term.search.as_ref().unwrap().results.is_empty());
+            cx.notify();
+        });
+        w.render_frame(cx);
+    });
+    cx.run_until_parked();
+    cx.executor()
+        .advance_clock(std::time::Duration::from_millis(250));
+    cx.run_until_parked();
+    cx.update(|_, cx| {
+        let term = view.read(cx).active_terminal().unwrap();
+        let search = term.search.as_ref().unwrap();
+        assert!(term.find_case && term.find_regex);
+        assert_eq!(search.input.read(cx).value(), "Mark.r");
+        assert_eq!(search.results.len(), 1);
+        assert_eq!(search.results[0].anchor.0, 0);
+    });
+    std::fs::remove_dir_all(root).unwrap();
+}

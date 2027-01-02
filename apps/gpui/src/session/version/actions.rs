@@ -1,6 +1,30 @@
 use super::*;
 
 impl Board {
+    // The repository stays mounted in Tauri while the working copy uses its own history.
+    pub(super) fn switch_svn_view(&mut self, repo: bool) {
+        if self.repo == repo {
+            return;
+        }
+        self.cancel_poll();
+        self.pending_document = None;
+        if self.repo {
+            self.repository_view = Some((
+                self.preview.take(),
+                std::mem::take(&mut self.logs),
+                self.more,
+            ));
+        }
+        self.leave_history();
+        self.preview = Value::Null;
+        self.repo = repo;
+        if repo && let Some((preview, logs, more)) = self.repository_view.take() {
+            self.preview = preview;
+            self.logs = logs;
+            self.more = more;
+        }
+    }
+
     fn cancel_poll(&mut self) {
         if self.refreshing {
             self.token = new_id("vc");
@@ -45,7 +69,11 @@ impl Workspace {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if !self.vc_visible(key) {
+        if !self.vc_visible(key)
+            || self.sessions.versions.get(key).is_some_and(|board| {
+                matches!(board.source, Source::Remote { .. }) && !board.source.available(self)
+            })
+        {
             return;
         }
         let Some(b) = self
@@ -69,16 +97,15 @@ impl Workspace {
         let mut request = json!({"action":action});
         match action {
             "repo" | "copy" => {
-                b.repo = action == "repo";
-                b.preview = Value::Null;
-                b.leave_history();
+                b.switch_svn_view(action == "repo");
                 b.error = None;
                 b.notice.clear();
                 request = if b.repo {
-                    let Ok(revision) = b.revision_number(self.zh, cx) else {
+                    cx.notify();
+                    if !matches!(b.revision_number(self.zh, cx), Ok(None)) {
                         return;
-                    };
-                    json!({"action":"list","path":b.directory,"revision":revision})
+                    }
+                    json!({"action":"list","path":b.directory})
                 } else {
                     // Re-entering SVN's working-copy tab runs the initial preview again.
                     b.status = Value::Null;
@@ -104,6 +131,9 @@ impl Workspace {
                 if let Some(rev) = revision {
                     request["revision"] = rev.into();
                 }
+                if action == "list" {
+                    request["reopen"] = json!(b.file);
+                }
                 request["path"] = json!(match action {
                     "up" => {
                         request["action"] = "list".into();
@@ -127,7 +157,10 @@ impl Workspace {
                 request["branch"] = b.status["branch"].clone();
                 request["upstream"] = b.status["upstream"].clone();
             }
-            "status" => b.notice.clear(),
+            "status" => {
+                b.notice.clear();
+                request["previewFirst"] = true.into();
+            }
             "commit" | "add" | "delete" | "revert" | "unstage" | "diff" => {
                 request["paths"] = if action == "commit" && git {
                     json!(b.staged_paths())
@@ -153,7 +186,6 @@ impl Workspace {
         }
         let zh = self.zh;
         let host = b.source.host_label(
-            &self.sessions.tabs,
             self.store.preferences["maskConnectionAddresses"] == true,
             zh,
         );
@@ -318,10 +350,19 @@ impl Workspace {
         }
     }
     pub(super) fn pick_copy(&mut self, key: String, w: &mut Window, cx: &mut Context<Self>) {
-        let Some(b) = self.sessions.versions.get(&key) else {
+        if !self.vc_visible(&key) {
+            return;
+        }
+        let Some(b) = self
+            .sessions
+            .versions
+            .get(&key)
+            .filter(|b| !matches!(b.source, Source::Remote { .. }) && !b.foreground_busy())
+        else {
             return;
         };
         let token = b.token.clone();
+        let requested_path = b.path.read(cx).value().to_string();
         let choice = cx.prompt_for_paths(PathPromptOptions {
             files: false,
             directories: true,
@@ -337,12 +378,9 @@ impl Workspace {
                     if !ws.vc_visible(&key) {
                         return;
                     }
-                    if let Some(b) = ws
-                        .sessions
-                        .versions
-                        .get_mut(&key)
-                        .filter(|b| b.token == token)
-                    {
+                    if let Some(b) = ws.sessions.versions.get_mut(&key).filter(|b| {
+                        b.token == token && b.path.read(cx).value().as_ref() == requested_path
+                    }) {
                         b.path
                             .update(cx, |s, cx| s.set_value(path.to_owned(), w, cx));
                         ws.run_version(&key, json!({"action":"locate"}), false, w, cx);
@@ -356,20 +394,20 @@ impl Workspace {
 
 #[cfg(test)]
 mod tests {
-    use super::{Board, Response, Source, not_a_repository};
+    use super::{Board, Response, Source, Value, not_a_repository, string};
     use gpui_kit::TestAppContext;
     use serde_json::json;
 
     #[test]
     fn confirm_target_respects_address_mask_and_empty_start_hides_only_detection_errors() {
-        let source = Source::Remote("demo".into(), "rev".into());
-        let tabs = [json!({"id":"demo","title":"example.invalid"})];
-        assert_eq!(source.host_label(&tabs, true, true), "SSH");
-        assert_eq!(
-            source.host_label(&tabs, false, true),
-            "SSH · example.invalid"
-        );
-        assert_eq!(Source::Local.host_label(&[], false, true), "本机");
+        let source = Source::Remote {
+            id: "demo".into(),
+            revision: "rev".into(),
+            host: "example.invalid".into(),
+        };
+        assert_eq!(source.host_label(true, true), "SSH");
+        assert_eq!(source.host_label(false, true), "SSH · example.invalid");
+        assert_eq!(Source::Local.host_label(false, true), "本机");
         assert!(not_a_repository("fatal: not a git repository"));
         assert!(not_a_repository("SVN: '.' is not a working copy"));
         assert!(!not_a_repository("Working copy is too old"));
@@ -397,6 +435,10 @@ mod tests {
                     w,
                     cx,
                 );
+                b.branch = "current".into();
+                b.remotes = false;
+                b.log_filter
+                    .update(cx, |i, cx| i.set_value("missing", w, cx));
                 let next = b.next_log_page().unwrap();
                 assert_eq!(next, json!({"action":"log","skip":1,"limit":200}));
                 b.apply(
@@ -417,8 +459,23 @@ mod tests {
                     cx,
                 );
                 assert!(b.next_log_page().is_none());
+                assert_eq!(b.branch, "current");
+                assert!(!b.remotes);
+                assert_eq!(b.log_filter.read(cx).value(), "missing");
                 b.leave_history();
                 assert!(!b.history && b.logs.is_empty());
+                b.apply(
+                    Response::Data(json!({"logs":[{"hash":"c"}]})),
+                    &json!({"action":"log","skip":0}),
+                    &ws.store,
+                    true,
+                    w,
+                    cx,
+                );
+                assert_eq!(b.branch, "all");
+                assert!(b.remotes);
+                assert!(b.log_filter.read(cx).value().is_empty());
+                b.leave_history();
                 assert_eq!(b.preview["path"], "a");
                 b.busy = true;
                 assert!(b.foreground_busy());
@@ -448,6 +505,54 @@ mod tests {
     }
 
     #[gpui_kit::test]
+    fn svn_double_click_opens_only_the_selected_document_once(cx: &mut TestAppContext) {
+        let (view, cx, dir) = crate::visual::open_workspace(cx);
+        cx.update(|w, cx| {
+            view.update(cx, |ws, cx| {
+                let mut b = Board::new(
+                    Source::Repository("demo".into()),
+                    true,
+                    String::new(),
+                    &ws.store.app,
+                    w,
+                    cx,
+                );
+                let cat = json!({"action":"cat","path":"资料/报告.xlsx","revision":42});
+                b.pending_document = Some(("资料/报告.xlsx".into(), true));
+                let log = b
+                    .apply(
+                        Response::Data(json!({"external":true})),
+                        &cat,
+                        &ws.store,
+                        true,
+                        w,
+                        cx,
+                    )
+                    .unwrap();
+                assert!(b.finish_document(&cat, true).is_none());
+                assert_eq!(log["action"], "log");
+                let open = b.finish_document(&log, false).unwrap();
+                assert_eq!(
+                    open,
+                    json!({"action":"open","path":"资料/报告.xlsx","revision":42})
+                );
+                assert!(b.finish_document(&log, false).is_none());
+                assert!(
+                    b.apply(Response::Data(json!({})), &open, &ws.store, true, w, cx)
+                        .is_none()
+                );
+                assert!(b.notice.contains("只读"));
+                b.pending_document = Some((b.file.clone(), false));
+                assert!(b.finish_document(&log, false).is_none());
+                b.pending_document = Some(("其他.xlsx".into(), true));
+                assert!(b.finish_document(&log, false).is_none());
+            });
+        });
+        cx.run_until_parked();
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[gpui_kit::test]
     fn svn_revision_and_checkout_follow_the_current_selection(cx: &mut TestAppContext) {
         let (view, cx, dir) = crate::visual::open_workspace(cx);
         cx.update(|w, cx| {
@@ -463,15 +568,56 @@ mod tests {
                 b.file = "README.md".into();
                 let follow = b.apply(
                     Response::Data(json!({"entries":[]})),
-                    &json!({"action":"list","path":"","revision":204}),
+                    &json!({"action":"list","path":"","revision":204,"reopen":"README.md"}),
                     &ws.store,
                     true,
                     w,
                     cx,
                 );
+                let directory_log = follow.unwrap();
+                assert_eq!(directory_log["action"], "log");
+                assert!(b.file.is_empty() && b.preview.is_null() && b.logs.is_empty());
+                let cat = b
+                    .apply(
+                        Response::Data(json!({"logs":[{"revision":203}]})),
+                        &directory_log,
+                        &ws.store,
+                        true,
+                        w,
+                        cx,
+                    )
+                    .unwrap();
                 assert_eq!(
-                    follow,
-                    Some(json!({"action":"cat","path":"README.md","revision":204}))
+                    cat,
+                    json!({"action":"cat","path":"README.md","revision":204})
+                );
+                b.begin_file(string(&cat["path"]));
+                assert!(b.logs.is_empty() && b.preview.is_null());
+                let file_log = b
+                    .apply(
+                        Response::Data(json!({"content":"new"})),
+                        &cat,
+                        &ws.store,
+                        true,
+                        w,
+                        cx,
+                    )
+                    .unwrap();
+                assert_eq!(
+                    file_log,
+                    json!({"action":"log","path":"README.md","revision":204})
+                );
+                b.preview = Value::Null;
+                assert!(
+                    b.apply(
+                        Response::Data(json!({"content":"new"})),
+                        &json!({"action":"cat","path":"README.md","previewOnly":true}),
+                        &ws.store,
+                        true,
+                        w,
+                        cx
+                    )
+                    .is_none()
                 );
                 assert_eq!(b.revision_number(true, cx), Ok(Some(204)));
                 let logs: Vec<_> = (105..=204).rev().map(|r| json!({"revision":r})).collect();
@@ -511,6 +657,18 @@ mod tests {
                 assert!(!b.repo && b.transfer.is_none() && !b.editing(cx));
                 assert_eq!(b.root, "/work/docs");
                 assert_eq!(b.notice, "/work/docs");
+                assert!(b.logs.is_empty());
+                b.refreshing = true;
+                b.busy = true;
+                let poll = b.token.clone();
+                b.logs.push(json!({"revision":999}));
+                b.switch_svn_view(true);
+                assert_ne!(b.token, poll);
+                assert!(!b.busy && !b.refreshing);
+                assert_eq!(b.logs.len(), 101);
+                assert_eq!(b.preview["content"], "new");
+                assert_eq!(b.file, "README.md");
+                assert_eq!(b.revision_number(true, cx), Ok(Some(204)));
             });
         });
         cx.run_until_parked();

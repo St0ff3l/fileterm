@@ -1,3 +1,5 @@
+import { Input } from '../../components/common/input/input'
+import { PasswordToggle } from '../../components/common/input/password-toggle'
 import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import { useEffect, useState } from 'react'
 import { t } from '../../i18n'
@@ -88,7 +90,8 @@ export function ConnectionSecretField({
 
   const inputWrap = (
     <div className="ssh-secret-field__input-wrap">
-      <input
+      <Input
+        sizeVariant="embedded"
         id={id}
         aria-describedby={annotation ? `${id}-annotation` : undefined}
         autoComplete="new-password"
@@ -105,18 +108,16 @@ export function ConnectionSecretField({
         value={value ?? ''}
         onChange={(event) => onChange(event.target.value)}
       />
-      <button
+      <PasswordToggle
+        visible={isVisible}
         aria-label={isVisible ? t.hideSecret.replace('{label}', label) : t.showSecret.replace('{label}', label)}
-        aria-pressed={isVisible}
+
         className="ssh-secret-field__toggle"
         disabled={disabled || markedForClear}
-        onMouseDown={(event) => event.preventDefault()}
+
         onClick={() => setIsVisible((visible) => !visible)}
         title={isVisible ? t.hideSecret.replace('{label}', label) : t.showSecret.replace('{label}', label)}
-        type="button"
-      >
-        <AppIcon name={isVisible ? 'eye-off' : 'eye'} size={15} />
-      </button>
+      />
     </div>
   )
 

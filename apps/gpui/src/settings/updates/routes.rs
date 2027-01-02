@@ -37,6 +37,21 @@ pub(super) fn added(mut p: RoutePreferences, raw: &str) -> Result<RoutePreferenc
     p.validate()
 }
 
+pub(super) fn route_removal_description(route: &str, selected: &str, zh: bool) -> String {
+    if route == selected {
+        format!(
+            "{route} · {}",
+            tr(
+                zh,
+                "移除后将切回自动择优，下次检查会联系其余所有线路。",
+                "Removing this route switches to Automatic. The next check will contact all remaining routes."
+            )
+        )
+    } else {
+        route.into()
+    }
+}
+
 pub(super) fn remove(mut p: RoutePreferences, route: &str) -> RoutePreferences {
     if route != "github" {
         if p.selected == route {
@@ -108,6 +123,10 @@ impl Workspace {
     }
     fn close_route(&mut self, cx: &mut Context<Self>) {
         self.settings.fields.remove("route-prefix");
+        self.settings.field_conflicts.remove("route-prefix");
+        if self.settings.field_focus == Some("route-prefix") {
+            self.settings.field_focus = None;
+        }
         self.settings.draft["adding"] = false.into();
         self.settings.feedback = None;
         cx.notify();
@@ -242,18 +261,46 @@ impl Workspace {
                 )
                 .child(hint(p, detail));
             if route != "github" {
-                item=item.child(p.icon_button(format!("remove-route-{i}")).disabled(locked)
-                    .custom(gpui_kit::component::button::ButtonCustomVariant::new(cx)
-                        .foreground(p.faint).hover(p.danger_surface).hover_foreground(p.danger).active(p.danger_surface))
-                    .size(unit(26.)).p_0()
-                    .map(crate::ui::button_tip(tr(zh,"移除","Remove"))).accessibility_label(format!("{} {}",tr(zh,"移除","Remove"),route_title(&route))).child(crate::ui::inherited_icon("material-delete",13.)).on_click(cx.listener(move|ws,_,w,cx|{
-                        if !ws.update_active(generation)||ws.update_busy()||locked{return}
-                        let route=route.clone();
-                        let before=before.clone();
-                        ws.confirm_settings(tr(zh,"移除线路","Remove route"),tr(zh,"移除当前所选线路会切换为自动选择。","Removing the selected route switches back to automatic selection."),w,cx,move|ws,w,cx|{
-                            if ws.route_preferences().as_ref()==Some(&before){ws.save_routes(remove(before.clone(),&route),w,cx)}
-                        });
-                    })));
+                item = item.child(
+                    p.icon_button(format!("remove-route-{i}"))
+                        .disabled(locked)
+                        .custom(
+                            gpui_kit::component::button::ButtonCustomVariant::new(cx)
+                                .foreground(p.faint)
+                                .hover(p.danger_surface)
+                                .hover_foreground(p.danger)
+                                .active(p.danger_surface),
+                        )
+                        .size(unit(26.))
+                        .p_0()
+                        .map(crate::ui::button_tip(tr(zh, "移除", "Remove")))
+                        .accessibility_label(format!(
+                            "{} {}",
+                            tr(zh, "移除", "Remove"),
+                            route_title(&route)
+                        ))
+                        .child(crate::ui::inherited_icon("material-delete", 13.))
+                        .on_click(cx.listener(move |ws, _, w, cx| {
+                            if !ws.update_active(generation) || ws.update_busy() || locked {
+                                return;
+                            }
+                            let route = route.clone();
+                            let before = before.clone();
+                            let description =
+                                route_removal_description(&route, &before.selected, zh);
+                            ws.confirm_settings(
+                                tr(zh, "移除线路", "Remove route"),
+                                description,
+                                w,
+                                cx,
+                                move |ws, w, cx| {
+                                    if ws.route_preferences().as_ref() == Some(&before) {
+                                        ws.save_routes(remove(before.clone(), &route), w, cx)
+                                    }
+                                },
+                            );
+                        })),
+                );
             }
             table = table.child(item);
         }

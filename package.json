@@ -1,6 +1,6 @@
 {
   "name": "fileterm",
-  "version": "2.3.6-beta.5",
+  "version": "2.3.6-beta.6",
   "private": true,
   "license": "MIT",
   "description": "Modern remote workspace for SSH, SFTP, and FTP.",
@@ -11,7 +11,6 @@
   "scripts": {
     "dev": "npm run dev:tauri",
     "dev:tauri": "node ./scripts/workspace-run.mjs dev apps/tauri",
-    "dev:gpui": "node ./apps/gpui/scripts/run-gpui.mjs run",
     "build": "npm run build:tauri",
     "build:tauri": "node ./scripts/workspace-run.mjs build apps/tauri",
     "build:gpui": "node ./apps/gpui/scripts/run-gpui.mjs build --release",

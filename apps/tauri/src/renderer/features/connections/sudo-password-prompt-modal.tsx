@@ -1,3 +1,5 @@
+import { Input } from '../../components/common/input/input'
+import { InlineNotice } from '../../components/common/inline-notice/inline-notice'
 import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import { useEffect, useState } from 'react'
 import type { SudoPasswordRequest } from '@fileterm/core'
@@ -69,7 +71,8 @@ export function SudoPasswordPromptModal({
             </div>
             <label className="file-action-field">
               <span>{t.sudoPasswordLabel}</span>
-              <input
+              <Input
+                sizeVariant="embedded"
                 autoFocus
                 disabled={isSubmitting}
                 type="password"
@@ -87,7 +90,11 @@ export function SudoPasswordPromptModal({
             <div className="root-access-note-title">{t.fileRootAccessPasswordHint}</div>
             <div className="root-access-note-body">{t.sudoPasswordPrivacy}</div>
           </div>
-          {errorMessage ? <div className="modal-error">{errorMessage}</div> : null}
+          {errorMessage ? (
+            <InlineNotice tone="error" className="modal-error">
+              {errorMessage}
+            </InlineNotice>
+          ) : null}
         </div>
         <div className="form-actions root-access-modal__actions">
           <button className="flat-button" disabled={isSubmitting} onClick={onCancel} type="button">

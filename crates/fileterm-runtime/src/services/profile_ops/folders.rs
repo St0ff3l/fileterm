@@ -334,12 +334,64 @@ pub fn update_command_template(
     command_id: &str,
     input: Value,
 ) -> Result<Value, AppError> {
-    let (_, mut commands) = read_and_heal_command_library(app)?;
+    update_command_template_checked(app, command_id, input, None)
+}
+
+fn command_snapshot_matches(left: &Value, right: &Value) -> bool {
+    match (left, right) {
+        (Value::Number(a), Value::Number(b)) => {
+            a == b
+                || ((a.is_f64() || b.is_f64())
+                    && a.as_f64() == b.as_f64()
+                    && a.as_f64()
+                        .is_some_and(|value| value.abs() <= 9_007_199_254_740_992.0))
+        }
+        (Value::Array(a), Value::Array(b)) => {
+            a.len() == b.len() && a.iter().zip(b).all(|(x, y)| command_snapshot_matches(x, y))
+        }
+        (Value::Object(a), Value::Object(b)) => {
+            a.len() == b.len()
+                && a.iter().all(|(key, value)| {
+                    b.get(key)
+                        .is_some_and(|other| command_snapshot_matches(value, other))
+                })
+        }
+        _ => left == right,
+    }
+}
+
+pub fn update_command_template_checked(
+    app: &AppHandle,
+    command_id: &str,
+    input: Value,
+    expected: Option<&Value>,
+) -> Result<Value, AppError> {
+    let (folders, mut commands) = read_and_heal_command_library(app)?;
     let idx = commands
         .iter()
         .position(|c| c.get("id").and_then(|v| v.as_str()) == Some(command_id))
         .ok_or_else(|| AppError::Storage("Command not found".to_string()))?;
     let previous = commands[idx].clone();
+    if expected.is_some_and(|snapshot| !command_snapshot_matches(snapshot, &previous)) {
+        return Err(AppError::Command(
+            "The command template changed. Review it again.".into(),
+        ));
+    }
+    if expected.is_some()
+        && input
+            .get("parentId")
+            .and_then(Value::as_str)
+            .is_some_and(|id| {
+                !id.is_empty()
+                    && !folders
+                        .iter()
+                        .any(|folder| folder.get("id").and_then(Value::as_str) == Some(id))
+            })
+    {
+        return Err(AppError::Command(
+            "The command folder was removed. Choose another folder.".into(),
+        ));
+    }
     let mut updated = ensure_object(&input);
     updated.insert("id".to_string(), Value::String(command_id.to_string()));
     updated.insert(

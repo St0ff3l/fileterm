@@ -4,7 +4,7 @@ use crate::{
     ui::{text, unit},
 };
 use gpui_kit::{
-    component::{Disableable, WindowExt, button::ButtonVariants, input::Input},
+    component::{Disableable, WindowExt, button::ButtonVariants},
     prelude::*,
     *,
 };
@@ -88,12 +88,14 @@ impl Workspace {
                 ws.resume_library(cx);
                 ws.load_fonts(cx);
                 ws.last_input = Instant::now();
-                if let Some(i) = ws.interactions.front() {
-                    if i.owner != w.window_handle() {
-                        let _ = i.owner.update(cx, |_, w, cx| i.focus(w, cx));
-                    } else {
-                        i.focus(w, cx);
-                    }
+                if let Some(child) = ws.editor_window
+                    && child != w.window_handle()
+                    && let Some(i) = ws.active_prompt(child)
+                {
+                    let _ = child.update(cx, |_, w, cx| i.focus(w, cx));
+                }
+                if let Some(i) = ws.active_prompt(w.window_handle()) {
+                    i.focus(w, cx);
                 } else if ws.sessions.active.is_some() {
                     ws.sessions.focus.focus(w, cx);
                 } else {
@@ -228,11 +230,9 @@ impl LockUi {
             )
             .child(
                 div().flex_1().min_w_0().child(
-                    Styled::h(Input::new(password), unit(40.))
+                    Styled::h(crate::ui::embedded_input(password), unit(40.))
                         .aria_label(tr(zh, "密码", "Password"))
                         .text_size(text(14.))
-                        .appearance(false)
-                        .bordered(false)
                         .p_0()
                         .w_full()
                         .disabled(busy),
@@ -306,8 +306,11 @@ impl LockUi {
             )
             .child(field)
             .children(self.error.map(|error| {
-                div()
+                crate::ui::inline_notice(div())
                     .id("unlock-error")
+                    .flex()
+                    .items_center()
+                    .justify_center()
                     .role(Role::Alert)
                     .w_full()
                     .mt(unit(10.))
@@ -315,10 +318,8 @@ impl LockUi {
                     .py(unit(6.))
                     .text_size(text(12.))
                     .line_height(text(16.8))
-                    .border_1()
                     .border_color(p.danger.opacity(0.25))
                     .bg(p.danger.opacity(0.1))
-                    .rounded(unit(8.))
                     .text_color(p.danger)
                     .child(error)
                     .test_support()
@@ -497,5 +498,93 @@ mod tests {
             assert_eq!(ws.sessions.order.len(), 1);
         });
         std::fs::remove_dir_all(root).unwrap();
+    }
+    #[gpui_kit::test]
+    fn incorrect_password_refocuses_and_retry_restores_home(cx: &mut gpui_kit::TestAppContext) {
+        // Password verification wakes the UI from a real Tokio blocking worker.
+        cx.executor().allow_parking();
+        let (view, cx, root) = crate::visual::open_workspace(cx);
+        cx.update(|w, cx| {
+            view.update(cx, |ws, cx| {
+                let settings = serde_json::json!({
+                    "lockPassword": "fixture",
+                    "lockEnabled": true,
+                    "idleLockMinutes": 3
+                });
+                let flags = fileterm_lib::commands::app_set_security_settings(
+                    ws.store.app.clone(),
+                    serde_json::from_value(settings).unwrap(),
+                )
+                .unwrap();
+                ws.store.has_lock_password = flags.has_lock_password;
+                ws.lock(w, cx);
+            });
+        });
+        for (password, valid) in [("wrong", false), ("fixture", true)] {
+            cx.update(|w, cx| {
+                w.render_frame(cx);
+                view.update(cx, |ws, cx| {
+                    ws.password
+                        .update(cx, |input, cx| input.set_value(password, w, cx));
+                    ws.unlock(w, cx);
+                    ws.unlock(w, cx);
+                    assert!(ws.lock_ui.busy && ws.store.locked);
+                    assert!(ws.password.read(cx).value().is_empty());
+                });
+            });
+            crate::visual::run_until(&view, cx, std::time::Duration::from_secs(10), |_, cx| {
+                !view.read(cx).lock_ui.busy
+            });
+            cx.update(|w, cx| {
+                w.render_frame(cx);
+                let ws = view.read(cx);
+                assert_eq!(ws.store.locked, !valid);
+                if valid {
+                    assert!(ws.focus.is_focused(w));
+                    assert!(w.try_find("session-lock-card").is_none());
+                } else {
+                    assert!(ws.password.read(cx).focus_handle(cx).is_focused(w));
+                    assert!(w.try_find("unlock-error").is_some());
+                }
+            });
+        }
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    #[ignore = "renders lock states with Metal"]
+    fn mac_region_previews_lock() {
+        use crate::visual::region_previews::{capture, park_mouse, render_regions};
+        render_regions(Some(|app, view, dir| {
+            let main = app.update(|cx| view.read(cx).main_window);
+            app.simulate_window_scale_factor_change(main, 1.25);
+            app.update_window(main, |_, w, cx| {
+                cx.set_reduce_motion(true);
+                view.update(cx, |ws, cx| {
+                    ws.store.has_lock_password = true;
+                    ws.lock(w, cx);
+                });
+                park_mouse(w, cx);
+            })
+            .unwrap();
+            app.run_until_parked();
+            app.update_window(main, |_, w, cx| {
+                w.render_frame(cx);
+                assert!(
+                    view.read(cx)
+                        .password
+                        .read(cx)
+                        .focus_handle(cx)
+                        .is_focused(w)
+                );
+                capture(dir, "security-lock-focused", w, cx);
+                view.update(cx, |ws, cx| ws.unlock_error(false, w, cx));
+                w.render_frame(cx);
+                w.find("unlock-error");
+                capture(dir, "security-lock-invalid", w, cx);
+            })
+            .unwrap();
+        }));
     }
 }

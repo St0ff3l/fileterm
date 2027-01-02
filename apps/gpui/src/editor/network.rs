@@ -104,6 +104,14 @@ impl Editor {
             "adapterId" => self
                 .interfaces
                 .select(&mut self.form, value.as_str().unwrap_or_default()),
+            "desktopSshProfileId" => {
+                if value.as_str().is_some_and(|id| !id.is_empty()) {
+                    self.choose_proxy("none");
+                    self.form[key] = value.clone();
+                } else {
+                    self.form[key] = Value::Null;
+                }
+            }
             "proxyMode" => self.choose_proxy(value.as_str().unwrap_or("none")),
             "routeMode" => {
                 self.set_mode(value.as_str().unwrap_or("inherit"));
@@ -312,10 +320,10 @@ impl Form<'_, '_> {
         let scale = self.window.scale_factor();
         let gap = gpui_kit::px((f32::from(unit(14.)) * scale).round() / scale);
         let mut body = div().flex().flex_col().gap(gap)
-            .child(row().w_auto().ml(unit(-2.)).mr(unit(2.)).gap(unit(10.))
-                .px(unit(13.)).py(unit(9.)).min_h(unit(38.)).rounded(unit(8.))
+            .child(crate::ui::inline_notice(row()).w_auto().ml(unit(-2.)).mr(unit(2.)).gap(unit(10.))
+                .px(unit(13.)).py(unit(9.)).min_h(unit(38.))
                 .bg(p.panel.blend(p.cyan.opacity(0.07)))
-                .border_1().border_color(p.border.blend(p.cyan.opacity(0.22)))
+                .border_color(p.border.blend(p.cyan.opacity(0.22)))
                 .child(icon("app-info", 14., p.cyan))
                 .child(self.hint(tr(zh,
                     "代理和隧道请前往首页左侧边栏的「代理与隧道」中配置；此处仅选择已保存的配置。",
@@ -333,7 +341,7 @@ impl Form<'_, '_> {
             && form["desktopSshProfileId"]
                 .as_str()
                 .is_some_and(|id| !id.is_empty());
-        if desktop && proxy_mode(form) == "none" {
+        if desktop {
             let mut paths = vec![Choice(
                 String::new(),
                 tr(zh, "直连或代理", "Direct or proxy").into(),
@@ -358,14 +366,14 @@ impl Form<'_, '_> {
             route && (self.editor.route_mode() != "inherit" || !self.editor.base_rule().is_null());
         if ssh {
             body = body.child(self.jump_hosts());
-            if !custom_route {
+            if route {
+                body = body.child(self.route_policy());
+            }
+            if !custom_route && (!route || !form["sshNetworkInterface"].is_null()) {
                 body = body.children(self.outbound_interface());
             }
         }
-        if route {
-            body = body.child(self.route_policy());
-        }
-        if selected.is_empty() && !through_ssh && !custom_route {
+        if !through_ssh && !custom_route {
             body = body.child(self.proxy(route));
         }
         if ssh {
@@ -416,6 +424,7 @@ mod tests {
     fn network_dialog_and_routing_switch(cx: &mut gpui_kit::TestAppContext) {
         let (view, cx, root) = crate::visual::open_workspace(cx);
         cx.update(|w, cx| {
+            cx.set_global(crate::editor::interfaces::NetworkInterfaces(|| Ok(vec![])));
             view.update(cx, |ws, cx| ws.edit_profile(None, false, w, cx));
             w.render_frame(cx);
             w.click("editor-section-network", cx);
@@ -426,7 +435,20 @@ mod tests {
             assert!((route.right() - refresh.right()).abs() <= unit(1.));
             assert!(route.size.width > unit(550.));
             w.click("editor-route-jump", cx);
-            assert!(w.try_find("editor-new-proxy").is_none());
+            w.render_frame(cx);
+            w.find("editor-new-proxy");
+            view.update(cx, |ws, _| {
+                let e = ws.editor.as_mut().unwrap();
+                e.change("jumpProfileIds", json!(["relay"]));
+                e.change("proxyMode", "custom".into());
+                e.change("proxyHost", "proxy.example".into());
+                assert!(e.payload(false).unwrap_err().contains("proxy"));
+                e.change("proxyMode", "none".into());
+                assert_eq!(
+                    e.payload(false).unwrap()["jumpProfileIds"],
+                    json!(["relay"])
+                );
+            });
             w.click("editor-route-direct", cx);
             w.click("editor-new-proxy", cx);
             w.render_frame(cx);

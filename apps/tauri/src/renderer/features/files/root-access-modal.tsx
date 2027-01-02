@@ -1,3 +1,5 @@
+import { Input } from '../../components/common/input/input'
+import { InlineNotice } from '../../components/common/inline-notice/inline-notice'
 import { MaterialIcon } from '../../components/common/material-icon/material-icon'
 import { useEffect, useState } from 'react'
 import { CloseButton } from '../common/close-button'
@@ -115,7 +117,8 @@ export function RootAccessModal({
 
                 <label className="file-action-field">
                   <span>{t.fileRootAccessTargetUser}</span>
-                  <input
+                  <Input
+                    sizeVariant="embedded"
                     value={sudoUser}
                     onChange={(event) => setSudoUser(event.target.value)}
                     onKeyDown={(event) => {
@@ -130,7 +133,8 @@ export function RootAccessModal({
 
             <label className="file-action-field">
               <span>{t.fileRootAccessPassword}</span>
-              <input
+              <Input
+                sizeVariant="embedded"
                 autoFocus={!hasSavedPassword}
                 readOnly={usesSavedPassword}
                 type="password"
@@ -153,9 +157,9 @@ export function RootAccessModal({
             </div>
           </div>
           {errorMessage ? (
-            <div className="modal-error" role="alert">
+            <InlineNotice tone="error" className="modal-error" role="alert">
               {errorMessage}
-            </div>
+            </InlineNotice>
           ) : null}
         </div>
 

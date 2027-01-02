@@ -99,7 +99,7 @@ impl Panel<'_> {
                             .gap(unit(5.))
                             .child(
                                 SelectionControl::new("vc-remotes")
-                                    .square(remotes)
+                                    .small_square(remotes)
                                     .checked(b.remotes)
                                     .on_change(self.edit(cx, |b, v: &bool| {
                                         b.remotes = *v;
@@ -402,7 +402,9 @@ impl Panel<'_> {
                     .map(|p| string(p).chars().take(7).collect::<String>())
                     .collect::<Vec<_>>()
                     .join(", ");
+                // Tauri's rail SVG has a 100px intrinsic height from its viewBox.
                 let content = row()
+                    .items_start()
                     .relative()
                     .flex_none()
                     .gap(unit(8.))
@@ -416,7 +418,7 @@ impl Panel<'_> {
                             .h(unit(1.))
                             .bg(p.border.opacity(0.65))
                     }))
-                    .child(node.rails(p).min_h(unit(44.)).w(unit(width)))
+                    .child(node.rails(p).min_h(unit(100.)).w(unit(width)))
                     .child(
                         column()
                             .flex_1()
@@ -429,7 +431,8 @@ impl Panel<'_> {
                             .child(
                                 row()
                                     .flex_wrap()
-                                    .gap(unit(6.))
+                                    .gap_x(unit(6.))
+                                    .gap_y(unit(4.))
                                     .child(
                                         div()
                                             .text_color(p.text)
@@ -497,7 +500,7 @@ impl Panel<'_> {
                             if b.expanded.remove(&id).is_none() {
                                 b.expanded.insert(
                                     id.clone(),
-                                    std::rc::Rc::new(std::cell::Cell::new(90.)),
+                                    std::rc::Rc::new(std::cell::Cell::new(100.)),
                                 );
                             }
                         })),
@@ -586,7 +589,7 @@ mod tests {
             assert_eq!(cx.read_from_clipboard().and_then(|item| item.text()).as_deref(), Some("abc"));
             let history = &view.read(cx).sessions.versions["vc:0"];
             let scroll = history.log_scroll.clone();
-            assert!(history.expanded["abc"].get() > 0.);
+            assert!(history.expanded["abc"].get() >= 100.);
             assert!(w.try_find("vc-log-test-239").is_none());
             let height = scroll.max_offset().y;
             assert!(height > gpui_kit::px(4000.));

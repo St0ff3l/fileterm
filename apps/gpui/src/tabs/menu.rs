@@ -22,6 +22,10 @@ enum Action {
     All,
 }
 
+fn can_save_log(tab: &Value) -> bool {
+    !matches!(tab["sessionType"].as_str(), Some("ftp" | "svn"))
+}
+
 fn reconnectable(tab: &Value) -> bool {
     tab["sessionType"] == "ssh"
         && tab["id"]
@@ -52,10 +56,10 @@ impl Workspace {
         let status = session
             .and_then(|t| t["status"].as_str())
             .map(str::to_owned);
-        let connect_all = !self.sessions.opening
+        let connect_all = self.sessions.pending_opens == 0
             && session.is_some()
             && self.sessions.tabs.iter().any(reconnectable);
-        let log = session.is_some_and(|t| t["sessionType"] != "ftp");
+        let log = session.is_some_and(can_save_log);
         move |menu, _, _| {
             let item = |title, action, enabled: bool| {
                 let view = owner.clone();
@@ -157,9 +161,9 @@ impl Workspace {
                             self.open_profile(key.into(), w, cx)
                         }
                     }
-                    Action::Log => self.export_tab_log(id, w, cx),
+                    Action::Log if can_save_log(tab) => self.export_tab_log(id, w, cx),
                     Action::Disconnect if tab["status"] == "connected" => {
-                        self.snapshot_task(commands::app_disconnect_tab(app, id), false, w, cx)
+                        self.busy_snapshot(commands::app_disconnect_tab(app, id), w, cx)
                     }
                     Action::Connect
                         if matches!(tab["status"].as_str(), Some("idle" | "closed" | "error")) =>
@@ -247,11 +251,11 @@ impl Workspace {
     }
 
     fn tab_batch(&mut self, ids: Vec<String>, reconnect: bool, w: &Window, cx: &mut Context<Self>) {
-        if ids.is_empty() || self.store.locked || (reconnect && self.sessions.opening) {
+        if ids.is_empty() || self.store.locked || (reconnect && self.sessions.pending_opens != 0) {
             return;
         }
         if reconnect {
-            self.sessions.opening = true;
+            self.sessions.pending_opens += 1;
             cx.notify();
         }
         let targets = ids
@@ -261,6 +265,7 @@ impl Workspace {
                 (id, expected)
             })
             .collect::<Vec<_>>();
+        let request = self.sessions.activation_request;
         cx.spawn_in(w, async move |view, cx| {
             let mut active = None;
             for (id, expected) in targets {
@@ -318,8 +323,8 @@ impl Workspace {
             }
             if reconnect {
                 let _ = view.update_in(cx, |ws, w, cx| {
-                    ws.sessions.opening = false;
-                    if active.is_some() {
+                    ws.sessions.pending_opens -= 1;
+                    if active.is_some() && request == ws.sessions.activation_request {
                         ws.finish_open(active, w, cx);
                     }
                     cx.notify();
@@ -358,7 +363,17 @@ fn closing(order: &[Tab], keep: Option<usize>, grouped: bool) -> (Vec<String>, V
 
 #[cfg(test)]
 mod tests {
-    use super::{Page, Tab, closing, reconnectable};
+    use super::{Page, Tab, can_save_log, closing, reconnectable};
+    #[test]
+    fn file_and_svn_tabs_do_not_offer_terminal_logs() {
+        for kind in ["ftp", "svn", "local", "ssh", "serial"] {
+            assert_eq!(
+                can_save_log(&serde_json::json!({"sessionType":kind})),
+                !matches!(kind, "ftp" | "svn")
+            );
+        }
+    }
+
     use crate::session::MonitorPage;
     use gpui_kit::test::TestWindowExt;
     use serde_json::json;
@@ -373,13 +388,13 @@ mod tests {
             view.update(cx, |ws, cx| {
                 ws.sessions.active = None;
                 ws.tab_batch(vec!["terminal-demo".into()], true, w, cx);
-                assert!(ws.sessions.opening);
+                assert_eq!(ws.sessions.pending_opens, 1);
             });
         });
         cx.run_until_parked();
         cx.update(|w, cx| {
             view.update(cx, |ws, cx| {
-                assert!(!ws.sessions.opening);
+                assert_eq!(ws.sessions.pending_opens, 0);
                 assert!(ws.sessions.active.is_none());
                 ws.finish_open(Some("terminal-demo".into()), w, cx);
                 assert_eq!(ws.sessions.active.as_deref(), Some("terminal-demo"));
@@ -389,12 +404,12 @@ mod tests {
                 ws.finish_open(Some("closed".into()), w, cx);
                 assert_eq!(ws.sessions.active.as_deref(), Some("terminal-demo"));
                 assert!(other.is_focused(w));
-                ws.sessions.opening = true;
+                ws.sessions.pending_opens += 1;
                 ws.tab_batch(vec!["missing".into()], true, w, cx);
             })
         });
         cx.run_until_parked();
-        cx.update(|_, cx| assert!(view.read(cx).sessions.opening));
+        cx.update(|_, cx| assert_eq!(view.read(cx).sessions.pending_opens, 1));
         std::fs::remove_dir_all(root).unwrap();
     }
 
@@ -423,6 +438,62 @@ mod tests {
         tab["id"] = json!("temporary-ssh-x");
         tab["status"] = json!("error");
         assert!(!reconnectable(&tab));
+    }
+
+    #[gpui_kit::test]
+    fn cancel_batch_restores_terminal_focus_and_keeps_all_tabs(cx: &mut gpui_kit::TestAppContext) {
+        let (view, cx, root) = crate::visual::open_workspace(cx);
+        cx.update(|w, cx| {
+            view.update(cx, |ws, _| ws.embedded_editor = false);
+            w.render_frame(cx);
+            w.click("overview-new", cx);
+        });
+        cx.run_until_parked();
+        let (editor, previous) = cx.update(|w, cx| {
+            let editor = view.read(cx).editor_window.unwrap();
+            let previous = editor
+                .update(cx, |_, child, cx| {
+                    child.render_frame(cx);
+                    child.focused(cx).unwrap()
+                })
+                .unwrap();
+            crate::visual::connected_workspace(&view, w, cx);
+            (editor, previous)
+        });
+        for escape in [true, false] {
+            let before = cx.update(|w, cx| {
+                let before = view.read(cx).sessions.order.clone();
+                view.update(cx, |ws, cx| ws.confirm_tab_batch(None, w, cx));
+                w.render_frame(cx);
+                before
+            });
+            cx.run_until_parked();
+            cx.update(|w, cx| {
+                w.render_frame(cx);
+                w.find("cancel");
+                if escape {
+                    w.press("escape", cx);
+                } else {
+                    w.click("cancel", cx);
+                }
+            });
+            cx.run_until_parked();
+            cx.update(|w, cx| {
+                w.render_frame(cx);
+                let sessions = &view.read(cx).sessions;
+                assert!(sessions.order == before);
+                assert!(sessions.focus.is_focused(w));
+                assert_eq!(view.read(cx).editor_window, Some(editor));
+                editor
+                    .update(cx, |_, child, cx| {
+                        child.render_frame(cx);
+                        assert!(previous.is_focused(child));
+                    })
+                    .unwrap();
+                assert!(w.try_find("cancel").is_none());
+            });
+        }
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[gpui_kit::test]

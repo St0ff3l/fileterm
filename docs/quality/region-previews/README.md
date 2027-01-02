@@ -24,24 +24,47 @@ try {
 
 ## 对照范围
 
-- Tauri 的 117 组场景各有深浅色与胶囊、经典圆角四种组合，共 468 张。
-- [首页](index.html?client=compare&q=home-)可看最近连接和空列表的快速操作悬停。macOS 离屏预览不含 AppKit 绘制的原生窗口按钮。
-- [Git 与 SVN 工作区](index.html?client=compare&q=version-)共 10 组。两端读取[相同的工作副本、提交记录和仓库目录](../../../apps/gpui/src/visual/version_regions.json)，覆盖本地与 SSH、并排与单栏差异、历史、文件预览、检出和导出。
-- [SVN 连接](index.html?client=compare&q=connection-svn)可看新建表单和编辑仓库地址时的凭据提示。[图标主题](index.html?client=compare&q=settings-file-icons)可核对文件区域和版本控制的独立设置。
+- Tauri 的 494 组场景各有深浅色与胶囊、经典圆角四种组合，共 1976 张。
+- [连接身份与凭据](index.html?client=compare&q=auth-)共 43 组。两端用[合成连接](../../../apps/gpui/src/visual/auth_regions.json)展示 SSH 重新验证、窄窗、清除中、清除后、SFTP 草稿、密码与 OTP、RDP 证书与安全模式、VNC 剪贴板、Telnet 和串口密码。SSH 写入等待与完成使用固定状态，显示密码只填入公开示例文本。持久化另见[临时库测试](../gpui-parity/editor-trust.md)。
+- [SSH 运行时隧道](index.html?client=compare&q=session-tunnel-delete-)对比删除确认、提交中和失败。
+- [代理与隧道](index.html?client=compare&q=home-proxy-)共 18 组。含独立隧道停止请求、停止中、操作失败、启动错误、右键菜单、搜索、空结果、关联复核、返回选择与删除失败。
+- [密钥管理器](index.html?client=compare&q=home-keys-)共 18 组。对照列表、可删除与引用中两种菜单、删除确认、引用变化与关闭后保留错误、文件夹右键、行内重命名、展开、空目录、新建、重名、删除与冲突、修改备注、文件导入、重复文件提示和文本导入。只用[合成元数据](../../../apps/gpui/src/visual/key_regions.json)，不执行真实删除。另外两组独立弹窗 [key-import](index.html?client=compare&q=key-import) 和 [key-note](index.html?client=compare&q=key-note) 使用相同的 Servers 分类和 production-api 备注。
+- [SSH 登录](index.html?client=compare&q=ssh-login)共 23 组，覆盖受限登录、密码显隐、认证错误、私钥选择与二级导入弹窗。另见[连接编辑器的旧路径迁移](index.html?client=compare&q=auth-ssh-migrate)。文件和导入结果来自[合成样本](../../../apps/gpui/src/visual/login_regions.json)。
+- [串口连接与终端](index.html?client=compare&q=auth-serial)是以上场景中的 16 组，包含设备枚举、失败与身份变化、平台限制、半双工、线路状态、节流、文件上限与三种重连模式。两端使用同一份合成设备列表。未操作系统设备。
+- [传输详情与会话底栏](index.html?client=compare&q=tasks-)包含文件夹、未知大小、暂停与终止、继续与丢弃、历史筛选与清理、清理失败后的强制确认、校验与收尾，以及 MCP 跳板和 CLI 连接中的底栏。双端使用[相同任务](../../../apps/gpui/src/visual/transfer_regions.json)，在命令发出前保持忙碌状态。会话底栏按组件边界截取，宽 1060、高 24 个逻辑像素。
+- [首页](index.html?client=compare&q=home-)可看最近连接按钮悬停和空列表的快速操作悬停、键盘聚焦。[调用记录](index.html?client=compare&q=home-call-)可看列表、键盘打开详情、滚动到参数、调用失败与复制失败重试。两端共用[合成记录](../../../apps/gpui/src/visual/record_regions.json)。macOS 离屏预览不含 AppKit 绘制的原生窗口按钮。
+- [后台会话](index.html?client=compare&q=home-background)共用[会话样本](../../../apps/gpui/src/visual/background_regions.json)，展示来源与状态、按用户名筛选、无匹配、状态降序和关闭确认。[外部审批](index.html?client=compare&q=home-approval)共用[审批样本](../../../apps/gpui/src/visual/approval_regions.json)，展示风险勾选前后、提交中和 CLI 危险操作。没有发起真实连接或提交审批。
+- [连接管理器](index.html?client=compare&q=connection-manager)和[命令管理器](index.html?client=compare&q=command-manager)使用[同一份目录和条目](../../../apps/gpui/src/visual/manager_regions.json)。独立窗口的内容区为 1040 × 680 逻辑像素。
+- [连接配置](index.html?client=compare&q=profile-)有 16 组。包括标签候选与选中、连接对象与厂商、低占用说明、关闭跟随后改路径、SSH Config 手填与选择、滚动到认证区、切换 SFTP 与 FTP、隐式 FTPS 与主动模式。两端共用[虚构的连接和别名](../../../apps/gpui/src/visual/editor_regions.json)。Tauri 用 macOS 原生下拉，图中展示选中后的结果，未截取系统菜单。
+- [连接导入](index.html?client=compare&q=connection-import)从独立管理器打开，展示跳过、覆盖、另存、清空勾选、仅无效项、提交中、滚动到底和 600px 窄窗。两端共用[合成连接](../../../apps/gpui/src/visual/import_regions.json)，提交图仅展示等待状态。
+- [管理器的 28 个操作状态](index.html?client=compare&q=manage-)分为[连接](index.html?client=compare&q=manage-connection-)和[命令](index.html?client=compare&q=manage-command-)。从右下角展开操作到新建文件夹，从侧栏右键到重命名，从展开分组到悬停编辑、右键删除、失败和重试提交，再到排序、跨列检索和空结果。两端都用隔离数据，删除提交图冻结在等待阶段。原版删除提示中的递归删除说法与实际服务行为不符，详见[操作记录](../gpui-parity/manager-actions.md)。
+- [工具标签](index.html?client=compare&q=tool-)共 16 组。新增[键盘聚焦关闭按钮](index.html?client=compare&q=tool-transfer-keyboard-session)，覆盖会话标签和本地工具标签。文件传输对照从首页和 SSH 文件面板打开、悬停返回与选中同名覆盖。版本控制对照本地空页、悬停返回、重复打开、SSH 断开和展开传输任务后筛选来源与状态。两端复用[合成会话](../../../apps/gpui/src/session/fixture.json)，不读取本机文件或真实工作副本。
+- [Git 与 SVN 工作区](index.html?client=compare&q=version-)筛选出 25 组，含工具标签中的 6 组。其余 19 组两端读取[相同的工作副本、提交记录和仓库目录](../../../apps/gpui/src/visual/version_regions.json)，覆盖本地与 SSH、并排与单栏差异、半选、冲突操作、历史与展开详情、文件预览、检出和导出。
+- [SVN 命令行工具](index.html?client=compare&q=version-svn-cli)演示连接失败时缺少本机工具、安装中、失败可重试、已安装可重连和手动安装。两端均模拟包管理器响应。
+- [SVN 连接](index.html?client=compare&q=connection-svn)可看新建表单和编辑仓库地址时的凭据提示。[图标主题](index.html?client=compare&q=settings-file-icons)可核对两项独立设置和互换后的结果。文件区域和[版本控制下拉菜单](index.html?client=compare&q=settings-file-icons-vcs-open)展开时，Tauri 对照图使用 Linux 的自绘菜单分支。macOS 原生菜单由系统绘制，不在网页截取范围内。
+- [文件编辑器](index.html?client=compare&q=file-editor-)对照读取失败、编码列表、重试中、未保存、保存中、失败和放弃修改的二次确认。
+- [命令模板参数栏](index.html?client=compare&q=session-command-param-)对照空值、输入、清空和多参数溢出。
+- [终端查找](index.html?client=compare&q=workspace-find-)与[分屏](index.html?client=compare&q=workspace-pane-)覆盖右键、匹配、无结果、分隔线与窗格内查找。
+- [长下拉菜单末项](index.html?client=compare&q=dropdown-last-visible)使用 40 项合成选项。Tauri 强制使用自绘菜单，GPUI 打开后切换到 125% 显示缩放。按 End 后底部仍显示原选项，按 Enter 才提交。
+- [快捷键关闭标签](index.html?client=compare&q=workspace-close-)对照连接中、活跃连接和最后一个连接。英文场景中 GPUI 在弹窗打开后切换语言，Tauri 直接渲染对应英文状态。两端保留各自的实际弹窗高度。
+- [AI 工具审批](index.html?client=compare&q=copilot-review-)使用相同的模拟提议和请求，对照风险未勾选、已勾选、正在提交。GPUI 单独录制用 `cargo test --locked mac_copilot_review_previews -- --ignored`，Tauri 使用 `--only copilot-review-pending copilot-review-checked copilot-review-busy`。
+- [接入 tmux](index.html?client=compare&q=tools-tmux-attach)对照确认、等待与写入失败。
+- [网络设备多行粘贴](index.html?client=compare&q=workspace-paste-)对照默认等待、取消等待、未识别提示符和写入失败。只使用合成文本，未写入设备。
 - [SSH 文件菜单](index.html?client=compare&q=workspace-file-)使用合成会话，悬停展开[压缩下载](index.html?client=compare&q=workspace-file-archive)和[打包上传](index.html?client=compare&q=workspace-file-upload)，不会传输文件。菜单截图保留底部 24 个逻辑像素的传输栏，避免裁掉最后一项。
-- [MCP / CLI 五组对比](index.html?client=compare&q=settings-agent)覆盖审批策略、连接授权、MCP 客户端、注册配置和 CLI 调用。两端读取[同一份模拟检测结果](../../../apps/gpui/src/visual/agent_regions.json)，不启动客户端。
+- [AI 设置八组对比](index.html?client=compare&q=settings-ai)使用本地样例 Local，覆盖自动识别、手动预算与图片输入、模型列表、已保存密钥、清除与撤销、HTTP 警告、测试中、删除确认及提交中。测试和删除请求均由模拟接口接管。
+- [MCP / CLI 八组对比](index.html?client=compare&q=settings-agent)覆盖审批策略、完全访问警告、空列表和指定连接授权、MCP 客户端、注册配置、CLI 调用与复制反馈。两端读取[同一份模拟检测结果](../../../apps/gpui/src/visual/agent_regions.json)，不启动客户端。
 - [连接反馈对比](index.html?client=compare&q=连接%20·)覆盖底栏保存成功和测试失败气泡。使用合成主机与错误，不连接服务器。
 - 在[左右对比](index.html?client=compare)中筛选“SSH 底部区域”，可查看文件、命令预览、临时编辑和隧道。两端共用[合成会话](../../../apps/gpui/src/session/fixture.json)，截取工具栏和面板内容。[列表样本](../../../apps/gpui/src/visual/session_regions.json)覆盖命令分类、选中预览、运行中和已停止的隧道，另有命令库、临时历史及隧道为空时的截图。截图等待切页遮罩消失。两端录制范围为 1048 × 427 逻辑像素，Windows 125% 缩放时原图为 1310 × 534 像素。
-- GPUI 有 116 组直接对应截图，共 464 张截图。另一个入口为控件圆角合集。GPUI 与对比模式用代理表单作入口，点击可查看 9 个 GPUI 界面或 9 组同场景对照。Tauri 模式保留可交互的 HTML 示例。
+- GPUI 有 493 组直接对应截图，共 1972 张截图。另一个入口为控件圆角合集。GPUI 与对比模式用代理表单作入口，点击可查看 6 类共 41 组控件与交互状态，含编辑器未保存、保存失败和放弃确认。Tauri 模式保留可交互的 HTML 示例。
 - 本轮补录备份密码、单项和多项敏感输入、sudo 密码、同名文件处理与错误详情。备份密码采用当前的本机保存流程，保存后手动重试同步。敏感输入多行 JSON 为兼容预览，当前 MCP 请求逐字段提交。错误详情由工作区错误通知打开，重新加载只请求工作区快照。文件冲突使用文件面板已加载的同名文件，保留默认跳过策略和整批确认。
 - 场景计数仅表示有预览。两端的示例数据、语言、焦点、设置条目和滚动位置可能不同。GPUI 的 AI 对话区截取原生侧栏。Tauri 的模板为独立画布。真实协议交互和系统窗口外框需另测。
 - 独立设置窗口和内嵌设置页共用合成的 Windows Shell 检测结果与安全配置标记。MCP 审批预览用模拟请求勾选风险提示，未提交审批。
 
 ## 服务器管理与设置
 
-在[左右对比](index.html?client=compare)中筛选 `server-`，可查看总览卡片、列表、选中节点的拓扑画板、回看与鼠标操作、本地 Shell、已配置密码的会话安全页，以及应用更新的“已是最新版本”和“发现新版”两种状态。两端共用[合成主机和设置样本](../../../apps/gpui/src/visual/server_regions.json)。对照范围为标签栏下方的 1280 × 756 逻辑像素，包含主机导航、详情和页脚。样本仅提供密码是否存在的标记，不包含密码，也不连接主机。
+在[左右对比](index.html?client=compare)中筛选 `server-`，可查看总览卡片、列表、选中节点的拓扑画板、节点移除与连线删除确认、回看与鼠标操作、本地 Shell、已配置密码的会话安全页，以及应用更新的“已是最新版本”和“发现新版”两种状态。两端共用[合成主机和设置样本](../../../apps/gpui/src/visual/server_regions.json)。对照范围为标签栏下方的 1280 × 756 逻辑像素，包含主机导航、详情和页脚。样本仅提供密码是否存在的标记，不包含密码，也不连接主机。
 
-仅重录这八组时，GPUI 可设置 `FILETERM_SERVER_PREVIEWS_ONLY=1`，录制后移除。Tauri 可用 `--only server-overview server-list server-topology server-scrollback server-shell server-security server-updates server-update-available`。独立窗口的 `settings-local-terminal`、`settings-security`、`settings-security-actions` 和 `settings-updates` 需另外录制。应用更新截图使用合成状态，独立设置窗口展示尚未检查的状态，录制过程中不访问发布页或下载更新。
+另有删除连线保存失败场景。macOS 用 `cargo test --manifest-path apps/gpui/Cargo.toml --locked mac_topology_removal_previews -- --ignored` 录制三个拓扑弹窗，Tauri 用 `--only server-topology-link-failed` 单独录制失败场景。Windows 仅重录其余十组时，GPUI 可设置 `FILETERM_SERVER_PREVIEWS_ONLY=1`，录制后移除。Tauri 可用 `--only server-overview server-list server-topology server-topology-node-remove server-topology-link-remove server-scrollback server-shell server-security server-updates server-update-available`。独立窗口的 `settings-local-terminal`、`settings-security`、`settings-security-actions` 和 `settings-updates` 需另外录制。应用更新截图使用合成状态，独立设置窗口展示尚未检查的状态，录制过程中不访问发布页或下载更新。
 
 ## SSH 工作区、主机工具与 AI
 
@@ -51,8 +74,8 @@ try {
 | --------------- | ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | SSH 工作区（6） | 连接中、已连接、收起监控、左右分屏、右侧再上下分屏、同时打开 AI 与工具                                            | 录制标签栏下方和传输栏上方的 1280 × 720 区域。连接中用刷新状态固定 Tauri 遮罩。GPUI 检查终端与文件区边缘、44 像素的收起栏、右侧上下等高及 AI 贴边。           |
 | SSH 交互（8）   | 本地路径聚焦、远程筛选聚焦、SFTP 能力、文件区域模式下拉框、远程目录右键菜单、命令发送范围、选择会话、进程命令悬停 | 两端将 SFTP 场景的文件区拉高至 320 像素，露出全部能力项。命令发送范围向上展开，进入“选择会话”后才出现清单。目录菜单保留 GPUI 的上级目录、全选和默认目录入口。 |
-| 主机工具（10）  | 服务、容器、进程、tmux 的列表和第一行详情，容器 sudo 授权与最近 200 行日志                                        | GPUI 保留进程命令脱敏。详情和日志使用模拟查询结果，未执行服务器操作。                                                                                         |
-| AI 助手（3）    | 模拟已配置模型的两条消息及代码块、会话历史、删除确认                                                              | 两端加载相同对话。历史记录的删除入口可见性、模型选择和部分图标仍有差异。                                                                                      |
+| 主机工具（29）  | 服务、容器、进程、tmux 的列表、筛选和详情，容器授权、日志、工具缺失和 tmux 接入确认                               | GPUI 保留进程命令脱敏。详情和日志使用模拟查询结果，未执行服务器操作。                                                                                         |
+| AI 助手（14）   | 模拟对话与代码块、会话历史、空筛选、删除对话与消息、工具审批三态、流式重试与停止、参考终端、移除供应商            | 两端加载相同对话。历史记录的删除入口可见性、模型选择和部分图标仍有差异。                                                                                      |
 
 - [Tauri 布局计算](../../../apps/tauri/src/renderer/app/app-shell-utils.ts)与 [GPUI 侧栏](../../../apps/gpui/src/session/wings.rs)都优先压缩侧栏的额外宽度，监控展开最小 220，AI 最小 340，中央常规宽度下限为 430。Tauri 在紧凑窗口中将中央区下限降到 400。GPUI 的[文件区高度](../../../apps/gpui/src/session/layout.rs)与原版同样支持默认 30%、上限 70% 及吸附。原版按页面元素定位，GPUI 按侧栏预设位置计算，隐藏监控项后仍需实测。
 - 在“SSH 工作区 · 连接中”对照中文和英文标点。Windows 上用原版 xterm 的默认字体栈测得英文为 Consolas，中文为新宋体（NSimSun）。[GPUI 终端](../../../apps/gpui/src/ui/terminal/paint.rs)和[输入法预编辑](../../../apps/gpui/src/ui/terminal/input.rs)共用终端字体。手动指定代码字体后沿用该字体及其回退顺序。
@@ -61,7 +84,7 @@ try {
 - [GPUI 主机工具](../../../apps/gpui/src/session/wings/tools.rs)与 [Tauri 工具栏](../../../apps/tauri/src/renderer/features/layout/host-tools-wing.css)共用各自的主窗口。GPUI 在屏幕可用时向右扩展，保留 8 像素分隔区和 17 × 42 的收起按钮。最大化或全屏时在现有边界内分配。组合图直接截取同一帧，默认展开宽度为 1608。跨屏拖动和操作系统贴边仍需实测。
 - 在 `workspace-ai` 中，中央区域宽 692 像素。Tauri 保留“文件传输”和 SFTP 版本选择。GPUI 的[文件工具栏](../../../apps/gpui/src/session/files/toolbar.rs)在总宽不足 720 时只显示传输图标，远程栏宽度不超过 430 时隐藏协议选择器。两端窄屏下仍有差异。
 - 文件工具栏的原生 title 提示需手动悬停检查。长进程命令使用应用内提示，已单独录制。
-- 重录上述 27 组及服务器管理与设置的 8 组时，GPUI 可在下方重录命令前设置环境变量 `FILETERM_WORKSPACE_PREVIEWS_ONLY=1`，录制后移除该变量。Tauri 可用 `--only` 指定场景 ID。
+- 重录上述 27 组及服务器管理与设置的 10 组时，GPUI 可在下方重录命令前设置环境变量 `FILETERM_WORKSPACE_PREVIEWS_ONLY=1`，录制后移除该变量。Tauri 可用 `--only` 指定场景 ID。
 
 - 仅检查主机工具和工作区关联控件时，设置 `FILETERM_HOST_TOOLS_PREVIEWS_ONLY=1`，录制后移除。该模式只录 18 组，包含文件提权、容器授权、菜单、连接把手及主机工具详情。Tauri 可用 `--only container-sudo workspace-file-mode`。
 - 参见[公共控件调用复核](../gpui-control-review.md)。在[区域索引](index.html?client=compare#container-sudo)搜索 `container-sudo` 对照密码框、登录用户与授权范围。两端使用相同的合成登录名。
@@ -80,23 +103,23 @@ try {
 
 [GPUI 切换测试](../../../apps/gpui/src/session/files/tests.rs)使用模拟时钟检查边界、快速切换、返回工作区和点击拦截。Windows 下在 `apps/gpui` 运行 `cargo test --locked workspace_surfaces -- --ignored --nocapture`，对照 `target/frames/ssh-commands-loading.png` 与 `ssh-commands.png`。GPUI 使用半透明背景，没有复刻 CSS 背景模糊。
 
+[日志保存与断线](index.html?client=compare&q=workspace-log-)使用合成消息和示例路径。[串口清空与复位](index.html?client=compare&q=workspace-serial-)从工具栏点击进入确认框，不操作设备。GPUI 对应录制用例为 `mac_region_previews_log_status` 和 `mac_region_previews_serial_controls`。
+
 ## 原索引之外的窗口
 
-从 GPUI 的弹窗调用处反查，以下场景也需要单独的双端基准。它们没有计入上面的 117 组。
+[独立传输页](index.html?client=compare&q=tool-transfer-copy-)收录整批跳过、覆盖、入队中、失败和重试成功。两端均模拟队列返回。[逐文件冲突](index.html?client=compare&q=file-conflict)来自 GPUI 会话文件面板，Tauri 仅在预览中挂载三选一组件。
 
-| 入口                                                                                                                     | 待录场景                                             |
-| ------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------- |
-| [AI 助手](../../../apps/gpui/src/session/copilot/messages.rs)                                                            | 模型流式中断、工具执行审批、上下文授权、孤立会话历史 |
-| [主机工具](../../../apps/gpui/src/session/host_tools/actions.rs)                                                         | 主机操作确认。容器提权已收录为 `container-sudo`      |
-| [远程桌面](../../../apps/gpui/src/session/desktop/shares.rs)                                                             | RDP 共享文件夹移除确认                               |
-| [终端粘贴](../../../apps/gpui/src/session/terminal/paste.rs)与[串口控制](../../../apps/gpui/src/session/serial/lines.rs) | 逐行粘贴、清空串口缓冲区确认                         |
-| [密钥管理](../../../apps/gpui/src/library/key_folders.rs)与[拓扑](../../../apps/gpui/src/topology/details.rs)            | 密钥文件夹编辑、拓扑节点和连线移除                   |
-| [会话安全](../../../apps/gpui/src/settings/security.rs)                                                                  | 移除主密码、重置备份密码。需使用隔离数据             |
-| [文件复制](../../../apps/gpui/src/session/files/transfer/copy.rs)                                                        | 整批覆盖或跳过的确认。需另核对逐文件冲突策略         |
+[生成中断、重试和停止](index.html?client=compare&q=copilot-stream-)使用同一组本地对话和合成事件。[开启参考终端](index.html?client=compare&q=copilot-context-on)不读取真实终端。[移除唯一供应商](index.html?client=compare&q=copilot-orphan)在已打开对话后触发。Tauri 恢复配置引导，GPUI 保留只读历史与删除操作。两端均禁止继续发送。
+
+GPUI 在 macOS 运行 `cargo test --locked mac_chat_stream_previews -- --ignored` 和 `cargo test --locked mac_chat_provider_previews -- --ignored`。Tauri 录制脚本可传入 `--only copilot-stream-error copilot-stream-retry copilot-stream-stop copilot-context-on copilot-orphan`。
+
+[移除密码期间锁屏](../gpui-parity/lock-screen.md)使用隔离库核验提交与锁定顺序，复用提交中和锁屏图。
 
 ## 配色和尺寸核对
 
-左右对比按两张截图的逻辑宽高共同缩放。当前 Tauri 基准按 100% 录制，GPUI 按 125% 录制。下方 macOS 命令覆盖的 25 组 GPUI 截图使用 Metal 离屏渲染，其余使用 Windows。重录时如更换显示缩放，需同步更新 [preview.js](preview.js) 中的换算比例。AI 独立画布和侧栏的范围不同，仍各自完整展示。
+[桌面工具栏](index.html?client=compare&q=desktop-)展示共享目录、剪贴板、只读和重连，未接入真实远端。原版移除共享目录不弹确认。[锁屏](index.html?client=compare&q=security-lock-)展示聚焦和错误重试。
+
+左右对比按两张截图的逻辑宽高共同缩放。当前 Tauri 基准按 100% 录制，GPUI 按 125% 录制。下方 macOS 命令覆盖的 328 组 GPUI 截图使用 Metal 离屏渲染，其余使用 Windows。重录时如更换显示缩放，需同步更新 [preview.js](preview.js) 中的换算比例。AI 独立画布和侧栏的范围不同，仍各自完整展示。
 
 核对表单时，在 [GPUI 输入框](../../../apps/gpui/src/ui.rs) 和 [下拉框](../../../apps/gpui/src/ui/select.rs) 检查 36 逻辑像素的高度、10 像素的水平内边距、4 像素圆角和主题焦点色。使用 SSH 登录的认证方式和用户名检查两种控件的左右边缘，使用 SMB 共享选择和 MFA 验证码检查焦点。运行时隧道的类型下拉框占一列，名称占两列。工具栏和紧凑选择器保留独立尺寸。
 
@@ -165,16 +188,68 @@ node apps/tauri/tests/browser/capture-dialog-previews.mjs --only session-files s
 
 ## 重录 GPUI 截图
 
-macOS 上可重录下面 25 组场景。预览脚本先设置场景对应的平台，再应用主题字体。核对默认字体时使用同一台 Mac，保留应用的默认字体设置。两条命令分别录制 Tauri 和 GPUI。核对后将 `apps/gpui/target/dialog-previews/<variant>/` 下同名的 25 张截图复制到 `gpui/<variant>/`，四种组合均需更新。
+macOS 上可重录下面 328 组场景。预览脚本先设置场景对应的平台，再应用主题字体。核对默认字体时使用同一台 Mac，保留应用的默认字体设置。两条命令分别录制 Tauri 和 GPUI。核对后将 `apps/gpui/target/dialog-previews/<variant>/` 下同名的 328 张截图复制到 `gpui/<variant>/`，四种组合均需更新。
 
 ```bash
-node apps/tauri/tests/browser/capture-dialog-previews.mjs --only home-overview home-quick-hover version-empty version-git-diff \
+node apps/tauri/tests/browser/capture-dialog-previews.mjs --only home-overview home-card-hover home-quick-hover home-quick-focus \
+  home-call-records home-call-detail home-call-params home-call-error home-call-copy-failed \
+  home-background home-background-search home-background-empty home-background-sort home-background-close \
+  home-approval-pending home-approval-checked home-approval-busy home-approval-cli mcp-approval \
+  sockets-listeners sockets-masked sockets-netstat sockets-denied sockets-unsupported sockets-failure sockets-loading sockets-disconnected sockets-narrow \
+  tools-containers-output-busy tools-containers-output-failure tools-containers-output-empty tools-containers-output-truncated tools-containers-output-ready tools-containers-output-selected tools-containers-logs tools-containers-list-missing tools-containers-list-denied tools-containers-list-stats tools-tmux-list-missing tools-containers-auth-saved tools-containers-auth-replace tools-containers-auth-busy tools-containers-auth-failure tools-services-filter tools-containers-filter tools-processes-filter tools-tmux-attach tools-tmux-attach-busy tools-tmux-attach-error process-list process-selected process-filter process-empty process-delayed process-starting process-stopped process-disconnected process-unsupported process-narrow \
+  tool-transfer-home tool-transfer-hover tool-transfer-policy tool-transfer-session tool-transfer-keyboard-session tool-transfer-copy-skip tool-transfer-copy-replace tool-transfer-copy-busy tool-transfer-copy-failed tool-transfer-copy-queued \
+  tool-version-home tool-version-hover tool-version-multiple tool-version-offline tool-version-tasks tool-version-filter \
+  tasks-active tasks-busy tasks-recovery tasks-resuming tasks-history tasks-clearing \
+  tasks-warning tasks-force tasks-discarding tasks-finalizing tasks-mcp tasks-cli \
+  manage-connection-expanded manage-connection-hover manage-connection-menu manage-connection-delete \
+  manage-connection-folder manage-connection-rename manage-connection-drawer manage-connection-new \
+  manage-connection-search manage-connection-empty manage-connection-sort manage-connection-sorted \
+  manage-command-expanded manage-command-hover manage-command-menu manage-command-delete \
+  manage-command-folder manage-command-rename manage-command-drawer manage-command-new \
+  manage-command-search manage-command-empty manage-command-sort manage-command-sorted \
+  manage-connection-deleting manage-connection-failure manage-command-deleting manage-command-failure \
+  connection-import connection-import-overwrite connection-import-create connection-import-none \
+  connection-import-invalid connection-import-busy connection-import-narrow connection-import-scroll \
+  connection-manager command-manager version-empty version-git-diff \
   version-ssh-diff version-git-inline version-git-history version-svn-diff \
+  version-git-conflict version-svn-conflict version-git-partial version-git-expanded \
   version-svn-repository version-svn-preview version-svn-checkout version-svn-export \
-  connection-svn connection-svn-edit settings-file-icons workspace-file-archive \
+  version-svn-cli-offer version-svn-cli-busy version-svn-cli-failed version-svn-cli-ready version-svn-cli-manual \
+  auth-ssh-pin auth-ssh-hover auth-ssh-narrow auth-ssh-busy \
+  auth-ssh-reset auth-sftp-pin auth-sftp-reset auth-ssh-clear \
+  auth-ssh-undo auth-ssh-reveal auth-ssh-otp auth-rdp-general \
+  auth-rdp-clear auth-rdp-pin auth-rdp-reset auth-rdp-standard \
+  auth-rdp-login auth-rdp-prompt auth-rdp-nla auth-rdp-tls \
+  desktop-rdp-folders-empty desktop-rdp-folders desktop-rdp-folders-busy desktop-rdp-clipboard desktop-rdp-clipboard-files desktop-rdp-clipboard-push desktop-rdp-clipboard-download desktop-rdp-screenshot desktop-rdp-screenshot-busy desktop-vnc-readonly desktop-rdp-reconnecting desktop-rdp-status-connecting desktop-rdp-status-waiting desktop-rdp-status-stats desktop-rdp-stats-standard desktop-rdp-settings desktop-rdp-settings-standard desktop-rdp-settings-readonly desktop-rdp-settings-graphics desktop-vnc-settings desktop-rdp-audio desktop-rdp-audio-muted desktop-rdp-audio-zero desktop-rdp-status-disconnected desktop-rdp-status-display desktop-rdp-status-refused desktop-rdp-status-certificate \
+  security-lock-focused security-lock-invalid \
+  auth-vnc auth-vnc-proxy auth-vnc-forward auth-vnc-clipboard auth-telnet auth-serial \
+  auth-serial-scanning auth-serial-failure auth-serial-identified auth-serial-anonymous \
+  auth-serial-manual auth-serial-software auth-serial-parity auth-serial-half \
+  auth-serial-conflict auth-serial-terminal auth-serial-lines auth-serial-pacing \
+  auth-serial-retry auth-serial-enter auth-serial-auto \
+  session-tunnel-delete-confirm session-tunnel-delete-busy session-tunnel-delete-failure home-proxy-pending home-proxy-rejected home-proxy-stopping home-proxy-failed home-proxy-list home-proxy-menu home-proxy-active home-proxy-assign home-proxy-search home-proxy-empty home-proxy-review home-proxy-custom home-proxy-back home-proxy-delete home-proxy-tunnel home-proxy-failure home-proxy-saved home-proxy-stale \
+  home-keys-list home-keys-menu home-keys-used home-keys-delete home-keys-folder home-keys-rename home-keys-failure home-keys-retained home-keys-note home-keys-import home-keys-duplicate home-keys-text home-keys-expanded home-keys-empty home-keys-create home-keys-collision home-keys-remove home-keys-conflict key-import key-note \
+  ssh-login ssh-login-jump ssh-login-jump-import ssh-login-target ssh-login-only ssh-login-kubernetes ssh-login-masked \
+  ssh-login-reveal ssh-login-busy ssh-login-missing-user ssh-login-missing-password \
+  ssh-login-narrow ssh-login-private ssh-login-selected ssh-login-missing-key \
+  ssh-login-import ssh-login-text ssh-login-file ssh-login-duplicate \
+  ssh-login-import-error ssh-login-import-busy ssh-login-imported ssh-login-existing \
+  auth-ssh-key auth-ssh-legacy auth-ssh-migrate auth-ssh-keynote \
+  profile-ssh profile-tags profile-tagged profile-device \
+  profile-vendor profile-auto profile-low profile-paths \
+  profile-alias profile-alias-manual profile-alias-chosen profile-alias-auth \
+  profile-sftp profile-ftp profile-ftp-auth profile-ftps \
+  connection-svn connection-svn-edit settings-file-icons settings-file-icons-open \
+  settings-file-icons-vcs-open settings-file-icons-swapped workspace-file-archive \
+  file-editor-dirty file-editor-find-partial file-editor-find-zero file-editor-find-class file-editor-find-optional file-editor-find-flags file-editor-find-applied file-editor-find-assertion file-editor-find-scope file-editor-find file-editor-find-missing file-editor-find-invalid file-editor-find-replace file-editor-goto file-editor-goto-line file-editor-goto-offset file-editor-menu-file file-editor-menu-edit file-editor-menu-search file-editor-menu-preferences file-editor-menu-encoding file-editor-menu-ending file-editor-menu-language file-editor-saving file-editor-failure file-editor-discard file-editor-read-error file-editor-read-options file-editor-read-busy \
+  session-command-param-empty session-command-param-focus session-command-param-clear session-command-param-many \
+  dropdown-last-visible workspace-close-connecting workspace-close-active workspace-close-active-en workspace-close-last \
+  workspace-serial-clear workspace-serial-reset workspace-log-saved workspace-log-failed workspace-find-menu workspace-find-empty workspace-find-hit workspace-find-regex workspace-find-miss workspace-pane-divider workspace-pane-hover workspace-pane-menu workspace-pane-search \
+  workspace-paste-prompt workspace-paste-timed workspace-paste-error workspace-paste-write-failed \
   workspace-file-upload workspace-file-menu connection-saved connection-test-error \
-  settings-agent settings-agent-scope settings-agent-mcp settings-agent-config \
-  settings-agent-cli
+  settings-ai settings-ai-auto settings-ai-budget settings-ai-actions settings-ai-clear settings-ai-testing settings-ai-delete settings-ai-deleting \
+  settings-agent settings-agent-full settings-agent-scope settings-agent-profiles \
+  settings-agent-mcp settings-agent-config settings-agent-cli settings-agent-copied
 cargo test --manifest-path apps/gpui/Cargo.toml --locked mac_region_previews -- --ignored --nocapture
 ```
 
@@ -203,3 +278,15 @@ foreach ($variant in 'dark', 'light', 'dark-classic', 'light-classic') {
 ```
 
 运行桌面开发版时遵循[开发版识别与预览说明](../desktop-ui-preview.md)。
+
+截图菜单包含可用与处理中两态。系统保存选择框在应用画面之外，需要单独实机验证。
+
+## 安全和助手删除确认
+
+[移除与重置](index.html?client=compare&q=settings-security-)各含确认、提交中和失败。[助手](index.html?client=compare&q=copilot-delete-)含当前对话行内确认和单条消息删除。使用隔离数据。macOS 下分别运行 `cargo test --manifest-path apps/gpui/Cargo.toml --locked mac_security_reset_previews -- --ignored` 和 `cargo test --manifest-path apps/gpui/Cargo.toml --locked mac_chat_deletion_previews -- --ignored`。Tauri 使用 `node apps/tauri/tests/browser/capture-dialog-previews.mjs --only` 加场景 ID。
+
+## 历史筛选与备份密码跳转
+
+[历史筛选无结果](index.html?client=compare&q=copilot-history-empty)和[备份密码聚焦](index.html?client=compare&q=settings-sync-password)分别由 macOS 的 `mac_chat_deletion_previews`、`mac_backup_required_preview` 录制。Tauri 运行 `node apps/tauri/tests/browser/capture-dialog-previews.mjs --only copilot-history-empty settings-sync-password`。原 `backup-password` 卡片保留为兼容样例，当前 WebDAV 和 S3 缺密码时直接进入会话安全页。
+
+在 apps/gpui 下运行 `cargo test --locked mac_backup_required_preview -- --ignored` 和 `cargo test --locked mac_topology_removal_previews -- --ignored` 可复录 S3 切换与画板错误场景。

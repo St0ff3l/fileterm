@@ -152,10 +152,10 @@ impl Workspace {
                             tr(
                                 zh,
                                 "忘记密码？重置本机备份密码",
-                                "Forgot password? Reset local backup password",
+                                "Forgot the password? Reset local backup password",
                             )
                         } else {
-                            tr(zh, "移除锁屏密码", "Remove master password")
+                            tr(zh, "移除锁屏密码", "Remove lock password")
                         })
                         .on_click(cx.listener(move |ws, _, w, cx| {
                             if ws.settings_current(generation) {
@@ -349,7 +349,7 @@ zh,
         );
         let backup=section(p,title).gap(unit(12.)).child(hint(p,detail).mb(unit(4.)))
             .child(card(title,detail,has_backup)
-                .child(line().px(unit(12.)).py(unit(10.)).rounded(unit(6.)).bg(p.highlight.opacity(0.06)).border_1().border_color(p.border)
+                .child(crate::ui::inline_notice(line()).px(unit(12.)).py(unit(10.)).bg(p.highlight.opacity(0.06)).border_color(p.border)
                     .child(icon("app-shield",14.,p.highlight))
                     .child(hint(p,tr(
 zh,

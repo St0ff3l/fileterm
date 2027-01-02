@@ -46,6 +46,7 @@ pub(super) fn snap_heights(height: f32) -> [f32; 4] {
 #[derive(Default)]
 struct Selection {
     obscured: bool,
+    can_open_details: bool,
     sort: Sort,
     mount: String,
     interface: String,
@@ -571,6 +572,7 @@ impl Workspace {
             .unwrap_or(&Value::Null);
         state.update(cx, |s, _| {
             s.obscured = obscured;
+            s.can_open_details = session["connected"] == true && !obscured;
             s.diagnostics.observe(
                 source_id,
                 source,

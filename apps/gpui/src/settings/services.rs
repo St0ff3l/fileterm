@@ -55,7 +55,7 @@ impl Workspace {
     pub(super) fn confirm_settings(
         &self,
         title: &'static str,
-        description: &'static str,
+        description: impl Into<gpui_kit::SharedString>,
         w: &mut Window,
         cx: &mut Context<Self>,
         action: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
@@ -63,11 +63,12 @@ impl Workspace {
         let generation = self.settings.generation;
         let view = cx.weak_entity();
         let zh = self.zh;
+        let description = description.into();
         let action = std::rc::Rc::new(action);
         w.open_alert_dialog(cx, move |dialog, _, cx| {
             let view = view.clone();
             let action = action.clone();
-            crate::ui::confirm::action(dialog, cx, title, Some(description))
+            crate::ui::confirm::action(dialog, cx, title, Some(description.clone()))
                 .ok_text(title)
                 .cancel_text(tr(zh, "取消", "Cancel"))
                 .ok_variant(ButtonVariant::Danger)

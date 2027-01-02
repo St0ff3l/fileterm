@@ -31,6 +31,8 @@ pub(super) async fn record(
         "server-overview",
         "server-list",
         "server-topology",
+        "server-topology-node-remove",
+        "server-topology-link-remove",
         "server-scrollback",
         "server-shell",
         "server-security",
@@ -40,6 +42,13 @@ pub(super) async fn record(
         window
             .update(cx, |_, w, cx| match name {
                 "server-list" => w.click("dashboard-list", cx),
+                "server-topology-node-remove" => {
+                    view.update(cx, |ws, cx| ws.confirm_topology_removal(false, w, cx))
+                }
+                "server-topology-link-remove" => view.update(cx, |ws, cx| {
+                    ws.topology.select_link(0, w, cx);
+                    ws.confirm_topology_removal(true, w, cx);
+                }),
                 "server-topology" => view.update(cx, |ws, cx| {
                     ws.preview_board(&data["board"], cx);
                     ws.navigate(Page::Topology, cx);
@@ -98,6 +107,13 @@ pub(super) async fn record(
                 .unwrap();
             cx.background_executor().timer(settle).await;
         }
-        window.update(cx, |_, w, cx| shot(name, w, cx)).unwrap();
+        window
+            .update(cx, |_, w, cx| {
+                shot(name, w, cx);
+                if name.ends_with("-remove") {
+                    w.press("escape", cx);
+                }
+            })
+            .unwrap();
     }
 }

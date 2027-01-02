@@ -40,8 +40,9 @@ export function useWorkingCopyAutoRefresh({ enabled, ready, busy, paused, remote
     let cancelled = false
 
     const scheduleNext = () => {
+      if (cancelled) return
       clearTimer()
-      if (cancelled || !canRun()) return
+      if (!canRun()) return
       const delay = nextAutoRefreshDelayMs({
         remote,
         git,
@@ -55,7 +56,11 @@ export function useWorkingCopyAutoRefresh({ enabled, ready, busy, paused, remote
     }
 
     const runSync = async (reason: AutoRefreshReason) => {
-      if (cancelled || !canRun() || inFlightRef.current) return
+      if (cancelled || !canRun()) return
+      if (inFlightRef.current) {
+        scheduleNext()
+        return
+      }
       const now = performance.now()
       if ((reason === 'focus' || reason === 'activate') && lastEndedAtRef.current > 0) {
         if (now - lastEndedAtRef.current < FOCUS_COOLDOWN_MS) {

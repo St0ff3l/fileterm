@@ -34,10 +34,14 @@ impl LocalEdit {
 }
 
 impl Settings {
-    fn refresh_bound_fields(&mut self, old: &Value, next: &Value, local: LocalEdit) {
-        // Recreate just the controls whose persisted value changed. This
-        // invalidates a queued Blur from the old editor without touching an
-        // unrelated shell, sync, password or provider draft.
+    fn refresh_bound_fields(
+        &mut self,
+        old: &Value,
+        next: &Value,
+        local: LocalEdit,
+        w: &Window,
+        cx: &App,
+    ) {
         for (key, path, own_change) in [
             (
                 "agent-socket",
@@ -56,26 +60,103 @@ impl Settings {
             ),
         ] {
             if !own_change && pref(old, path) != pref(next, path) {
-                self.fields.remove(key);
+                let old_value = if key == "history-limit" {
+                    old["terminalInteraction"]["scrollbackLines"].to_string()
+                } else {
+                    pref(old, path).as_str().unwrap_or_default().to_owned()
+                };
+                let next_value = if key == "history-limit" {
+                    next["terminalInteraction"]["scrollbackLines"].to_string()
+                } else {
+                    pref(next, path).as_str().unwrap_or_default().to_owned()
+                };
+                self.reconcile_field(key, &old_value, &next_value, w, cx);
+                if path == "terminalInteraction.unlimitedScrollback" {
+                    self.fields.remove(key);
+                }
             }
         }
         if !local.shell
             && old["localTerminalShells"][terminal::PLATFORM]
                 != next["localTerminalShells"][terminal::PLATFORM]
         {
-            self.fields.remove("local-shell");
+            let previous = old["localTerminalShells"][terminal::PLATFORM]
+                .as_str()
+                .unwrap_or_default();
+            let current = next["localTerminalShells"][terminal::PLATFORM]
+                .as_str()
+                .unwrap_or_default();
+            self.reconcile_field("local-shell", previous, current, w, cx);
         }
         if !local.theme && THEME.iter().any(|&k| old[k] != next[k]) {
             self.theme_epoch += 1;
-            self.editing_theme = None;
-            self.fields.remove("theme-name");
+            let saved_name = |prefs: &Value| {
+                prefs["customThemes"]
+                    .as_array()
+                    .and_then(|themes| {
+                        themes
+                            .iter()
+                            .find(|theme| theme["id"].as_str() == self.editing_theme.as_deref())
+                    })
+                    .and_then(|theme| theme["name"].as_str())
+                    .unwrap_or_default()
+                    .to_owned()
+            };
+            let previous = saved_name(old);
+            let current = saved_name(next);
+            if self.field_conflicts.contains_key("theme-name")
+                || self
+                    .fields
+                    .get("theme-name")
+                    .is_some_and(|field| field.read(cx).value().as_ref() != previous)
+            {
+                self.reconcile_field("theme-name", &previous, &current, w, cx);
+                self.feedback = Some(tr(next["locale"] != "enUS", "主题已在其他窗口更改，名称草稿已保留，请检查后再保存。", "The theme changed in another window. Your name draft is preserved; review before saving.").into());
+            } else {
+                self.editing_theme = None;
+                self.fields.remove("theme-name");
+                self.field_conflicts.remove("theme-name");
+            }
         }
         if !local.update
             && self.tab == "updates"
             && (old["updateChannel"] != next["updateChannel"]
                 || old["updateRoutes"] != next["updateRoutes"])
         {
+            let route = (self.draft["adding"] == true).then(|| {
+                let focused = self
+                    .fields
+                    .get("route-prefix")
+                    .is_some_and(|field| field.read(cx).focus_handle(cx).is_focused(w));
+                (self.text("route-prefix", cx), focused)
+            });
             self.clear_secrets();
+            if let Some((draft, focused)) = route {
+                self.draft = json!({"adding": true});
+                self.field_conflicts.insert("route-prefix", draft);
+                if focused {
+                    self.field_focus = Some("route-prefix");
+                }
+            }
+        }
+    }
+
+    fn reconcile_field(&mut self, key: &'static str, old: &str, next: &str, w: &Window, cx: &App) {
+        let Some(field) = self.fields.get(key) else {
+            return;
+        };
+        let draft = field.read(cx).value().to_string();
+        if draft != old && draft != next {
+            if field.read(cx).focus_handle(cx).is_focused(w) {
+                self.field_focus = Some(key);
+            }
+            self.field_conflicts.insert(key, draft);
+            self.fields.remove(key);
+        } else if draft == next {
+            self.field_conflicts.remove(key);
+        } else {
+            self.field_conflicts.remove(key);
+            self.fields.remove(key);
         }
     }
 }
@@ -124,7 +205,7 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         self.settings
-            .refresh_bound_fields(&self.store.preferences, &value, local);
+            .refresh_bound_fields(&self.store.preferences, &value, local, w, cx);
         self.replace_preferences(value, cx);
         let zh = self.store.preferences["locale"] != "enUS";
         if self.zh != zh {
@@ -138,7 +219,9 @@ impl Workspace {
                 input.set_placeholder(tr(zh, "筛选设置...", "Filter settings..."), w, cx)
             });
             for (&key, field) in &self.settings.fields {
-                if let Some(text) = controls::field_placeholder(key, zh) {
+                if let Some(text) =
+                    controls::field_placeholder(key, zh, &self.settings.ai, &self.settings.sync)
+                {
                     field.update(cx, |input, cx| input.set_placeholder(text, w, cx));
                 }
             }
@@ -207,8 +290,14 @@ mod tests {
             owner.update(cx, |ws, cx| {
                 assert_eq!(ws.settings.text("local-shell", cx), "draft-shell");
                 assert_ne!(ws.settings.fields["history-limit"], old);
-                assert_eq!(ws.settings.text("history-limit", cx), "2222");
-                old.update(cx, |f, cx| f.set_value("1", w, cx));
+                assert_eq!(ws.settings.text("history-limit", cx), "111");
+                old.update(cx, |field, cx| field.set_value("1", w, cx));
+                ws.commit_history_limit(w, cx);
+                assert_eq!(
+                    ws.store.preferences["terminalInteraction"]["scrollbackLines"],
+                    2222
+                );
+                assert!(ws.settings.field_conflicts.contains_key("history-limit"));
                 let shell = change(
                     ws,
                     json!({"localTerminalShells":{(terminal::PLATFORM):"selected-shell"}}),
@@ -220,7 +309,8 @@ mod tests {
             });
             w.render_frame(cx);
             owner.update(cx, |ws, cx| {
-                assert_eq!(ws.settings.text("local-shell", cx), "selected-shell");
+                assert_eq!(ws.settings.text("local-shell", cx), "draft-shell");
+                assert!(ws.settings.field_conflicts.contains_key("local-shell"));
                 assert_eq!(
                     ws.store.preferences["terminalInteraction"]["scrollbackLines"],
                     2222
@@ -275,6 +365,115 @@ mod tests {
     }
 
     #[gpui_kit::test]
+    fn same_field_external_change_preserves_draft_and_rejects_stale_blur(
+        cx: &mut gpui_kit::TestAppContext,
+    ) {
+        let (view, cx, root) = open_workspace(cx);
+        cx.update(|w, _| w.activate_window());
+        cx.update(|w, cx| {
+            view.update(cx, |ws, cx| {
+                ws.navigate(Page::Settings, cx);
+                ws.settings.select("connections");
+            });
+            w.render_frame(cx);
+            view.update(cx, |ws, cx| {
+                ws.settings.fields["agent-socket"].update(cx, |input, cx| {
+                    input.set_value("/draft.sock", w, cx);
+                    input.focus(w, cx);
+                });
+                let external = change(
+                    ws,
+                    json!({"connectionDefaults":{"sshAgentSocketPath":"/external.sock"}}),
+                );
+                assert!(ws.ui_preferences_changed(Some(&external), w, cx));
+                assert_eq!(ws.settings.text("agent-socket", cx), "/draft.sock");
+                assert!(!ws.settings.fields.contains_key("agent-socket"));
+            });
+            w.render_frame(cx);
+            view.update(cx, |ws, cx| {
+                ws.commit_agent_socket(w, cx);
+                assert_eq!(
+                    ws.store.preferences["connectionDefaults"]["sshAgentSocketPath"],
+                    "/external.sock"
+                );
+                assert!(ws.settings.feedback.is_some());
+            });
+        });
+        cx.run_until_parked();
+        cx.update(|w, cx| {
+            assert_eq!(
+                view.read(cx).settings.text("agent-socket", cx),
+                "/draft.sock"
+            );
+            w.press("enter", cx);
+        });
+        cx.run_until_parked();
+        cx.update(|w, cx| {
+            view.update(cx, |ws, _cx| {
+                assert_eq!(
+                    ws.store.preferences["connectionDefaults"]["sshAgentSocketPath"],
+                    "/draft.sock"
+                );
+                ws.settings.select("terminal");
+            });
+            w.render_frame(cx);
+            view.update(cx, |ws, cx| {
+                ws.settings.fields["local-shell"]
+                    .update(cx, |input, cx| input.set_value("draft-shell", w, cx));
+                let external = change(
+                    ws,
+                    json!({"localTerminalShells":{(terminal::PLATFORM):"external-shell"}}),
+                );
+                assert!(ws.ui_preferences_changed(Some(&external), w, cx));
+                assert_eq!(ws.settings.text("local-shell", cx), "draft-shell");
+            });
+            w.render_frame(cx);
+            view.update(cx, |ws, cx| {
+                ws.save_shell(w, cx);
+                assert_eq!(
+                    ws.store.preferences["localTerminalShells"][terminal::PLATFORM],
+                    "draft-shell"
+                );
+            });
+        });
+        crate::settings::tests::cleanup(root);
+    }
+
+    #[gpui_kit::test]
+    fn external_theme_change_keeps_unsaved_name(cx: &mut gpui_kit::TestAppContext) {
+        let (view, cx, root) = open_workspace(cx);
+        cx.update(|w, cx| {
+            view.update(cx, |ws, cx| ws.navigate(Page::Settings, cx));
+            w.render_frame(cx);
+            view.update(cx, |ws, cx| {
+                ws.settings.fields["theme-name"]
+                    .update(cx, |field, cx| field.set_value("draft-theme", w, cx));
+                let follow = ws.store.preferences["followSystemTheme"] != true;
+                let external = change(ws, json!({"followSystemTheme":follow}));
+                assert!(ws.ui_preferences_changed(Some(&external), w, cx));
+                assert_eq!(ws.settings.text("theme-name", cx), "draft-theme");
+                let external = change(ws, json!({"followSystemTheme":!follow}));
+                assert!(ws.ui_preferences_changed(Some(&external), w, cx));
+                assert_eq!(ws.settings.text("theme-name", cx), "draft-theme");
+                assert!(ws.settings.feedback.is_some());
+            });
+            w.render_frame(cx);
+            view.update(cx, |ws, cx| {
+                assert_eq!(ws.settings.text("theme-name", cx), "draft-theme");
+                ws.save_theme(w, cx);
+                assert!(
+                    ws.store.preferences["customThemes"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .any(|theme| theme["name"] == "draft-theme")
+                );
+            });
+        });
+        crate::settings::tests::cleanup(root);
+    }
+
+    #[gpui_kit::test]
     fn preference_read_failure_keeps_last_snapshot_and_channel_switch_invalidates_pending_status(
         cx: &mut gpui_kit::TestAppContext,
     ) {
@@ -296,6 +495,38 @@ mod tests {
                 assert_eq!(ws.store.preferences, next);
                 assert_eq!(std::fs::read(&path).unwrap(), b"{broken");
                 assert!(ws.error.is_some());
+            });
+        });
+        crate::settings::tests::cleanup(root);
+    }
+
+    #[gpui_kit::test]
+    fn external_update_channel_change_preserves_route_draft(cx: &mut gpui_kit::TestAppContext) {
+        let (view, cx, root) = open_workspace(cx);
+        cx.update(|w, cx| {
+            view.update(cx, |ws, cx| {
+                ws.navigate(Page::Settings, cx);
+                ws.settings.select("updates");
+                ws.settings.draft = json!({"adding": true, "status": {"updateMode": "in-app"}});
+            });
+            w.render_frame(cx);
+            view.update(cx, |ws, cx| {
+                ws.settings.fields["route-prefix"].update(cx, |field, cx| {
+                    field.set_value("https://example.org", w, cx)
+                });
+                let channel = if ws.store.preferences["updateChannel"] == "beta" {
+                    "stable"
+                } else {
+                    "beta"
+                };
+                let next = change(ws, json!({"updateChannel":channel}));
+                assert!(ws.ui_preferences_changed(Some(&next), w, cx));
+                assert_eq!(ws.settings.draft["adding"], true);
+                assert_eq!(ws.settings.text("route-prefix", cx), "https://example.org");
+            });
+            w.render_frame(cx);
+            view.update(cx, |ws, cx| {
+                assert_eq!(ws.settings.text("route-prefix", cx), "https://example.org");
             });
         });
         crate::settings::tests::cleanup(root);

@@ -1,3 +1,4 @@
+import { InlineNotice } from '../inline-notice/inline-notice'
 import { createPortal } from 'react-dom'
 import { Children, cloneElement, isValidElement, useEffect, useId, useRef, type ReactNode } from 'react'
 import { Button } from '../button/button'
@@ -88,9 +89,9 @@ export function ConfirmActionDialog({
             {description}
           </div>
           {errorMessage ? (
-            <div className="modal-error" role="alert">
+            <InlineNotice tone="error" className="modal-error" role="alert">
               {errorMessage}
-            </div>
+            </InlineNotice>
           ) : null}
         </div>
         <div className="form-actions confirm-action-dialog__footer">

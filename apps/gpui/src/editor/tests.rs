@@ -416,11 +416,13 @@ fn edit_and_save_a_profile(cx: &mut gpui_kit::TestAppContext) {
                 "port":22, "fingerprint":"accepted-fixture-key"
             });
             editor.testing = true;
+            editor.test_id = Some("connection-test-1".into());
             editor.accept_test_fingerprint(&request);
             assert!(editor.form["trustedHostFingerprint"].is_null());
             request["authenticationTarget"] = "target".into();
             editor.accept_test_fingerprint(&request);
             editor.testing = false;
+            editor.test_id = None;
             assert_eq!(
                 editor.form["trustedHostFingerprint"],
                 "accepted-fixture-key"
@@ -626,10 +628,20 @@ fn serial_refresh_reentry_selection_limits_and_rts(cx: &mut gpui_kit::TestAppCon
             assert_eq!(e.payload(false).unwrap()["rs485DelayRtsAfterSendMs"], 60000);
             e.change("rs485Mode", "half-duplex".into());
             e.change("flowControl", "hardware".into());
-            assert!(e.payload(false).is_err());
+            e.change("name", "Serial".into());
+            e.change("group", "Test".into());
+            assert_eq!(
+                e.submission(&[], false, false).unwrap_err(),
+                "RS-485 half duplex cannot be combined with hardware flow control."
+            );
+            // A test must reach device resolution without silently changing the settings.
+            let test = e.submission(&[], true, false).unwrap();
+            assert_eq!(test["rs485Mode"], "half-duplex");
+            assert_eq!(test["flowControl"], "hardware");
+            assert_eq!(test["devicePath"], "fixture-serial");
             e.change("flowControl", "none".into());
             assert_eq!(
-                e.payload(false).is_ok(),
+                e.submission(&[], false, false).is_ok(),
                 cfg!(any(target_os = "macos", target_os = "linux"))
             );
         });
@@ -691,6 +703,26 @@ fn connection_error_floats_above_actions_and_can_be_dismissed(cx: &mut gpui_kit:
     cx.run_until_parked();
     cx.update(|_, cx| assert!(view.read(cx).editor.as_ref().unwrap().feedback.is_none()));
     std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn svn_cli_hint_accepts_only_missing_executable_errors() {
+    for message in [
+        "svn not found.",
+        "svn.exe not found. Check PATH.",
+        "Command Error:SVN.EXE not found.",
+        "command error:  \tsvn not found.",
+    ] {
+        assert!(svn_cli::is_missing(message), "{message}");
+    }
+    for message in [
+        "svn not found",
+        "repository svn not found.",
+        "svn.exe: authentication failed",
+        "svn not foundX",
+    ] {
+        assert!(!svn_cli::is_missing(message), "{message}");
+    }
 }
 
 #[gpui_kit::test]
@@ -768,6 +800,81 @@ fn svn_form_follows_protocol_and_binds_password_to_url_and_user(cx: &mut gpui_ki
         assert_eq!(editor.form["password"], "");
         assert_eq!(editor.payload(false).unwrap()["password"], "");
         w.click("editor-cancel", cx);
+    });
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[gpui_kit::test]
+fn completed_connection_test_waits_for_its_host_decision_and_clears_stale_prompts(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    let (view, cx, dir) = crate::visual::open_workspace(cx);
+    cx.update(|w, cx| {
+        view.update(cx, |ws, cx| {
+            ws.edit_profile(None, false, w, cx);
+            let editor = ws.editor.as_mut().unwrap();
+            editor.form["host"] = "example.test".into();
+            editor.form["port"] = 22.into();
+            editor.testing = true;
+            editor.test_id = Some("connection-test-current".into());
+            let revision = editor.revision.clone();
+            let request = json!({"requestId":"prompt", "tabId":"connection-test-current", "kind":"host-verification", "host":"example.test", "port":22, "profileId":"", "fingerprint":"synthetic"});
+            ws.request_interaction(request.clone(), w, cx);
+            ws.interactions.front_mut().unwrap().hold_response_for_test();
+            ws.finish_editor_test(revision, Ok("completed".into()), cx);
+            assert!(ws.editor.as_ref().unwrap().testing);
+            let mut stale = request.clone();
+            stale["tabId"] = "connection-test-old".into();
+            ws.editor.as_mut().unwrap().accept_test_fingerprint(&stale);
+            assert!(ws.editor.as_ref().unwrap().form["trustedHostFingerprint"].is_null());
+            ws.editor.as_mut().unwrap().accept_test_fingerprint(&request);
+            ws.end_test_interactions("connection-test-current", w, cx);
+            ws.finish_pending_editor_test(cx);
+            let editor = ws.editor.as_ref().unwrap();
+            assert!(!editor.testing);
+            assert_eq!(editor.form["trustedHostFingerprint"], "synthetic");
+            assert!(editor.test_id.is_none());
+        });
+    });
+    cx.run_until_parked();
+    cx.update(|w, cx| {
+        view.update(cx, |ws, cx| {
+            let editor = ws.editor.as_mut().unwrap();
+            editor.testing = true;
+            editor.test_id = Some("connection-test-late".into());
+            let revision = editor.revision.clone();
+            ws.request_interaction(json!({"requestId":"late", "tabId":"connection-test-late", "kind":"host-verification"}), w, cx);
+            ws.finish_editor_test(revision, Err("failed".into()), cx);
+        });
+    });
+    cx.run_until_parked();
+    cx.update(|w, cx| assert!(view.read(cx).active_prompt(w.window_handle()).is_none()));
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[gpui_kit::test]
+fn completed_connection_test_releases_a_stuck_host_response(cx: &mut gpui_kit::TestAppContext) {
+    let (view, cx, dir) = crate::visual::open_workspace(cx);
+    cx.update(|w, cx| {
+        view.update(cx, |ws, cx| {
+            ws.edit_profile(None, false, w, cx);
+            let editor = ws.editor.as_mut().unwrap();
+            editor.testing = true;
+            editor.test_id = Some("connection-test-stuck".into());
+            let revision = editor.revision.clone();
+            ws.request_interaction(json!({"requestId":"stuck", "tabId":"connection-test-stuck", "kind":"host-verification"}), w, cx);
+            ws.interactions.front_mut().unwrap().hold_response_for_test();
+            ws.finish_editor_test(revision, Err("test ended".into()), cx);
+        });
+    });
+    cx.run_until_parked();
+    cx.executor().advance_clock(Duration::from_secs(30));
+    cx.run_until_parked();
+    cx.update(|w, cx| {
+        let ws = view.read(cx);
+        assert!(ws.active_prompt(w.window_handle()).is_none());
+        assert!(!ws.editor.as_ref().unwrap().testing);
+        assert!(matches!(&ws.editor.as_ref().unwrap().feedback, Some(Err(message)) if message.contains("确认") || message.contains("confirmation")));
     });
     std::fs::remove_dir_all(dir).unwrap();
 }

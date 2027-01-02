@@ -69,7 +69,10 @@ pub fn app_set_ui_preferences(
     app: AppHandle,
     input: UiPreferencesInput,
 ) -> Result<UiPreferences, AppError> {
-    let path = crate::storage::state_path(&app)?;
+    let _preferences_lock = crate::storage::lock_store(&crate::storage::workspace_file(
+        &app,
+        ".ui-preferences.lock",
+    )?)?;
     let mut preferences = app_get_ui_preferences(app.clone())?;
     let previous_locale = preferences.locale.clone();
     let previous_terminal_zoom_locked = preferences.terminal_zoom_locked;
@@ -110,7 +113,18 @@ pub fn app_set_ui_preferences(
         preferences.terminal_line_height = line_height;
     }
     if let Some(interaction) = input.terminal_interaction {
-        preferences.terminal_interaction = interaction;
+        if let Some(value) = interaction.scrollback_lines {
+            preferences.terminal_interaction.scrollback_lines = value;
+        }
+        if let Some(value) = interaction.unlimited_scrollback {
+            preferences.terminal_interaction.unlimited_scrollback = value;
+        }
+        if let Some(value) = interaction.copy_on_select {
+            preferences.terminal_interaction.copy_on_select = value;
+        }
+        if let Some(value) = interaction.right_click_paste {
+            preferences.terminal_interaction.right_click_paste = value;
+        }
     }
     if let Some(terminal_renderer) = input.terminal_renderer {
         preferences.terminal_renderer = terminal_renderer;
@@ -264,8 +278,46 @@ pub fn app_set_ui_preferences(
         if let Some(operation_policy) = mcp_agent.operation_policy {
             preferences.mcp_agent.operation_policy = operation_policy;
         }
+        if mcp_agent.allowed_profile_ids.is_some() && mcp_agent.allowed_profile_change.is_some() {
+            return Err(AppError::Command(
+                "Conflicting agent profile updates".into(),
+            ));
+        }
         if let Some(allowed_profile_ids) = mcp_agent.allowed_profile_ids {
             preferences.mcp_agent.allowed_profile_ids = allowed_profile_ids;
+        }
+        if let Some(change) = mcp_agent.allowed_profile_change {
+            let id = change.profile_id.as_str();
+            if id.is_empty()
+                || id.trim() != id
+                || id.len() > 256
+                || id.chars().any(char::is_control)
+            {
+                return Err(AppError::Command("Invalid agent profile ID".into()));
+            }
+            if preferences.mcp_agent.connection_scope != "selected-connections" {
+                return Err(AppError::Command(
+                    "Selected connection scope is no longer active".into(),
+                ));
+            }
+            let ids = &mut preferences.mcp_agent.allowed_profile_ids;
+            if change.allowed {
+                let profiles = read_json_array(&app, "profiles.json")?;
+                if !profiles
+                    .iter()
+                    .any(|profile| profile["id"].as_str() == Some(id))
+                {
+                    return Err(AppError::Command("Connection no longer exists".into()));
+                }
+                if !ids.iter().any(|existing| existing == id) {
+                    if ids.len() >= 256 {
+                        return Err(AppError::Command("Too many authorized connections".into()));
+                    }
+                    ids.push(id.to_string());
+                }
+            } else {
+                ids.retain(|existing| existing != id);
+            }
         }
     }
     if let Some(overview_show_stats) = input.overview_show_stats {
@@ -284,9 +336,11 @@ pub fn app_set_ui_preferences(
         preferences.overview_section_order = overview_section_order;
     }
     let preferences = normalize_ui_preferences(preferences);
-    let content = serde_json::to_string_pretty(&preferences)
+    let value = serde_json::to_value(&preferences)
         .map_err(|error| AppError::Serialization(error.to_string()))?;
-    std::fs::write(path, content).map_err(|error| AppError::Storage(error.to_string()))?;
+    write_json_object(&app, "ui-preferences.json", &value)?;
+    let _ = app.emit("app:ui-preferences-changed", &preferences);
+    drop(_preferences_lock);
     crate::services::logging::set_preferences(
         preferences.basic_logging_enabled,
         preferences.diagnostic_log_categories.clone(),
@@ -339,7 +393,6 @@ pub fn app_set_ui_preferences(
         if monitoring_defaults_changed {
             schedule_disabled_monitoring_cleanup(&app, &preferences.connection_defaults);
         }
-        let _ = app.emit("app:ui-preferences-changed", &preferences);
         // Page zoom, font size and the tab bar height change renderer layout without a native
         // window resize. Sync AppKit appearance and control geometry after theme or
         // layout preference changes.
@@ -363,14 +416,10 @@ pub fn app_set_ui_preferences(
         if monitoring_defaults_changed {
             schedule_disabled_monitoring_cleanup(&app, &preferences.connection_defaults);
         }
-        let _ = app.emit("app:ui-preferences-changed", &preferences);
     }
     #[cfg(feature = "desktop")]
-    if app.is_standalone() {
-        if monitoring_defaults_changed {
-            schedule_disabled_monitoring_cleanup(&app, &preferences.connection_defaults);
-        }
-        let _ = app.emit("app:ui-preferences-changed", &preferences);
+    if app.is_standalone() && monitoring_defaults_changed {
+        schedule_disabled_monitoring_cleanup(&app, &preferences.connection_defaults);
     }
     Ok(preferences)
 }

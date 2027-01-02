@@ -45,7 +45,7 @@ impl VolumeControl {
         }
     }
 
-    pub(super) fn sync(&self, o: &Options, w: &mut Window, cx: &mut App) {
+    pub(in crate::session::desktop) fn sync(&self, o: &Options, w: &mut Window, cx: &mut App) {
         let value = f32::from(level(o));
         if self.slider.read(cx).value().end() != value {
             self.slider
@@ -66,15 +66,16 @@ impl VolumeControl {
         } else {
             "app-volume-up"
         };
-        let label = tr(zh, "RDP 音频", "RDP audio");
+        let label = tr(zh, "RDP 音频", "RDP Audio");
         let muted = o.muted;
         let slider = self.slider.clone();
         let focus = self.focus.clone();
         let id = self.id.clone();
         let mute = p
             .action_button("desktop-mute")
-            .when(muted, |b| b.primary())
-            .h(unit(26.))
+            .map(|b| if muted { b.primary() } else { b.secondary() })
+            .rounded(unit(6.))
+            .h(unit(24.))
             .px(unit(8.))
             .child(icon(
                 if muted {
@@ -93,38 +94,57 @@ impl VolumeControl {
             .on_click(cx.listener(move |ws, _, w, cx| ws.desktop_action(&id, Action::Mute, w, cx)));
         Popover::new("desktop-audio-menu")
             .anchor(Anchor::TopRight)
-            .offset(unit(4.))
-            .trigger_with(move |_, _, _| {
-                p.icon_button("desktop-audio")
+            .offset(unit(6.))
+            .trigger_with(move |open, _, _| {
+                let button = p
+                    .icon_button("desktop-audio")
                     .ghost()
+                    .rounded(unit(6.))
+                    .when(open, |b| b.bg(p.accent_muted))
                     .size(unit(24.))
                     .p_0()
                     .map(crate::ui::button_tip(label))
-                    .child(icon(glyph, 14., p.muted))
-                    .into_any_element()
+                    .child(icon(glyph, 14., if open { p.highlight } else { p.muted }));
+                PopoverTrigger {
+                    key: "desktop-volume-focus",
+                    button,
+                    open,
+                    disabled: false,
+                }
+                .into_any_element()
             })
-            .content(move |_, _, _| {
+            .content(move |_, _, cx| {
                 div()
                     .flex()
                     .flex_col()
                     .gap(unit(6.))
-                    .w(unit(216.))
-                    .p(unit(10.))
+                    .w(unit(214.))
+                    .p(unit(8.))
                     .rounded(unit(8.))
                     .bg(p.context_menu)
                     .border_1()
                     .border_color(p.menu_border)
-                    .text_size(crate::ui::text(12.))
+                    .text_size(crate::ui::text(11.))
+                    .line_height(unit(16.5))
                     .text_color(p.text)
                     .child(
                         div()
                             .flex()
                             .items_center()
-                            .gap(unit(8.))
-                            .child(icon(glyph, 15., p.muted))
-                            .child(label)
-                            .child(div().flex_1())
-                            .child(format!("{volume}%")),
+                            .gap(unit(6.))
+                            .child(icon(glyph, 15., p.text))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .child(label),
+                            )
+                            .child(
+                                div()
+                                    .font(crate::ui::mono(cx))
+                                    .text_color(p.muted)
+                                    .child(format!("{volume}%")),
+                            ),
                     )
                     .child(volume_slider(&slider, &focus, label, p))
                     .child(div().flex().justify_end().child(mute))
@@ -191,6 +211,60 @@ mod tests {
         fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
             volume_slider(&self.0, &self.1, "Volume", Palette::new("fileterm-dark"))
         }
+    }
+
+    #[gpui_kit::test]
+    fn muted_slider_restores_level_and_escape_returns_to_audio(cx: &mut gpui_kit::TestAppContext) {
+        let (view, cx, root) = crate::visual::open_workspace(cx);
+        cx.update(|w, cx| {
+            view.update(cx, |ws, cx| ws.desktop_fixture("rdp", w, cx));
+            w.render_frame(cx);
+            w.click("desktop-audio", cx);
+            w.render_frame(cx);
+            for expected in [0, 100, 0] {
+                w.click("desktop-mute", cx);
+                w.render_frame(cx);
+                let ws = view.read(cx);
+                assert_eq!(
+                    level(&ws.sessions.desktop_settings["terminal-demo"]),
+                    expected
+                );
+                let control = ws
+                    .sessions
+                    .desktop
+                    .as_ref()
+                    .unwrap()
+                    .volume_control
+                    .as_ref()
+                    .unwrap();
+                assert_eq!(control.slider.read(cx).value().end(), f32::from(expected));
+            }
+            let focus = view
+                .read(cx)
+                .sessions
+                .desktop
+                .as_ref()
+                .unwrap()
+                .volume_control
+                .as_ref()
+                .unwrap()
+                .focus
+                .clone();
+            focus.focus(w, cx);
+            w.press("right", cx);
+        });
+        // SliderEvent::Change reaches the workspace after the current app update.
+        cx.run_until_parked();
+        cx.update(|w, cx| {
+            w.render_frame(cx);
+            let o = &view.read(cx).sessions.desktop_settings["terminal-demo"];
+            assert!(!o.muted);
+            assert_eq!(level(o), 1);
+            w.press("escape", cx);
+            w.render_frame(cx);
+            assert_eq!(w.find("desktop-audio").focused(), Some(true));
+        });
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[gpui_kit::test]

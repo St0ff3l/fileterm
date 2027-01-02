@@ -93,10 +93,13 @@ pub(super) fn read_connection(app: &AppHandle, id: &str) -> Result<Value, AppErr
 pub(crate) fn set_running(app: &AppHandle, id: &str, running: bool) -> Result<Value, AppError> {
     if running {
         let paths = TunnelPaths::for_app(app)?;
-        let tunnel = read_tunnels(&paths)?
-            .into_iter()
-            .find(|tunnel| tunnel.id == id)
-            .ok_or_else(|| AppError::Command("Tunnel profile not found".into()))?;
+        let tunnel = {
+            let _guard = paths.lock()?;
+            read_tunnels(&paths)?
+                .into_iter()
+                .find(|tunnel| tunnel.id == id)
+                .ok_or_else(|| AppError::Command("Tunnel profile not found".into()))?
+        };
         start(app, tunnel, false)?;
     } else {
         let workspace = app.state::<WorkspaceState>();
@@ -185,7 +188,10 @@ pub fn start_configured(app: &AppHandle) {
     crate::runtime::spawn(async move {
         let workspace = app.state::<WorkspaceState>();
         let _lock = workspace.library_mutation.lock().await;
-        let tunnels = match TunnelPaths::for_app(&app).and_then(|paths| read_tunnels(&paths)) {
+        let tunnels = match TunnelPaths::for_app(&app).and_then(|paths| {
+            let _guard = paths.lock()?;
+            read_tunnels(&paths)
+        }) {
             Ok(tunnels) => tunnels,
             Err(error) => {
                 crate::services::logging::warn(

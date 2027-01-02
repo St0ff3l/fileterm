@@ -1,3 +1,4 @@
+import { Input } from '../../../components/common/input/input'
 import { isDesktopRuntime } from '../../../../bridge/runtime-api'
 import { getWebLoginStatus } from '../../../../bridge/web-login'
 import { WebLoginSettingsPanel } from './panels/web-login-settings-panel'
@@ -105,7 +106,8 @@ export function SettingsModal({
           </span>
           <label className="connection-manager-search settings-search">
             <AppIcon name="search" size={14} />
-            <input
+            <Input
+              sizeVariant="embedded"
               aria-label={t.filterSettings}
               placeholder={t.filterSettings}
               type="search"

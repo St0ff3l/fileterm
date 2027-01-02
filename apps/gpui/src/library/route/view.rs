@@ -2,7 +2,7 @@ use super::*;
 use crate::editor::fields::{field as labeled, group, row};
 use crate::ui::PanelButton as _;
 use crate::ui::{confirm::dialog_button, text as font};
-use gpui_kit::{FontWeight, WeakEntity, component::button::ButtonVariant};
+use gpui_kit::{FontWeight, TestSupportExt, WeakEntity, component::button::ButtonVariant};
 
 pub(super) fn test_button(
     form: Entity<Route>,
@@ -30,20 +30,13 @@ pub(super) fn test_button(
                 route.probe = None;
                 route.error = None;
                 cx.notify();
-                let port = match port(&value(&route.port, cx), route.zh) {
-                    Ok(n) => n,
-                    Err(e) => {
-                        route.error = Some(e.into());
+                let input = match route.probe_input(cx) {
+                    Ok(input) => input,
+                    Err(error) => {
+                        route.section = 0;
+                        route.error = Some(error.into());
                         return;
                     }
-                };
-                let input = fileterm_lib::services::proxies::TestProxyInput {
-                    id: None,
-                    proxy_type: Some(selected(&route.kind, cx).into()),
-                    host: Some(value(&route.host, cx)),
-                    port: Some(port),
-                    username: None,
-                    password: None,
                 };
                 let store = &ws.read(cx).store;
                 let job = store
@@ -87,6 +80,15 @@ impl Render for Route {
         let zh = self.zh;
         let p = *cx.global::<crate::Palette>();
         let busy = self.saving;
+        let feedback = |color: gpui_kit::Hsla| {
+            crate::ui::inline_notice(div())
+                .px(unit(12.))
+                .py(unit(10.))
+                .border_color(p.border.blend(color.opacity(0.28)))
+                .bg(color.opacity(0.08))
+                .text_color(color)
+                .whitespace_normal()
+        };
         let ssh = self.tunnel && selected(&self.kind, cx) == "ssh";
         let input = |label: &'static str, state: &Text| {
             crate::ui::form_input(state, p, w, cx)
@@ -171,8 +173,14 @@ impl Render for Route {
                         value(&self.host, cx),
                         value(&self.port, cx)
                     ))
-                    .when(busy, |d| d.child(tr(zh, "测试中…", "Testing…")))
-                    .children(self.probe.clone()),
+                    .child(labeled(tr(zh, "测试目标", "Test target")).child(div().id("proxy-test-target").test_support().flex_1().min_w_0().child(input(tr(zh, "测试目标", "Test target"), &self.probe_target))))
+                    .child(div().text_size(font(12.)).text_color(p.muted).child(tr(zh, "留空测试代理服务器连通性；输入目标时经代理连接指定地址。", "Leave empty to test proxy reachability; enter a target to connect through the proxy.")))
+                    .when(busy, |d| {
+                        d.child(feedback(p.info).child(tr(zh, "测试中…", "Testing…")))
+                    })
+                    .when_some(self.probe.clone(), |d, message| {
+                        d.child(feedback(p.success).child(message))
+                    }),
             );
         } else {
             let name = if self.tunnel {
@@ -192,24 +200,25 @@ impl Render for Route {
                     &self.kind,
                     self.tunnel && self.id.is_some(),
                 )));
+            let note = |message: &'static str| {
+                crate::ui::inline_notice(row())
+                    .items_start()
+                    .gap(unit(9.))
+                    .px(unit(12.))
+                    .py(unit(10.))
+                    .bg(p.panel.blend(p.cyan.opacity(0.07)))
+                    .border_color(p.border.blend(p.cyan.opacity(0.22)))
+                    .text_size(font(12.))
+                    .line_height(font(18.6))
+                    .text_color(p.muted)
+                    .child(icon("app-info", 15., p.cyan))
+                    .child(div().flex_1().min_w_0().whitespace_normal().child(message))
+            };
             if ssh {
-                base = base.child(
-                    row()
-                        .gap(unit(8.))
-                        .p(unit(11.))
-                        .rounded(unit(6.))
-                        .bg(p.cyan.opacity(0.06))
-                        .border_1()
-                        .border_color(p.cyan.opacity(0.22))
-                        .text_size(font(12.))
-                        .text_color(p.muted)
-                        .child(icon("app-info", 14., p.cyan))
-                        .child(tr(
-                            zh,
-                            "保存当前连接可复用的 SSH 端口转发规则，连接成功后会按规则自动启动。",
-                            "Reuse SSH forwarding rules and start them on connection.",
-                        )),
-                );
+                base = base.child(note(tr(zh,
+                    "保存可复用的 SSH 端口转发规则。勾选随连接启动的规则会在终端连接成功后启动。",
+                    "Save reusable SSH forwarding rules. Rules set to start on connect run when the terminal connects.",
+                )));
                 let label = tr(zh, "SSH 连接", "SSH Connection");
                 let standalone = group(p, tr(zh, "独立运行", "Standalone"))
                     .child(labeled(label).child(select(label, &self.connection, false)))
@@ -221,8 +230,8 @@ impl Render for Route {
                             form.auto = *v;
                             cx.notify();
                         })))
-                    .child(div().text_size(font(12.)).text_color(p.muted).child(tr(zh,
-                        "选择 SSH 连接后，可直接在隧道列表手动启停转发，无需打开终端标签页。勾选“应用启动时自动启动”会在打开 FileTerm 时自动连接。",
+                    .child(note(tr(zh,
+                        "选择 SSH 连接后，可直接在隧道列表手动启停转发，无需打开终端标签页；勾选“应用启动时自动启动”会在打开 FileTerm 时自动连接。",
                         "Choose an SSH connection to start and stop forwarding from the tunnel list without opening a terminal tab. Enabling auto-start launches it automatically when FileTerm opens.")));
                 let mut rules = group(p, tr(zh, "转发规则", "Forwarding rules"));
                 for (i, r) in self.rules.iter().enumerate() {
@@ -330,8 +339,10 @@ impl Render for Route {
                 if self.tunnel {
                     let label = tr(zh, "超时（秒）", "Timeout (s)");
                     base = base
+                        .child(note(tr(zh, "HTTP 隧道通过 Web 中继脚本传输目标 TCP 流量，不等同于 HTTP CONNECT 代理。", "An HTTP tunnel carries target TCP traffic through a web relay script; it is not an HTTP CONNECT proxy.")))
                         .child(labeled("URL").child(input("URL", &self.script_url)))
-                        .child(labeled(label).child(input(label, &self.timeout)));
+                        .child(labeled(label).child(input(label, &self.timeout)))
+                        .child(note(tr(zh, "目标主机和端口仍填写在连接配置中，由 HTTP 隧道服务端视角建立连接。", "The target host and port remain in the connection settings and are opened from the relay server.")));
                 } else {
                     let host = tr(zh, "主机", "Host");
                     let port = tr(zh, "端口", "Port");
@@ -407,7 +418,7 @@ impl Render for Route {
                         p,
                     )))
                     .when_some(self.error.clone(), |d, e| {
-                        d.child(div().px(unit(26.)).text_color(p.danger).child(e))
+                        d.child(feedback(p.danger).mx(unit(26.)).child(e))
                     }),
             )
     }

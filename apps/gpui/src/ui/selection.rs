@@ -33,6 +33,7 @@ pub struct SelectionControl {
     mixed: bool,
     sortable: bool,
     square: bool,
+    small: bool,
     card_detail: Option<SharedString>,
 }
 
@@ -47,6 +48,7 @@ impl SelectionControl {
             mixed: false,
             sortable: false,
             square: false,
+            small: false,
             card_detail: None,
         }
     }
@@ -56,6 +58,11 @@ impl SelectionControl {
         self.square = true;
         self.label = name.into();
         self
+    }
+
+    pub(crate) fn small_square(mut self, name: impl Into<SharedString>) -> Self {
+        self.small = true;
+        self.square(name)
     }
 
     pub(crate) fn sortable(mut self) -> Self {
@@ -263,6 +270,7 @@ impl SelectionControl {
             target,
             mixed,
             square,
+            small,
             ..
         } = self;
         let p = *cx.global::<Palette>();
@@ -293,7 +301,7 @@ impl SelectionControl {
                 |d| {
                     d.shadow(vec![
                         BoxShadow::new(unit(0.), unit(0.), p.focus_ring)
-                            .spread_radius(unit(if target { 2. } else { 3. })),
+                            .spread_radius(unit(if target || small { 2. } else { 3. })),
                     ])
                 },
             )
@@ -302,17 +310,33 @@ impl SelectionControl {
             .items_center()
             .justify_center()
             .when(!target && !square, |d| d.mt(unit(1.)))
-            .size(unit(if square { 16. } else { 14. }))
-            .when_else(square, |d| d.rounded(unit(4.)), |d| d.rounded_full())
-            .bg(if square && checked {
+            .size(unit(if small {
+                12.
+            } else if square {
+                16.
+            } else {
+                14.
+            }))
+            .when_else(
+                square,
+                |d| d.rounded(unit(if small { 3. } else { 4. })),
+                |d| d.rounded_full(),
+            )
+            .bg(if square && (checked || mixed) {
                 p.accent
-            } else if target && (checked || mixed) {
+            } else if small || target && (checked || mixed) {
                 p.bg.opacity(0.)
             } else {
                 p.bg
             })
             .border(unit(if target { 1.2 } else { 1. }))
-            .border_color(if square && !checked {
+            .border_color(if small {
+                if checked || mixed {
+                    p.accent
+                } else {
+                    p.border_default
+                }
+            } else if square && !checked {
                 p.faint
             } else {
                 super::theme::mix(p.border, p.outline, amount)
@@ -326,12 +350,29 @@ impl SelectionControl {
                     }
                 })
             })
-            .child(if square {
+            .when(small && !disabled && (checked || mixed), |d| {
+                d.group_hover(group.clone(), move |s| {
+                    s.bg(p.accent_hover).border_color(p.accent_hover)
+                })
+            })
+            .child(if square && mixed {
+                div()
+                    .id("selection-dash")
+                    .test_support()
+                    .w(unit(if small { 6. } else { 9. }))
+                    .h(unit(1.5))
+                    .rounded(unit(1.))
+                    .bg(p.on_accent)
+            } else if square {
                 div()
                     .id("selection-square")
                     .test_support()
                     .when(checked, |d| {
-                        d.child(crate::icon("app-check", 12., p.on_accent))
+                        d.child(crate::icon(
+                            "app-check",
+                            if small { 10. } else { 12. },
+                            p.on_accent,
+                        ))
                     })
             } else if mixed {
                 div()
@@ -380,6 +421,25 @@ pub(crate) fn radio_mark(p: Palette, checked: bool) -> Div {
         .when(checked, |d| {
             d.child(div().size(unit(7.)).rounded_full().bg(p.highlight))
         })
+}
+
+pub(crate) fn radio_card(
+    id: impl Into<ElementId>,
+    label: &'static str,
+    index: usize,
+    count: usize,
+    checked: bool,
+    disabled: bool,
+) -> gpui_kit::base::Radio {
+    gpui_kit::base::Radio::new(id)
+        .set_position(index + 1, count)
+        .accessibility_label(label)
+        .checked(checked)
+        .disabled(disabled)
+        .flex()
+        .min_w_0()
+        .border_1()
+        .when(!disabled, |card| card.cursor_pointer())
 }
 
 pub(crate) fn radio_option(

@@ -14,6 +14,7 @@ import type {
   BackupUploadMode,
   CommandBatchRun,
   CommandBatchTarget,
+  CommandExecutionOptions,
   CommandExecutionResult,
   CommandSendPreferences,
   ConnectionImportOptions,
@@ -79,6 +80,7 @@ import type {
   LocalInputRequest,
   SummarizeAiConversationTitleInput,
   TerminalCommandHistoryEntry,
+  TestProxyProfileInput,
   TerminalStatePayload,
   TestAiProviderInput,
   TopologyTcpProbeResult,
@@ -118,6 +120,7 @@ export type DesktopOnlyApiKeys =
   | 'openExternalUrl'
   | 'openLogsDirectory'
   | 'saveSessionLog'
+  | 'lockSessionWindows'
   | 'minimizeCurrentWindow'
   | 'showCurrentWindow'
   | 'isCurrentWindowMaximized'
@@ -137,6 +140,7 @@ export type DesktopOnlyApiKeys =
   | 'selectLocalFiles'
   | 'selectLocalDirectory'
   | 'svn'
+  | 'svnCli'
   | 'versionControl'
   | 'importFont'
   | 'selectSshKeyFile'
@@ -238,6 +242,8 @@ export function createSharedDesktopApi(
     cancelAiChat: (requestId: string) => invoke<void>('app_cancel_ai_chat', { requestId }),
     getUiStateItem: (key: string) => invoke<string | null>('app_get_ui_state_item', { key }),
     setUiStateItem: (key: string, value: string) => invoke<void>('app_set_ui_state_item', { key, value }),
+    compareAndSetUiStateItem: (key: string, expected: string | null, value: string) =>
+      invoke<boolean>('app_compare_and_set_ui_state_item', { key, expected, value }),
     removeUiStateItem: (key: string) => invoke<void>('app_remove_ui_state_item', { key }),
     writeDiagnosticLog: (level: 'DEBUG' | 'INFO' | 'WARN' | 'ERROR', scope: string, message: string) =>
       invoke<void>('app_write_diagnostic_log', { level, scope, message }),
@@ -250,8 +256,20 @@ export function createSharedDesktopApi(
     onSshRouteActivity: (listener) => subscribe<SshRouteActivity>('ssh-route:activity', listener),
     onSshRoutePolicyChanged: (listener) => subscribe<null>('ssh-route:policy-changed', listener),
     onSerialPortsChanged: (listener: (ports: SerialPortInfo[]) => void) => subscribe('serial:ports-changed', listener),
-    serialControl: (tabId: string, action: SerialControlAction, value?: boolean, durationMs?: number) =>
-      invoke<SerialLineStatus>('app_serial_control', { tabId, action, value, durationMs }),
+    serialControl: (
+      tabId: string,
+      action: SerialControlAction,
+      value?: boolean,
+      durationMs?: number,
+      expectedSessionRevision?: string
+    ) =>
+      invoke<SerialLineStatus>('app_serial_control', {
+        tabId,
+        action,
+        value,
+        durationMs,
+        expectedSessionRevision: expectedSessionRevision ?? null
+      }),
     serialTransfer: (
       tabId: string,
       direction: SerialTransferDirection,
@@ -259,7 +277,8 @@ export function createSharedDesktopApi(
       localPath: string,
       fileName?: string,
       localPaths?: string[],
-      xmodemPreservePadding?: boolean
+      xmodemPreservePadding?: boolean,
+      expectedSessionRevision?: string
     ) =>
       invoke<SerialTransferResult>('app_serial_transfer', {
         tabId,
@@ -268,9 +287,11 @@ export function createSharedDesktopApi(
         localPath,
         fileName: fileName ?? null,
         localPaths: localPaths ?? null,
-        xmodemPreservePadding: xmodemPreservePadding ?? null
+        xmodemPreservePadding: xmodemPreservePadding ?? null,
+        expectedSessionRevision: expectedSessionRevision ?? null
       }),
-    serialTransferCancel: (tabId: string) => invoke<void>('app_serial_cancel_transfer', { tabId }),
+    serialTransferCancel: (tabId: string, expectedSessionRevision?: string) =>
+      invoke<void>('app_serial_cancel_transfer', { tabId, expectedSessionRevision: expectedSessionRevision ?? null }),
     browseTransferDirectory: (tabId: string, path: string) =>
       invoke<RemoteFileItem[]>('app_browse_transfer_directory', { tabId, path }),
     copyBetweenServers: (
@@ -325,6 +346,11 @@ export function createSharedDesktopApi(
       invoke<TerminalCommandHistoryEntry[]>('app_get_terminal_command_history', { profileId }),
     setTerminalCommandHistory: (profileId: string, entries: TerminalCommandHistoryEntry[]) =>
       invoke<void>('app_set_terminal_command_history', { profileId, entries }),
+    compareAndSetTerminalCommandHistory: (
+      profileId: string,
+      expected: TerminalCommandHistoryEntry[],
+      entries: TerminalCommandHistoryEntry[]
+    ) => invoke<boolean>('app_compare_and_set_terminal_command_history', { profileId, expected, entries }),
     getCommandSendPreferences: () => invoke<CommandSendPreferences>('app_get_command_send_preferences'),
     setCommandSendPreferences: (preferences: CommandSendPreferences) =>
       invoke<void>('app_set_command_send_preferences', { preferences }),
@@ -365,7 +391,7 @@ export function createSharedDesktopApi(
     saveProxyProfile: (input: CreateProxyProfileInput | UpdateProxyProfileInput) =>
       invoke<ProxyProfile>('app_save_proxy_profile', { input }),
     deleteProxyProfile: (id: string) => invoke<void>('app_delete_proxy_profile', { id }),
-    testProxyProfile: (input: CreateProxyProfileInput | { id: string }) =>
+    testProxyProfile: (input: TestProxyProfileInput) =>
       invoke<{ success: boolean; latencyMs?: number; error?: string }>('app_test_proxy_profile', { input }),
     onProxiesChanged: (listener: () => void) => subscribe('proxies:changed', listener),
     listTunnelProfiles: () => invoke<TunnelProfile[]>('app_list_tunnel_profiles'),
@@ -375,6 +401,7 @@ export function createSharedDesktopApi(
     setStandaloneTunnelRunning: (id: string, running: boolean) =>
       invoke<StandaloneTunnelStatus>('app_set_standalone_tunnel_running', { id, running }),
     onTunnelsChanged: (listener: () => void) => subscribe('tunnels:changed', listener),
+    discardConnectionJsonImport: (planId: string) => invoke<void>('app_discard_connection_json_import', { planId }),
     commitConnectionJsonImport: (planId: string, options: ConnectionImportOptions) =>
       invoke<ConnectionImportResult>('app_commit_connection_json_import', { planId, options }),
     getWebDavSyncConfig: () => invoke<WebDavSyncConfig>('app_get_webdav_sync_config'),
@@ -408,8 +435,8 @@ export function createSharedDesktopApi(
       invoke<WorkspaceSnapshot>('app_set_profile_default_directory', { profileId, pane, path }),
     clearTrustedHostFingerprint: (profileId: string) =>
       invoke<WorkspaceSnapshot>('app_clear_trusted_host_fingerprint', { profileId }),
-    testConnection: (input: CreateProfileInput, profileId?: string) =>
-      invoke<void>('app_test_connection', { input, profileId: profileId ?? null }),
+    testConnection: (input: CreateProfileInput, profileId?: string, testId?: string) =>
+      invoke<void>('app_test_connection', { input, profileId: profileId ?? null, ...(testId ? { testId } : {}) }),
     deleteProfile: (profileId: string) => invoke<WorkspaceSnapshot>('app_delete_profile', { profileId }),
     updateFolder: (folderId: string, updates: unknown) =>
       invoke<WorkspaceSnapshot>('app_update_folder', { folderId, updates }),
@@ -431,13 +458,15 @@ export function createSharedDesktopApi(
       }),
     updateCommandTemplate: (commandId: string, input: unknown) =>
       invoke<WorkspaceSnapshot>('app_update_command_template', { commandId, input }),
+    updateCommandTemplateChecked: (commandId: string, input: unknown, expected: unknown) =>
+      invoke<WorkspaceSnapshot>('app_update_command_template_checked', { commandId, input, expected }),
     deleteCommandTemplate: (commandId: string) =>
       invoke<WorkspaceSnapshot>('app_delete_command_template', { commandId }),
     executeCommandTemplate: (
       tabId: string,
       commandId: string,
       args: string[] = [],
-      options?: { appendCarriageReturn?: boolean }
+      options?: CommandExecutionOptions
     ) =>
       invoke<CommandExecutionResult>('app_execute_command_template', {
         tabId,

@@ -6,7 +6,7 @@ use crate::{
 };
 use fileterm_lib::services::ai::{AiCommandRisk, AiToolActivity, AiToolCallResult};
 use gpui_kit::{
-    component::{Disableable, Sizable, button::ButtonVariants},
+    component::{Disableable, Sizable},
     prelude::*,
     *,
 };
@@ -82,7 +82,7 @@ pub(super) fn card(
     p: Palette,
     zh: bool,
     review: Option<Div>,
-) -> Stateful<Div> {
+) -> impl IntoElement {
     let proposal = &item.proposal;
     let result = item.result.as_ref();
     let status = result.map(|r| r.status.as_str());
@@ -97,7 +97,7 @@ pub(super) fn card(
         Some("target-changed") => tr(zh, "目标已变化", "Target changed"),
         Some("invalid") => tr(zh, "命令无效", "Invalid command"),
         Some(_) => tr(zh, "执行失败", "Execution failed"),
-        None if review.is_some() => tr(zh, "命令审批", "Command review"),
+        None if review.is_some() => tr(zh, "等待确认", "Waiting for approval"),
         None => tr(zh, "等待工具执行", "Waiting for tool execution"),
     };
     let (risk, color) = match proposal.risk {
@@ -152,6 +152,7 @@ pub(super) fn card(
         ));
     div()
         .id(format!("tool-{message}-{}", proposal.id))
+        .test_support()
         .flex()
         .flex_col()
         .min_w_0()
@@ -170,8 +171,8 @@ pub(super) fn card(
         .text_size(text(10.))
         .whitespace_normal()
         .child(heading)
-        .children(proposal.explanation.clone())
         .child(command)
+        .children(proposal.explanation.clone())
         .children(result.map(|r| result_details(r, p, zh)))
         .children(review)
 }
@@ -199,10 +200,9 @@ impl Chat {
             .min_w_0()
             .text_size(text(10.))
             .text_color(p.muted);
-        if !gate.waiting() {
-            return Some(row.child(if gate.sending() {
-                tr(zh, "正在提交决定…", "Submitting decision…")
-            } else if gate.expired() {
+        let sending = gate.sending();
+        if !gate.waiting() && !sending {
+            return Some(row.child(if gate.expired() {
                 tr(zh, "审批已过期", "Approval expired")
             } else {
                 tr(
@@ -221,7 +221,8 @@ impl Chat {
             )));
         } else {
             row = row.child(div().text_size(text(9.)).child(format!(
-                "{} · {}",
+                "{}：{} · {}",
+                tr(zh, "目标", "Target"),
                 gate.target,
                 proposal.target.cwd.as_deref().unwrap_or("~")
             )));
@@ -246,10 +247,11 @@ impl Chat {
             row = row.child(
                 crate::ui::selection::SelectionControl::new(format!("review-risk-{id}"))
                     .checked(gate.acknowledged)
+                    .disabled(sending)
                     .label(tr(
                         zh,
-                        "我已了解本条命令的风险",
-                        "I understand this command’s risks",
+                        "我已知晓风险，继续执行",
+                        "I understand the risk and want to continue",
                     ))
                     .on_change(cx.listener(move |chat, checked: &bool, _, cx| {
                         chat.acknowledge_risk(ticket, &key, *checked, cx)
@@ -258,21 +260,41 @@ impl Chat {
         }
         let action = |name: &str, label: &'static str, choice: Decision| {
             let key = id.to_owned();
+            let busy = sending && gate.sending_handoff() == (choice == Decision::Handoff);
+            let glyph = match choice {
+                Decision::Reject => "app-close",
+                Decision::Handoff => "app-terminal-file",
+                Decision::Approve => "app-check",
+            };
             p.action_button(format!("review-{name}-{id}"))
-                .ghost()
                 .small()
+                .child(
+                    div()
+                        .size(unit(13.))
+                        .flex_none()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .when(busy, |d| {
+                            d.child(crate::motion::button_spinner(p.muted, cx))
+                        })
+                        .when(!busy, |d| d.child(crate::icon(glyph, 13., p.muted))),
+                )
                 .compact_label(label)
+                .h(unit(32.))
+                .px(unit(4.))
+                .flex_auto()
                 .disabled(!review.permits(choice))
                 .on_click(cx.listener(move |chat, _, _, cx| chat.decide(ticket, &key, choice, cx)))
         };
         let approve = action(
             "approve",
-            tr(zh, "允许一次", "Allow once"),
+            tr(zh, "允许执行", "Allow execution"),
             Decision::Approve,
         );
         let handoff = action(
             "handoff",
-            tr(zh, "交给终端", "Run in terminal"),
+            tr(zh, "写入终端并执行", "Write to terminal and execute"),
             Decision::Handoff,
         )
         .when(proposal.command.chars().any(char::is_control), |b| {
@@ -284,7 +306,7 @@ impl Chat {
             b.map(crate::ui::button_tip(hint))
                 .accessibility_label(format!(
                     "{} · {hint}",
-                    tr(zh, "交给终端", "Run in terminal")
+                    tr(zh, "写入终端并执行", "Write to terminal and execute")
                 ))
         });
         Some(
@@ -295,7 +317,11 @@ impl Chat {
                     .items_center()
                     .justify_end()
                     .gap(unit(4.))
-                    .child(action("reject", tr(zh, "拒绝", "Reject"), Decision::Reject))
+                    .child(action(
+                        "reject",
+                        tr(zh, "跳过 / 拒绝", "Skip / Reject"),
+                        Decision::Reject,
+                    ))
                     .child(handoff)
                     .child(approve),
             ),

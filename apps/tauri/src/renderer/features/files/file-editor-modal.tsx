@@ -1,3 +1,4 @@
+import { InlineNotice } from '../../components/common/inline-notice/inline-notice'
 import './file-editor-workers'
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import Editor, { loader, type Monaco, type OnMount } from '@monaco-editor/react'
@@ -511,7 +512,11 @@ export function FileEditorModal({
 
       <div className="file-editor-workspace">
         <section className="file-editor-main">
-          {errorMessage ? <div className="modal-error file-editor-error">{errorMessage}</div> : null}
+          {errorMessage ? (
+            <InlineNotice tone="error" className="modal-error file-editor-error">
+              {errorMessage}
+            </InlineNotice>
+          ) : null}
 
           <div className="file-editor-frame">
             <div aria-hidden="true" className="file-editor-frame-left" />

@@ -2,6 +2,8 @@
 //! active terminal pane, independently of the command manager's form.
 mod delivery;
 mod history;
+#[cfg(all(test, target_os = "macos"))]
+mod previews;
 mod targets;
 #[cfg(test)]
 mod tests;
@@ -34,6 +36,7 @@ struct Center {
     history: History,
     folder: String,
     folder_scroll: gpui_kit::ScrollHandle,
+    param_scroll: gpui_kit::ScrollHandle,
     folders: Vec<Value>,
     templates: Vec<Value>,
     selected: Option<String>,
@@ -124,6 +127,7 @@ impl Center {
             history,
             folder: "all".into(),
             folder_scroll: Default::default(),
+            param_scroll: Default::default(),
             folders: vec![],
             templates: vec![],
             selected: None,
@@ -266,12 +270,12 @@ impl Center {
                 |s: &mut Self, field, event: &InputEvent, w, cx| {
                     if !s.params.values().any(|input| input == field)
                         || s.temporary_mode()
-                        || s.editing
                         || s.busy.is_some()
                     {
                         return;
                     }
                     match event {
+                        InputEvent::Change if s.editing => cx.notify(),
                         InputEvent::Change => s.update_preview(w, cx),
                         InputEvent::PressEnter { shift: false, .. } => s.send(w, cx),
                         _ => {}

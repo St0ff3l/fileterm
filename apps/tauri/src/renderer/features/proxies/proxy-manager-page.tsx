@@ -1,3 +1,5 @@
+import { Input } from '../../components/common/input/input'
+import { InlineNotice } from '../../components/common/inline-notice/inline-notice'
 import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import {
   ManagerSortHeader,
@@ -6,6 +8,7 @@ import {
 import { useManagerSort } from '../../hooks/use-manager-sort'
 import { applySavedManagerOrder, moveManagerRowInView, sortManagerRows } from '../common/manager-sort-model'
 import { useProxyManagerDrag } from './use-proxy-manager-drag'
+import { useProxyTestStates } from './use-proxy-test-states'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type {
   ConnectionProfile,
@@ -122,9 +125,7 @@ export function ProxyManagerPage({
     null
   )
   const [deleteError, setDeleteError] = useState<string | null>(null)
-  const [testStates, setTestStates] = useState<
-    Record<string, { testing: boolean; success?: boolean; latencyMs?: number }>
-  >({})
+  const { testStates, handleTestProxy } = useProxyTestStates(proxies, testProxy)
 
   const stats = useMemo<ProxyManagerStats>(
     () => ({
@@ -303,21 +304,6 @@ export function ProxyManagerPage({
     }
   }
 
-  const handleTestProxy = async (proxy: ProxyProfile) => {
-    setTestStates((current) => ({ ...current, [proxy.id]: { testing: true } }))
-    const result = await testProxy({
-      name: proxy.name,
-      type: proxy.type,
-      host: proxy.host,
-      port: proxy.port,
-      username: proxy.username
-    })
-    setTestStates((current) => ({
-      ...current,
-      [proxy.id]: { testing: false, success: result.success, latencyMs: result.latencyMs }
-    }))
-  }
-
   const openAssignments = (proxy: ProxyProfile) => {
     setAssignmentNotice('')
     setAssignmentProxy(proxy)
@@ -348,7 +334,8 @@ export function ProxyManagerPage({
           {!showRoutes ? (
             <label className="connection-manager-search">
               <AppIcon name="search" size={14} />
-              <input
+              <Input
+                sizeVariant="embedded"
                 aria-label={t.filterProxies}
                 placeholder={t.filterProxies}
                 type="search"
@@ -486,9 +473,9 @@ export function ProxyManagerPage({
       )}
 
       {tunnelActionError ? (
-        <p className="proxy-manager-tunnel-error" role="alert">
+        <InlineNotice as="p" tone="error" className="proxy-manager-tunnel-error" role="alert">
           {tunnelActionError}
-        </p>
+        </InlineNotice>
       ) : null}
       {assignmentProxy ? (
         <SshProxyAssignmentDialog
@@ -567,8 +554,6 @@ export function ProxyManagerPage({
           setIsSubmitting(true)
           try {
             await saveProxy(input)
-            setIsProxyModalOpen(false)
-            setEditingProxy(null)
           } finally {
             setIsSubmitting(false)
           }
@@ -588,8 +573,6 @@ export function ProxyManagerPage({
           setIsSubmitting(true)
           try {
             await saveTunnel(input)
-            setIsTunnelModalOpen(false)
-            setEditingTunnel(null)
           } finally {
             setIsSubmitting(false)
           }
@@ -848,10 +831,10 @@ function ManagerRow({
         </button>
       </span>
       {localizedTunnelError ? (
-        <div className="proxy-manager-tunnel-error" role="status" title={localizedTunnelError}>
+        <InlineNotice tone="error" className="proxy-manager-tunnel-error" role="status" title={localizedTunnelError}>
           <AppIcon name="info" size={13} />
           <span>{localizedTunnelError}</span>
-        </div>
+        </InlineNotice>
       ) : null}
     </div>
   )

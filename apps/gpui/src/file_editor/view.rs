@@ -144,7 +144,7 @@ impl Render for Document {
             .next()
             .unwrap_or(&self.path)
             .to_owned();
-        let center = w.viewport_size().width >= unit(820.);
+        let center = w.viewport_size().width > unit(820.);
         let mut status = div()
             .flex()
             .items_center()
@@ -163,19 +163,31 @@ impl Render for Document {
         if dirty || self.saving {
             status = status.child(
                 p.action_button("file-save")
-                    .ghost()
+                    .custom(
+                        gpui_kit::component::button::ButtonCustomVariant::new(cx)
+                            .foreground(p.highlight)
+                            .hover(p.focus_ring)
+                            .active(p.focus_ring),
+                    )
                     .rounded_full()
                     .h(unit(19.))
                     .px(unit(8.))
-                    .text_size(text(11.))
-                    .font_weight(FontWeight::BOLD)
-                    .bg(p.accent.opacity(0.1))
-                    .text_color(p.accent)
-                    .label(if self.saving {
-                        tr(zh, "保存中…", "Saving…")
-                    } else {
-                        tr(zh, "未保存", "Unsaved")
-                    })
+                    .min_w_0()
+                    .border_0()
+                    .bg(p.accent_muted)
+                    .when(!editable, |b| b.opacity(0.6))
+                    .child(
+                        div()
+                            .text_size(text(11.))
+                            .line_height(text(14.3))
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(p.highlight)
+                            .child(if self.saving {
+                                tr(zh, "保存中", "Saving")
+                            } else {
+                                tr(zh, "未保存", "Unsaved")
+                            }),
+                    )
                     .accessibility_label(tr(zh, "保存", "Save"))
                     .disabled(!editable)
                     .on_click(cx.listener(|doc, _, w, cx| doc.save(w, cx))),
@@ -188,17 +200,29 @@ impl Render for Document {
                     .py(unit(2.))
                     .text_size(text(11.))
                     .font_weight(FontWeight::BOLD)
-                    .bg(p.success.opacity(0.12))
+                    .bg(p.success_surface)
                     .text_color(p.success)
                     .child(tr(zh, "已保存", "Saved")),
             );
         }
-        div()
+        let shell = div()
             .size_full()
             .flex()
             .flex_col()
-            .bg(p.sidebar)
-            .capture_key_down(cx.listener(Self::key))
+            .bg(p.toolbar)
+            .when(self.loaded, |d| {
+                d.capture_key_down(cx.listener(Self::key))
+                    .capture_action(cx.listener(
+                        |doc, _: &gpui_kit::component::input::Search, w, cx| {
+                            doc.search_action(false, w, cx)
+                        },
+                    ))
+                    .capture_action(cx.listener(
+                        |doc, _: &gpui_kit::component::input::Replace, w, cx| {
+                            doc.search_action(true, w, cx)
+                        },
+                    ))
+            })
             .child(
                 div()
                     .flex()
@@ -206,9 +230,14 @@ impl Render for Document {
                     .flex_none()
                     .h(unit(42.))
                     .px(unit(12.))
-                    .gap(unit(12.))
-                    .bg(p.sidebar)
-                    .child(self.menu_bar(p, zh, cx).when(center, |d| d.flex_1()))
+                    .gap(unit(if center { 12. } else { 8. }))
+                    .border_b_1()
+                    .border_color(p.border_default)
+                    .bg(p.toolbar)
+                    .when(self.loaded, |d| {
+                        d.child(self.menu_bar(p, zh, cx).when(center, |d| d.flex_1()))
+                    })
+                    .when(!self.loaded && center, |d| d.child(div().flex_1()))
                     .child(status)
                     .child(
                         div()
@@ -217,15 +246,24 @@ impl Render for Document {
                             .when(center, |d| d.flex_1())
                             .child(
                                 p.close_button("file-close", true)
-                                    .disabled(self.saving)
+                                    .disabled(self.loaded && (self.loading || self.saving))
                                     .accessibility_label(tr(zh, "关闭", "Close"))
                                     .on_click(cx.listener(|doc, _, w, cx| doc.close(w, cx))),
                             ),
                     ),
             )
             .when_some(self.error.clone(), |d, error| {
-                d.child(div().px(unit(12.)).text_color(p.danger).child(error))
-            })
+                d.child(
+                    crate::interaction::modal_error(p, error)
+                        .mx(unit(10.))
+                        .mb(unit(8.))
+                        .when(!self.loaded, |d| d.child(self.retry_encoding(p, zh, cx))),
+                )
+            });
+        if !self.loaded {
+            return shell;
+        }
+        shell
             .child(
                 div()
                     .flex()
@@ -234,8 +272,19 @@ impl Render for Document {
                     .mx(unit(12.))
                     .bg(p.editor.background)
                     .border_x_1()
-                    .border_color(p.border)
-                    .pt(unit(8.))
+                    .border_color(p.border_default)
+                    .pt(unit(8.)
+                        + if self.finding(cx) {
+                            let state = self.input.read(cx);
+                            let height = if state.search_session().replace_mode {
+                                59.
+                            } else {
+                                18.
+                            };
+                            (unit(height) + state.scroll_offset().y).max(px(0.))
+                        } else {
+                            px(0.)
+                        })
                     .pb(unit(8.))
                     .overflow_hidden()
                     .child(
@@ -263,23 +312,93 @@ impl Render for Document {
                                     .line_height(text(20.))
                                     .h(relative(1.)),
                             )
+                            .when_some(self.jump_row, |d, row| {
+                                let input = self.input.clone();
+                                d.child(
+                                    canvas(
+                                        |_, _, _| (),
+                                        move |_, _, w, cx| {
+                                            if let Some(rect) = input.read(cx).row_bounds(row) {
+                                                w.paint_quad(fill(rect, p.text.opacity(0.06)));
+                                            }
+                                        },
+                                    )
+                                    .absolute()
+                                    .inset_0(),
+                                )
+                            })
+                            .when(
+                                self.finding(cx) && self.input.read(cx).search_session().is_regex(),
+                                |d| {
+                                    let hits = self.search.hits(&self.input, cx);
+                                    let input = self.input.clone();
+                                    d.child(
+                                        canvas(
+                                            |_, _, _| (),
+                                            move |_, _, w, cx| {
+                                                let state = input.read(cx);
+                                                let Some(rows) = state.visible_row_range() else {
+                                                    return;
+                                                };
+                                                let text = state.text();
+                                                let start = text.line_start_offset(rows.start);
+                                                let end = if rows.end >= text.lines_len() {
+                                                    text.len()
+                                                } else {
+                                                    text.line_start_offset(rows.end)
+                                                };
+                                                for hit in hits
+                                                    .iter()
+                                                    .take(super::search::MATCHES_LIMIT)
+                                                    .skip(hits.partition_point(|r| r.start < start))
+                                                    .take_while(|r| r.start <= end)
+                                                    .filter(|r| r.is_empty())
+                                                {
+                                                    if let Some(mut rect) =
+                                                        state.range_to_bounds(hit)
+                                                    {
+                                                        rect.size.width = unit(8.);
+                                                        let color =
+                                                            if state.selected_range() == *hit {
+                                                                if p.dark {
+                                                                    0x515c6a88
+                                                                } else {
+                                                                    0xa8ac9488
+                                                                }
+                                                            } else {
+                                                                0xea5c0055
+                                                            };
+                                                        w.paint_quad(fill(rect, rgba(color)));
+                                                    }
+                                                }
+                                            },
+                                        )
+                                        .absolute()
+                                        .inset_0(),
+                                    )
+                                },
+                            )
                             .when(self.whitespace, |d| {
                                 d.child(marker(self.input.clone(), self.crlf, p))
                             }),
                     )
-                    .when(self.minimap, |d| d.child(self.overview(p, cx))),
+                    .when(self.minimap, |d| d.child(self.overview(p, cx)))
+                    .relative()
+                    .when(self.finding(cx), |d| d.child(self.find_panel(p, w, cx))),
             )
             .child(
                 div()
                     .flex()
                     .flex_none()
                     .min_h(unit(36.))
+                    .border_t_1()
+                    .border_color(p.border_default)
                     .py(unit(4.))
                     .px(unit(12.))
                     .gap(unit(12.))
                     .items_center()
-                    .bg(p.sidebar)
-                    .text_color(p.muted)
+                    .bg(p.toolbar)
+                    .text_color(p.faint)
                     .text_size(text(12.))
                     .child(
                         div()
@@ -291,9 +410,7 @@ impl Render for Document {
                             .overflow_hidden()
                             .child(if self.loading {
                                 tr(zh, "读取中…", "Loading…")
-                            } else if self.saving {
-                                tr(zh, "保存中…", "Saving…")
-                            } else if !editable {
+                            } else if !editable && !self.saving {
                                 tr(zh, "只读", "Read only")
                             } else {
                                 tr(zh, "状态: 可编辑", "Status: Editable")

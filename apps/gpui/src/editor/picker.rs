@@ -1,9 +1,8 @@
-use crate::ui::PanelButton as _;
+use std::time::Duration;
+
 use fileterm_lib::{commands, storage};
 use gpui_kit::{
-    Context, Div, PathPromptOptions, TestSupportExt,
-    component::{Disableable, Sizable, button::ButtonVariants},
-    prelude::*,
+    Context, Div, PathPromptOptions, TestSupportExt, component::Disableable, prelude::*,
 };
 use serde_json::Value;
 
@@ -14,8 +13,10 @@ use super::{
 };
 use crate::{
     Workspace, tr,
-    ui::{icon, text, unit},
+    ui::{button::Size, icon, text, unit},
 };
+
+const SERIAL_BUSY: Duration = Duration::from_millis(360);
 
 pub(super) struct Scan {
     id: String,
@@ -128,6 +129,9 @@ impl Workspace {
             return;
         }
         let serial = editor.form["type"] == "serial";
+        if !serial && editor.section != "general" {
+            return;
+        }
         let watch = storage::new_id("endpoints");
         editor.watch = Some(watch.clone());
         if cfg!(test) {
@@ -166,7 +170,7 @@ impl Workspace {
         let Some(editor) = self.editor.as_mut() else {
             return;
         };
-        if self.store.locked || editor.testing || protocol(&editor.form) != "serial" {
+        if self.store.locked || editor.busy() || protocol(&editor.form) != "serial" {
             return;
         }
         let Some(ports) = serial_snapshot(data) else {
@@ -191,13 +195,15 @@ impl Workspace {
         let Some(request) = editor.begin_scan() else {
             return;
         };
-        if cfg!(test) {
-            editor.finish_scan(&request, Ok(editor.endpoints.clone()));
-            cx.notify();
-            return;
-        }
         let current = protocol(&editor.form).to_owned();
         let serial = current == "serial";
+        let minimum = if serial { SERIAL_BUSY } else { Duration::ZERO };
+        if cfg!(test) {
+            let ports = editor.endpoints.clone();
+            self.receive_endpoints(request, Ok(ports), minimum, cx);
+            return;
+        }
+        let start = cx.background_executor().now();
         let focus = editor.focus.clone();
         let app = self.store.app.clone();
         let task = self.store.runtime.spawn(async move {
@@ -229,20 +235,67 @@ impl Workspace {
                 }
                 if ws.store.locked {
                     editor.scan = None;
-                } else if editor.finish_scan(&request, result) {
-                    cx.notify();
+                } else {
+                    let remaining = minimum.saturating_sub(cx.background_executor().now() - start);
+                    ws.receive_endpoints(request, result, remaining, cx);
                 }
             });
         })
         .detach();
         cx.notify();
     }
+
+    fn receive_endpoints(
+        &mut self,
+        request: String,
+        result: Result<Vec<Value>, String>,
+        remaining: Duration,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(editor) = self.editor.as_mut() else {
+            return;
+        };
+        if remaining.is_zero() {
+            if editor.finish_scan(&request, result) {
+                cx.notify();
+            }
+            return;
+        }
+        // Publish the snapshot (or error) immediately, then keep only the
+        // controls busy. A hotplug event during this delay must win.
+        if !editor.apply_scan(&request, result) {
+            return;
+        }
+        cx.notify();
+        let wait = cx.background_executor().timer(remaining);
+        cx.spawn(async move |view, cx| {
+            wait.await;
+            let _ = view.update(cx, |ws, cx| {
+                if let Some(editor) = &mut ws.editor
+                    && editor.scan.take_if(|scan| scan.id == request).is_some()
+                {
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
 }
 
 impl Editor {
+    // Tauri unmounts the field between sections. Keep the draft but release
+    // resolved addresses and reject replies from its previous mount.
+    pub(super) fn retire_aliases(&mut self) {
+        self.scan = None;
+        self.watch = None;
+        self.endpoints.clear();
+        self.endpoint_version = storage::new_id("endpoints");
+        self.endpoint_error = None;
+    }
+
     pub(super) fn begin_scan(&mut self) -> Option<String> {
         if self.scan.is_some()
-            || self.testing
+            || self.busy()
             || !matches!(protocol(&self.form), "serial" | "ssh-config")
         {
             return None;
@@ -263,9 +316,15 @@ impl Editor {
             "alias"
         };
         items.retain(|item| item[field].as_str().is_some_and(|s| !s.trim().is_empty()));
-        items.sort_by(|a, b| {
-            crate::manager::natural_order(a[field].as_str().unwrap(), b[field].as_str().unwrap())
-        });
+        // SSH suggestions follow the order in the user's configuration.
+        if field == "portName" {
+            items.sort_by(|a, b| {
+                crate::manager::natural_order(
+                    a[field].as_str().unwrap(),
+                    b[field].as_str().unwrap(),
+                )
+            });
+        }
         let cleared = self.endpoint_error.take().is_some();
         if self.endpoints == items && !self.endpoint_version.is_empty() {
             return cleared;
@@ -280,13 +339,25 @@ impl Editor {
         request: &str,
         result: Result<Vec<Value>, String>,
     ) -> bool {
-        let Some(scan) = self.scan.take_if(|scan| scan.id == request) else {
+        if !self.apply_scan(request, result) {
+            return false;
+        }
+        self.scan = None;
+        true
+    }
+
+    fn apply_scan(&mut self, request: &str, result: Result<Vec<Value>, String>) -> bool {
+        let Some(scan) = self.scan.as_ref().filter(|scan| scan.id == request) else {
             return false;
         };
-        if self.testing || scan.superseded {
+        if (self.busy() && self.form["type"] == "serial") || scan.superseded {
             return true;
         }
         match result {
+            Err(_) if protocol(&self.form) == "ssh-config" => {
+                // An unreadable configuration must not prevent a manual alias.
+                self.replace_endpoints(Vec::new());
+            }
             Err(error) => self.endpoint_error = Some(error),
             Ok(items) => {
                 self.replace_endpoints(items);
@@ -321,8 +392,9 @@ impl Editor {
         };
         if self.form["type"] == "serial" {
             self.change("devicePath", item["portName"].clone());
+            self.form["deviceSerialNumber"] =
+                item["serialNumber"].as_str().unwrap_or_default().into();
             for (target, source) in [
-                ("deviceSerialNumber", "serialNumber"),
                 ("deviceProductId", "productId"),
                 ("deviceVendorId", "vendorId"),
                 ("devicePortType", "portType"),
@@ -339,7 +411,7 @@ impl Editor {
     }
 }
 
-fn alias_matches(item: &Value, query: &str) -> bool {
+pub(super) fn alias_matches(item: &Value, query: &str) -> bool {
     let query = query.trim().to_lowercase();
     query.is_empty()
         || ["alias", "hostname"].iter().any(|field| {
@@ -356,56 +428,106 @@ fn serial_identity_hint(form: &Value, zh: bool) -> &'static str {
     {
         tr(
             zh,
-            "已记住设备身份。端口名称变化时会尝试自动匹配。",
-            "The device identity is saved. A changed port name can be matched automatically.",
+            "已记住设备身份；端口名称变化时会尝试自动匹配。",
+            "The device identity is saved; a changed port name can be matched automatically.",
         )
     } else if !form["deviceVendorId"].is_null() || !form["deviceProductId"].is_null() {
         tr(
             zh,
-            "串口设备没有序列号，端口变化后请重新选择。",
+            "串口设备没有序列号，端口变化后请重新选择",
             "This adapter has no serial number. Select the port again if its name changes.",
         )
     } else {
         tr(
             zh,
-            "当前仅按设备路径保存。USB 串口重连可能匹配到另一设备，建议从设备列表选择。",
-            "Only the device path is saved. Reconnecting a USB serial port may select another \
+            "当前仅按设备路径保存；USB 串口重连可能匹配到另一设备，建议从设备列表选择。",
+            "Only the device path is saved; reconnecting a USB serial port may select another \
              device. Select a detected port to bind its identity.",
         )
     }
+}
+
+fn serial_error(error: &str, zh: bool) -> String {
+    // app_list_serial_ports reports either a timeout or an OS enumeration
+    // error. Preserve the surrounding command and driver diagnostics.
+    let failed = tr(zh, "串口设备扫描失败", "Unable to scan serial ports");
+    let timeout = tr(
+        zh,
+        "串口设备扫描超时，请稍后重试或手动输入设备路径。",
+        "Serial port scanning timed out. Try again later or enter the device path manually.",
+    );
+    let mut message = error.replace("串口设备扫描超时", timeout);
+    if let Some((head, tail)) = message.split_once("串口设备扫描失败：") {
+        let prefix = tr(zh, "串口设备扫描失败：", "Unable to scan serial ports: ");
+        message = format!("{head}{prefix}{}", tail.trim_start());
+    }
+    format!("{failed}: {message}")
 }
 
 impl Form<'_, '_> {
     fn serial_picker(&mut self, items: Vec<Choice>) -> Div {
         let busy = self.editor.scan.is_some();
         let (zh, p) = (self.zh, self.palette);
-        let label = if busy {
-            tr(zh, "正在扫描串口设备", "Scanning serial ports")
-        } else {
-            tr(zh, "刷新设备列表", "Refresh device list")
-        };
+        let scanning = tr(zh, "正在扫描串口设备", "Scanning serial ports");
+        let idle = tr(zh, "刷新设备列表", "Refresh device list");
+        let label = if busy { scanning } else { idle };
+        let reserve = Size::Regular
+            .label(scanning)
+            .width(p, self.window)
+            .max(Size::Regular.label(idle).width(p, self.window));
         let picker = self.choices("endpoint", "", items);
         let identity = serial_identity_hint(&self.editor.form, zh);
+        let disabled = busy || self.editor.busy();
+        let ink = if disabled {
+            p.text.opacity(0.5)
+        } else {
+            p.text
+        };
         let refresh = p
             .action_button("scan-devices")
-            .ghost()
+            .border_1()
+            .border_color(p.secondary_border())
             .flex_shrink_0()
             .h(unit(36.))
-            .px(unit(12.))
+            .w(reserve + unit(64.))
+            .px(unit(20.))
             .map(crate::ui::button_tip(label))
-            .loading(busy)
-            .disabled(busy || self.editor.testing)
-            .when(!busy, |b| b.child(icon("app-refresh", 14., p.text)))
-            .regular_label(label)
+            .disabled(disabled)
+            .child(
+                gpui_kit::div()
+                    .flex()
+                    .items_center()
+                    .gap(unit(8.))
+                    .when(busy, |d| {
+                        d.child(crate::motion::action_spinner(ink, self.cx))
+                    })
+                    .when(!busy, |d| d.child(icon("app-refresh", 14., ink)))
+                    .child(
+                        gpui_kit::div()
+                            .flex()
+                            .justify_center()
+                            .w(reserve)
+                            .child(Size::Regular.label(label)),
+                    ),
+            )
             .on_click(self.cx.listener(|view, _, _, cx| view.list_endpoints(cx)));
+        let hint = || {
+            // .ssh-field-hint follows .serial-port-picker__error at the same
+            // specificity, so both rows retain the 6px margin in the grid.
+            gpui_kit::div()
+                .mt(unit(6.))
+                .text_size(text(12.))
+                .line_height(text(19.2))
+                .text_color(p.muted)
+                .whitespace_normal()
+        };
         gpui_kit::div()
             .flex()
             .flex_col()
+            .flex_shrink_0()
             .min_w_0()
+            .gap(unit(10.))
             .pl(unit(82.))
-            .text_size(text(12.))
-            .line_height(text(19.2))
-            .text_color(p.muted)
             .child(
                 row()
                     .gap(unit(8.))
@@ -419,117 +541,58 @@ impl Form<'_, '_> {
                     )
                     .child(refresh),
             )
-            .when_some(self.editor.endpoint_error.as_ref(), |d, error| {
-                let failed = tr(zh, "串口设备扫描失败", "Unable to scan serial ports");
-                d.child(
-                    gpui_kit::div()
-                        .text_color(p.warning)
-                        .child(format!("{failed} · {error}")),
-                )
-            })
+            .when_some(
+                self.editor
+                    .endpoint_error
+                    .as_ref()
+                    .filter(|e| !e.is_empty()),
+                |d, error| {
+                    let message = serial_error(error, zh);
+                    d.child(
+                        hint()
+                            .id("serial-port-error")
+                            .aria_label(message.clone())
+                            .test_support()
+                            .child(message),
+                    )
+                },
+            )
             .child(
-                gpui_kit::div()
+                hint()
                     .id("serial-port-identity")
                     .aria_label(identity)
                     .test_support()
-                    .mt(unit(6.))
                     .child(identity),
             )
     }
 
     pub(super) fn endpoint_picker(&mut self) -> Div {
-        let serial = self.editor.form["type"] == "serial";
-        let description = if serial {
-            tr(self.zh, "串口设备", "Serial ports")
-        } else {
-            "SSH Config"
-        };
-        let mut items = vec![];
-        if !serial {
-            items.push(Choice(
-                String::new(),
-                tr(self.zh, "请选择", "Select").into(),
-            ));
-        }
-        items.extend(
-            self.editor
-                .endpoints
-                .iter()
-                .enumerate()
-                .filter_map(|(index, item)| {
-                    if !serial
-                        && !cfg!(target_os = "macos")
-                        && !alias_matches(
-                            item,
-                            self.editor.form["host"].as_str().unwrap_or_default(),
-                        )
-                    {
-                        return None;
-                    }
-                    let name = item[if serial { "portName" } else { "alias" }].as_str()?;
-                    let label = if self.mask_addresses {
-                        format!("{description} {}", index + 1)
-                    } else if serial {
-                        let identity = ["product", "manufacturer"]
-                            .iter()
-                            .filter_map(|k| item[*k].as_str().filter(|s| !s.is_empty()))
-                            .collect::<Vec<_>>()
-                            .join(" · ");
-                        if identity.is_empty() {
-                            name.to_owned()
-                        } else {
-                            format!("{name} — {identity}")
-                        }
-                    } else if !self.mask_addresses
-                        && let Some(host) = item["hostname"].as_str().filter(|s| !s.is_empty())
-                    {
-                        format!("{name} — {host}")
-                    } else {
+        let items = self
+            .editor
+            .endpoints
+            .iter()
+            .enumerate()
+            .filter_map(|(index, item)| {
+                let name = item["portName"].as_str()?;
+                let label = if self.mask_addresses {
+                    let description = tr(self.zh, "串口设备", "Serial ports");
+                    format!("{description} {}", index + 1)
+                } else {
+                    let identity = ["product", "manufacturer"]
+                        .iter()
+                        .filter_map(|k| item[*k].as_str().filter(|s| !s.is_empty()))
+                        .collect::<Vec<_>>()
+                        .join(" · ");
+                    if identity.is_empty() {
                         name.to_owned()
-                    };
-                    Some(Choice(index.to_string(), label))
-                }),
-        );
-        if serial {
-            return self.serial_picker(items);
-        }
-        let hint = self.editor.endpoint_error.clone().or_else(|| {
-            (self.editor.scan.is_none()
-                && self.editor.endpoints.is_empty()
-                && !self.editor.endpoint_version.is_empty())
-            .then(|| {
-                tr(
-                    self.zh,
-                    "没有可用设备或配置",
-                    "No devices or host aliases found",
-                )
-                .to_string()
+                    } else {
+                        format!("{name} — {identity}")
+                    }
+                };
+                Some(Choice(index.to_string(), label))
             })
-        });
-        gpui_kit::div()
-            .flex()
-            .flex_col()
-            .child(
-                row()
-                    .child(self.choices("endpoint", description, items))
-                    .child(
-                        self.palette
-                            .action_button("scan-devices")
-                            .small()
-                            .compact_label(tr(self.zh, "刷新", "Refresh"))
-                            .loading(self.editor.scan.is_some())
-                            .disabled(self.editor.scan.is_some() || self.editor.testing)
-                            .on_click(self.cx.listener(|view, _, _, cx| view.list_endpoints(cx))),
-                    ),
-            )
-            .when_some(hint, |d, info| {
-                d.child(
-                    gpui_kit::div()
-                        .text_color(self.palette.warning)
-                        .text_size(crate::ui::text(12.))
-                        .child(info),
-                )
-            })
+            .collect();
+        self.serial_picker(items)
     }
 }
 

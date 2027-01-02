@@ -1,3 +1,4 @@
+import { Input } from './common/input/input'
 import { AlignedLabel } from './common/icon-label/icon-label'
 import type { Dispatch, RefObject, SetStateAction } from 'react'
 import { AppIcon } from '../features/common/app-icon'
@@ -39,7 +40,8 @@ export function TerminalFindBar({
     <div className="terminal-find" onClick={(event) => event.stopPropagation()}>
       <div className="terminal-find-query">
         <AppIcon name="search" size={14} />
-        <input
+        <Input
+          sizeVariant="embedded"
           ref={findInputRef}
           aria-label={t.find}
           type="text"

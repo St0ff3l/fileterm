@@ -62,6 +62,38 @@ pub fn create_command_template(app: &AppHandle, input: Value) -> Result<Value, A
     Ok(command)
 }
 
+fn validate_changed_route_references(
+    app: &AppHandle,
+    profile: &Value,
+    previous: Option<&Value>,
+) -> Result<(), AppError> {
+    let path = workspace_file(app, "profiles.json")?;
+    let root = profile_secret_storage_root(&path)?;
+    for (field, is_tunnel) in [("proxyProfileId", false), ("tunnelProfileId", true)] {
+        let id = profile[field].as_str().filter(|id| !id.trim().is_empty());
+        if id
+            == previous
+                .and_then(|value| value[field].as_str())
+                .filter(|id| !id.trim().is_empty())
+        {
+            continue;
+        }
+        let Some(id) = id else { continue };
+        if is_tunnel {
+            let tunnel = crate::services::tunnels::get_internal(root, id)?
+                .ok_or_else(|| AppError::Command("找不到所选的隧道配置，请刷新后重试".into()))?;
+            if profile["type"] == "ssh" && tunnel.tunnel_type != "ssh" {
+                return Err(AppError::Command("所选隧道不支持 SSH 连接".into()));
+            }
+        } else if crate::services::proxies::get_internal(root, id)?.is_none() {
+            return Err(AppError::Command(
+                "找不到所选的代理配置，请刷新后重试".into(),
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// Create a new profile. `input` is the raw profile payload from the renderer.
 pub fn create_profile(app: &AppHandle, input: Value) -> Result<Value, AppError> {
     create_profile_inner(app, input, false)
@@ -114,6 +146,7 @@ fn create_profile_inner(
         profile.insert("order".to_string(), Value::Number(now.into()));
     }
     let profile_value = Value::Object(profile);
+    validate_changed_route_references(app, &profile_value, None)?;
     crate::services::ssh_network_interface::validate_save(&profile_value, &profiles)
         .map_err(AppError::Command)?;
     profiles.insert(0, profile_value.clone());
@@ -249,6 +282,7 @@ pub fn update_profile(app: &AppHandle, profile_id: &str, input: Value) -> Result
     }
 
     let profile_value = Value::Object(profile);
+    validate_changed_route_references(app, &profile_value, Some(&previous))?;
     crate::services::ssh_network_interface::validate_save(&profile_value, &profiles)
         .map_err(AppError::Command)?;
     if [

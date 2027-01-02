@@ -15,7 +15,75 @@ impl Workspace {
             .any(|tab| matches!(tab["status"].as_str(), Some("connected" | "connecting")))
     }
 
+    pub(crate) fn prepare_exit(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        self.prepare_exit_with(w, cx, || Ok(()));
+    }
+
+    pub(crate) fn prepare_exit_with(
+        &mut self,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+        commit: impl FnOnce() -> Result<(), String> + 'static,
+    ) {
+        if self.update_task.is_some() {
+            return;
+        }
+        if self.exit_task.is_some() {
+            return;
+        }
+        let app = self.store.app.clone();
+        let locked = self.store.locked;
+        let job = self.store.runtime.spawn(async move {
+            fileterm_lib::services::transfers::shutdown_checkpoint(&app)
+                .await
+                .map_err(|e| e.to_string())
+        });
+        self.exit_task = Some(cx.spawn_in(w, async move |view, cx| {
+            let result = job.await.map_err(|e| e.to_string()).and_then(|r| r);
+            let _ = view.update_in(cx, |ws, w, cx| {
+                ws.finish_exit(result, locked, w, cx, commit)
+            });
+        }));
+    }
+
+    fn finish_exit(
+        &mut self,
+        result: Result<tokio::sync::OwnedMutexGuard<()>, String>,
+        locked: bool,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+        commit: impl FnOnce() -> Result<(), String>,
+    ) {
+        let checkpoint = match result {
+            Ok(checkpoint) => checkpoint,
+            Err(error) => {
+                self.exit_task = None;
+                return self.show_error(error, cx);
+            }
+        };
+        // A child can become dirty while transfer checkpoints are being written.
+        if locked != self.store.locked || w.has_active_dialog(cx) || !self.allow_main_close(cx) {
+            self.exit_task = None;
+            return;
+        }
+        self.exit_checkpoint = Some(checkpoint);
+        self.save_geometry(w);
+        if let Err(error) = commit() {
+            self.exit_checkpoint = None;
+            self.exit_task = None;
+            return self.show_error(error, cx);
+        }
+        w.remove_window();
+    }
+
     pub(crate) fn request_close(&self, quit: bool, w: &mut Window, cx: &mut Context<Self>) {
+        if self.exit_task.is_some() {
+            return;
+        }
+        #[cfg(target_os = "macos")]
+        if quit && !w.is_window_active() {
+            crate::tray::restore(w, cx);
+        }
         #[cfg(any(windows, target_os = "linux"))]
         crate::tray::prepare_close(w, quit, cx);
         self.save_geometry(w);
@@ -26,22 +94,16 @@ impl Workspace {
             cx.hide();
             return;
         }
-        let zh = self.zh;
         // Once offered, Review must never become Exit under the pointer.
         let review = std::cell::Cell::new(self.blocking_form(cx).is_some());
         let owner = cx.weak_entity();
-        let warning = tr(
-            zh,
-            "当前有正在运行的远程连接，退出或关闭窗口可能会中断这些连接。",
-            "There are active remote connections running. Exiting or closing the window may disconnect them.",
-        );
         // A redraw on mouse-down must not count as accepting a newly appeared warning.
         let acknowledged = std::rc::Rc::new(std::cell::Cell::new(self.has_live_connections()));
         ui::confirm::open_without_default(
-            tr(zh, "退出确认", "Confirm Exit"),
+            ("退出确认", "Confirm Exit"),
             w,
             cx,
-            move |dialog, title, w, cx| {
+            move |dialog, title, zh, w, cx| {
                 #[cfg(windows)]
                 let can_hide = cx.has_global::<crate::tray::Tray>();
                 #[cfg(target_os = "linux")]
@@ -64,6 +126,11 @@ impl Workspace {
                 let blocked = review.get() || pending;
                 review.set(blocked);
                 if warned {
+                    let warning = tr(
+                        zh,
+                        "当前有正在运行的远程连接，退出或关闭窗口可能会中断这些连接。",
+                        "There are active remote connections running. Exiting or closing the window may disconnect them.",
+                    );
                     body = body.child(
                         div()
                             .id("exit-connections")
@@ -164,7 +231,7 @@ impl Workspace {
                                 }
                                 // A save may finish after the user sees the review action.
                                 if ws.allow_main_close(cx) && !blocked {
-                                    w.remove_window();
+                                    ws.prepare_exit(w, cx);
                                 }
                                 true
                             })
@@ -197,6 +264,41 @@ mod tests {
             });
             cx.run_until_parked();
         }
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[gpui_kit::test]
+    fn open_exit_tracks_language_and_theme_without_accepting_enter(
+        cx: &mut gpui_kit::TestAppContext,
+    ) {
+        let (view, cx, root) = crate::visual::open_workspace(cx);
+        cx.update(|w, cx| {
+            view.update(cx, |ws, cx| ws.request_close(true, w, cx));
+            w.render_frame(cx);
+            assert_eq!(w.find("confirmation-title").label(), Some("退出确认"));
+            for (locale, theme, title, dark) in [
+                ("enUS", "fileterm-light", "Confirm Exit", false),
+                ("zhCN", "fileterm-dark", "退出确认", true),
+            ] {
+                view.update(cx, |ws, cx| {
+                    ws.set_preference(
+                        serde_json::json!({
+                            "locale": locale, "theme": theme, "followSystemTheme": false
+                        }),
+                        w,
+                        cx,
+                    )
+                });
+                w.render_frame(cx);
+                assert_eq!(view.read(cx).palette.dark, dark);
+                assert_eq!(w.find("confirmation-title").label(), Some(title));
+                w.press("enter", cx);
+                assert!(w.has_active_dialog(cx));
+            }
+            w.press("escape", cx);
+        });
+        cx.run_until_parked();
+        cx.update(|w, cx| assert!(!w.has_active_dialog(cx)));
         std::fs::remove_dir_all(root).unwrap();
     }
 
@@ -265,6 +367,189 @@ mod tests {
     }
 
     #[gpui_kit::test]
+    fn approved_exit_waits_for_checkpoint_and_removes_main_once(
+        app: &mut gpui_kit::TestAppContext,
+    ) {
+        let (view, cx, root) = crate::visual::open_workspace(app);
+        let committed = std::rc::Rc::new(std::cell::Cell::new(false));
+        cx.update(|w, cx| {
+            view.update(cx, |ws, cx| {
+                ws.store
+                    .runtime
+                    .block_on(fileterm_lib::services::transfers::ensure_loaded(
+                        &ws.store.app,
+                    ))
+                    .unwrap();
+                let flag = committed.clone();
+                ws.prepare_exit_with(w, cx, move || {
+                    assert!(!flag.replace(true));
+                    Ok(())
+                });
+                assert!(!committed.get());
+                ws.quit_after_editors(w, cx);
+                assert!(ws.exit_task.is_some());
+            })
+        });
+        cx.run_until_parked();
+        cx.update(|_, cx| {
+            assert_eq!(cx.windows().len(), 1);
+            view.read(cx).store.runtime.block_on(async {
+                for _ in 0..4 {
+                    tokio::task::yield_now().await;
+                }
+            });
+        });
+        app.run_until_parked();
+        app.update(|cx| assert!(cx.windows().is_empty()));
+        assert!(committed.get());
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[gpui_kit::test]
+    fn lock_and_unlock_retire_an_inflight_exit(cx: &mut gpui_kit::TestAppContext) {
+        let (view, cx, root) = crate::visual::open_workspace(cx);
+        cx.update(|w, cx| {
+            view.update(cx, |ws, cx| {
+                let state = ws
+                    .store
+                    .app
+                    .state::<fileterm_lib::services::WorkspaceState>();
+                let gate = state.transfer_lifecycle.clone();
+                let guard = gate.clone().try_lock_owned().unwrap();
+                ws.prepare_exit_with(w, cx, || panic!("stale update committed"));
+                ws.store.has_lock_password = true;
+                ws.lock(w, cx);
+                ws.store.locked = false;
+                assert!(ws.exit_task.is_none());
+                drop(guard);
+                ws.store.runtime.block_on(async {
+                    fileterm_lib::services::transfers::ensure_loaded(&ws.store.app)
+                        .await
+                        .unwrap();
+                    tokio::task::yield_now().await;
+                });
+            });
+        });
+        cx.run_until_parked();
+        cx.update(|w, cx| {
+            assert_eq!(cx.windows().len(), 1);
+            view.update(cx, |ws, cx| {
+                assert!(ws.exit_checkpoint.is_none());
+                ws.request_close(true, w, cx);
+                assert!(w.has_active_dialog(cx));
+            });
+        });
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[gpui_kit::test]
+    fn checkpoint_failure_and_late_locks_leave_exit_retryable(cx: &mut gpui_kit::TestAppContext) {
+        let (view, cx, root) = crate::visual::open_workspace(cx);
+        cx.update(|w, cx| {
+            view.update(cx, |ws, cx| {
+                ws.exit_task = Some(gpui_kit::Task::ready(()));
+                ws.finish_exit(Err("checkpoint failed".into()), false, w, cx, || {
+                    panic!("committed failed checkpoint")
+                });
+                assert!(ws.exit_task.is_none());
+                assert_eq!(ws.error.as_deref(), Some("checkpoint failed"));
+                ws.exit_task = Some(gpui_kit::Task::ready(()));
+                ws.store.locked = true;
+                let gate = ws
+                    .store
+                    .app
+                    .state::<fileterm_lib::services::WorkspaceState>()
+                    .transfer_lifecycle
+                    .clone();
+                ws.finish_exit(
+                    Ok(gate.clone().try_lock_owned().unwrap()),
+                    false,
+                    w,
+                    cx,
+                    || panic!("committed while locked"),
+                );
+                assert!(gate.try_lock().is_ok());
+                assert!(ws.exit_task.is_none());
+                ws.store.locked = false;
+                ws.request_close(true, w, cx);
+                assert!(w.has_active_dialog(cx));
+            })
+        });
+        cx.run_until_parked();
+        cx.update(|_, cx| assert_eq!(cx.windows().len(), 1));
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[gpui_kit::test]
+    fn tray_quit_checks_each_dirty_editor_and_cancel_stops_the_chain(
+        cx: &mut gpui_kit::TestAppContext,
+    ) {
+        let (view, cx, root) = crate::visual::open_workspace(cx);
+        cx.update(|w, cx| {
+            view.update(cx, |ws, cx| {
+                for name in ["one.txt", "two.txt"] {
+                    ws.open_file_editor(None, name.into(), Ok("draft\r\n".into()), w, cx);
+                }
+            });
+        });
+        cx.run_until_parked();
+        cx.update(|w, cx| {
+            for i in 0..2 {
+                let child = view.read(cx).forms[i].handle.unwrap();
+                child
+                    .update(cx, |_, w, cx| {
+                        w.render_frame(cx);
+                        w.click("file-ending", cx);
+                        w.press("down", cx);
+                        w.press("enter", cx);
+                        assert!(
+                            view.read(cx).forms[i]
+                                .document()
+                                .unwrap()
+                                .read(cx)
+                                .dirty(cx)
+                        );
+                        if i == 0 {
+                            view.update(cx, |ws, cx| ws.close_form(w, cx));
+                            assert!(w.has_active_dialog(cx));
+                        }
+                    })
+                    .unwrap();
+            }
+            view.update(cx, |ws, cx| {
+                ws.quit_after_editors(w, cx);
+                ws.quit_after_editors(w, cx);
+            });
+        });
+        cx.run_until_parked();
+        for (count, button) in [(2, "ok"), (1, "cancel")] {
+            cx.update(|_, cx| {
+                assert_eq!(view.read(cx).forms.len(), count);
+                let child = view.read(cx).forms[0].handle.unwrap();
+                child
+                    .update(cx, |_, w, cx| {
+                        w.render_frame(cx);
+                        assert!(w.has_active_dialog(cx));
+                        w.click(button, cx);
+                    })
+                    .unwrap();
+            });
+            cx.run_until_parked();
+        }
+        cx.update(|_, cx| {
+            assert_eq!(cx.windows().len(), 2);
+            assert!(
+                view.read(cx).forms[0]
+                    .document()
+                    .unwrap()
+                    .read(cx)
+                    .dirty(cx)
+            );
+        });
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[gpui_kit::test]
     fn discard_requires_an_explicit_choice(cx: &mut gpui_kit::TestAppContext) {
         let (view, cx, root) = crate::visual::open_workspace(cx);
         cx.update(|w, cx| {
@@ -286,28 +571,35 @@ mod tests {
                 .unwrap()
         });
         cx.run_until_parked();
+        // Tauri initially focuses Cancel. Reopen after every keyboard dismissal.
         for key in ["enter", "space", "escape"] {
             cx.update(|_, cx| {
                 child
                     .update(cx, |_, w, cx| {
                         w.render_frame(cx);
-                        assert!(w.try_find("confirmation-title").is_some());
+                        w.find("cancel");
                         w.press(key, cx);
                     })
-                    .unwrap()
+                    .unwrap();
+            });
+            cx.run_until_parked();
+            cx.update(|_, cx| {
+                child
+                    .update(cx, |_, w, cx| {
+                        assert!(!w.has_active_dialog(cx), "{key} should cancel");
+                        assert!(
+                            view.read(cx).forms[0]
+                                .document()
+                                .unwrap()
+                                .read(cx)
+                                .dirty(cx)
+                        );
+                        view.update(cx, |ws, cx| ws.close_form(w, cx));
+                    })
+                    .unwrap();
             });
             cx.run_until_parked();
         }
-        cx.update(|_, cx| {
-            child
-                .update(cx, |_, w, cx| {
-                    assert!(!w.has_active_dialog(cx));
-                    assert!(view.read(cx).blocking_form(cx).is_some());
-                    view.update(cx, |ws, cx| ws.close_form(w, cx));
-                })
-                .unwrap()
-        });
-        cx.run_until_parked();
         cx.update(|_, cx| {
             child
                 .update(cx, |_, w, cx| {

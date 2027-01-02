@@ -34,8 +34,10 @@ export type AppDataOperationsOptions = {
   formatError: ErrorFormatter
   onError: ErrorReporter
   waitForSshInteractionListener(): Promise<void>
+  beginConnectionTest(): string
+  endConnectionTest(testId: string): Promise<boolean>
   activePaneTab: WorkspaceTab | null
-  visibleWorkspaceTabs: WorkspaceTab[]
+  sessions: WorkspaceSnapshot['sessions']
   sessionSendTargets: SessionSendTarget[]
 }
 
@@ -64,8 +66,10 @@ export function useAppDataOperations({
   formatError,
   onError,
   waitForSshInteractionListener,
+  beginConnectionTest,
+  endConnectionTest,
   activePaneTab,
-  visibleWorkspaceTabs,
+  sessions,
   sessionSendTargets
 }: AppDataOperationsOptions) {
   const profileSaveInFlightRef = useRef(false)
@@ -220,19 +224,25 @@ export function useAppDataOperations({
       return false
     }
 
+    let testId: string | undefined
     try {
       profileTestInFlightRef.current = true
       setIsBusy(true)
       // Wait until the standalone form has registered its SSH interaction
       // listener so a first-time host-key prompt cannot be emitted into void.
       await waitForSshInteractionListener()
-      await desktopApi.testConnection(payload, omitSaved ? undefined : (editingProfileId ?? undefined))
+      testId = beginConnectionTest()
+      await desktopApi.testConnection(payload, omitSaved ? undefined : (editingProfileId ?? undefined), testId)
+      const confirmed = await endConnectionTest(testId)
+      testId = undefined
+      if (!confirmed) throw new Error(t.connectionTestConfirmationTimeout)
       setFormError(null)
       return true
     } catch (error) {
       reportFormError(setFormError, formatError, '测试连接', error)
       return false
     } finally {
+      if (testId) await endConnectionTest(testId)
       profileTestInFlightRef.current = false
       setIsBusy(false)
     }
@@ -284,11 +294,21 @@ export function useAppDataOperations({
     try {
       setIsBusy(true)
       const targetIds = resolveSelectedTabIds(scope, activePaneTab, selectedTabIds, sessionSendTargets)
-      const targetTabs = visibleWorkspaceTabs.filter((tab) => targetIds.includes(tab.id))
+      // Only broadcasts use visible tabs. The current pane can be a hidden split leaf.
       // Keep command dispatch independent: one slow or failed tab must not
       // prevent the remaining selected sessions from receiving the command.
+      if (!targetIds.length) throw new Error(t.commandNoAvailableTargets)
       const results = await Promise.allSettled(
-        targetTabs.map((tab) => desktopApi.executeCommandTemplate(tab.id, commandId, args, options))
+        Array.from(new Set(targetIds), (id) => {
+          const session = sessions[id]
+          if (!session?.connected || !session.aiSessionRevision) {
+            return Promise.reject(new Error(t.commandNoAvailableTargets))
+          }
+          return desktopApi.executeCommandTemplate(id, commandId, args, {
+            ...options,
+            sessionRevision: session.aiSessionRevision
+          })
+        })
       )
       const failure = settledResultsError('执行命令模板', results)
       if (failure) throw failure

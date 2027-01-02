@@ -131,6 +131,7 @@ export function LocalTerminalWorkspace({
             profileId={activeTab.profileId}
             bootText={activeSession.terminalTranscript ?? ''}
             sessionType="local"
+            sessionRevision={activeSession.aiSessionRevision}
             isActive={isActive}
             closedMessage={t.localTerminalExited}
             connected={activeSession.connected}

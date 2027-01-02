@@ -1,3 +1,4 @@
+import { SerialQuickActivityContext } from '../serial/serial-quick-activity'
 import type { DownloadSelection } from '@fileterm/core'
 import { RemoteDesktopWorkspace } from './remote-desktop-workspace'
 import { SvnWorkspace } from '../svn/svn-workspace'
@@ -253,7 +254,11 @@ function WorkspaceStageContent({
     selectedTabIds?: string[]
   ): Promise<void>
   onSaveTemporaryCommand(command: string, appendCarriageReturn: boolean): Promise<boolean> | boolean | void
-  onUpdateCommand(commandId: string, input: CommandTemplateInput): Promise<boolean> | boolean | void
+  onUpdateCommand(
+    commandId: string,
+    input: CommandTemplateInput,
+    expected?: CommandTemplate
+  ): Promise<boolean> | boolean | void
   onTerminalDockSendScopeChange(scope: SendScope, rememberSelection: boolean): void
   onTerminalDockSelectedTabIdsChange(tabIds: string[], rememberSelection: boolean): void
   onOpenCommandManager(): void
@@ -301,7 +306,11 @@ function WorkspaceStageContent({
   onImportConnections(source?: 'files' | 'folder'): void
   onExportConnections(): void
   onCreateCommand(input: CommandTemplateInput): Promise<boolean> | boolean | void
-  onUpdateCommand(commandId: string, input: CommandTemplateInput): Promise<boolean> | boolean | void
+  onUpdateCommand(
+    commandId: string,
+    input: CommandTemplateInput,
+    expected?: CommandTemplate
+  ): Promise<boolean> | boolean | void
   onDeleteCommand(commandId: string): Promise<boolean> | boolean | void
   onCreateCommandFolder(name: string): Promise<boolean> | boolean | void
   onDeleteCommandFolder(folderId: string): Promise<boolean> | boolean | void
@@ -353,6 +362,9 @@ function WorkspaceStageContent({
       <NetworkConnectionsWorkspace
         key={activeTab?.id}
         tabId={activeTab?.id ?? ''}
+        sessionRevision={activeSession?.aiSessionRevision}
+        monitoringGeneration={activeSession?.monitoring?.generation}
+        profileId={activeSession?.profileId}
         connected={Boolean(activeSession?.connected)}
         isActive={Boolean(isWorkspaceActive)}
         maskConnectionAddresses={maskConnectionAddresses}
@@ -613,6 +625,7 @@ export function WorkspaceStage(props: Parameters<typeof WorkspaceStageContent>[0
 type WorkspaceStageProps = Parameters<typeof WorkspaceStage>[0]
 
 type KeepAliveWorkspaceStageProps = WorkspaceStageProps & {
+  serialInteractionsAllowed?: boolean
   fileTransferTab?: Extract<LocalTab, { kind: 'transfers' }>
   onReturnTabToHome?(tabId: string): void
   versionControlTabs?: ReactNode
@@ -635,6 +648,7 @@ type KeepAliveWorkspaceStageProps = WorkspaceStageProps & {
  * the xterm instance and its PTY event subscription stay attached to its tab.
  */
 export function KeepAliveWorkspaceStage({
+  serialInteractionsAllowed = true,
   fileTransferTab,
   onReturnTabToHome,
   versionControlTabs,
@@ -694,23 +708,25 @@ export function KeepAliveWorkspaceStage({
         data-workspace-tab-id={workspaceTab.id}
         aria-hidden={!isActive}
       >
-        <WorkspaceStage
-          {...stageProps}
-          activeLocalTab={null}
-          activeSession={session}
-          activeTab={workspaceTab}
-          terminalActiveTab={tabTerminal}
-          terminalActiveSession={tabTerminalSession}
-          splitRootTab={workspaceTab.paneRoot ? workspaceTab : undefined}
-          activeView={isCurrentTab ? stageProps.activeView : (workspaceViews[workspaceTab.id] ?? 'file')}
-          commandPaneWidth={tabCommandPaneWidth}
-          filePanelHeight={tabFilePanelHeight}
-          filePanelRatio={tabFilePanelRatio}
-          filePanelSnapTarget={tabFilePanelSnapTarget}
-          activePaneTabId={isCurrentTab ? stageProps.activePaneTabId : undefined}
-          isWorkspaceFocusMode={tabWorkspaceFocusMode}
-          isWorkspaceActive={isActive}
-        />
+        <SerialQuickActivityContext value={isActive && serialInteractionsAllowed}>
+          <WorkspaceStage
+            {...stageProps}
+            activeLocalTab={null}
+            activeSession={session}
+            activeTab={workspaceTab}
+            terminalActiveTab={tabTerminal}
+            terminalActiveSession={tabTerminalSession}
+            splitRootTab={workspaceTab.paneRoot ? workspaceTab : undefined}
+            activeView={isCurrentTab ? stageProps.activeView : (workspaceViews[workspaceTab.id] ?? 'file')}
+            commandPaneWidth={tabCommandPaneWidth}
+            filePanelHeight={tabFilePanelHeight}
+            filePanelRatio={tabFilePanelRatio}
+            filePanelSnapTarget={tabFilePanelSnapTarget}
+            activePaneTabId={isCurrentTab ? stageProps.activePaneTabId : undefined}
+            isWorkspaceFocusMode={tabWorkspaceFocusMode}
+            isWorkspaceActive={isActive}
+          />
+        </SerialQuickActivityContext>
       </div>
     )
   })

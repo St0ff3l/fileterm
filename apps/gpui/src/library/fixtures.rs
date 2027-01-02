@@ -2,7 +2,44 @@ use crate::{Page, Workspace};
 use serde_json::json;
 
 impl Workspace {
-    #[cfg(windows)]
+    #[cfg(target_os = "macos")]
+    pub(crate) fn preview_assignment_notice(&mut self, refreshed: bool) {
+        self.library.assignment_notice = Some(refreshed);
+    }
+    #[cfg(target_os = "macos")]
+    pub(crate) fn preview_routes(&mut self, data: &serde_json::Value) {
+        self.set_library_fixture(crate::Page::Proxies);
+        self.store.profiles = serde_json::from_value(data["profiles"].clone()).unwrap();
+        self.store.preferences["maskConnectionAddresses"] = false.into();
+        self.library.items = ["tunnels", "proxies"]
+            .into_iter()
+            .flat_map(|k| data[k].as_array().unwrap().iter().cloned())
+            .collect();
+    }
+    #[cfg(target_os = "macos")]
+    pub(crate) fn preview_background_sessions(&mut self) {
+        self.set_background_fixture();
+    }
+
+    pub(super) fn set_background_fixture(&mut self) {
+        self.set_library_fixture(Page::Background);
+        let mut fixture: serde_json::Value =
+            serde_json::from_str(include_str!("../visual/background_regions.json")).unwrap();
+        self.store.profiles = serde_json::from_value(fixture["profiles"].take()).unwrap();
+        self.store.preferences["maskConnectionAddresses"] = false.into();
+        self.sessions.snapshot = fixture;
+    }
+
+    #[cfg(target_os = "macos")]
+    pub(crate) fn preview_call_records(&mut self) {
+        self.set_library_fixture(Page::Records);
+        let entries: Vec<serde_json::Value> =
+            serde_json::from_str(include_str!("../visual/record_regions.json")).unwrap();
+        let total = entries.len();
+        self.library.accept_records(entries, None, total, false);
+    }
+
+    #[cfg(any(windows, target_os = "macos"))]
     pub(crate) fn preview_library_dialog(
         &mut self,
         name: &str,
@@ -14,16 +51,36 @@ impl Workspace {
             self.open_record_detail(&self.library.items[1], w, cx);
         } else {
             self.set_library_fixture(Page::Keys);
-            fileterm_lib::commands::app_set_ui_state_item(
-                self.store.app.clone(),
-                super::keys::UI_KEY.into(),
-                json!({"folders":[{"id":"demo","name":"测试"}],"assignments":{}}).to_string(),
-            )
-            .unwrap();
-            self.key_dialog((name == "key-note").then_some("k0"), w, cx);
+            self.preview_isolated_key_form(name, w, cx);
         }
         cx.notify();
     }
+    #[cfg(target_os = "macos")]
+    pub(crate) fn preview_key_manager(&mut self) {
+        self.preview_key_folders(false, false);
+    }
+
+    #[cfg(target_os = "macos")]
+    pub(crate) fn preview_key_folders(&mut self, empty: bool, conflict: bool) {
+        self.set_library_fixture(Page::Keys);
+        let mut fixture: serde_json::Value =
+            serde_json::from_str(include_str!("../visual/key_regions.json")).unwrap();
+        self.library.items = serde_json::from_value(fixture["keys"].take()).unwrap();
+        if empty {
+            fixture["state"]["assignments"] = json!({});
+        }
+        self.library.apply_key_tree(fixture["state"].clone());
+        if conflict {
+            fixture["state"]["itemOrder"]["demo"] = 999.into();
+            fileterm_lib::commands::app_set_ui_state_item(
+                self.store.app.clone(),
+                super::keys::UI_KEY.into(),
+                fixture["state"].to_string(),
+            )
+            .unwrap();
+        }
+    }
+
     pub(crate) fn set_library_fixture(&mut self, page: Page) {
         self.page = page;
         self.sessions.active = None;
@@ -135,4 +192,28 @@ fn background_sort_and_masked_filter(cx: &mut gpui_kit::TestAppContext) {
         assert_eq!(ws.library_rows("")[0].id, "second");
     });
     std::fs::remove_dir_all(root).unwrap();
+}
+
+#[cfg(target_os = "macos")]
+impl Workspace {
+    pub(crate) fn preview_tunnel_result(&mut self, state: &str, cx: &mut gpui_kit::Context<Self>) {
+        if state == "rejected" {
+            let token = self.library.tunnel_pending["t"].clone();
+            self.finish_tunnel_toggle(
+                "t",
+                &token,
+                self.library.revision,
+                Err("停止隧道失败，请重试。".into()),
+                cx,
+            );
+        } else {
+            self.library.tunnel_error = None;
+            self.library.items[0]["standaloneStatus"] = if state == "failed" {
+                json!({"status":"error","error":"隧道启动失败，请检查监听端口。"})
+            } else {
+                json!({"status":"stopping"})
+            };
+            cx.notify();
+        }
+    }
 }

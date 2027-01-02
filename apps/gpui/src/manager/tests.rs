@@ -1,5 +1,5 @@
 use crate::{Page, visual::open_workspace};
-use gpui_kit::{SharedString, px, size, test::TestWindowExt};
+use gpui_kit::{Focusable, SharedString, px, size, test::TestWindowExt};
 
 #[gpui_kit::test]
 fn svn_rows_and_host_tree_share_the_repository_summary(cx: &mut gpui_kit::TestAppContext) {
@@ -194,7 +194,14 @@ fn standalone_search_folder_draft_and_escape_are_isolated_from_embedded_manager(
                     .as_str()
                     .unwrap()
                     .to_owned();
+                assert_eq!(w.find("manager-footer").bounds().size.height, px(32.));
+                assert_eq!(w.find("manager-active-folder").label(), Some("全部连接"));
                 w.click(format!("nav-{group}"), cx);
+                w.render_frame(cx);
+                assert_eq!(
+                    w.find("manager-active-folder").label(),
+                    ws.read(cx).store.folders[0]["name"].as_str()
+                );
                 w.click("manager-search", cx);
                 w.input("child-filter", cx);
                 let other = ws.read(cx).manager_at(page, child);
@@ -313,11 +320,21 @@ fn standalone_managers_do_not_navigate_the_main_window(cx: &mut gpui_kit::TestAp
     cx.update(|w, cx| {
         workspace.update(cx, |ws, cx| ws.open_manager_window(Page::Commands, w, cx));
         assert_eq!(workspace.read(cx).forms.len(), 2);
-        for action in ["新建连接", "新建命令"] {
+        for (page, action) in [
+            (Page::Connections, "新建连接"),
+            (Page::Commands, "新建命令"),
+        ] {
             let child = workspace.read(cx).forms[0].handle.unwrap();
             child
                 .update(cx, |_, w, cx| {
                     w.render_frame(cx);
+                    w.click("manager-search", cx);
+                    let search = workspace.read(cx).manager_at(page, child).search.clone();
+                    assert!(search.focus_handle(cx).is_focused(w));
+                    w.input("filter", cx);
+                    w.render_frame(cx);
+                    assert_eq!(search.read(cx).value().as_ref(), "filter");
+                    assert!(search.focus_handle(cx).is_focused(w));
                     w.click("manager-actions", cx);
                     assert!(w.try_find(action).is_some());
                     w.click("manager-close", cx);
@@ -327,5 +344,142 @@ fn standalone_managers_do_not_navigate_the_main_window(cx: &mut gpui_kit::TestAp
         assert!(workspace.read(cx).forms.is_empty());
         assert!(workspace.read(cx).page == Page::Overview);
     });
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[gpui_kit::test]
+fn sort_follows_its_library_between_windows_without_sharing_filters(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    let (view, cx, root) = open_workspace(cx);
+    let page = Page::Connections;
+    cx.update(|w, cx| {
+        view.update(cx, |ws, cx| {
+            ws.navigate(page, cx);
+            ws.open_manager_window(page, w, cx);
+        });
+        w.render_frame(cx);
+        w.click("manager-search", cx);
+        w.input("filter", cx);
+    });
+    cx.run_until_parked();
+    let child = cx.update(|_, cx| view.read(cx).forms[0].handle.unwrap());
+    let select = |w: &mut gpui_kit::Window, cx: &mut gpui_kit::App, index: usize| {
+        w.render_frame(cx);
+        w.click("connection-sort", cx);
+        w.render_frame(cx);
+        w.render_frame(cx);
+        let option = w.find(("dropdown-option", index)).bounds();
+        assert!(
+            option.size.width > px(100.) && option.size.width < px(144.),
+            "{option:?}"
+        );
+        w.find("dropdown-focus-inset");
+        w.click(("dropdown-option", index), cx);
+    };
+    cx.update(|_, cx| child.update(cx, |_, w, cx| select(w, cx, 2)).unwrap());
+    cx.run_until_parked();
+    cx.update(|w, cx| {
+        let ws = view.read(cx);
+        assert_eq!(ws.manager.sort.preference(), "name-desc");
+        assert!(ws.commands.controls.sort.manual());
+        assert!(
+            ws.manager_at(page, child)
+                .search
+                .read(cx)
+                .value()
+                .is_empty()
+        );
+        assert_eq!(ws.manager.search.read(cx).value().as_ref(), "filter");
+        select(w, cx, 3);
+    });
+    cx.run_until_parked();
+    cx.update(|_, cx| {
+        let ws = view.read(cx);
+        assert_eq!(ws.manager_at(page, child).sort.preference(), "host-asc");
+        assert_eq!(
+            super::app_get_ui_state_item(ws.store.app.clone(), super::Manager::sort_key(page))
+                .unwrap()
+                .as_deref(),
+            Some("host-asc")
+        );
+        child
+            .update(cx, |_, w, cx| w.click("manager-close", cx))
+            .unwrap();
+    });
+    cx.run_until_parked();
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[gpui_kit::test]
+fn manager_drawer_wraps_inside_narrow_windows(cx: &mut gpui_kit::TestAppContext) {
+    let (view, cx, root) = open_workspace(cx);
+    cx.update(|w, cx| {
+        view.update(cx, |ws, cx| {
+            ws.open_manager_window(Page::Connections, w, cx)
+        })
+    });
+    cx.run_until_parked();
+    let child = cx.update(|_, cx| view.read(cx).forms[0].handle.unwrap());
+    for width in [1040., 760., 640.] {
+        cx.simulate_window_resize(child, size(px(width), px(680.)));
+        cx.update(|_, cx| {
+            child
+                .update(cx, |_, w, cx| {
+                    w.render_frame(cx);
+                    w.click("manager-actions", cx);
+                    w.render_frame(cx);
+                })
+                .unwrap()
+        });
+        cx.run_until_parked();
+        cx.executor()
+            .advance_clock(std::time::Duration::from_millis(300));
+        cx.update(|_, cx| {
+            child
+                .update(cx, |_, w, cx| {
+                    w.render_frame(cx);
+                    let table = w.find("manager-head").bounds();
+                    let drawer = w.find("manager-drawer").bounds();
+                    let search = w.find("manager-search").bounds();
+                    assert_eq!(table.top(), px(48.));
+                    assert_eq!(
+                        search.right() + px(24.),
+                        w.find("manager-close").bounds().left()
+                    );
+                    assert!(search.size.width > px(width - 220.));
+                    let trigger = w.find("manager-actions").bounds();
+                    assert_eq!(drawer.right(), px(width - 20.));
+                    assert!(drawer.left() >= table.left() + px(19.));
+                    let mut top = None;
+                    for name in [
+                        "导入连接",
+                        "导入文件夹",
+                        "导出连接",
+                        "新建文件夹",
+                        "新建连接",
+                    ] {
+                        let item = w.find(name).bounds();
+                        assert!(
+                            item.left() >= drawer.left() && item.right() <= trigger.left(),
+                            "{width} {name} {item:?} {drawer:?}"
+                        );
+                        if width >= 760. {
+                            assert_eq!(*top.get_or_insert(item.top()), item.top(), "{width}");
+                        }
+                    }
+                    w.click("manager-actions", cx);
+                    w.render_frame(cx);
+                    assert!(w.try_find("导出连接").is_none());
+                })
+                .unwrap()
+        });
+    }
+    cx.update(|_, cx| {
+        child
+            .update(cx, |_, w, cx| w.click("manager-close", cx))
+            .unwrap()
+    });
+    cx.run_until_parked();
     std::fs::remove_dir_all(root).unwrap();
 }

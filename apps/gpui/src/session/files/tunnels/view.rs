@@ -323,7 +323,12 @@ impl Panel {
                         },
                     ),
             )
-            .child(div().text_color(p.muted).child(status.to_uppercase()))
+            .child(
+                div()
+                    .text_size(text(11.))
+                    .text_color(p.muted)
+                    .child(status.to_uppercase()),
+            )
             .child(
                 p.action_button(("file-tunnel", index))
                     .h(unit(36.))

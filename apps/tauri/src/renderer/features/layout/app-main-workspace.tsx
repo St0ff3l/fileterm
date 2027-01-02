@@ -39,6 +39,7 @@ import {
   getWorkspacePaneWidths
 } from '../../app/app-shell-utils'
 import { t, setLocale } from '../../i18n'
+import { APP_EVENT, onAppEvent } from '../../lib/app-events'
 import { resolveSshJumpRoute } from '../../app/ssh-jump-route'
 import { isTemporarySshTab } from '../../hooks/workspace-tabs-utils'
 import type { ServerManagementNavigation, ServerManagementPage } from '../server-management/server-management-types'
@@ -87,6 +88,7 @@ export function AppMainWorkspace({ model }: { model: AppViewModel }) {
     setSettingsInitialTab,
     sessionSecurity
   } = shell
+  useEffect(() => onAppEvent(APP_EVENT.commandHistoryError, setError), [setError])
   const [serverManagementPage, setServerManagementPage] = useState<ServerManagementPage>('overview')
   const [serverManagementFolderId, setServerManagementFolderId] = useState<string | null>(null)
   const {
@@ -618,6 +620,7 @@ export function AppMainWorkspace({ model }: { model: AppViewModel }) {
               data-nav-direction={workspaceNavDirection}
             >
               <KeepAliveWorkspaceStage
+                serialInteractionsAllowed={!sessionSecurity.isLocked}
                 serverManagement={isServerManagementMode ? serverManagementNavigation : undefined}
                 onApplySnapshot={shell.applySnapshot}
                 activeLocalTab={activeLocalTab}
@@ -673,10 +676,10 @@ export function AppMainWorkspace({ model }: { model: AppViewModel }) {
                   void executeCommandTemplate(commandId, args, options, scope, selectedTabIds)
                 }}
                 onSendTerminalCommand={sendTerminalCommand}
-                onSaveTemporaryCommand={(command) => {
+                onSaveTemporaryCommand={(command, appendCarriageReturn) => {
                   if (desktopApi) {
                     return desktopApi
-                      .openCommandFormWindow('create', undefined, undefined, command)
+                      .openCommandFormWindow('create', undefined, undefined, command, appendCarriageReturn)
                       .then(() => true)
                       .catch(() => false)
                   }

@@ -6,12 +6,15 @@ import {
   type LocalTerminalPlatform,
   type LocalTerminalShellPreferences,
   type SshConnectionDefaults,
-  type UiPreferences
+  type UiPreferences,
+  type UiPreferencesInput
 } from '@fileterm/core'
 import { t } from '../../../../i18n'
 import { setTerminalRendererPreference as setActiveTerminalRendererPreference } from '../../../../app/terminal-renderer-preference'
 import { LOCAL_TERMINAL_SHELL_CONFIGS, localTerminalShellOptionsFor } from '../constants'
 import type { SettingsModalState } from './state'
+
+class PreferenceChangedWhileSaving extends Error {}
 
 export function useSettingsPreferencesController({ state }: { state: SettingsModalState }) {
   const {
@@ -124,6 +127,31 @@ export function useSettingsPreferencesController({ state }: { state: SettingsMod
     transferPreferenceError,
     setTransferPreferenceError
   } = state
+  const savePreferences = (input: UiPreferencesInput) => {
+    const sync = state.preferenceSync.current
+    sync.pending += 1
+    sync.refresh()
+    const startedAt = sync.revision
+    return desktopApi!
+      .setUiPreferences(input)
+      .then(async () => {
+        let revision: number
+        let preferences: UiPreferences
+        do {
+          revision = sync.revision
+          preferences = await desktopApi!.getUiPreferences()
+        } while (revision !== sync.revision)
+        return preferences
+      })
+      .catch((error: unknown) => {
+        if (startedAt !== sync.revision) throw new PreferenceChangedWhileSaving()
+        throw error
+      })
+      .finally(() => {
+        sync.pending -= 1
+        window.setTimeout(() => sync.refresh(), 0)
+      })
+  }
 
   const platformLabel = (() => {
     const platform = desktopApi?.platform ?? 'unknown'
@@ -165,11 +193,10 @@ export function useSettingsPreferencesController({ state }: { state: SettingsMod
     setAutoCheckUpdates(nextValue)
     setUpdatePreferenceError(null)
     setIsSavingUpdatePreference(true)
-    void desktopApi
-      .setUiPreferences({ autoCheckUpdates: nextValue })
+    void savePreferences({ autoCheckUpdates: nextValue })
       .then((preferences) => setAutoCheckUpdates(preferences.autoCheckUpdates))
-      .catch(() => {
-        setAutoCheckUpdates(previousValue)
+      .catch((error: unknown) => {
+        if (!(error instanceof PreferenceChangedWhileSaving)) setAutoCheckUpdates(previousValue)
         setUpdatePreferenceError(t.updatePreferenceSaveFailed)
       })
       .finally(() => setIsSavingUpdatePreference(false))
@@ -186,11 +213,10 @@ export function useSettingsPreferencesController({ state }: { state: SettingsMod
     setTopologyServiceProbeIntervalSeconds(nextValue)
     setTopologyServiceProbeIntervalError(null)
     setIsSavingTopologyServiceProbeInterval(true)
-    void desktopApi
-      .setUiPreferences({ topologyServiceProbeIntervalSeconds: nextValue })
+    void savePreferences({ topologyServiceProbeIntervalSeconds: nextValue })
       .then((preferences) => setTopologyServiceProbeIntervalSeconds(preferences.topologyServiceProbeIntervalSeconds))
-      .catch(() => {
-        setTopologyServiceProbeIntervalSeconds(previousValue)
+      .catch((error: unknown) => {
+        if (!(error instanceof PreferenceChangedWhileSaving)) setTopologyServiceProbeIntervalSeconds(previousValue)
         setTopologyServiceProbeIntervalError(t.topologyServiceProbeIntervalSaveFailed)
       })
       .finally(() => setIsSavingTopologyServiceProbeInterval(false))
@@ -205,14 +231,13 @@ export function useSettingsPreferencesController({ state }: { state: SettingsMod
     setUpdateChannel(nextValue)
     setUpdatePreferenceError(null)
     setIsSavingUpdatePreference(true)
-    void desktopApi
-      .setUiPreferences({ updateChannel: nextValue })
+    void savePreferences({ updateChannel: nextValue })
       .then((preferences) => {
         setUpdateChannel(preferences.updateChannel)
         void desktopApi.checkForUpdates().catch(() => undefined)
       })
-      .catch(() => {
-        setUpdateChannel(previousValue)
+      .catch((error: unknown) => {
+        if (!(error instanceof PreferenceChangedWhileSaving)) setUpdateChannel(previousValue)
         setUpdatePreferenceError(t.updatePreferenceSaveFailed)
       })
       .finally(() => setIsSavingUpdatePreference(false))
@@ -228,13 +253,12 @@ export function useSettingsPreferencesController({ state }: { state: SettingsMod
     setConnectionDefaults(nextDefaults)
     setConnectionDefaultsError(null)
     setIsSavingConnectionDefaults(true)
-    void desktopApi
-      .setUiPreferences({ connectionDefaults: { [key]: value } })
+    void savePreferences({ connectionDefaults: { [key]: value } })
       .then((preferences) =>
         setConnectionDefaults({ ...DEFAULT_SSH_CONNECTION_DEFAULTS, ...preferences.connectionDefaults })
       )
-      .catch(() => {
-        setConnectionDefaults(previousDefaults)
+      .catch((error: unknown) => {
+        if (!(error instanceof PreferenceChangedWhileSaving)) setConnectionDefaults(previousDefaults)
         setConnectionDefaultsError(t.connectionDefaultsSaveFailed)
       })
       .finally(() => setIsSavingConnectionDefaults(false))
@@ -249,11 +273,10 @@ export function useSettingsPreferencesController({ state }: { state: SettingsMod
     setTerminalZoomLocked(nextValue)
     setTerminalZoomPreferenceError(null)
     setIsSavingTerminalZoomPreference(true)
-    void desktopApi
-      .setUiPreferences({ terminalZoomLocked: nextValue })
+    void savePreferences({ terminalZoomLocked: nextValue })
       .then((preferences) => setTerminalZoomLocked(preferences.terminalZoomLocked))
-      .catch(() => {
-        setTerminalZoomLocked(previousValue)
+      .catch((error: unknown) => {
+        if (!(error instanceof PreferenceChangedWhileSaving)) setTerminalZoomLocked(previousValue)
         setTerminalZoomPreferenceError(t.terminalZoomPreferenceSaveFailed)
       })
       .finally(() => setIsSavingTerminalZoomPreference(false))
@@ -267,15 +290,14 @@ export function useSettingsPreferencesController({ state }: { state: SettingsMod
     setActiveTerminalRendererPreference(nextValue)
     setTerminalRendererPreferenceError(null)
     setIsSavingTerminalRendererPreference(true)
-    void desktopApi
-      .setUiPreferences({ terminalRenderer: nextValue })
+    void savePreferences({ terminalRenderer: nextValue })
       .then((preferences) => {
         setTerminalRenderer(preferences.terminalRenderer)
         setActiveTerminalRendererPreference(preferences.terminalRenderer)
       })
-      .catch(() => {
-        setTerminalRenderer(previousValue)
-        setActiveTerminalRendererPreference(previousValue)
+      .catch((error: unknown) => {
+        if (!(error instanceof PreferenceChangedWhileSaving)) setTerminalRenderer(previousValue)
+        if (!(error instanceof PreferenceChangedWhileSaving)) setActiveTerminalRendererPreference(previousValue)
         setTerminalRendererPreferenceError(t.terminalRendererPreferenceSaveFailed)
       })
       .finally(() => setIsSavingTerminalRendererPreference(false))
@@ -290,11 +312,10 @@ export function useSettingsPreferencesController({ state }: { state: SettingsMod
     setUiZoomLocked(nextValue)
     setUiZoomPreferenceError(null)
     setIsSavingUiZoomPreference(true)
-    void desktopApi
-      .setUiPreferences({ uiZoomLocked: nextValue })
+    void savePreferences({ uiZoomLocked: nextValue })
       .then((preferences) => setUiZoomLocked(preferences.uiZoomLocked))
-      .catch(() => {
-        setUiZoomLocked(previousValue)
+      .catch((error: unknown) => {
+        if (!(error instanceof PreferenceChangedWhileSaving)) setUiZoomLocked(previousValue)
         setUiZoomPreferenceError(t.uiZoomPreferenceSaveFailed)
       })
       .finally(() => setIsSavingUiZoomPreference(false))
@@ -324,17 +345,16 @@ export function useSettingsPreferencesController({ state }: { state: SettingsMod
     setLocalTerminalShellError(null)
     setLocalTerminalShellMessage(null)
     setIsSavingLocalTerminalShells(true)
-    void desktopApi
-      .setUiPreferences({ localTerminalShells: nextShells })
+    void savePreferences({ localTerminalShells: nextShells })
       .then((preferences) => {
         const savedShells = { ...DEFAULT_LOCAL_TERMINAL_SHELLS, ...preferences.localTerminalShells }
+        state.shellBaseline.current = savedShells
         setLocalTerminalShells(savedShells)
         setLocalTerminalShellDrafts(savedShells)
         setLocalTerminalShellMessage(t.localTerminalShellSaved)
       })
-      .catch(() => {
-        setLocalTerminalShells(previousShells)
-        setLocalTerminalShellDrafts(previousShells)
+      .catch((error: unknown) => {
+        if (!(error instanceof PreferenceChangedWhileSaving)) setLocalTerminalShells(previousShells)
         setLocalTerminalShellError(t.localTerminalShellSaveFailed)
       })
       .finally(() => setIsSavingLocalTerminalShells(false))
@@ -349,11 +369,10 @@ export function useSettingsPreferencesController({ state }: { state: SettingsMod
     setFilePanelRememberRatio(nextValue)
     setFilePanelPreferenceError(null)
     setIsSavingFilePanelPreference(true)
-    void desktopApi
-      .setUiPreferences({ filePanelRememberRatio: nextValue })
+    void savePreferences({ filePanelRememberRatio: nextValue })
       .then((preferences) => setFilePanelRememberRatio(preferences.filePanelRememberRatio))
-      .catch(() => {
-        setFilePanelRememberRatio(previousValue)
+      .catch((error: unknown) => {
+        if (!(error instanceof PreferenceChangedWhileSaving)) setFilePanelRememberRatio(previousValue)
         setFilePanelPreferenceError(t.filePanelPreferenceSaveFailed)
       })
       .finally(() => setIsSavingFilePanelPreference(false))
@@ -367,11 +386,10 @@ export function useSettingsPreferencesController({ state }: { state: SettingsMod
     apply(nextValue)
     setTransferPreferenceError(null)
     setIsSavingTransferPreference(true)
-    void desktopApi
-      .setUiPreferences({ [key]: nextValue })
+    void savePreferences({ [key]: nextValue })
       .then((preferences) => apply(preferences[key]))
-      .catch(() => {
-        apply(previousValue)
+      .catch((error: unknown) => {
+        if (!(error instanceof PreferenceChangedWhileSaving)) apply(previousValue)
         setTransferPreferenceError(
           key === 'sftpConcurrentReads' ? t.sftpConcurrentReadsSaveFailed : t.transferSidebarPreferenceSaveFailed
         )
@@ -388,11 +406,10 @@ export function useSettingsPreferencesController({ state }: { state: SettingsMod
     setRememberWindowSize(nextValue)
     setWindowSizePreferenceError(null)
     setIsSavingWindowSizePreference(true)
-    void desktopApi
-      .setUiPreferences({ rememberWindowSize: nextValue })
+    void savePreferences({ rememberWindowSize: nextValue })
       .then((preferences) => setRememberWindowSize(preferences.rememberWindowSize))
-      .catch(() => {
-        setRememberWindowSize(previousValue)
+      .catch((error: unknown) => {
+        if (!(error instanceof PreferenceChangedWhileSaving)) setRememberWindowSize(previousValue)
         setWindowSizePreferenceError(t.windowSizePreferenceSaveFailed)
       })
       .finally(() => setIsSavingWindowSizePreference(false))
@@ -407,11 +424,10 @@ export function useSettingsPreferencesController({ state }: { state: SettingsMod
     setUiZoomPercent(nextValue)
     setUiZoomPercentError(null)
     setIsSavingUiZoomPercent(true)
-    void desktopApi
-      .setUiPreferences({ uiZoomPercent: nextValue })
+    void savePreferences({ uiZoomPercent: nextValue })
       .then((preferences) => setUiZoomPercent(preferences.uiZoomPercent))
-      .catch(() => {
-        setUiZoomPercent(previousValue)
+      .catch((error: unknown) => {
+        if (!(error instanceof PreferenceChangedWhileSaving)) setUiZoomPercent(previousValue)
         setUiZoomPercentError(t.uiZoomPercentSaveFailed)
       })
       .finally(() => setIsSavingUiZoomPercent(false))
@@ -426,11 +442,10 @@ export function useSettingsPreferencesController({ state }: { state: SettingsMod
     setUiFontScalePercent(nextValue)
     setUiFontScalePercentError(null)
     setIsSavingUiFontScalePercent(true)
-    void desktopApi
-      .setUiPreferences({ uiFontScalePercent: nextValue })
+    void savePreferences({ uiFontScalePercent: nextValue })
       .then((preferences) => setUiFontScalePercent(preferences.uiFontScalePercent))
-      .catch(() => {
-        setUiFontScalePercent(previousValue)
+      .catch((error: unknown) => {
+        if (!(error instanceof PreferenceChangedWhileSaving)) setUiFontScalePercent(previousValue)
         setUiFontScalePercentError(t.uiFontScalePercentSaveFailed)
       })
       .finally(() => setIsSavingUiFontScalePercent(false))
@@ -442,7 +457,7 @@ export function useSettingsPreferencesController({ state }: { state: SettingsMod
     setPendingFileIconTheme(nextValue)
     setFileIconThemeError(null)
     try {
-      const saved = await desktopApi.setUiPreferences({ fileIconTheme: nextValue })
+      const saved = await savePreferences({ fileIconTheme: nextValue })
       setFileIconTheme(saved.fileIconTheme)
     } catch {
       setFileIconThemeError(t.fileIconThemeSaveFailed)
@@ -459,7 +474,7 @@ export function useSettingsPreferencesController({ state }: { state: SettingsMod
     setPendingVersionControlFileIconTheme(nextValue)
     setVersionControlFileIconThemeError(null)
     try {
-      const saved = await desktopApi.setUiPreferences({ versionControlFileIconTheme: nextValue })
+      const saved = await savePreferences({ versionControlFileIconTheme: nextValue })
       setVersionControlFileIconTheme(saved.versionControlFileIconTheme)
     } catch {
       setVersionControlFileIconThemeError(t.versionControlFileIconThemeSaveFailed)
@@ -477,11 +492,10 @@ export function useSettingsPreferencesController({ state }: { state: SettingsMod
     setMaskConnectionAddresses(nextValue)
     setMaskConnectionAddressesError(null)
     setIsSavingMaskConnectionAddresses(true)
-    void desktopApi
-      .setUiPreferences({ maskConnectionAddresses: nextValue })
+    void savePreferences({ maskConnectionAddresses: nextValue })
       .then((preferences) => setMaskConnectionAddresses(preferences.maskConnectionAddresses))
-      .catch(() => {
-        setMaskConnectionAddresses(previousValue)
+      .catch((error: unknown) => {
+        if (!(error instanceof PreferenceChangedWhileSaving)) setMaskConnectionAddresses(previousValue)
         setMaskConnectionAddressesError(t.maskConnectionAddressesSaveFailed)
       })
       .finally(() => setIsSavingMaskConnectionAddresses(false))
@@ -501,11 +515,10 @@ export function useSettingsPreferencesController({ state }: { state: SettingsMod
     setShowMacosMenuBarIcon(nextValue)
     setMacosMenuBarIconPreferenceError(null)
     setIsSavingMacosMenuBarIcon(true)
-    void desktopApi
-      .setUiPreferences({ showMacosMenuBarIcon: nextValue })
+    void savePreferences({ showMacosMenuBarIcon: nextValue })
       .then((preferences) => setShowMacosMenuBarIcon(preferences.showMacosMenuBarIcon))
-      .catch(() => {
-        setShowMacosMenuBarIcon(previousValue)
+      .catch((error: unknown) => {
+        if (!(error instanceof PreferenceChangedWhileSaving)) setShowMacosMenuBarIcon(previousValue)
         setMacosMenuBarIconPreferenceError(t.macosMenuBarIconPreferenceSaveFailed)
       })
       .finally(() => setIsSavingMacosMenuBarIcon(false))
@@ -528,7 +541,7 @@ export function useSettingsPreferencesController({ state }: { state: SettingsMod
     while (requestedIcon.current !== null) {
       const saving: UiPreferences['appIcon'] = requestedIcon.current
       try {
-        const preferences = await desktopApi.setUiPreferences({ appIcon: saving })
+        const preferences = await savePreferences({ appIcon: saving })
         setAppIcon(preferences.appIcon)
       } catch {
         if (requestedIcon.current === saving) setAppIconPreferenceError(t.appIconPreferenceSaveFailed)
@@ -539,6 +552,7 @@ export function useSettingsPreferencesController({ state }: { state: SettingsMod
   }
 
   return {
+    saveUiPreferences: savePreferences,
     updateStatus,
     autoCheckUpdates,
     isSavingUpdatePreference,

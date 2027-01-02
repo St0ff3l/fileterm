@@ -32,12 +32,14 @@ use gpui_kit::{
     prelude::*,
 };
 use serde_json::Value;
+use std::collections::HashSet;
 
 use crate::{Page, Workspace, tr};
 
 pub(crate) struct Library {
     transfers: transfers::Center,
     searches: Vec<(Page, Entity<InputState>)>,
+    background_searches: std::collections::HashMap<String, Entity<InputState>>,
     page: Option<Page>,
     items: Vec<Value>,
     scroll: ScrollHandle,
@@ -46,6 +48,8 @@ pub(crate) struct Library {
     loading: bool,
     cursor: Option<String>,
     total: usize,
+    assignment_notice: Option<bool>,
+    tunnel_error: Option<String>,
     records_error: Option<String>,
     records_loaded: bool,
     key_tree: key_folders::Tree,
@@ -53,6 +57,7 @@ pub(crate) struct Library {
     active: String,
     sort: crate::manager::Sort,
     proxy_order: Vec<String>,
+    tunnel_pending: std::collections::HashMap<String, std::rc::Rc<()>>,
     proxy_tests: std::collections::HashMap<String, route_menu::TestState>,
     pub(crate) drawer: bool,
     pub(crate) routes: bool,
@@ -84,6 +89,9 @@ impl Library {
     fn reset(&mut self, page: Page) {
         self.items.clear();
         self.proxy_tests.clear();
+        self.tunnel_pending.clear();
+        self.assignment_notice = None;
+        self.tunnel_error = None;
         self.scroll.set_offset(Default::default());
         self.total = 0;
         self.records_error = None;
@@ -99,14 +107,60 @@ impl Library {
         self.page = Some(page);
     }
     pub(crate) fn set_locale(&self, w: &mut Window, cx: &mut Context<Workspace>, zh: bool) {
-        for (page, search) in &self.searches {
+        for (page, search) in self
+            .searches
+            .iter()
+            .map(|(page, search)| (*page, search))
+            .chain(
+                self.background_searches
+                    .values()
+                    .map(|input| (Page::Background, input)),
+            )
+        {
             search.update(cx, |input, cx| {
-                input.set_placeholder(placeholder(*page, zh), w, cx)
+                input.set_placeholder(placeholder(page, zh), w, cx)
             });
         }
     }
 
+    fn search_input(
+        page: Page,
+        window: &mut Window,
+        cx: &mut Context<Workspace>,
+        zh: bool,
+    ) -> Entity<InputState> {
+        let search = cx.new(|cx| InputState::new(window, cx).placeholder(placeholder(page, zh)));
+        cx.subscribe(&search, |ws, _, event: &InputEvent, cx| {
+            if matches!(event, InputEvent::Change) {
+                ws.library.scroll.set_offset(Default::default());
+            }
+            if matches!(
+                event,
+                InputEvent::Focus | InputEvent::Blur | InputEvent::Change
+            ) {
+                cx.notify();
+            }
+        })
+        .detach();
+        search
+    }
+
     pub(crate) fn new(window: &mut Window, cx: &mut Context<Workspace>, zh: bool) -> Self {
+        // HomeWorkspace keeps hidden home tabs alive but unmounts the page
+        // when navigating elsewhere inside a tab. Drop just those queries.
+        cx.observe_self(|ws, _| {
+            if !ws.library.background_searches.is_empty() {
+                let homes = ws
+                    .sessions
+                    .background_home_ids()
+                    .map(|(_, id)| id)
+                    .collect::<std::collections::HashSet<_>>();
+                ws.library
+                    .background_searches
+                    .retain(|id, _| homes.contains(id.as_str()));
+            }
+        })
+        .detach();
         let searches = [
             Page::Keys,
             Page::Proxies,
@@ -116,26 +170,14 @@ impl Library {
         ]
         .into_iter()
         .map(|page| {
-            let search =
-                cx.new(|cx| InputState::new(window, cx).placeholder(placeholder(page, zh)));
-            cx.subscribe(&search, |ws, _, event: &InputEvent, cx| {
-                if matches!(event, InputEvent::Change) {
-                    ws.library.scroll.set_offset(Default::default());
-                }
-                if matches!(
-                    event,
-                    InputEvent::Focus | InputEvent::Blur | InputEvent::Change
-                ) {
-                    cx.notify();
-                }
-            })
-            .detach();
+            let search = Self::search_input(page, window, cx, zh);
             (page, search)
         })
         .collect();
         Self {
             transfers: Default::default(),
             searches,
+            background_searches: Default::default(),
             page: None,
             items: vec![],
             scroll: ScrollHandle::new(),
@@ -145,12 +187,15 @@ impl Library {
             cursor: None,
             total: 0,
             records_error: None,
+            assignment_notice: None,
+            tunnel_error: None,
             records_loaded: false,
             key_tree: Default::default(),
             groups: vec![],
             active: String::new(),
             sort: Default::default(),
             proxy_order: vec![],
+            tunnel_pending: Default::default(),
             proxy_tests: Default::default(),
             drawer: false,
             routes: false,
@@ -169,6 +214,30 @@ enum Loaded {
 
 fn field<'a>(item: &'a Value, key: &str) -> &'a str {
     item[key].as_str().unwrap_or_default()
+}
+
+// A split root may itself be the first leaf. Hide only the other leaves,
+// including older snapshots that do not carry paneRootTabId on each tab.
+fn session_roots(tabs: &[Value], background: bool) -> impl Iterator<Item = &Value> {
+    let mut hidden = HashSet::new();
+    for tab in tabs {
+        if tab["paneRoot"].is_object()
+            && let Ok(pane) =
+                serde_json::from_value::<fileterm_lib::services::PaneNode>(tab["paneRoot"].clone())
+        {
+            hidden.extend(pane.leaf_tab_ids());
+            hidden.remove(field(tab, "id"));
+        }
+    }
+    let mut seen = HashSet::new();
+    tabs.iter().filter(move |tab| {
+        let id = field(tab, "id");
+        (tab["isBackground"] == true) == background
+            && !id.is_empty()
+            && field(tab, "paneRootTabId").is_empty()
+            && !hidden.contains(id)
+            && seen.insert(id)
+    })
 }
 
 fn merge_transfer(snapshot: &mut Value, task: Value) -> Option<(&mut Vec<Value>, usize)> {
@@ -251,6 +320,7 @@ impl Workspace {
             return;
         }
         self.library.records_error = None;
+        self.library.key_tree.delete_error = None;
         self.library.deferred = None;
         if self.library.page != Some(page) {
             self.library.reset(page);
@@ -354,13 +424,28 @@ impl Workspace {
     }
 
     pub(crate) fn library_page(
-        &self,
+        &mut self,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let zh = self.zh;
         let p = self.palette;
         let page = self.page;
+        let background_query = if page == Page::Background {
+            let current = self.sessions.home;
+            self.sessions
+                .background_home_ids()
+                .find(|(i, _)| *i == current)
+                .map(|(_, id)| {
+                    self.library
+                        .background_searches
+                        .entry(id.to_owned())
+                        .or_insert_with(|| Library::search_input(page, window, cx, zh))
+                        .clone()
+                })
+        } else {
+            None
+        };
         let lib = &self.library;
         let sidebar = if self.server_mode() {
             self.host_width()
@@ -372,7 +457,8 @@ impl Workspace {
         let viewport_width = crate::ui::design(window.viewport_size().width);
         let width = viewport_width - sidebar;
         let narrow = width < 740.;
-        let inset = if narrow { 12. } else { 24. };
+        let background = page == Page::Background;
+        let inset = if narrow && !background { 12. } else { 24. };
         let managed = matches!(page, Page::Keys | Page::Proxies);
         let records = page == Page::Records;
         let compact = if managed { width < 600. } else { width < 820. };
@@ -384,7 +470,12 @@ impl Workspace {
             224.
         };
         let table_width = width - 2. * inset - side_width - 2.;
-        let Some((_, search)) = lib.searches.iter().find(|(p, _)| *p == page) else {
+        let Some(search) = background_query.as_ref().or_else(|| {
+            lib.searches
+                .iter()
+                .find(|(p, _)| *p == page)
+                .map(|(_, input)| input)
+        }) else {
             return div();
         };
         let filter = if records {
@@ -398,9 +489,16 @@ impl Workspace {
         if side_width > 0. && !lib.routes {
             card = card.child(self.library_groups(side_width, cx));
         }
-        let short = records && (viewport_width <= 980. || table_width < 640.);
+        let short = (records && (viewport_width <= 980. || table_width < 640.))
+            || (background && viewport_width <= 980.);
         let rendered = if page == Page::Keys {
             self.key_rows(rows, &filter, compact, window, cx)
+        } else if background {
+            let count = rows.len();
+            rows.into_iter()
+                .enumerate()
+                .map(|(i, row)| self.background_row(row, short, i + 1 == count, window, cx))
+                .collect()
         } else {
             rows.into_iter()
                 .enumerate()
@@ -413,7 +511,7 @@ impl Workspace {
             .flex_1()
             .overflow_y_scroll()
             .track_scroll(&lib.scroll)
-            .when(managed || records, |d| d.pb(unit(144.)))
+            .when(managed || records || background, |d| d.pb(unit(144.)))
             .when(rendered.is_empty() && lib.records_error.is_none(), |list| {
                 list.child(self.library_empty(!filter.is_empty()))
             })
@@ -437,6 +535,7 @@ impl Workspace {
             Page::Proxies if !compact => 620.,
             Page::Records if short => 474.,
             Page::Records => 630.,
+            Page::Background if short => 755.,
             Page::Background => 858.,
             _ => 0.,
         };
@@ -477,6 +576,24 @@ impl Workspace {
             .text_color(p.text)
             .text_size(crate::ui::text(13.))
             .child(self.entrance.section(0, title))
+            .when_some(
+                lib.assignment_notice.filter(|_| page == Page::Proxies),
+                |d, refreshed| {
+                    d.child(
+                        div()
+                            .id("assignment-notice")
+                            .role(Role::Status)
+                            .py(unit(8.))
+                            .px(unit(16.))
+                            .border_b_1()
+                            .border_color(p.border)
+                            .text_color(p.muted)
+                            .text_size(crate::ui::text(12.))
+                            .child(assignments::notice(self.zh, refreshed))
+                            .test_support(),
+                    )
+                },
+            )
             .when_some(lib.records_error.clone(), |d, message| {
                 d.child(
                     div()
@@ -490,6 +607,19 @@ impl Workspace {
                 )
             })
             .child(self.entrance.section(1, card).test_support())
+            .when_some(
+                lib.tunnel_error.as_ref().filter(|_| page == Page::Proxies),
+                |d, error| {
+                    d.child(
+                        table::tunnel_error(p)
+                            .id("standalone-error")
+                            .role(Role::Alert)
+                            .test_support()
+                            .my(unit(11.))
+                            .child(crate::editor::localize_connection_error(error, self.zh)),
+                    )
+                },
+            )
     }
 }
 

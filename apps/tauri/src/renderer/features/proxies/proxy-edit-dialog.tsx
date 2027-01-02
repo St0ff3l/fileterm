@@ -1,7 +1,15 @@
+import { PasswordToggle } from '../../components/common/input/password-toggle'
+import { Input } from '../../components/common/input/input'
+import { InlineNotice } from '../../components/common/inline-notice/inline-notice'
 import { AlignedLabel } from '../../components/common/icon-label/icon-label'
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
-import type { CreateProxyProfileInput, ProxyProfile, UpdateProxyProfileInput } from '@fileterm/core'
+import type {
+  CreateProxyProfileInput,
+  ProxyProfile,
+  TestProxyProfileInput,
+  UpdateProxyProfileInput
+} from '@fileterm/core'
 import { AppIcon } from '../common/app-icon'
 import { CloseButton } from '../common/close-button'
 import { DropdownSelect } from '../common/dropdown-select'
@@ -26,7 +34,7 @@ export function ProxyEditDialog({
   standalone?: boolean
   onClose(): void
   onSave(input: CreateProxyProfileInput | UpdateProxyProfileInput): Promise<void>
-  onTest(input: CreateProxyProfileInput): Promise<{ success: boolean; latencyMs?: number; error?: string }>
+  onTest(input: TestProxyProfileInput): Promise<{ success: boolean; latencyMs?: number; error?: string }>
 }) {
   const isEdit = Boolean(initialProxy?.id)
   const [activeSection, setActiveSection] = useState<'general' | 'connections' | 'test'>('general')
@@ -40,10 +48,13 @@ export function ProxyEditDialog({
   const [showPassword, setShowPassword] = useState(false)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [isTesting, setIsTesting] = useState(false)
+  const pendingRef = useRef(false)
+  const editVersion = useRef(initialProxy?.updatedAt)
   const [testResult, setTestResult] = useState<{ success: boolean; latencyMs?: number; error?: string } | null>(null)
 
   useEffect(() => {
     if (!isOpen) return
+    editVersion.current = initialProxy?.updatedAt
     setActiveSection('general')
     setName(initialProxy?.name ?? '')
     setProxyType(initialProxy?.type ?? initialType)
@@ -61,6 +72,7 @@ export function ProxyEditDialog({
   if (!isOpen) return null
 
   const handleTest = async () => {
+    if (isSubmitting || pendingRef.current) return
     const trimmedHost = host.trim()
     const numericPort = Number(port)
     if (!trimmedHost) {
@@ -68,34 +80,48 @@ export function ProxyEditDialog({
       setActiveSection('general')
       return
     }
-    if (!numericPort || numericPort < 1 || numericPort > 65535) {
+    if (!Number.isInteger(numericPort) || numericPort < 1 || numericPort > 65535) {
       setErrorMessage(`${t.proxyPort} 无效 (1-65535)`)
       setActiveSection('general')
       return
     }
 
+    pendingRef.current = true
     setIsTesting(true)
     setTestResult(null)
     setErrorMessage(null)
     try {
+      const savedCredentials = Boolean(
+        initialProxy?.id &&
+        initialProxy.hasPassword &&
+        !password &&
+        initialProxy.type === proxyType &&
+        initialProxy.host.trim() === trimmedHost &&
+        initialProxy.port === numericPort &&
+        (initialProxy.username ?? '').trim() === username.trim()
+      )
       const res = await onTest({
+        id: savedCredentials ? initialProxy?.id : undefined,
         name: name.trim() || 'Test Proxy',
         type: proxyType,
         host: trimmedHost,
         port: numericPort,
-        username: username.trim() || undefined,
-        password: password || undefined
+        username: savedCredentials ? username.trim() : username.trim() || undefined,
+        password: password || undefined,
+        target: testTarget.trim() || undefined
       })
       setTestResult(res)
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : String(err))
     } finally {
+      pendingRef.current = false
       setIsTesting(false)
     }
   }
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault()
+    if (isSubmitting || pendingRef.current) return
     const trimmedName = name.trim()
     const trimmedHost = host.trim()
     const numericPort = Number(port)
@@ -110,17 +136,23 @@ export function ProxyEditDialog({
       setActiveSection('general')
       return
     }
-    if (!numericPort || numericPort < 1 || numericPort > 65535) {
+    if (!Number.isInteger(numericPort) || numericPort < 1 || numericPort > 65535) {
       setErrorMessage(`${t.proxyPort} 无效 (1-65535)`)
       setActiveSection('general')
       return
     }
 
+    if (isEdit && (!Number.isSafeInteger(editVersion.current) || (editVersion.current ?? -1) < 0)) {
+      setErrorMessage('Configuration version is missing. Reopen it before saving.')
+      return
+    }
+    pendingRef.current = true
     setErrorMessage(null)
     try {
       if (isEdit && initialProxy) {
         await onSave({
           id: initialProxy.id,
+          expectedUpdatedAt: editVersion.current,
           name: trimmedName,
           type: proxyType,
           host: trimmedHost,
@@ -141,6 +173,8 @@ export function ProxyEditDialog({
       onClose()
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : String(err))
+    } finally {
+      pendingRef.current = false
     }
   }
 
@@ -200,7 +234,8 @@ export function ProxyEditDialog({
                   <div className="ssh-grid ssh-grid-general">
                     <label className="span-2">
                       {t.name}:
-                      <input
+                      <Input
+                        sizeVariant="embedded"
                         type="text"
                         required
                         value={name}
@@ -226,7 +261,8 @@ export function ProxyEditDialog({
 
                     <label>
                       {t.host}:
-                      <input
+                      <Input
+                        sizeVariant="embedded"
                         type="text"
                         required
                         value={host}
@@ -240,7 +276,8 @@ export function ProxyEditDialog({
 
                     <label>
                       {t.port}:
-                      <input
+                      <Input
+                        sizeVariant="embedded"
                         type="number"
                         required
                         min={1}
@@ -260,7 +297,8 @@ export function ProxyEditDialog({
                   <div className="ssh-grid">
                     <label className="span-2">
                       {t.username}:
-                      <input
+                      <Input
+                        sizeVariant="embedded"
                         type="text"
                         value={username}
                         placeholder="可选，留空表示无认证"
@@ -271,21 +309,21 @@ export function ProxyEditDialog({
                     <label className="span-2">
                       {t.password}:
                       <div className="proxy-password-field">
-                        <input
+                        <Input
+                          sizeVariant="embedded"
                           type={showPassword ? 'text' : 'password'}
                           value={password}
                           placeholder={isEdit ? '留空保持原有密码不变' : '可选，留空表示无认证'}
                           onChange={(e) => setPassword(e.target.value)}
                         />
-                        <button
-                          type="button"
+                        <PasswordToggle
+                          visible={showPassword}
+
                           className="proxy-pwd-toggle-btn"
                           onClick={() => setShowPassword(!showPassword)}
                           aria-label={showPassword ? '隐藏密码' : '显示密码'}
                           tabIndex={-1}
-                        >
-                          <AppIcon name={showPassword ? 'eye-off' : 'eye'} size={15} />
-                        </button>
+                        />
                       </div>
                     </label>
 
@@ -331,25 +369,27 @@ export function ProxyEditDialog({
                   <div className="ssh-grid">
                     <label className="span-2">
                       {t.proxyTestTarget}:
-                      <input
+                      <Input
+                        sizeVariant="embedded"
                         type="text"
                         value={testTarget}
                         placeholder={t.proxyTestTargetHint}
                         onChange={(e) => setTestTarget(e.target.value)}
                       />
                     </label>
-                    <div className="span-2 ssh-field-hint">
-                      默认直接测试代理服务器握手响应；亦可输入指定探测目标主机与端口。
-                    </div>
+                    <div className="span-2 ssh-field-hint">{t.proxyTestTargetDescription}</div>
 
                     <div className="span-2 proxy-test-result-wrapper">
                       {isTesting ? (
-                        <div className="proxy-testing-banner">
+                        <InlineNotice tone="loading" className="proxy-testing-banner">
                           <span className="button-spinner" />
                           <span>{t.testingProxy}</span>
-                        </div>
+                        </InlineNotice>
                       ) : testResult ? (
-                        <div className={`proxy-result-card ${testResult.success ? 'is-success' : 'is-error'}`}>
+                        <InlineNotice
+                          tone={testResult.success ? 'success' : 'error'}
+                          className={`proxy-result-card ${testResult.success ? 'is-success' : 'is-error'}`}
+                        >
                           <AppIcon name={testResult.success ? 'check' : 'info'} size={18} />
                           <div className="proxy-result-detail">
                             <strong>{testResult.success ? t.proxyTestSuccess : t.proxyTestFailed}</strong>
@@ -359,7 +399,7 @@ export function ProxyEditDialog({
                                 : testResult.error || '无法连接到该代理服务器'}
                             </span>
                           </div>
-                        </div>
+                        </InlineNotice>
                       ) : (
                         <div className="proxy-test-empty-guide">
                           <AppIcon name="shield" size={24} />

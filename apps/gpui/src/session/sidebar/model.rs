@@ -167,11 +167,10 @@ pub(super) fn show_meters(profile: &Value, session: &Value, prefs: &Value) -> bo
     ]
     .into_iter()
     .find_map(|v| v["enableResourceMonitoring"].as_bool())
-    .unwrap_or_else(|| session["monitoring"].is_object() || session["systemMetrics"].is_object());
+    .unwrap_or(true);
     enabled
-        && profile["type"].as_str().is_none_or(|kind| kind == "ssh")
+        && profile["type"] == "ssh"
         && profile["deviceMode"] != "network-device"
-        && session["deviceMode"] != "network-device"
         && session["capabilities"]["resourceMonitoring"] != false
 }
 

@@ -220,12 +220,14 @@ pub(super) async fn dispatch(
             async {
                 let profile_id = optional_arg(args, "profileId")?;
                 let input = required_arg(args, "input")?;
+                let test_id = optional_arg(args, "testId")?;
                 serialize(
-                    shared::app_test_connection(
+                    shared::app_test_connection_with_id(
                         app.clone(),
                         window_label.to_string(),
                         profile_id,
                         input,
+                        test_id,
                     )
                     .await,
                 )
@@ -291,6 +293,23 @@ pub(super) async fn dispatch(
                 let command_id = required_arg(args, "commandId")?;
                 let input = required_arg(args, "input")?;
                 serialize(shared::app_update_command_template(app.clone(), command_id, input).await)
+            }
+            .await
+        }
+        "app_update_command_template_checked" => {
+            async {
+                let command_id = required_arg(args, "commandId")?;
+                let input = required_arg(args, "input")?;
+                let expected = required_arg(args, "expected")?;
+                serialize(
+                    shared::app_update_command_template_checked(
+                        app.clone(),
+                        command_id,
+                        input,
+                        expected,
+                    )
+                    .await,
+                )
             }
             .await
         }

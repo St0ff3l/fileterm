@@ -4,6 +4,7 @@ pub mod confirm;
 pub(crate) mod file_field;
 mod file_icon;
 pub mod presets;
+pub(crate) mod secret_input;
 pub mod segmented;
 pub mod select;
 pub mod selection;
@@ -18,6 +19,10 @@ use gpui_kit::{
 };
 use serde_json::Value;
 pub use terminal::TerminalColors;
+
+pub(crate) fn inline_notice(base: Div) -> Div {
+    base.border_1().rounded(unit(4.))
+}
 
 pub(crate) fn compact_tip(value: impl Into<SharedString>, w: &mut Window, cx: &mut App) -> AnyView {
     let p = *cx.global::<Palette>();
@@ -104,6 +109,24 @@ pub(crate) fn small_control_font_size(p: Palette, w: &Window) -> f32 {
 
 fn field_font_size(p: Palette, w: &Window) -> f32 {
     button::Size::Regular.font_size(p.zh, control_dpr(w.scale_factor()))
+}
+
+// The parent owns the border, focus ring and padding of composite fields.
+pub(crate) fn embedded_input(
+    state: &Entity<component::input::InputState>,
+) -> component::input::Input {
+    component::input::Input::new(state)
+        .appearance(false)
+        .bordered(false)
+        .focus_bordered(false)
+}
+
+pub(crate) fn embedded_textarea(
+    state: &Entity<component::input::TextareaState>,
+) -> component::input::Textarea {
+    component::input::Textarea::new(state)
+        .appearance(false)
+        .bordered(false)
 }
 
 pub(crate) fn form_input(
@@ -193,6 +216,27 @@ pub fn tr(zh: bool, cn: &'static str, en: &'static str) -> &'static str {
     if zh { cn } else { en }
 }
 
+// Only the label is decoded, never the URL used for credentials or svn commands.
+pub(crate) fn display_svn_address(address: &str) -> std::borrow::Cow<'_, str> {
+    static ESCAPES: std::sync::LazyLock<regex::Regex> =
+        std::sync::LazyLock::new(|| regex::Regex::new("(?i)(?:%[89a-f][0-9a-f])+|%20").unwrap());
+    ESCAPES.replace_all(address, |m: &regex::Captures<'_>| {
+        let bytes = m[0]
+            .split('%')
+            .skip(1)
+            .map(|part| u8::from_str_radix(part, 16).unwrap())
+            .collect();
+        String::from_utf8(bytes)
+            .ok()
+            .filter(|text| {
+                !text.chars().any(|c| {
+                    c.is_control() || matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+                })
+            })
+            .unwrap_or_else(|| m[0].to_owned())
+    })
+}
+
 pub fn summary(profile: &Value, masked: bool) -> String {
     let string = |field: &str| profile[field].as_str().unwrap_or_default();
     if profile["type"] == "serial" {
@@ -212,7 +256,7 @@ pub fn summary(profile: &Value, masked: bool) -> String {
     } else if masked {
         "••••@••••".into()
     } else if profile["type"] == "svn" {
-        string("remotePath").to_owned()
+        display_svn_address(string("remotePath")).into_owned()
     } else {
         format!("{}@{}", string("username"), string("host"))
     }
@@ -225,7 +269,7 @@ pub struct Palette {
     pub dark: bool,
     pill_buttons: bool,
     pub(crate) jetbrains_icons: bool,
-    zh: bool,
+    pub(crate) zh: bool,
     secondary_button: Option<[Hsla; 4]>,
     secondary_border: Option<Hsla>,
     pub tab_active: Hsla,
@@ -241,6 +285,7 @@ pub struct Palette {
     pub terminal_surface: Hsla,
     pub modal: Hsla,
     pub panel: Hsla,
+    pub inset: Hsla,
     pub context_menu: Hsla,
     pub menu_text: Hsla,
     pub menu_border: Hsla,
@@ -253,7 +298,7 @@ pub struct Palette {
     pub input: Hsla,
     pub input_focus: Hsla,
     pub(crate) input_focus_inset: Hsla,
-    input_focus_outer: Hsla,
+    pub(crate) input_focus_outer: Hsla,
     pub overlay: Hsla,
     pub border_default: Hsla,
     pub accent_hover: Hsla,
@@ -590,6 +635,7 @@ impl Palette {
             terminal_surface: control("surface-terminal"),
             modal: color("surface-modal"),
             panel: color("surface-panel"),
+            inset: control("surface-inset"),
             context_menu: color("surface-context-menu"),
             menu_text: color("text-context-menu"),
             menu_border: color("border-context-menu"),
@@ -706,7 +752,11 @@ impl Palette {
             t.colors.danger_active = self.danger_active;
             t.colors.overlay = self.overlay;
             t.colors.caret = self.text;
-            t.colors.selection = self.active;
+            #[cfg(target_os = "macos")]
+            let selection = theme::text_selection(self.dark).unwrap_or(self.active);
+            #[cfg(not(target_os = "macos"))]
+            let selection = self.active;
+            t.colors.selection = selection;
             t.colors.title_bar = self.titlebar;
             t.colors.title_bar_border = self.border;
             t.colors.success = self.success;
@@ -881,6 +931,18 @@ mod tests {
             assert!(p.border.a > 0.);
         }
     }
+    #[test]
+    fn svn_address_only_decodes_display_text_once() {
+        let url = "https://repo.test/%E7%A0%94%20A%2FB%25/%ff/%E2%80%AE";
+        let p = json!({"type":"svn","remotePath":url});
+        assert_eq!(
+            summary(&p, false),
+            "https://repo.test/研 A%2FB%25/%ff/%E2%80%AE"
+        );
+        assert_eq!(summary(&p, true), "••••@••••");
+        assert_eq!(p["remotePath"], url);
+    }
+
     #[test]
     fn connection_card_summary_respects_mask() {
         let p = json!({"host":"server.example","username":"demo","type":"ssh"});

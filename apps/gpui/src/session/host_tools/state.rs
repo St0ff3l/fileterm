@@ -1,5 +1,5 @@
 use super::{
-    Access, DetailAction, DetailOutput, Failure, List, Module, Sort, Tools, Window, query,
+    Access, DetailAction, DetailOutput, Failure, List, Load, Module, Sort, Tools, Window, query,
 };
 use gpui_kit::{App, Context};
 use std::{
@@ -10,17 +10,20 @@ use std::{
 #[derive(Clone, PartialEq, Eq)]
 struct Key(String, String, Module);
 #[derive(Default)]
-pub(super) struct Cache(VecDeque<(Key, List, Instant)>);
+pub(super) struct Cache {
+    lists: VecDeque<(Key, List, Instant)>,
+    pub(super) module: Option<Module>,
+}
 impl Cache {
     fn put(&mut self, key: Key, list: List) {
-        self.0.retain(|(k, _, _)| *k != key);
-        self.0.push_back((key, list, Instant::now()));
-        if self.0.len() > 24 {
-            self.0.pop_front();
+        self.lists.retain(|(k, _, _)| *k != key);
+        self.lists.push_back((key, list, Instant::now()));
+        if self.lists.len() > 24 {
+            self.lists.pop_front();
         }
     }
     fn read_list(&self, key: &Key) -> Option<(List, Instant)> {
-        self.0
+        self.lists
             .iter()
             .find(|(k, _, _)| k == key)
             .map(|(_, list, time)| (list.clone(), *time))
@@ -30,6 +33,10 @@ impl Cache {
 #[derive(Default)]
 pub(super) struct Detail {
     pub mode: Option<DetailAction>,
+    pub dialog: Option<(
+        gpui_kit::AnyWindowHandle,
+        gpui_kit::component::dialog::DialogId,
+    )>,
     pub pending: Option<u64>,
     pub output: DetailOutput,
     pub error: Option<Failure>,
@@ -67,13 +74,19 @@ impl Tools {
             return false;
         };
         let ws = owner.read(cx);
-        let s = &ws.sessions.snapshot["sessions"][&self.id];
-        s["hasReusableSudoAuth"] == true
-            || ws
-                .store
-                .profiles
-                .iter()
-                .any(|p| p["id"] == s["profileId"] && p["hasSavedSudoPassword"] == true)
+        let Some(profile) = ws
+            .sessions
+            .tabs
+            .iter()
+            .find(|tab| tab["id"] == self.id)
+            .and_then(|tab| tab["profileId"].as_str())
+        else {
+            return false;
+        };
+        ws.store
+            .profiles
+            .iter()
+            .any(|p| p["id"] == profile && p["type"] == "ssh" && p["hasSavedSudoPassword"] == true)
     }
     fn key(&self) -> Key {
         Key(self.id.clone(), self.revision.clone(), self.module)
@@ -99,7 +112,14 @@ impl Tools {
             return;
         }
         if self.module == Module::Containers && self.access.elevated() {
-            self.refresh(cx);
+            // The privileged list lives only on this session, never in the regular cache.
+            match (self.lists[index].as_ref(), self.elevated_sample) {
+                (Some(list), Some(time)) if list.error.is_none() => {
+                    self.poll(INTERVAL.saturating_sub(time.elapsed()), cx)
+                }
+                (Some(_), Some(_)) => {}
+                _ => self.refresh(cx),
+            }
         } else if let Some((list, time)) = self.cache.read(cx).read_list(&self.key()) {
             let ok = list.error.is_none();
             self.lists[index] = Some(list);
@@ -115,6 +135,8 @@ impl Tools {
         if self.module == module || !self.current(cx) {
             return;
         }
+        self.cache
+            .update(cx, |cache, _| cache.module = Some(module));
         self.module = module;
         self.reset(w, cx);
         self.restore(cx);
@@ -127,14 +149,24 @@ impl Tools {
         self.selected = None;
         self.detail = Detail::default();
         self.request += 1;
-        self.loading = false;
+        self.load = Load::Idle;
         self.scroll.set_offset(Default::default());
     }
     pub(super) fn refresh(&mut self, cx: &mut Context<Self>) {
-        if self.loading || !self.current(cx) {
+        self.start_load(Load::Manual, cx);
+    }
+    pub(super) fn start_load(&mut self, load: Load, cx: &mut Context<Self>) {
+        if !self.current(cx) {
             return;
         }
-        self.loading = true;
+        if self.load != Load::Idle {
+            if self.load == Load::Poll && load == Load::Manual {
+                self.load = Load::Queued;
+                cx.notify();
+            }
+            return;
+        }
+        self.load = load;
         self.request += 1;
         let token = self.request;
         let module = self.module;
@@ -159,41 +191,96 @@ impl Tools {
         })
         .detach();
     }
+    fn accept_load(&mut self, token: u64, cx: &mut Context<Self>) -> bool {
+        if token != self.request || self.load == Load::Idle || !self.current(cx) {
+            return false;
+        }
+        // Manual refresh supersedes the poll but waits for the in-flight SSH query.
+        if self.load == Load::Queued {
+            self.load = Load::Idle;
+            self.refresh(cx);
+            return false;
+        }
+        true
+    }
     pub(super) fn finish(
         &mut self,
         token: u64,
         result: Result<List, Failure>,
         cx: &mut Context<Self>,
     ) {
-        if token != self.request || !self.loading || !self.current(cx) {
+        if !self.accept_load(token, cx) {
             return;
         }
-        self.loading = false;
         let index = self.module as usize;
-        let success = result.is_ok();
-        let list = match result {
+        let mut list = match result {
             Ok(list) => list,
             Err(error) => {
                 let mut old = self.lists[index].take().unwrap_or_default();
                 old.error = Some(error);
                 old.stats_error = None;
-                old
+                self.publish(old, true, cx);
+                return;
             }
         };
-        if self
-            .selected
-            .as_ref()
-            .is_some_and(|id| !list.rows.iter().any(|row| row.id == *id))
-        {
-            self.selected = None;
-            self.detail = Detail::default();
+        if self.module != Module::Containers {
+            self.publish(list, true, cx);
+            return;
         }
+        // Keep the last complete sample visible until Docker returns a replacement.
+        if let Some(previous) = self.lists[index].take() {
+            list.samples = previous.samples;
+            list.stats_error = previous.stats_error;
+        }
+        self.publish(list, false, cx);
+        if cfg!(test) {
+            return;
+        }
+        let task = self
+            .runtime
+            .spawn(self.endpoint(self.access.clone()).stats());
+        cx.spawn(async move |this, cx| {
+            let result = task.await.unwrap_or(Err(Failure::Query));
+            let _ = this.update(cx, |tools, cx| tools.finish_stats(token, result, cx));
+        })
+        .detach();
+    }
+    pub(super) fn finish_stats(
+        &mut self,
+        token: u64,
+        result: Result<query::Samples, Failure>,
+        cx: &mut Context<Self>,
+    ) {
+        if self.module != Module::Containers || !self.accept_load(token, cx) {
+            return;
+        }
+        let Some(mut list) = self.lists[self.module as usize].take() else {
+            return;
+        };
+        match result {
+            Ok(samples) => {
+                list.samples = samples;
+                list.stats_error = None;
+            }
+            Err(error) => list.stats_error = Some(error),
+        }
+        self.publish(list, true, cx);
+    }
+    fn publish(&mut self, list: List, complete: bool, cx: &mut Context<Self>) {
+        if complete {
+            self.load = Load::Idle;
+        }
+        let success = complete && list.error.is_none();
+        let index = self.module as usize;
         if self.module != Module::Containers || !self.access.elevated() {
             let key = self.key();
             self.cache
                 .update(cx, |cache, _| cache.put(key, list.clone()));
+        } else {
+            self.elevated_sample = Some(Instant::now());
         }
         self.lists[index] = Some(list);
+        self.discard_hidden_detail(cx);
         if success {
             self.poll(INTERVAL, cx);
         }
@@ -208,11 +295,32 @@ impl Tools {
             cx.background_executor().timer(delay).await;
             let _ = this.update(cx, |tools, cx| {
                 if tools.request == token && tools.module == Module::Containers {
-                    tools.refresh(cx);
+                    tools.start_load(Load::Poll, cx);
                 }
             });
         })
         .detach();
+    }
+
+    // React unmounts HostToolDetail when filtering, pagination or refresh hides its row.
+    // Keep the selected ID for when it returns, but drop the output and pending ticket.
+    pub(super) fn discard_hidden_detail(&mut self, cx: &App) {
+        if self.module != Module::Containers {
+            return;
+        }
+        let Some(id) = self.selected.as_deref() else {
+            return;
+        };
+        let filter = self.filter.read(cx).value().trim().to_lowercase();
+        if !self.lists[self.module as usize]
+            .iter()
+            .flat_map(|l| &l.rows)
+            .filter(|r| r.matches(&filter))
+            .take(self.limit)
+            .any(|r| r.id == id)
+        {
+            self.detail = Detail::default();
+        }
     }
 
     pub(super) fn toggle_row(&mut self, id: &str, cx: &mut Context<Self>) {
@@ -290,6 +398,18 @@ impl Tools {
             return;
         }
         self.detail.pending = None;
+        if let Some((handle, dialog)) = self.detail.dialog.take() {
+            let success = result.is_ok();
+            cx.defer(move |cx| {
+                use gpui_kit::component::WindowExt;
+                let _ = handle.update(cx, |_, w, cx| {
+                    if success {
+                        w.close_dialog_by_id(dialog, cx);
+                    }
+                    w.refresh();
+                });
+            });
+        }
         match result {
             Ok(output) => self.detail.output = output,
             Err(error) => self.detail.error = Some(error),
@@ -310,7 +430,7 @@ mod tests {
         }
         c.put(key(0), List::default());
         c.put(key(24), List::default());
-        assert_eq!(c.0.len(), 24);
+        assert_eq!(c.lists.len(), 24);
         assert!(c.read_list(&key(0)).is_some());
         assert!(c.read_list(&key(1)).is_none());
         assert!(

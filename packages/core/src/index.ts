@@ -192,7 +192,10 @@ export interface CreateProxyProfileInput {
   password?: string
 }
 
+export type TestProxyProfileInput = ((CreateProxyProfileInput & { id?: string }) | { id: string }) & { target?: string }
+
 export interface UpdateProxyProfileInput {
+  expectedUpdatedAt?: number
   id: string
   name?: string
   type?: 'socks5' | 'http'
@@ -255,6 +258,7 @@ export interface CreateTunnelProfileInput {
 }
 
 export interface UpdateTunnelProfileInput {
+  expectedUpdatedAt?: number
   standalone?: StandaloneTunnelConfig | null
   id: string
   name?: string
@@ -621,23 +625,27 @@ export interface SvnChange {
   conflicted: boolean
 }
 
+export type SvnCliStatus = 'installed' | 'manual' | 'WinGet' | 'Homebrew' | 'APT' | 'DNF'
+
 export type SvnRequest =
   | { action: 'compare'; workingCopy: string; path: string }
-  | { action: 'list' | 'cat' | 'log'; path: string; revision?: number }
+  | { action: 'list' | 'cat' | 'log' | 'open'; path: string; revision?: number }
   | { action: 'export' | 'checkout'; path: string; revision?: number; destination: string }
   | { action: 'status' | 'update'; workingCopy: string }
   | { action: 'diff' | 'add' | 'delete' | 'revert'; workingCopy: string; paths: string[] }
   | { action: 'commit'; workingCopy: string; paths: string[]; message: string }
 
-export type SvnResult<Action extends SvnRequest['action']> = Action extends 'compare'
-  ? FileComparison
-  : Action extends 'list'
-    ? { entries: SvnEntry[] }
-    : Action extends 'log'
-      ? { logs: SvnLog[] }
-      : Action extends 'status'
-        ? { changes: SvnChange[] }
-        : { output: string }
+export type SvnResult<Action extends SvnRequest['action']> = Action extends 'cat'
+  ? { output: string; external?: false } | { external: true }
+  : Action extends 'compare'
+    ? FileComparison
+    : Action extends 'list'
+      ? { entries: SvnEntry[] }
+      : Action extends 'log'
+        ? { logs: SvnLog[] }
+        : Action extends 'status'
+          ? { changes: SvnChange[] }
+          : { output: string }
 
 export type FileComparison = { original: string; modified: string }
 export type VersionControlKind = 'git' | 'svn'
@@ -780,6 +788,7 @@ export interface SerialTransferResult {
 
 export interface SerialTransferProgress {
   tabId: string
+  sessionRevision?: string
   direction: SerialTransferDirection
   mode: SerialTransferMode
   localPath: string
@@ -1518,6 +1527,7 @@ export interface ConnectionImportOptions {
 export type ConnectionExportFormat = 'fileterm' | 'compatible'
 
 export interface WebDavSyncConfig {
+  revision?: string
   enabled: boolean
   url: string
   username?: string
@@ -1533,6 +1543,7 @@ export type BackupDownloadMode = 'overwrite-local' | 'merge-local'
 export interface WebDavSyncResult {
   action: 'test' | 'upload' | 'download'
   message: string
+  targetChanged?: boolean
   imported?: number
   updated?: number
   replaced?: number
@@ -1545,6 +1556,7 @@ export interface WebDavSyncResult {
 export type S3BackupProvider = 'custom' | 'cloudflare-r2' | 'bitiful-s4'
 
 export interface S3BackupConfig {
+  revision?: string
   enabled: boolean
   provider: S3BackupProvider
   endpoint: string
@@ -1572,11 +1584,13 @@ export type S3BackupConfigInput = Pick<
   | 'accessKeyId'
 > & {
   secretAccessKey?: string
+  revision?: string
 }
 
 export interface S3BackupResult {
   action: 'test' | 'upload' | 'download'
   message: string
+  targetChanged?: boolean
   imported?: number
   updated?: number
   replaced?: number
@@ -2034,6 +2048,9 @@ export interface CommandExecutionResult {
 
 export interface CommandExecutionOptions {
   appendCarriageReturn?: boolean
+  parameterValues?: Record<number, string>
+  expectedTemplate?: string
+  sessionRevision?: string
 }
 
 export const COMMAND_BATCH_TARGET_LIMIT = 16
@@ -2692,7 +2709,7 @@ export interface UiPreferences {
 }
 
 export interface UiPreferencesInput {
-  terminalInteraction?: TerminalInteractionPreferences
+  terminalInteraction?: Partial<TerminalInteractionPreferences>
   followSystemTheme?: boolean
   theme?: UiPreferences['theme']
   locale?: UiPreferences['locale']
@@ -2729,7 +2746,7 @@ export interface UiPreferencesInput {
   resourceMonitoringMetrics?: ResourceMonitoringMetric[]
   resourceMonitoringMetricOrder?: ResourceMonitoringMetric[]
   connectionDefaults?: Partial<SshConnectionDefaults>
-  mcpAgent?: Partial<McpAgentPreferences>
+  mcpAgent?: Partial<McpAgentPreferences> & { allowedProfileChange?: { profileId: string; allowed: boolean } }
   overviewShowStats?: boolean
   overviewShowRecent?: boolean
   overviewShowAllConnections?: boolean
@@ -3233,6 +3250,7 @@ export interface FileTermDesktopApi {
   getSecuritySettings(): Promise<SecuritySettings>
   setSecuritySettings(input: SecuritySettingsInput): Promise<SecuritySettings>
   verifySecurityPassword(password: string): Promise<boolean>
+  lockSessionWindows?(): Promise<void>
   resetSecurityBackupPassword(): Promise<SecuritySettings>
   listLocalTerminalShells(): Promise<LocalTerminalShellOption[]>
   getMcpAgentSetup(): Promise<McpAgentSetup>
@@ -3259,6 +3277,7 @@ export interface FileTermDesktopApi {
   cancelAiChat(requestId: string): Promise<void>
   getUiStateItem(key: string): Promise<string | null>
   setUiStateItem(key: string, value: string): Promise<void>
+  compareAndSetUiStateItem(key: string, expected: string | null, value: string): Promise<boolean>
   removeUiStateItem(key: string): Promise<void>
   openConnectionManagerWindow(): Promise<void>
   openCommandManagerWindow(): Promise<void>
@@ -3267,7 +3286,8 @@ export interface FileTermDesktopApi {
     mode: ConnectionFormMode,
     commandId?: string,
     folderId?: string,
-    command?: string
+    command?: string,
+    appendCarriageReturn?: boolean
   ): Promise<void>
   openFileEditorWindow(input: FileEditorWindowInput): Promise<void>
   openExternalUrl(url: string): Promise<void>
@@ -3285,7 +3305,8 @@ export interface FileTermDesktopApi {
     tabId: string,
     action: SerialControlAction,
     value?: boolean,
-    durationMs?: number
+    durationMs?: number,
+    expectedSessionRevision?: string
   ): Promise<SerialLineStatus>
   serialTransfer(
     tabId: string,
@@ -3294,9 +3315,10 @@ export interface FileTermDesktopApi {
     localPath: string,
     fileName?: string,
     localPaths?: string[],
-    xmodemPreservePadding?: boolean
+    xmodemPreservePadding?: boolean,
+    expectedSessionRevision?: string
   ): Promise<SerialTransferResult>
-  serialTransferCancel(tabId: string): Promise<void>
+  serialTransferCancel(tabId: string, expectedSessionRevision?: string): Promise<void>
   saveSessionLog(tabId: string): Promise<string | null>
   minimizeCurrentWindow(): Promise<void>
   showCurrentWindow(): Promise<void>
@@ -3330,9 +3352,7 @@ export interface FileTermDesktopApi {
   listProxyProfiles(): Promise<ProxyProfile[]>
   saveProxyProfile(input: CreateProxyProfileInput | UpdateProxyProfileInput): Promise<ProxyProfile>
   deleteProxyProfile(id: string): Promise<void>
-  testProxyProfile(
-    input: CreateProxyProfileInput | { id: string }
-  ): Promise<{ success: boolean; latencyMs?: number; error?: string }>
+  testProxyProfile(input: TestProxyProfileInput): Promise<{ success: boolean; latencyMs?: number; error?: string }>
   openProxyFormWindow?(mode: 'create' | 'edit', profileId?: string, proxyType?: 'socks5' | 'http'): Promise<void>
   onProxiesChanged?(listener: () => void): () => void
   listTunnelProfiles(): Promise<TunnelProfile[]>
@@ -3342,6 +3362,7 @@ export interface FileTermDesktopApi {
   setStandaloneTunnelRunning(id: string, running: boolean): Promise<StandaloneTunnelStatus>
   onTunnelsChanged?(listener: () => void): () => void
   previewConnectionImport(source?: 'files' | 'folder'): Promise<ConnectionImportPlan | null>
+  discardConnectionJsonImport(planId: string): Promise<void>
   commitConnectionJsonImport(planId: string, options: ConnectionImportOptions): Promise<ConnectionImportResult>
   exportConnections(format: ConnectionExportFormat): Promise<boolean>
   exportConnectionsAsFiles(format: ConnectionExportFormat): Promise<boolean>
@@ -3370,6 +3391,11 @@ export interface FileTermDesktopApi {
   updateCommandOrder(id: string, newParentId: string | undefined, newOrder: number): Promise<WorkspaceSnapshot>
   createCommandTemplate(input: CommandTemplateInput): Promise<WorkspaceSnapshot>
   updateCommandTemplate(commandId: string, input: CommandTemplateInput): Promise<WorkspaceSnapshot>
+  updateCommandTemplateChecked(
+    commandId: string,
+    input: CommandTemplateInput,
+    expected: CommandTemplate
+  ): Promise<WorkspaceSnapshot>
   deleteCommandTemplate(commandId: string): Promise<WorkspaceSnapshot>
   executeCommandTemplate(
     tabId: string,
@@ -3404,6 +3430,11 @@ export interface FileTermDesktopApi {
   }>
   getTerminalCommandHistory(profileId: string): Promise<TerminalCommandHistoryEntry[]>
   setTerminalCommandHistory(profileId: string, entries: TerminalCommandHistoryEntry[]): Promise<void>
+  compareAndSetTerminalCommandHistory(
+    profileId: string,
+    expected: TerminalCommandHistoryEntry[],
+    entries: TerminalCommandHistoryEntry[]
+  ): Promise<boolean>
   getCommandSendPreferences(): Promise<CommandSendPreferences>
   setCommandSendPreferences(preferences: CommandSendPreferences): Promise<void>
   createProfile(input: CreateProfileInput): Promise<WorkspaceSnapshot & { createdProfileId: string }>
@@ -3413,13 +3444,14 @@ export interface FileTermDesktopApi {
   setProfileFilePaneMode(profileId: string, mode: FilePaneMode): Promise<WorkspaceSnapshot>
   setProfileDefaultDirectory(profileId: string, pane: 'local' | 'remote', path: string): Promise<WorkspaceSnapshot>
   clearTrustedHostFingerprint(profileId: string): Promise<WorkspaceSnapshot>
-  testConnection(input: CreateProfileInput, profileId?: string): Promise<void>
+  testConnection(input: CreateProfileInput, profileId?: string, testId?: string): Promise<void>
   versionControl<T extends VersionControlRequest>(
     target: VersionControlTarget,
     kind: VersionControlKind | 'detect',
     request: T
   ): Promise<VersionControlResult<T['action']>>
   svn<T extends SvnRequest>(tabId: string, request: T): Promise<SvnResult<T['action']>>
+  svnCli(install: boolean): Promise<SvnCliStatus>
   deleteProfile(profileId: string): Promise<WorkspaceSnapshot>
   openProfile(profileId: string): Promise<WorkspaceSnapshot>
   openProfileBackground(profileId: string): Promise<WorkspaceSnapshot>

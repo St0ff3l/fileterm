@@ -1672,7 +1672,6 @@
   gap: 8px;
   padding: 8px 9px;
   border: 1px solid color-mix(in srgb, var(--danger) 48%, var(--border-light));
-  border-radius: 8px;
   color: var(--text-secondary);
   background: color-mix(in srgb, var(--danger) 8%, var(--surface-inset));
   font-size: var(--ui-font-size-10px, 10px);
@@ -3230,7 +3229,6 @@
   margin: 0;
   padding: 9px 11px;
   border: 1px solid color-mix(in srgb, var(--status-warning) 55%, var(--border-subtle));
-  border-radius: 9px;
   color: var(--text-secondary);
   background: color-mix(in srgb, var(--status-warning) 10%, var(--surface-card));
   font-size: var(--ui-font-size-11px, 11px);
@@ -3565,7 +3563,6 @@
   margin: 0;
   padding: 8px 10px;
   border: 1px solid color-mix(in srgb, var(--focus-outline) 25%, var(--border-light));
-  border-radius: 7px;
   color: var(--text-muted);
   background: color-mix(in srgb, var(--focus-outline) 5%, var(--surface-card));
   font-size: var(--ui-font-size-10px, 10px);

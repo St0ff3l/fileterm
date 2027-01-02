@@ -1,3 +1,4 @@
+import { Input } from '../../../../components/common/input/input'
 import { AlignedLabel } from '../../../../components/common/icon-label/icon-label'
 import type {
   AiModelCapabilities,
@@ -181,7 +182,8 @@ export function AiModelCapabilityEditor({
             {BUDGET_EFFORTS.filter((effort) => reasoning.efforts.includes(effort)).map((effort) => (
               <label key={effort}>
                 <span>{effort}</span>
-                <input
+                <Input
+                  sizeVariant="embedded"
                   aria-label={`${effort} ${t.aiSettingsModelReasoningBudgets}`}
                   inputMode="numeric"
                   max={1_000_000}

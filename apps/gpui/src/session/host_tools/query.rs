@@ -28,7 +28,6 @@ pub(super) struct Row {
     pub(super) id: String,
     pub(super) name: String,
     pub(super) summary: String,
-    pub(super) status: Option<String>,
     pub(super) fields: Vec<(&'static str, String)>,
     pub(super) cpu: f32,
     pub(super) memory: f32,
@@ -45,24 +44,26 @@ impl Row {
 }
 
 fn parse_row(module: Module, line: &str) -> Option<Row> {
-    let mut parts = line.split_whitespace();
     match module {
         Module::Services => {
-            let id = parts.next()?.to_owned();
-            if !id.ends_with(".service") {
+            let mut rest = line.trim();
+            let mut field = || {
+                let (value, tail) = rest.split_once(char::is_whitespace).unwrap_or((rest, ""));
+                rest = tail.trim_start();
+                (!value.is_empty()).then_some(value)
+            };
+            let id = field()?.to_owned();
+            if id == ".service" || !id.ends_with(".service") {
                 return None;
             }
-            let load = parts.next()?;
-            let active = parts.next()?;
-            let sub = parts.next()?;
+            let load = field()?;
+            let active = field()?;
+            let sub = field()?;
             Some(Row {
                 name: id.clone(),
                 id,
                 summary: format!("{active} · {sub}"),
-                fields: vec![
-                    ("load", load.into()),
-                    ("description", parts.collect::<Vec<_>>().join(" ")),
-                ],
+                fields: vec![("load", load.into()), ("description", rest.into())],
                 ..Row::default()
             })
         }
@@ -82,6 +83,7 @@ fn parse_row(module: Module, line: &str) -> Option<Row> {
             })
         }
         Module::Tmux => {
+            let mut parts = line.splitn(4, ' ');
             let id = parts.next()?;
             if !valid_tmux(id) {
                 return None;
@@ -90,7 +92,7 @@ fn parse_row(module: Module, line: &str) -> Option<Row> {
             let clients = parts.next()?.parse::<u32>().ok()?;
             Some(Row {
                 id: id.into(),
-                name: parts.collect::<Vec<_>>().join(" "),
+                name: parts.next()?.into(),
                 summary: id.into(),
                 fields: vec![
                     ("windows", windows.to_string()),
@@ -100,6 +102,7 @@ fn parse_row(module: Module, line: &str) -> Option<Row> {
             })
         }
         Module::Processes => {
+            let mut parts = line.split_whitespace();
             let id = parts.next()?;
             if !id.bytes().all(|b| b.is_ascii_digit()) {
                 return None;
@@ -114,10 +117,9 @@ fn parse_row(module: Module, line: &str) -> Option<Row> {
             let elapsed = parts.next()?;
             let state = parts.next()?;
             // The backend returns ps arguments too. Only keep the executable
-            // name so command-line secrets cannot reach the filter or UI.
+            // path so command-line secrets cannot reach the filter or UI.
             let name = parts
                 .next()
-                .and_then(|path| path.rsplit('/').next())
                 .filter(|s| !s.is_empty() && !s.contains(['=', ':', '@']))
                 .unwrap_or(id);
             let cpu_value = cpu.parse::<f32>().ok().filter(|n| n.is_finite())?;
@@ -134,7 +136,6 @@ fn parse_row(module: Module, line: &str) -> Option<Row> {
                     ("state", state.into()),
                     ("command", name.to_owned()),
                 ],
-                ..Row::default()
             })
         }
     }
@@ -176,8 +177,11 @@ pub(super) fn valid_tmux(id: &str) -> bool {
         .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
 }
 
+pub(super) type Samples = std::collections::HashMap<String, Vec<(&'static str, String)>>;
+
 #[derive(Clone, Default)]
 pub(super) struct List {
+    pub samples: Samples,
     pub rows: Vec<Row>,
     pub truncated: bool,
     pub error: Option<Failure>,
@@ -208,38 +212,47 @@ pub(super) fn parse_list(module: Module, result: &Value) -> Result<List, Failure
     })
 }
 
-fn apply_stats(list: &mut List, value: &Value) -> Result<(), Failure> {
+fn parse_stats(value: &Value) -> Result<Samples, Failure> {
     let stats = checked_output(value)?;
     if value["outputTruncated"] == true || value["truncated"] == true {
         return Err(Failure::Truncated);
     }
-    let mut entries = std::collections::HashMap::new();
+    let mut entries = Samples::new();
     for line in stats.lines().filter(|s| !s.trim().is_empty()) {
-        let v = serde_json::from_str::<Value>(line).map_err(|_| Failure::Query)?;
-        let id = v["ID"].as_str().ok_or(Failure::Query)?.to_owned();
-        entries.insert(id, v);
-    }
-    for row in &mut list.rows {
-        let Some(record) = entries.get(&row.id) else {
-            continue;
-        };
-        for (field, key) in [
+        let record = serde_json::from_str::<Value>(line).map_err(|_| Failure::Query)?;
+        let id = record["ID"].as_str().ok_or(Failure::Query)?;
+        let fields = [
             ("CPU", "CPUPerc"),
             ("RAM", "MemUsage"),
             ("net", "NetIO"),
             ("disk", "BlockIO"),
             ("pids", "PIDs"),
-        ] {
-            if let Some(v) = record[key].as_str().filter(|s| !s.is_empty()) {
-                if matches!(field, "CPU" | "RAM") {
-                    row.status.get_or_insert_with(|| row.summary.clone());
-                    row.summary.push_str(&format!(" · {field} {v}"));
+        ]
+        .into_iter()
+        .filter_map(|(field, key)| {
+            record[key]
+                .as_str()
+                .filter(|v| !v.is_empty())
+                .map(|v| (field, v.to_owned()))
+        })
+        .collect();
+        entries.insert(id.into(), fields);
+    }
+    Ok(entries)
+}
+
+impl List {
+    pub fn summary(&self, row: &Row) -> String {
+        let mut summary = row.summary.clone();
+        if let Some(fields) = self.samples.get(&row.id) {
+            for (label, value) in fields {
+                if matches!(*label, "CPU" | "RAM") {
+                    summary.push_str(&format!(" · {label} {value}"));
                 }
-                row.fields.push((field, v.to_owned()));
             }
         }
+        summary
     }
-    Ok(())
 }
 
 // A saved password is requested explicitly. An empty entered password means
@@ -292,16 +305,11 @@ impl Endpoint {
     }
     pub async fn query(self, module: Module) -> Result<List, Failure> {
         let raw = self.call(module.query()).await?;
-        let mut list = parse_list(module, &raw).map_err(|e| self.access.failure(e))?;
-        if module == Module::Containers && !list.rows.is_empty() {
-            list.stats_error = self
-                .call(HostToolQuery::ContainerStats)
-                .await
-                .and_then(|result| apply_stats(&mut list, &result))
-                .err()
-                .map(|e| self.access.failure(e));
-        }
-        Ok(list)
+        parse_list(module, &raw).map_err(|e| self.access.failure(e))
+    }
+    pub async fn stats(self) -> Result<Samples, Failure> {
+        let raw = self.call(HostToolQuery::ContainerStats).await?;
+        parse_stats(&raw).map_err(|e| self.access.failure(e))
     }
     pub async fn detail(self, id: String, action: DetailAction) -> Result<DetailOutput, Failure> {
         if action == DetailAction::Attach {
@@ -366,7 +374,7 @@ pub(super) fn preview_list(module: Module) -> List {
     };
     let mut list = parse_list(module, &result(key)).unwrap();
     if module == Module::Containers {
-        apply_stats(&mut list, &result("containerStats")).unwrap();
+        list.samples = parse_stats(&result("containerStats")).unwrap();
     }
     assert!(list.rows.len() >= 2);
     list
@@ -374,7 +382,7 @@ pub(super) fn preview_list(module: Module) -> List {
 
 #[cfg(test)]
 mod tests {
-    use super::{Failure, Module, checked_output, parse_row};
+    use super::{Failure, Module, checked_output, parse_list, parse_row};
     use serde_json::json;
 
     #[test]
@@ -384,7 +392,8 @@ mod tests {
             "  24  1 demo 6.5 2.1 03:15 S /usr/bin/example --option=not-for-display",
         )
         .unwrap();
-        assert_eq!(process.name, "example");
+        assert_eq!(process.name, "/usr/bin/example");
+        assert!(process.matches("/usr/bin/"));
         assert!(!process.matches("not-for-display"));
         assert!(!format!("{process:?}").contains("--option"));
         assert!(
@@ -417,6 +426,30 @@ mod tests {
     }
 
     #[test]
+    fn host_filters_preserve_display_spacing_without_changing_attach_targets() {
+        let services = parse_list(Module::Services, &json!({
+            "exitCode":0, "output":"  demo.service   loaded active  running  OpenSSH  server daemon  \r\n"
+        })).unwrap();
+        assert!(services.rows[0].matches("openssh  server"));
+        assert_eq!(services.rows[0].fields[1].1, "OpenSSH  server daemon");
+        let sessions = parse_list(
+            Module::Tmux,
+            &json!({
+                "exitCode":0, "output":"$12 2 1 build  worker\n$13 2 1 build worker\n$14 1 0\n"
+            }),
+        )
+        .unwrap();
+        assert_eq!(sessions.rows.len(), 2);
+        let matches: Vec<_> = sessions
+            .rows
+            .iter()
+            .filter(|row| row.matches("build  worker"))
+            .collect();
+        assert_eq!(matches.len(), 1);
+        assert_eq!(matches[0].id, "$12");
+    }
+
+    #[test]
     fn denied_tools_do_not_echo_host_output() {
         let denied = json!({"exitCode":1,"output":"permission denied docker.sock /ignored"});
         assert!(matches!(checked_output(&denied), Err(Failure::Permission)));
@@ -427,7 +460,7 @@ mod tests {
 
 #[cfg(test)]
 mod result_tests {
-    use super::{Access, Failure, Module, apply_stats, parse_list};
+    use super::{Access, Failure, Module, parse_list, parse_stats};
     use serde_json::json;
     #[test]
     fn truncated_json_lines_and_broken_statistics_do_not_replace_the_list() {
@@ -447,14 +480,14 @@ mod result_tests {
             .is_err()
         );
         let partial = json!({"exitCode":0,"output":"partial","outputTruncated":true});
-        assert_eq!(apply_stats(&mut list, &partial), Err(Failure::Truncated));
+        assert_eq!(parse_stats(&partial), Err(Failure::Truncated));
         assert_eq!(list.rows[0].summary, "up");
         let stats = json!({"ID":"box","CPUPerc":"5%","MemUsage":"117M","NetIO":"2k/1k","BlockIO":"3k/2k","PIDs":"7"});
-        apply_stats(&mut list, &json!({"exitCode":0,"output":stats.to_string()})).unwrap();
-        assert_eq!(list.rows[0].summary, "up · CPU 5% · RAM 117M");
-        assert_eq!(list.rows[0].status.as_deref(), Some("up"));
-        assert!(list.rows[0].fields.contains(&("net", "2k/1k".into())));
-        assert!(list.rows[0].fields.contains(&("pids", "7".into())));
+        list.samples = parse_stats(&json!({"exitCode":0,"output":stats.to_string()})).unwrap();
+        assert_eq!(list.summary(&list.rows[0]), "up · CPU 5% · RAM 117M");
+        assert_eq!(list.rows[0].summary, "up");
+        assert!(list.samples["box"].contains(&("net", "2k/1k".into())));
+        assert!(list.samples["box"].contains(&("pids", "7".into())));
         assert_eq!(
             Access::Entered(String::new()).password(),
             Some(String::new())

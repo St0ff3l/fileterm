@@ -1,3 +1,4 @@
+import { matchesSerialTransferScope } from '../features/serial/serial-transfer-scope'
 import {
   refreshTerminalRender,
   TERMINAL_ACTIVATION_RECOVERY_ATTEMPTS
@@ -86,6 +87,7 @@ export function useTerminalView({
   const terminalRef = useRef<Terminal | null>(null)
   const fitAddonRef = useRef<FitAddon | null>(null)
   const terminalLogColorizerRef = useRef<TerminalLogColorizer | null>(null)
+  const resetSearchRef = useRef<(() => void) | null>(null)
   const searchAddonRef = useRef<SearchAddon | null>(null)
   const findInputRef = useRef<HTMLInputElement | null>(null)
   const bootTextRef = useRef(hydratedBootText)
@@ -122,6 +124,7 @@ export function useTerminalView({
   const connectedRef = useRef(Boolean(connected))
   const connectingRef = useRef(Boolean(connecting))
   const isActiveRef = useRef(Boolean(isActive))
+  const sessionRevisionRef = useRef(sessionRevision)
   const serialTransferBusyRef = useRef(false)
   const lastSyncedSizeRef = useRef<{ cols: number; rows: number; width: number; height: number } | null>(null)
   const lastObservedHostRectRef = useRef<{
@@ -151,6 +154,7 @@ export function useTerminalView({
   connectedRef.current = Boolean(connected)
   connectingRef.current = Boolean(connecting)
   isActiveRef.current = Boolean(isActive)
+  sessionRevisionRef.current = sessionRevision
   onStatusRef.current = onStatus
   onReconnectRef.current = onReconnect
   closedMessageRef.current = closedMessage
@@ -180,14 +184,23 @@ export function useTerminalView({
       return
     }
     return window.fileterm.onSerialTransferProgress((progress) => {
-      if (progress.tabId === tabId) {
+      if (matchesSerialTransferScope(progress, tabIdRef.current, sessionRevisionRef.current)) {
         serialTransferBusyRef.current = progress.status === 'running'
         if (serialTransferBusyRef.current) stopPaste()
       }
     })
-  }, [sessionType, tabId, stopPaste])
+  }, [sessionType, tabId, sessionRevision, stopPaste])
   const [hasSelection, setHasSelection] = useState(false)
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; selectedText?: string } | null>(null)
+  const pasteGenerationRef = useRef(0)
+  // A clipboard read can outlive a reconnect or a switch away and back to the same pane.
+  useLayoutEffect(() => {
+    if (!isActive) return
+    return () => {
+      pasteGenerationRef.current++
+      setContextMenu(null)
+    }
+  }, [isActive, tabId, sessionRevision, connected, connecting])
   const [findOpen, setFindOpen] = useState(false)
   const findOpenRef = useRef(findOpen)
   useEffect(() => {
@@ -218,30 +231,22 @@ export function useTerminalView({
     }
 
     let canceled = false
-    let receivedPreferenceChange = false
-    const unsubscribe = desktopApi.onUiPreferencesChanged((preferences) => {
-      if (!canceled) {
-        receivedPreferenceChange = true
-        setTerminalZoomLockedPreference(preferences.terminalZoomLocked)
-        terminalZoomLockedRef.current = preferences.terminalZoomLocked
-        setTerminalZoomLocked(preferences.terminalZoomLocked)
-      }
-    })
-
-    if (!hasTerminalZoomLockPreferenceLoaded()) {
+    let request = 0
+    const refresh = () => {
+      const current = ++request
       void desktopApi
         .getUiPreferences()
         .then((preferences) => {
-          if (!canceled && !receivedPreferenceChange) {
+          if (!canceled && current === request) {
             setTerminalZoomLockedPreference(preferences.terminalZoomLocked)
             terminalZoomLockedRef.current = preferences.terminalZoomLocked
             setTerminalZoomLocked(preferences.terminalZoomLocked)
           }
         })
-        .catch(() => {
-          // Keep the safe default (unlocked) when the preference cannot be read.
-        })
+        .catch(() => undefined)
     }
+    const unsubscribe = desktopApi.onUiPreferencesChanged(refresh)
+    if (!hasTerminalZoomLockPreferenceLoaded()) refresh()
 
     return () => {
       canceled = true
@@ -290,10 +295,12 @@ export function useTerminalView({
     isActiveRef,
     hostRef,
     terminalRef,
+    pasteGenerationRef,
     interceptPaste,
     fitAddonRef,
     terminalLogColorizerRef,
     searchAddonRef,
+    resetSearchRef,
     findOpenRef,
     renderedTranscriptRef,
     pendingWriteRef,
@@ -330,6 +337,7 @@ export function useTerminalView({
     fitAddonRef,
     terminalLogColorizerRef,
     searchAddonRef,
+    resetSearchRef,
     bootTextRef,
     renderedTranscriptRef,
     pendingWriteRef,

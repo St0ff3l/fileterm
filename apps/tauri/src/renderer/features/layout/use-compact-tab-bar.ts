@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { DEFAULT_COMPACT_TAB_BAR, type FileTermDesktopApi } from '@fileterm/core'
 
 function normalizeCompactTabBar(value: unknown): boolean {
@@ -11,8 +11,14 @@ function normalizeCompactTabBar(value: unknown): boolean {
  * optimistic updates.
  */
 export function useCompactTabBar(desktopApi: FileTermDesktopApi | undefined, initialValue?: boolean) {
-  const [compactTabBar, setCompactTabBar] = useState(() => normalizeCompactTabBar(initialValue))
+  const [compactTabBar, setValue] = useState(() => normalizeCompactTabBar(initialValue))
   const hasInitialValue = initialValue !== undefined
+  const request = useRef(0)
+  const revision = useRef(0)
+  const setCompactTabBar = useCallback((value: boolean) => {
+    request.current += 1
+    setValue(value)
+  }, [])
 
   useEffect(() => {
     if (!desktopApi) {
@@ -20,20 +26,20 @@ export function useCompactTabBar(desktopApi: FileTermDesktopApi | undefined, ini
     }
 
     let canceled = false
-    // Startup normally hands over the saved value; read it when that failed.
-    if (!hasInitialValue) {
+    const refresh = () => {
+      const current = ++request.current
       void desktopApi
         .getUiPreferences()
         .then((preferences) => {
-          if (!canceled) setCompactTabBar(normalizeCompactTabBar(preferences.compactTabBar))
+          if (!canceled && current === request.current) setValue(normalizeCompactTabBar(preferences.compactTabBar))
         })
-        .catch(() => {
-          // Keep the default height when the preference cannot be read.
-        })
+        .catch(() => {})
     }
-    const unsubscribe = desktopApi.onUiPreferencesChanged((preferences) => {
-      if (!canceled) setCompactTabBar(normalizeCompactTabBar(preferences.compactTabBar))
+    const unsubscribe = desktopApi.onUiPreferencesChanged(() => {
+      revision.current += 1
+      refresh()
     })
+    if (!hasInitialValue) refresh()
 
     return () => {
       canceled = true
@@ -41,5 +47,5 @@ export function useCompactTabBar(desktopApi: FileTermDesktopApi | undefined, ini
     }
   }, [desktopApi, hasInitialValue])
 
-  return [compactTabBar, setCompactTabBar] as const
+  return [compactTabBar, setCompactTabBar, revision] as const
 }

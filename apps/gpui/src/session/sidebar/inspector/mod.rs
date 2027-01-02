@@ -44,7 +44,7 @@ impl MonitorPage {
             Self::Processes => tr(
                 zh,
                 "按 CPU、内存和命令分别取前 40 条，合并去重后随监控更新。CPU 显示整机占比。",
-                "The top 40 by CPU, memory and command are combined and deduplicated on each update. CPU is a share of the whole machine.",
+                "Combines the first 40 processes from each sort by CPU, memory and command. CPU is a share of total capacity.",
             ),
             Self::Network => tr(
                 zh,
@@ -63,7 +63,7 @@ impl MonitorPage {
             _ => tr(
                 zh,
                 "筛选进程、PID、IP 或端口",
-                "Filter process, PID, IP or port",
+                "Filter by process, PID, IP or port",
             ),
         }
     }
@@ -71,7 +71,7 @@ impl MonitorPage {
 
 pub(crate) struct Inspector {
     pub(crate) page: MonitorPage,
-    search: Entity<InputState>,
+    pub(crate) search: Entity<InputState>,
     selected: Option<String>,
     sort: [(usize, bool); 2],
     scroll: [ScrollHandle; 2],
@@ -158,7 +158,8 @@ impl Workspace {
                     .unwrap_or(std::cmp::Ordering::Equal)
             });
             if let Some(index) = rows.iter().position(|item| item["pid"] == pid) {
-                self.sessions.inspector.as_ref().unwrap().scroll[0].scroll_to_item(index);
+                self.sessions.inspector.as_ref().unwrap().scroll[0]
+                    .set_offset(point(px(0.), -unit(index.saturating_sub(2) as f32 * 24.)));
             }
         }
         if is_network {
@@ -203,6 +204,7 @@ impl Workspace {
             }))
             .on_mouse_up(MouseButton::Left, cx.listener(Self::finish_monitor_drag))
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::finish_monitor_drag));
+        let table = state.page != MonitorPage::System;
         let heading = div()
             .flex()
             .flex_col()
@@ -212,14 +214,14 @@ impl Workspace {
             .child(
                 div()
                     .text_size(crate::ui::text(22.))
-                    .line_height(crate::ui::text(25.))
+                    .line_height(crate::ui::text(if table { 31. } else { 25. }))
                     .font_weight(FontWeight::BOLD)
                     .child(state.page.title(zh)),
             )
             .child(
                 div()
                     .text_size(crate::ui::text(13.))
-                    .line_height(crate::ui::text(15.))
+                    .line_height(crate::ui::text(if table { 19. } else { 15. }))
                     .text_color(p.muted)
                     .child(state.page.description(zh)),
             );
@@ -255,18 +257,29 @@ impl Workspace {
                     cx.stop_propagation();
                 }
             }));
-        let content = if state.page == MonitorPage::Processes {
-            self.process_list(source, &query, available, w, cx)
-        } else {
-            self.socket_list(
-                &self.sessions.snapshot["sessions"][id],
-                &query,
-                available,
-                w,
-                cx,
-            )
-        };
+        if state.page == MonitorPage::Processes {
+            return root.child(self.process_list(source, &query, available, w, cx).flex_1());
+        }
+        let content = self.socket_list(
+            &self.sessions.snapshot["sessions"][id],
+            &query,
+            available,
+            w,
+            cx,
+        );
         root.child(content.h(unit((height - y - 72.).max(1.))))
+    }
+
+    #[cfg(all(test, target_os = "macos"))]
+    pub(crate) fn preview_monitor(&self, w: &mut Window, cx: &mut Context<Self>) -> Div {
+        let size = w.viewport_size();
+        self.monitor_workspace(
+            "terminal-demo",
+            crate::ui::design(size.width),
+            crate::ui::design(size.height),
+            w,
+            cx,
+        )
     }
 
     fn process_list(
@@ -280,15 +293,20 @@ impl Workspace {
         let state = self.sessions.inspector.as_ref().unwrap();
         let (zh, p) = (self.zh, self.palette);
         let unavailable = if session["connected"] != true {
-            tr(zh, "SSH 已断开", "SSH disconnected")
+            tr(zh, "SSH 连接已断开", "SSH disconnected")
         } else if session["capabilities"]["resourceMonitoring"] == false {
-            tr(zh, "当前目标无法采集监控数据", "Monitoring unavailable")
+            tr(
+                zh,
+                "当前目标无法采集监控数据",
+                "Monitoring is unavailable for this target",
+            )
         } else {
             match session["monitoring"]["phase"].as_str() {
-                Some("healthy") | None => "",
+                Some("healthy") => "",
+                None if session["monitoring"].is_null() => "",
                 Some("starting") => tr(zh, "正在启动监控", "Starting monitoring"),
                 Some("stopped") => tr(zh, "监控已停止", "Monitoring stopped"),
-                _ => tr(zh, "监控数据暂未更新", "Monitoring paused"),
+                _ => tr(zh, "监控数据暂未更新", "Monitoring data is delayed"),
             }
         };
         let all = if unavailable.is_empty() {
@@ -301,8 +319,8 @@ impl Workspace {
             .iter()
             .filter_map(|item| {
                 let pid = item["pid"].as_u64()?.to_string();
-                let user = text(&item["user"]);
-                let cmd = text(&item["command"]);
+                let user = item["user"].as_str().unwrap_or_default();
+                let cmd = item["command"].as_str().unwrap_or_default();
                 if !query.is_empty()
                     && !format!("{pid} {user} {cmd}").to_lowercase().contains(query)
                 {
@@ -310,12 +328,23 @@ impl Workspace {
                 }
                 let is_selected = state.selected.as_ref() == Some(&pid);
                 if is_selected {
-                    selected = Some(format!("PID {pid} · {user}"));
+                    let user = if user.is_empty() { "—" } else { user };
+                    let cmd = if cmd.is_empty() { "—" } else { cmd };
+                    selected = Some((format!("PID {pid} · {user}"), cmd.to_owned()));
                 }
                 let memory = text(&item["memory"]);
                 let mut row = Record::new(
                     pid.clone(),
-                    vec![pid, user.into(), memory.into(), cpu_text(item), cmd.into()],
+                    vec![
+                        pid,
+                        user.into(),
+                        memory.into(),
+                        item["cpu"]
+                            .as_str()
+                            .map(|v| format!("{v}%"))
+                            .unwrap_or_else(|| cpu_text(item)),
+                        cmd.into(),
+                    ],
                     is_selected,
                 );
                 row.numbers[2] =
@@ -329,7 +358,7 @@ impl Workspace {
         } else {
             format!("{} / {}", records.len(), all.len())
         };
-        let status = row(14.)
+        let status = row(if unavailable.is_empty() { 17. } else { 0. })
             .gap(unit(16.))
             .text_size(crate::ui::text(12.))
             .line_height(crate::ui::text(14.))
@@ -339,12 +368,17 @@ impl Workspace {
                     .when_some(
                         session["monitoring"]["lastSampleAt"]
                             .as_i64()
+                            .filter(|time| *time != 0)
                             .and_then(chrono::DateTime::from_timestamp_millis),
                         |d, time| {
                             d.child(format!(
-                                "{} {}",
-                                tr(zh, "上次更新", "Last update"),
-                                time.with_timezone(&chrono::Local).format("%H:%M:%S")
+                                "{}{}",
+                                tr(zh, "最后更新：", "Last update: "),
+                                time.with_timezone(&chrono::Local).format(if zh {
+                                    "%H:%M:%S"
+                                } else {
+                                    "%-I:%M:%S %p"
+                                })
                             ))
                         },
                     )
@@ -377,27 +411,24 @@ impl Workspace {
                         tr(zh, "用户", "User"),
                         tr(zh, "内存", "Memory"),
                         "CPU",
-                        tr(zh, "命令行", "Command"),
+                        tr(zh, "命令行", "Command line"),
                     ],
                     rows: records,
                     empty: if unavailable.is_empty() {
                         tr(
                             zh,
                             "当前监控样本中没有匹配的进程",
-                            "No matching processes in this sample",
+                            "No matching processes in the current sample",
                         )
                     } else {
                         unavailable
                     },
                     width,
                 },
+                w,
                 cx,
             ));
-        if let Some(title) = selected
-            && let Some(item) = all
-                .iter()
-                .find(|v| Some(v["pid"].to_string()) == state.selected)
-        {
+        if let Some((title, command)) = selected {
             body = body.child(
                 div()
                     .flex()
@@ -407,14 +438,22 @@ impl Workspace {
                     .flex_shrink_0()
                     .text_size(crate::ui::text(12.))
                     .line_height(crate::ui::text(14.))
-                    .child(div().font_weight(FontWeight::BOLD).child(title))
                     .child(
                         div()
+                            .font_weight(FontWeight::BOLD)
+                            .child(gpui_kit::base::SelectableText::new("process-pid", title)),
+                    )
+                    .child(scroll::bounded(
+                        "process-command-scroll",
+                        140.,
+                        div()
                             .font_family(MONO)
-                            .max_h(unit(84.))
-                            .overflow_hidden()
-                            .child(text(&item["command"]).to_owned()),
-                    ),
+                            .child(gpui_kit::base::SelectableText::new(
+                                "process-command",
+                                command,
+                            )),
+                        p,
+                    )),
             );
         }
         body

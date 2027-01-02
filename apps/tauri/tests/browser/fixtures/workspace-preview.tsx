@@ -1,5 +1,17 @@
-import { DEFAULT_RESOURCE_MONITORING_METRICS } from '@fileterm/core'
+import { AiCopilotToolActivity } from '../../../src/renderer/features/ai/ai-copilot-tool-activity'
+import review from '../../../../gpui/src/visual/copilot_review.json'
+import {
+  DEFAULT_RESOURCE_MONITORING_METRICS,
+  type ActionApprovalRequest,
+  type AiToolCallProposal
+} from '@fileterm/core'
+import { CloseButton } from '../../../src/renderer/features/common/close-button'
+import { formatAppError } from '../../../src/renderer/app/app-error-utils'
+import { SerialToolbar } from '../../../src/renderer/features/serial/serial-toolbar'
+import { t } from '../../../src/renderer/i18n'
+import { ConfirmActionDialog } from '../../../src/renderer/components/common/confirm-action-dialog/confirm-action-dialog'
 import React from 'react'
+import { APP_EVENT, onAppEvent } from '../../../src/renderer/lib/app-events'
 import { withParentRow } from '../../../src/renderer/app/app-utils'
 import { AiCopilotPanel } from '../../../src/renderer/features/ai/ai-copilot-panel'
 import { HostToolsWing } from '../../../src/renderer/features/layout/host-tools-wing'
@@ -31,6 +43,7 @@ export const workspaceApi = {
   getSnapshot: async () => session,
   onWorkspaceSnapshot: async () => noop,
   getTerminalCommandHistory: async () => [],
+  compareAndSetTerminalCommandHistory: async () => true,
   getUiPreferences: async () => ({ compactTabBar: true }),
   onUiPreferencesChanged: subscribe,
   onTerminalData: subscribe,
@@ -57,17 +70,35 @@ export const workspaceApi = {
   }
 }
 
-function Tools() {
+function Tools({ saved = false }) {
   return (
     <HostToolsWing
       width={320}
       isResizing={false}
-      usesCustomWindowChrome
+      usesCustomWindowChrome={window.fileterm?.platform !== 'darwin'}
       onResizeStart={noop}
       onClose={noop}
-      target={target}
+      target={{ ...target, hasSavedSudoPassword: saved }}
       listCache={new Map()}
     />
+  )
+}
+
+function ToolReview() {
+  const [busy, setBusy] = React.useState(false)
+  return (
+    <div
+      className="workspace-preview-region"
+      style={{ width: 340, containerName: 'ai-copilot', containerType: 'inline-size' }}
+    >
+      <AiCopilotToolActivity
+        activity={{ proposal: review.proposal as AiToolCallProposal }}
+        approval={review.approval as ActionApprovalRequest}
+        isResolvingApproval={busy}
+        onResolveApproval={() => setBusy(true)}
+        onExecuteTerminalCommand={async () => {}}
+      />
+    </div>
   )
 }
 
@@ -85,19 +116,52 @@ function Copilot({ activeSession }) {
 }
 
 export function WorkspacePreview({ id }) {
+  const [error, setError] = React.useState(
+    id === 'workspace-log-saved'
+      ? `${t.sessionLogSaved}: /demo/session.log`
+      : id === 'workspace-log-failed'
+        ? formatAppError(t.sessionLogSaveFailed, 'Session disconnected', 'zhCN')
+        : null
+  )
+  React.useEffect(
+    () => (id === 'workspace-history-conflict' ? onAppEvent(APP_EVENT.commandHistoryError, setError) : undefined),
+    [id]
+  )
   const [height, setHeight] = React.useState(id === 'workspace-sftp' ? 320 : 216)
+  if (id.startsWith('workspace-serial-')) {
+    return <SerialToolbar tabId={tab.id} profileId={tab.profileId} revision="preview" connected />
+  }
+  if (id.startsWith('workspace-close-')) {
+    const [title, description] = id.endsWith('-connecting')
+      ? [t.closeShortcutConnectingTitle, t.closeShortcutConnectingDescription]
+      : id.endsWith('-last')
+        ? [t.closeShortcutLastActiveTitle, t.closeShortcutLastActiveDescription]
+        : [t.closeShortcutActiveTitle, t.closeShortcutActiveDescription]
+    return (
+      <ConfirmActionDialog
+        title={title}
+        description={description.replace('{name}', tab.title)}
+        initialFocus="none"
+        confirmLabel={t.closeShortcutCloseTab}
+        onClose={noop}
+        onConfirm={noop}
+      />
+    )
+  }
   const connecting = id === 'workspace-connecting'
   const compact = id === 'workspace-compact'
   const expanded = id === 'workspace-ai'
-  const split = id === 'workspace-split' || id === 'workspace-nested'
+  const pair = id === 'workspace-split' || id === 'workspace-send-split' || id.startsWith('workspace-pane-')
+  const split = pair || id === 'workspace-nested'
   const root = {
     ...tab,
     status: connecting ? 'connecting' : 'connected',
-    paneRoot: split ? (id === 'workspace-split' ? regions.pair : regions.nested) : undefined
+    paneRoot: split ? (pair ? regions.pair : regions.nested) : undefined
   }
   const current = {
     ...session.sessions[tab.id],
     aiSessionRevision: target.revision,
+    ...(id.startsWith('workspace-paste-') ? { deviceMode: 'network-device' } : {}),
     ...(id === 'workspace-sftp'
       ? { remoteCapabilities: { ...session.sessions[tab.id].remoteCapabilities, ...regions.sftp } }
       : {}),
@@ -118,12 +182,29 @@ export function WorkspacePreview({ id }) {
   const child = (id) => ({ ...current, terminalTranscript: 'demo@dev-server:' + id + '$ ', aiSessionRevision: id })
   const panes = { [tab.id]: current, right: child('right'), bottom: child('bottom') }
   const common = { className: 'workspace-preview-region is-compact-tabbar' }
+  if (id.startsWith('tools-tmux-attach') || id.startsWith('tools-containers-auth-'))
+    return (
+      <div
+        {...common}
+        style={{
+          '--window-tabbar-height': '36px',
+          display: 'flex',
+          justifyContent: 'flex-end',
+          background: 'var(--surface-canvas)',
+          width: '100vw',
+          height: '100vh'
+        }}
+      >
+        <Tools saved={id.startsWith('tools-containers-auth-')} />
+      </div>
+    )
   if (id.startsWith('tools-'))
     return (
       <div {...common} style={{ '--window-tabbar-height': '36px', display: 'flex', width: 320, height: 808 }}>
         <Tools />
       </div>
     )
+  if (id.startsWith('copilot-review-')) return <ToolReview />
   if (id.startsWith('copilot-'))
     return (
       <div
@@ -170,7 +251,25 @@ export function WorkspacePreview({ id }) {
           onToggleCollapsed={noop}
         />
       </div>
-      <div style={{ flex: 1, minWidth: 0, marginRight: expanded ? 0 : 12 }}>
+      <div
+        style={{
+          flex: 1,
+          minWidth: 0,
+          marginRight: expanded ? 0 : 12,
+          position: id.startsWith('workspace-log-') ? 'relative' : undefined
+        }}
+      >
+        {error && (
+          <div className="status-message" role="alert">
+            <span className="status-message-text">{error}</span>
+            <CloseButton
+              className="status-message-close"
+              aria-label={t.closeTab}
+              onClick={() => setError(null)}
+              size="compact"
+            />
+          </div>
+        )}
         <SessionWorkspace
           activeTab={root}
           splitRootTab={root}
@@ -197,6 +296,16 @@ export function WorkspacePreview({ id }) {
           commandFolders={[]}
           commandTemplates={[]}
           onCommandPaneWidthChange={noop}
+          onSendTerminalCommand={async (command) => {
+            if (id !== 'workspace-send-split') return
+            if (command === 'unavailable') {
+              setError(t.commandNoAvailableTargets)
+              throw new Error(t.commandNoAvailableTargets)
+            }
+            await new Promise<void>((resolve) => {
+              window.addEventListener('preview-send-complete', () => resolve(), { once: true })
+            })
+          }}
           terminalDockSendScope="current"
           terminalDockSelectedTabIds={[]}
           sendTargets={[{ tabId: tab.id, index: 2, title: tab.title, isCurrent: true }]}
@@ -222,11 +331,17 @@ export function WorkspacePreview({ id }) {
       )}
     </div>
   )
-  if (!menu) return workspace
+  if (!menu && id !== 'workspace-background-pending') return workspace
   return (
     <div {...common} style={{ width: 1280 }}>
       {workspace}
-      <TransferBar activeCount={0} activeTabId={tab.id} activeTabStatus={root.status} isPending={false} onOpen={noop} />
+      <TransferBar
+        activeCount={0}
+        activeTabId={tab.id}
+        activeTabStatus={root.status}
+        isPending={id === 'workspace-background-pending'}
+        onOpen={noop}
+      />
     </div>
   )
 }

@@ -14,6 +14,8 @@ export function useDesktopAudio({ enabled, connected, tabId, generation, volume,
   const audioContext = useRef<AudioContext | null>(null)
   const gainNode = useRef<GainNode | null>(null)
   const nextPlayTime = useRef(0)
+  const currentVolume = useRef({ volume, muted })
+  currentVolume.current = { volume, muted }
 
   useEffect(() => {
     const gain = gainNode.current
@@ -37,7 +39,7 @@ export function useDesktopAudio({ enabled, connected, tabId, generation, volume,
       if (!audioContext.current) {
         const ctx = new AudioCtor({ sampleRate })
         const gain = ctx.createGain()
-        gain.gain.value = muted ? 0 : Math.max(0, Math.min(1, volume / 100))
+        gain.gain.value = currentVolume.current.muted ? 0 : Math.max(0, Math.min(1, currentVolume.current.volume / 100))
         gain.connect(ctx.destination)
         audioContext.current = ctx
         gainNode.current = gain
@@ -90,6 +92,7 @@ export function useDesktopAudio({ enabled, connected, tabId, generation, volume,
         try {
           const packet = await readDesktopAudio(tabId, gen)
           if (stopped) return
+          if (generation.current !== gen) continue
           if (packet.byteLength > 8) {
             playPacket(packet)
             continue

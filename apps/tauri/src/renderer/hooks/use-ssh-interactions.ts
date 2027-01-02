@@ -12,6 +12,7 @@ import type {
 import { t } from '../i18n'
 import {
   clearSshInteractionFlow,
+  clearSshInteractionsForTab,
   createSshInteractionQueue,
   enqueueSshInteraction,
   getActiveSshInteraction,
@@ -22,7 +23,6 @@ export type UseSshInteractionsOptions = {
   desktopApi?: FileTermDesktopApi
   isMainWorkspaceWindow?: boolean
   isConnectionFormWindow?: boolean
-  isConnectionFormOpen?: boolean
   onHostTrustAccepted?(request: SshHostVerificationRequest): void
   onCanceled?(tabId: string): void
   onError(scope: string, error: unknown): void
@@ -37,6 +37,9 @@ export type UseSshInteractionsResult = {
   errorMessage: string | null
   isResolving: boolean
   waitForSshInteractionListener(): Promise<void>
+  beginConnectionTest(onAccepted?: (request: SshHostVerificationRequest) => void): string
+  endConnectionTest(testId: string): Promise<boolean>
+  cancelConnectionTest(testId: string): void
   resolve(requestId: string, response: SshInteractionResponse): Promise<boolean>
   cancelCredentials(): Promise<void>
   submitCredentials(input: SshCredentialsInput): Promise<void>
@@ -49,6 +52,15 @@ export type UseSshInteractionsResult = {
   acceptHostAndSave(): Promise<void>
 }
 
+type ConnectionTest = {
+  onAccepted?: (request: SshHostVerificationRequest) => void
+  closed: boolean
+  canceled: boolean
+  pending: Set<Promise<void>>
+  canceledSignal: Promise<void>
+  releaseCanceled(): void
+}
+
 function isStaleSshInteractionError(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error)
   return /SSH interaction (?:request is no longer pending|receiver is no longer available)/i.test(message)
@@ -58,7 +70,6 @@ export function useSshInteractions({
   desktopApi,
   isMainWorkspaceWindow = false,
   isConnectionFormWindow = false,
-  isConnectionFormOpen = false,
   onHostTrustAccepted,
   onCanceled,
   onError
@@ -68,8 +79,8 @@ export function useSshInteractions({
   const [resolvingRequestId, setResolvingRequestId] = useState<string | null>(null)
   const resolvingRequestIdsRef = useRef(new Set<string>())
   const sshInteractionRegistrationRef = useRef<Promise<void>>(Promise.resolve())
-  const connectionFormOpenRef = useRef(isConnectionFormOpen)
-  connectionFormOpenRef.current = isConnectionFormOpen
+  const connectionTestsRef = useRef(new Map<string, ConnectionTest>())
+  const connectionTestCounterRef = useRef(0)
   const onErrorRef = useRef(onError)
   onErrorRef.current = onError
 
@@ -89,9 +100,8 @@ export function useSshInteractions({
         // resolved by the wrong renderer or become invisible in a child
         // window.
         const isConnectionTest = nextRequest.tabId.startsWith('connection-test-')
-        const canHandleRequest = isConnectionTest
-          ? isConnectionFormWindow || connectionFormOpenRef.current
-          : isMainWorkspaceWindow
+        const test = connectionTestsRef.current.get(nextRequest.tabId)
+        const canHandleRequest = isConnectionTest ? Boolean(test && !test.closed) : isMainWorkspaceWindow
         if (!active || !canHandleRequest) {
           return
         }
@@ -141,16 +151,75 @@ export function useSshInteractions({
     await sshInteractionRegistrationRef.current
   }, [])
 
+  const beginConnectionTest = useCallback((onAccepted?: (request: SshHostVerificationRequest) => void) => {
+    const nonce =
+      globalThis.crypto?.randomUUID?.() ??
+      `${Date.now()}-${++connectionTestCounterRef.current}-${Math.random().toString(36).slice(2)}`
+    const id = `connection-test-${nonce}`
+    let releaseCanceled = () => {}
+    const canceledSignal = new Promise<void>((resolve) => {
+      releaseCanceled = resolve
+    })
+    connectionTestsRef.current.set(id, {
+      onAccepted,
+      closed: false,
+      canceled: false,
+      pending: new Set(),
+      canceledSignal,
+      releaseCanceled
+    })
+    return id
+  }, [])
+
+  const endConnectionTest = useCallback(async (testId: string) => {
+    const test = connectionTestsRef.current.get(testId)
+    if (!test) return false
+    test.closed = true
+    if (test.pending.size) {
+      let timer: ReturnType<typeof setTimeout> | undefined
+      const timeout = new Promise<false>((resolve) => {
+        timer = setTimeout(() => resolve(false), 30_000)
+      })
+      const finished = await Promise.race([
+        Promise.all([...test.pending]).then(() => true),
+        test.canceledSignal.then(() => false),
+        timeout
+      ])
+      if (timer) clearTimeout(timer)
+      if (!finished) test.canceled = true
+    }
+    if (connectionTestsRef.current.get(testId) === test) connectionTestsRef.current.delete(testId)
+    setQueue((current) => clearSshInteractionsForTab(current, testId))
+    return !test.canceled
+  }, [])
+
+  const cancelConnectionTest = useCallback((testId: string) => {
+    const test = connectionTestsRef.current.get(testId)
+    if (!test) return
+    test.closed = true
+    test.canceled = true
+    test.releaseCanceled()
+    connectionTestsRef.current.delete(testId)
+    setQueue((current) => clearSshInteractionsForTab(current, testId))
+  }, [])
+
   const resolve = useCallback(
     async (requestId: string, response: SshInteractionResponse) => {
       if (!desktopApi || resolvingRequestIdsRef.current.has(requestId)) {
         return false
       }
 
+      const original = [...queue.flows.values()].flat().find((item) => item.requestId === requestId)
+      const isTest = original?.tabId.startsWith('connection-test-') ?? false
+      const owner = original ? connectionTestsRef.current.get(original.tabId) : undefined
+      const stillOwned = () =>
+        !isTest || Boolean(owner && !owner.canceled && connectionTestsRef.current.get(original!.tabId) === owner)
+      if (!stillOwned()) return false
       resolvingRequestIdsRef.current.add(requestId)
       setResolvingRequestId(requestId)
       try {
         await desktopApi.resolveSshInteraction(requestId, response)
+        if (!stillOwned()) return false
         setQueue((current) => removeSshInteraction(current, requestId))
         setErrorMessage(null)
         const active = getActiveSshInteraction(queue)
@@ -160,6 +229,7 @@ export function useSshInteractions({
         }
         return true
       } catch (error) {
+        if (!stillOwned()) return false
         onError('响应 SSH 交互', error)
         if (isStaleSshInteractionError(error)) {
           // The backend removes timed-out requests so a late click must not
@@ -193,6 +263,7 @@ export function useSshInteractions({
       // guard prevents a stale dialog from covering the workspace while a
       // late IPC response is still making its way back from Tauri.
       setQueue((current) => removeSshInteraction(current, requestId))
+      if (request.tabId.startsWith('connection-test-')) cancelConnectionTest(request.tabId)
       setErrorMessage(null)
       resolvingRequestIdsRef.current.delete(requestId)
       setResolvingRequestId((current) => (current === requestId ? null : current))
@@ -200,7 +271,7 @@ export function useSshInteractions({
     const delay = Math.max(0, expiresAt - Date.now())
     const timer = setTimeout(dismissExpiredRequest, delay)
     return () => clearTimeout(timer)
-  }, [request?.expiresAt, request?.requestId])
+  }, [cancelConnectionTest, request?.expiresAt, request?.requestId, request?.tabId])
 
   const credentialsRequest = request?.kind === 'credentials' ? request : null
   const keyboardInteractiveRequest = request?.kind === 'keyboard-interactive' ? request : null
@@ -272,12 +343,27 @@ export function useSshInteractions({
         return
       }
 
-      const accepted = await resolve(hostVerificationRequest.requestId, {
-        kind: 'host-verification',
-        decision
-      })
-      if (accepted && decision === 'accept-and-save') {
-        onHostTrustAccepted?.(hostVerificationRequest)
+      const test = connectionTestsRef.current.get(hostVerificationRequest.tabId)
+      if (hostVerificationRequest.tabId.startsWith('connection-test-') && (!test || test.closed)) return
+      let finish: (() => void) | undefined
+      const pending = test
+        ? new Promise<void>((done) => {
+            finish = done
+          })
+        : undefined
+      if (pending) test?.pending.add(pending)
+      try {
+        const accepted = await resolve(hostVerificationRequest.requestId, {
+          kind: 'host-verification',
+          decision
+        })
+        if (accepted && decision === 'accept-and-save' && !test?.canceled) {
+          const onAccepted = test?.onAccepted ?? onHostTrustAccepted
+          onAccepted?.(hostVerificationRequest)
+        }
+      } finally {
+        finish?.()
+        if (pending) test?.pending.delete(pending)
       }
     },
     [hostVerificationRequest, onHostTrustAccepted, resolve]
@@ -317,6 +403,9 @@ export function useSshInteractions({
     errorMessage,
     isResolving: Boolean(request && resolvingRequestId === request.requestId),
     waitForSshInteractionListener,
+    beginConnectionTest,
+    endConnectionTest,
+    cancelConnectionTest,
     resolve,
     cancelCredentials,
     submitCredentials,

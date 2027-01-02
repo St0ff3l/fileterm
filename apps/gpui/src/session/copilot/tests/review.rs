@@ -91,7 +91,13 @@ fn review_joins_event_and_proposal_requires_explicit_risk_and_retries_only_after
         w.render_frame(cx);
         w.click("review-risk-one", cx);
         w.render_frame(cx);
+        let before = w.find("review-approve-one").bounds();
         w.click("review-approve-one", cx);
+        w.render_frame(cx);
+        assert_eq!(w.find("review-approve-one").bounds(), before);
+        w.find("review-risk-one");
+        w.click("review-reject-one", cx);
+        w.click("review-handoff-one", cx);
         chat.update(cx, |chat, cx| {
             chat.decide(ticket, "one", Decision::Handoff, cx);
             chat.decide(ticket, "one", Decision::Reject, cx);
@@ -438,4 +444,144 @@ fn workspace_bus_routes_copilot_review_without_resolving_it(cx: &mut TestAppCont
         assert!(ws.read(cx).approvals.is_empty());
     });
     cleanup(root);
+}
+
+#[gpui_kit::test]
+fn cancelled_stream_rejects_waiting_review_and_ignores_late_callbacks(cx: &mut TestAppContext) {
+    let (ws, cx, root) = crate::visual::open_workspace(cx);
+    cx.update(|w, cx| {
+        let chat = streaming(&ws, w, cx);
+        let ticket = chat.read(cx).generation;
+        call(&chat, proposal("pending", "test", "read-only"), cx);
+        assert!(publish(&ws, &approval("pending", "test"), cx));
+        chat.update(cx, |chat, cx| {
+            chat.toggle_history(chat.zh, w, cx);
+            assert!(chat.history.is_none());
+            assert_eq!(chat.generation, ticket);
+            assert!(!chat.consume(
+                ticket,
+                "stream",
+                Event::Error {
+                    code: "AI_REQUEST_CANCELLED".into(),
+                    message: "cancelled".into(),
+                    retryable: true,
+                },
+                cx
+            ));
+            chat.disconnected(ticket, "stream", cx);
+            chat.decide(ticket, "pending", Decision::Approve, cx);
+            assert!(chat.pending.is_none());
+            assert!(chat.report.stopped && chat.error.is_none() && !chat.can_retry());
+            assert_eq!(
+                chat.decisions,
+                [(String::from("pending"), Decision::Reject)]
+            );
+            chat.toggle_history(chat.zh, w, cx);
+            assert!(chat.history.is_some());
+            chat.send(w, cx);
+            assert!(chat.pending.is_none());
+        });
+    });
+    cx.run_until_parked();
+    cleanup(root);
+}
+
+#[gpui_kit::test]
+fn tool_result_refreshes_only_the_live_windows_mode(cx: &mut TestAppContext) {
+    use fileterm_lib::{
+        commands as api,
+        services::ai::{SetAiCopilotModeInput, SetAiDangerousCommandRestrictionsInput},
+    };
+    let (ws, cx, root) = crate::visual::open_workspace(cx);
+    cx.update(|w, cx| {
+        let chat = streaming(&ws, w, cx);
+        call(&chat, proposal("first", "test", "read-only"), cx);
+        chat.update(cx, |chat, cx| {
+            let ticket = chat.generation;
+            assert!(chat.restricted);
+            api::app_set_ai_dangerous_command_restrictions(
+                chat.window_label.clone(),
+                SetAiDangerousCommandRestrictionsInput { enabled: false },
+            )
+            .unwrap();
+            assert!(!chat.consume(ticket, "stale", result("first", "executed"), cx));
+            assert!(chat.restricted);
+            assert!(chat.consume(ticket, "stream", result("first", "executed"), cx));
+            assert!(!chat.restricted && chat.mode_current());
+        });
+        call(&chat, proposal("second", "test", "read-only"), cx);
+        call(&chat, proposal("pending", "other", "read-only"), cx);
+        assert!(publish(&ws, &approval("pending", "other"), cx));
+        chat.update(cx, |chat, cx| {
+            let ticket = chat.generation;
+            api::app_set_ai_copilot_mode(
+                chat.window_label.clone(),
+                SetAiCopilotModeInput {
+                    mode: AiCopilotMode::PureConversation,
+                    confirmed: false,
+                },
+            )
+            .unwrap();
+            assert!(!chat.consume(ticket, "stream", result("second", "executed"), cx));
+            assert_eq!(chat.mode, AiCopilotMode::PureConversation);
+            assert!(chat.pending.is_none() && chat.error.is_some());
+            assert_eq!(chat.cancelled, ["stream"]);
+            assert_eq!(
+                chat.decisions,
+                [(String::from("pending"), Decision::Reject)]
+            );
+            chat.new_conversation(&Default::default(), w, cx);
+            assert!(!chat.consume(ticket, "stream", result("pending", "executed"), cx));
+            assert!(chat.error.is_none() && chat.conversation.is_none());
+        });
+    });
+    cx.run_until_parked();
+    cleanup(root);
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+#[ignore = "renders pending, acknowledged and submitting tool approvals with Metal"]
+fn mac_copilot_review_previews() {
+    crate::visual::region_previews::render_regions(Some(|app, view, dir| {
+        let main = app.update(|cx| view.read(cx).main_window);
+        app.simulate_window_scale_factor_change(main, 1.25);
+        app.update_window(main, |_, w, cx| {
+            cx.set_reduce_motion(true);
+            let chat = streaming(view, w, cx);
+            let data: Value =
+                serde_json::from_str(include_str!("../../../visual/copilot_review.json")).unwrap();
+            assert!(publish(view, &data["approval"], cx));
+            call(
+                &chat,
+                serde_json::from_value(data["proposal"].clone()).unwrap(),
+                cx,
+            );
+            let part = &chat.read(cx).pending.as_ref().unwrap().transcript.segments[0];
+            let id = format!("tool-{}-tool-demo", part.id);
+            for state in ["pending", "checked", "busy"] {
+                match state {
+                    "checked" => w.click("review-risk-demo", cx),
+                    "busy" => w.click("review-approve-demo", cx),
+                    _ => {}
+                }
+                crate::visual::region_previews::park_mouse(w, cx);
+                w.render_frame(cx);
+                w.find("review-approve-demo");
+                let b = w.find(id.clone()).bounds();
+                let scale = |p: gpui_kit::Pixels| (f32::from(p) * 1.25).round() as u32;
+                let (x, y) = (scale(b.left()), scale(b.top()));
+                let img = w.render_to_image().unwrap();
+                image::imageops::crop_imm(&img, x, y, scale(b.right()) - x, scale(b.bottom()) - y)
+                    .to_image()
+                    .save(dir.join(format!("copilot-review-{state}.png")))
+                    .unwrap();
+            }
+            assert_eq!(
+                chat.read(cx).decisions,
+                [("demo".into(), Decision::Approve)]
+            );
+        })
+        .unwrap();
+    }));
 }

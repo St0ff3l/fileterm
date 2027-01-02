@@ -465,7 +465,7 @@ fn unsaved_connection_test_defers_only_the_destination_key_to_the_editor() {
 #[tokio::test]
 async fn accepting_a_new_target_in_a_connection_test_continues_to_ssh_authentication() {
     use crate::commands::{
-        app_get_connection_library, app_resolve_ssh_interaction, app_test_connection,
+        app_get_connection_library, app_resolve_ssh_interaction, app_test_connection_with_id,
     };
     use crate::runtime::{AppHandle, StandaloneRuntime};
     use serde_json::json;
@@ -498,7 +498,7 @@ async fn accepting_a_new_target_in_a_connection_test_continues_to_ssh_authentica
             .unwrap();
         let _ = session.await;
     });
-    let test = app_test_connection(
+    let test = app_test_connection_with_id(
         app.clone(),
         "main".into(),
         None,
@@ -506,6 +506,7 @@ async fn accepting_a_new_target_in_a_connection_test_continues_to_ssh_authentica
             "type":"ssh", "name":"test", "host":"127.0.0.1", "port":port,
             "username":"test", "authType":"password", "password":"fixture"
         }),
+        Some("connection-test-fixture".into()),
     );
     let accept = async {
         loop {
@@ -515,6 +516,7 @@ async fn accepting_a_new_target_in_a_connection_test_continues_to_ssh_authentica
             }
             let request = event.payload;
             assert_eq!(request["kind"], "host-verification");
+            assert_eq!(request["tabId"], "connection-test-fixture");
             assert_eq!(request["profileId"], "");
             assert_eq!(request["fingerprint"], fingerprint);
             return app_resolve_ssh_interaction(

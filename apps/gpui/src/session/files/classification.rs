@@ -16,47 +16,40 @@ fn extension(name: &str) -> String {
         .map_or_else(String::new, |(_, e)| e.to_owned())
 }
 
-fn category(name: &str, ext: &str) -> (&'static str, &'static str) {
+fn category(name: &str, ext: &str) -> &'static str {
     if matches!(
         name.trim().to_ascii_lowercase().as_str(),
         "cmakelists.txt" | "dockerfile" | "jenkinsfile" | "makefile" | "rakefile"
     ) {
-        return ("code", "app-code");
+        return "code";
     }
     match ext {
-        "iso" => ("disk", "app-disk"),
-        "pdf" => ("pdf", "app-pdf"),
-        "7z" | "bz2" | "cab" | "gz" | "lz" | "lz4" | "rar" | "tar" | "tgz" | "txz" | "xz"
-        | "zip" | "zst" => ("archive", "app-archive"),
-        "avi" | "flv" | "m4v" | "mkv" | "mov" | "mp4" | "mpeg" | "mpg" | "rm" | "rmvb" | "ts"
-        | "webm" | "wmv" => ("video", "app-video"),
+        "iso" => "disk",
+        "pdf" => "pdf",
+        "tar.gz" | "tar.xz" | "tar.bz2" | "tar.zst" | "7z" | "bz2" | "cab" | "gz" | "lz"
+        | "lz4" | "rar" | "tar" | "tgz" | "txz" | "xz" | "zip" | "zst" => "archive",
+        "avi" | "flv" | "m4v" | "mkv" | "mov" | "mp4" | "mpeg" | "mpg" | "rm" | "rmvb" | "webm"
+        | "wmv" => "video",
         "aac" | "aiff" | "alac" | "amr" | "ape" | "flac" | "m4a" | "mid" | "midi" | "mp3"
-        | "ogg" | "opus" | "wav" | "wma" => ("audio", "app-audio"),
+        | "ogg" | "opus" | "wav" | "wma" => "audio",
         "avif" | "bmp" | "gif" | "heic" | "ico" | "jpeg" | "jpg" | "png" | "psd" | "svg"
-        | "tif" | "tiff" | "webp" => ("image", "app-image"),
-        "csv" | "numbers" | "ods" | "tsv" | "xls" | "xlsb" | "xlsm" | "xlsx" => {
-            ("sheet", "app-spreadsheet")
-        }
-        "key" | "odp" | "potx" | "pps" | "ppsx" | "ppt" | "pptm" | "pptx" => {
-            ("slides", "app-presentation")
-        }
+        | "tif" | "tiff" | "webp" => "image",
+        "csv" | "numbers" | "ods" | "tsv" | "xls" | "xlsb" | "xlsm" | "xlsx" => "sheet",
+        "key" | "odp" | "potx" | "pps" | "ppsx" | "ppt" | "pptm" | "pptx" => "slides",
         "cfg" | "conf" | "editorconfig" | "env" | "gitattributes" | "gitignore" | "ini"
-        | "lock" | "npmrc" | "properties" | "toml" | "yaml" | "yml" => {
-            ("config", "app-config-file")
-        }
-        "accdb" | "db" | "db3" | "mdb" | "sqlite" | "sqlite3" => ("database", "app-database"),
-        "eot" | "otf" | "ttc" | "ttf" | "woff" | "woff2" => ("font", "app-font-file"),
-        "apk" | "app" | "deb" | "dmg" | "msi" | "pkg" => ("package", "app-package"),
+        | "lock" | "npmrc" | "properties" | "toml" | "yaml" | "yml" => "config",
+        "accdb" | "db" | "db3" | "mdb" | "sqlite" | "sqlite3" => "database",
+        "eot" | "otf" | "ttc" | "ttf" | "woff" | "woff2" => "font",
+        "apk" | "app" | "deb" | "dmg" | "msi" | "pkg" => "package",
         "azw" | "azw3" | "doc" | "docm" | "docx" | "epub" | "md" | "mdx" | "mobi" | "odt"
-        | "pages" | "rtf" | "txt" => ("document", "app-document"),
-        "bash" | "bat" | "cmd" | "command" | "fish" | "ps1" | "sh" | "zsh" => {
-            ("executable", "app-terminal-file")
-        }
-        "bin" | "com" | "exe" | "run" | "scr" | "wasm" => ("executable", "app-terminal-file"),
-        "c" | "cc" | "cpp" | "cs" | "css" | "go" | "h" | "hpp" | "htm" | "html" | "java" | "js"
-        | "json" | "jsx" | "kt" | "less" | "log" | "lua" | "mjs" | "php" | "pl" | "py" | "rb"
-        | "rs" | "sass" | "scss" | "sql" | "swift" | "tsx" | "vue" | "xml" => ("code", "app-code"),
-        _ => ("generic", "app-file"),
+        | "pages" | "rtf" | "txt" => "document",
+        "bash" | "bat" | "cmd" | "command" | "fish" | "ps1" | "sh" | "zsh" => "executable",
+        "bin" | "com" | "exe" | "run" | "scr" | "wasm" => "executable",
+        "c" | "cc" | "cjs" | "cts" | "mts" | "ts" | "cpp" | "cs" | "css" | "go" | "h" | "hpp"
+        | "htm" | "html" | "java" | "js" | "json" | "jsx" | "kt" | "less" | "log" | "lua"
+        | "mjs" | "php" | "pl" | "py" | "rb" | "rs" | "sass" | "scss" | "sql" | "swift" | "tsx"
+        | "vue" | "xml" => "code",
+        _ => "generic",
     }
 }
 
@@ -72,19 +65,12 @@ impl Entry {
             ext.to_uppercase()
         }
     }
-    pub(super) fn icon(&self) -> &'static str {
-        if self.folder {
-            "app-folder"
-        } else {
-            category(&self.name, &extension(&self.name)).1
-        }
-    }
     pub(super) fn kind_key(&self) -> (&'static str, String) {
         if self.folder {
             return ("", String::new());
         }
         let ext = extension(&self.name);
-        (category(&self.name, &ext).0, ext)
+        (category(&self.name, &ext), ext)
     }
     pub(super) fn editor_block(&self, zh: bool) -> Option<String> {
         if self.folder {
@@ -226,16 +212,21 @@ mod tests {
     }
 
     #[test]
-    fn archive_labels_icons_and_remote_preview_limits() {
-        for (name, icon, label) in [
-            ("image.ISO", "app-disk", "ISO"),
-            ("a.7Z", "app-archive", "7Z"),
-            ("Dockerfile", "app-code", "File"),
-            (".gitignore", "app-config-file", "GITIGNORE"),
-            ("tool.ps1", "app-terminal-file", "PS1"),
+    fn archive_labels_categories_and_remote_preview_limits() {
+        for (name, category, label) in [
+            ("image.ISO", "disk", "ISO"),
+            ("a.7Z", "archive", "7Z"),
+            ("bundle.tar.xz", "archive", "TAR.XZ"),
+            ("app.ts", "code", "TS"),
+            ("app.cjs", "code", "CJS"),
+            ("app.cts", "code", "CTS"),
+            ("app.mts", "code", "MTS"),
+            ("Dockerfile", "code", "File"),
+            (".gitignore", "config", "GITIGNORE"),
+            ("tool.ps1", "executable", "PS1"),
         ] {
             let f = row(name, "4 KB");
-            assert_eq!(f.icon(), icon);
+            assert_eq!(f.kind_key().0, category);
             assert_eq!(f.kind(false), label);
         }
         assert_eq!(row("archive.tar.ZST", "-").kind(false), "TAR.ZST");

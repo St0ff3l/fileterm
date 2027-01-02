@@ -1,3 +1,15 @@
+#[cfg(test)]
+mod ui_preferences_race;
+
+#[cfg(test)]
+mod command_template_sparse;
+
+#[cfg(test)]
+mod ui_state_compare_and_set;
+
+#[cfg(test)]
+mod command_template_edit_race;
+
 // Command contract and behavior tests.
 #[cfg(test)]
 mod ui_state_storage_tests {
@@ -676,6 +688,191 @@ mod reconnect_tests {
         state.tabs.write().await[0].status = WorkspaceTabStatus::Closed;
         assert!(send("1").await.is_err());
         assert!(commands.try_recv().is_err());
+    }
+
+    #[tokio::test]
+    async fn serial_control_targets_the_validated_session_worker() {
+        use super::{app_serial_control, WorkerCmd};
+        use crate::runtime::{AppHandle, StandaloneRuntime};
+        use crate::services::workspace::WorkspaceState;
+        use tokio::sync::mpsc;
+
+        let root = std::env::temp_dir().join(format!("fileterm-serial-control-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&root).unwrap();
+        let app = AppHandle::from_web(StandaloneRuntime::new(root.clone(), root.clone(), root.clone()));
+        let state = app.state::<WorkspaceState>();
+        let mut serial = tab(WorkspaceTabStatus::Connected);
+        serial.session_type = "serial".into();
+        state.tabs.write().await.push(serial);
+        state.touch_ai_session_revision("tab-1").await;
+        let (old_tx, mut old_rx) = mpsc::channel(1);
+        old_tx.send(WorkerCmd::Disconnect).await.unwrap();
+        state.workers.write().await.insert("tab-1".into(), old_tx);
+        let invoke = |app: AppHandle, revision: Option<&str>| app_serial_control(
+            app, "tab-1".into(), "reset".into(), None, None, revision.map(str::to_owned),
+        );
+        assert!(invoke(app.clone(), Some("0")).await.unwrap_err().to_string().contains("串口会话已更改"));
+        let task = tokio::spawn(invoke(app.clone(), Some("1")));
+        tokio::time::timeout(std::time::Duration::from_secs(3), async {
+            while state.workers.read().await["tab-1"].strong_count() < 2 {
+                tokio::task::yield_now().await;
+            }
+        }).await.unwrap();
+        let (new_tx, mut new_rx) = mpsc::channel(1);
+        state.touch_ai_session_revision("tab-1").await;
+        state.workers.write().await.insert("tab-1".into(), new_tx);
+        assert!(matches!(old_rx.recv().await, Some(WorkerCmd::Disconnect)));
+        let Some(WorkerCmd::SerialControl { respond_to, .. }) = old_rx.recv().await else {
+            panic!("missing original worker request")
+        };
+        assert!(new_rx.try_recv().is_err());
+        let status = crate::sessions::SerialLineStatus {
+            dtr: Some(true), rts: None, dtr_readback: false, rts_readback: false,
+            rts_manual: true, cts: None, dsr: None, ring: None, carrier_detect: None,
+        };
+        respond_to.send(Ok(status.clone())).unwrap();
+        assert_eq!(task.await.unwrap().unwrap().dtr, Some(true));
+        state.tabs.write().await[0].status = WorkspaceTabStatus::Closed;
+        assert!(invoke(app.clone(), Some("2")).await.is_err());
+        assert!(new_rx.try_recv().is_err());
+        state.tabs.write().await[0].status = WorkspaceTabStatus::Connected;
+        let (result, ()) = tokio::join!(invoke(app.clone(), None), async {
+            let Some(WorkerCmd::SerialControl { respond_to, .. }) = new_rx.recv().await else {
+                panic!("missing legacy request")
+            };
+            respond_to.send(Ok(status)).unwrap();
+        });
+        assert!(result.is_ok());
+        drop(app);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[tokio::test]
+    async fn serial_transfer_targets_the_validated_session_worker() {
+        use super::{app_serial_cancel_transfer, app_serial_transfer, WorkerCmd};
+        use crate::runtime::{AppHandle, StandaloneRuntime};
+        use crate::services::workspace::WorkspaceState;
+        use tokio::sync::mpsc;
+        use tokio_util::sync::CancellationToken;
+
+        let root =
+            std::env::temp_dir().join(format!("fileterm-serial-revision-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&root).unwrap();
+        let path = root.join("synthetic.txt");
+        std::fs::write(&path, b"fixture").unwrap();
+        let app = AppHandle::from_web(StandaloneRuntime::new(
+            root.clone(),
+            root.clone(),
+            root.clone(),
+        ));
+        let state = app.state::<WorkspaceState>();
+        let mut serial = tab(WorkspaceTabStatus::Connected);
+        serial.session_type = "serial".into();
+        state.tabs.write().await.push(serial);
+        let (old_tx, mut old_rx) = mpsc::channel(1);
+        old_tx.send(WorkerCmd::Disconnect).await.unwrap();
+        state.workers.write().await.insert("tab-1".into(), old_tx);
+        state
+            .worker_controls
+            .write()
+            .await
+            .insert("tab-1".into(), CancellationToken::new());
+        state.touch_ai_session_revision("tab-1").await;
+        let invoke = |app: AppHandle, expected: Option<&str>| {
+            app_serial_transfer(
+                app,
+                "tab-1".into(),
+                "send".into(),
+                "raw".into(),
+                path.to_string_lossy().into_owned(),
+                None,
+                None,
+                None,
+                expected.map(str::to_owned),
+            )
+        };
+        let err = invoke(app.clone(), Some("0"))
+            .await
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("串口会话已更改"));
+        assert!(state.serial_transfer_cancellations.read().await.is_empty());
+        let task = tokio::spawn(invoke(app.clone(), Some("1")));
+        tokio::time::timeout(std::time::Duration::from_secs(3), async {
+            while !state
+                .serial_transfer_cancellations
+                .read()
+                .await
+                .contains_key("tab-1")
+            {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .unwrap();
+        state.touch_ai_session_revision("tab-1").await;
+        let (new_tx, mut new_rx) = mpsc::channel(1);
+        state.workers.write().await.insert("tab-1".into(), new_tx);
+        state
+            .worker_controls
+            .write()
+            .await
+            .insert("tab-1".into(), CancellationToken::new());
+        assert!(matches!(old_rx.recv().await, Some(WorkerCmd::Disconnect)));
+        let Some(WorkerCmd::SerialTransfer {
+            request,
+            respond_to,
+            ..
+        }) = old_rx.recv().await
+        else {
+            panic!("missing original worker request")
+        };
+        assert_eq!(request.session_revision.as_deref(), Some("1"));
+        assert!(new_rx.try_recv().is_err());
+        respond_to
+            .send(Ok(crate::sessions::SerialTransferResult {
+                bytes_transferred: 7,
+                local_path: path.to_string_lossy().into_owned(),
+            }))
+            .unwrap();
+        assert_eq!(task.await.unwrap().unwrap().bytes_transferred, 7);
+        assert!(state.serial_transfer_cancellations.read().await.is_empty());
+        let token = CancellationToken::new();
+        state
+            .serial_transfer_cancellations
+            .write()
+            .await
+            .insert("tab-1".into(), ("new".into(), token.clone()));
+        assert!(
+            app_serial_cancel_transfer(app.clone(), "tab-1".into(), Some("1".into()))
+                .await
+                .is_err()
+        );
+        assert!(!token.is_cancelled());
+        app_serial_cancel_transfer(app.clone(), "tab-1".into(), Some("2".into()))
+            .await
+            .unwrap();
+        assert!(token.is_cancelled());
+        state.serial_transfer_cancellations.write().await.clear();
+        let (result, ()) = tokio::join!(invoke(app.clone(), None), async {
+            let Some(WorkerCmd::SerialTransfer {
+                request,
+                respond_to,
+                ..
+            }) = new_rx.recv().await
+            else {
+                panic!("missing legacy request")
+            };
+            assert_eq!(request.session_revision.as_deref(), Some("2"));
+            respond_to
+                .send(Ok(crate::sessions::SerialTransferResult {
+                    bytes_transferred: 7,
+                    local_path: path.to_string_lossy().into_owned(),
+                }))
+                .unwrap();
+        });
+        assert_eq!(result.unwrap().bytes_transferred, 7);
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
@@ -1772,6 +1969,7 @@ mod ui_preferences_tests {
         std::fs::remove_dir_all(root).unwrap();
     }
 
+    #[cfg(feature = "gpui")]
     #[test]
     fn gpui_route_preferences_survive_restart_and_web_cannot_overwrite_them() {
         use crate::runtime::{AppHandle, StandaloneRuntime};
@@ -1795,20 +1993,53 @@ mod ui_preferences_tests {
     fn terminal_interaction_survives_unrelated_preference_updates() {
         let root = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
         let app = crate::runtime::AppHandle::from_web(crate::runtime::StandaloneRuntime::new(
-            root.clone(), root.clone(), root.clone(),
+            root.clone(),
+            root.clone(),
+            root.clone(),
         ));
         let settings = serde_json::json!({
             "scrollbackLines": 20000, "unlimitedScrollback": true,
             "copyOnSelect": true, "rightClickPaste": true
         });
-        for patch in [serde_json::json!({"terminalInteraction": settings}), serde_json::json!({"terminalZoomLocked": true})] {
-            super::app_set_ui_preferences(app.clone(), serde_json::from_value(patch).unwrap()).unwrap();
+        for patch in [
+            serde_json::json!({"terminalInteraction": settings}),
+            serde_json::json!({"terminalZoomLocked": true}),
+        ] {
+            super::app_set_ui_preferences(app.clone(), serde_json::from_value(patch).unwrap())
+                .unwrap();
+        }
+        let saved =
+            serde_json::to_value(super::app_get_ui_preferences(app.clone()).unwrap()).unwrap();
+        assert_eq!(saved["terminalInteraction"], settings);
+        let start = std::sync::Arc::new(std::sync::Barrier::new(2));
+        let writes = [
+            serde_json::json!({"terminalInteraction": {"copyOnSelect": false}}),
+            serde_json::json!({"terminalInteraction": {"scrollbackLines": 1234}}),
+        ].into_iter().map(|patch| {
+            let app = app.clone();
+            let start = start.clone();
+            std::thread::spawn(move || {
+                start.wait();
+                super::app_set_ui_preferences(app, serde_json::from_value(patch).unwrap()).unwrap();
+            })
+        }).collect::<Vec<_>>();
+        for write in writes {
+            write.join().unwrap();
         }
         let saved = serde_json::to_value(super::app_get_ui_preferences(app).unwrap()).unwrap();
-        assert_eq!(saved["terminalInteraction"], settings);
-        assert!(serde_json::from_value::<UiPreferencesInput>(serde_json::json!({
-            "terminalInteraction": {"scrollbackLines": -1}
-        })).is_err());
+        assert_eq!(
+            saved["terminalInteraction"],
+            serde_json::json!({
+                "scrollbackLines": 1234, "unlimitedScrollback": true,
+                "copyOnSelect": false, "rightClickPaste": true
+            })
+        );
+        assert!(
+            serde_json::from_value::<UiPreferencesInput>(serde_json::json!({
+                "terminalInteraction": {"scrollbackLines": -1}
+            }))
+            .is_err()
+        );
         std::fs::remove_dir_all(root).unwrap();
     }
 

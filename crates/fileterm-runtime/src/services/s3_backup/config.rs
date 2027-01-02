@@ -95,7 +95,16 @@ fn normalize_remote_path(value: &str) -> Result<String, AppError> {
     Ok(path.to_string())
 }
 
+fn config_lock(app: &AppHandle) -> Result<fs::File, AppError> {
+    crate::storage::lock_store(&workspace_file(app, ".s3_backup-config.lock")?)
+}
+
 fn read_config(app: &AppHandle) -> Result<StoredConfig, AppError> {
+    let _guard = config_lock(app)?;
+    read_config_unlocked(app)
+}
+
+fn read_config_unlocked(app: &AppHandle) -> Result<StoredConfig, AppError> {
     let path = config_path(app)?;
     let (config, migrated) = read_config_at(&path)?;
     if migrated {
@@ -193,6 +202,7 @@ fn lock_down_config_file(_path: &std::path::Path) -> Result<(), AppError> {
 
 fn public_config(config: &StoredConfig) -> Value {
     serde_json::json!({
+        "revision": config.revision.as_deref().unwrap_or(""),
         "enabled": config.enabled,
         "provider": config.provider,
         "endpoint": config.endpoint,

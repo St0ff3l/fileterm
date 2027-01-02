@@ -1,6 +1,10 @@
 use super::*;
 use std::fs;
 
+pub(super) async fn run(profile: &Value, request: Request) -> Result<Value, String> {
+    super::run(profile, request, &mut Vec::new()).await
+}
+
 #[test]
 fn requests_and_targets_are_scoped_to_a_single_repository() {
     let base = parse_svn_url("https://example.org/repo/").unwrap();
@@ -33,6 +37,9 @@ fn requests_and_targets_are_scoped_to_a_single_repository() {
         json!({"action":"commit", "workingCopy":"a", "message":"no selection"}),
         json!({"action":"list", "path":"", "args":["--trust-server-cert"]}),
         json!({"action":"cleanup", "workingCopy":"a"}),
+        json!({"action":"open", "path":"book.xlsx", "destination":"arbitrary"}),
+        json!({"action":"open", "path":"book.xlsx", "program":"arbitrary"}),
+        json!({"action":"install", "args":["arbitrary"]}),
     ] {
         assert!(serde_json::from_value::<Request>(request).is_err());
     }
@@ -134,8 +141,14 @@ async fn real_repository_checkout_selected_commit_history_update_revert_and_dele
     };
     let url = Url::from_file_path(temp.0.join("repo")).unwrap();
     let profile = json!({"remotePath":url.as_str(), "username":"test"});
+    #[cfg(unix)]
+    let wc = temp.0.join("working copy@1 ");
+    #[cfg(not(unix))]
     let wc = temp.0.join("working copy@1");
     let peer = temp.0.join("peer");
+    #[cfg(unix)]
+    let export = temp.0.join("copy ");
+    #[cfg(not(unix))]
     let export = temp.0.join("copy");
     let name = "-a @2 中文.txt";
     let file = wc.join(name);
@@ -351,6 +364,8 @@ async fn tab_operations_are_serialized_and_stop_on_disconnect() {
     assert!(list().await.unwrap_err().contains("already running"));
     drop(guard);
     assert_eq!(list().await.unwrap()["entries"], json!([]));
+    let open = execute(&app, "tab", json!({"action":"open","path":"book.xlsx"}));
+    assert!(open.await.unwrap_err().contains("desktop"));
     cancel.cancel();
     assert!(list().await.unwrap_err().contains("disconnected"));
     timeout(Duration::from_secs(2), async {

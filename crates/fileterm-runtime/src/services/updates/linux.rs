@@ -10,6 +10,7 @@ use std::{
     path::Path,
 };
 
+use super::appimage::validate_appimage;
 use crate::desktop::BundleType;
 
 fn target_for_installation(
@@ -77,6 +78,18 @@ pub(super) fn update_target(app: &dyn crate::desktop::Host) -> Option<&'static s
     *TARGET.get_or_init(|| {
         let environment = app.linux_install();
         let bundle = environment.bundle;
+        if matches!(bundle, Some(BundleType::Deb))
+            && environment
+                .executable
+                .as_ref()
+                .is_ok_and(|exe| super::pacman::owns(exe, "file-term"))
+        {
+            return match std::env::consts::ARCH {
+                "x86_64" => Some("linux-x86_64-pacman"),
+                "aarch64" => Some("linux-aarch64-pacman"),
+                _ => None,
+            };
+        }
         // Arch packages reuse the DEB binary. Confirm ownership before invoking dpkg/rpm.
         let package_owned = environment
             .executable
@@ -116,22 +129,6 @@ pub(super) fn update_target(app: &dyn crate::desktop::Host) -> Option<&'static s
             });
         target_for_installation(bundle, std::env::consts::ARCH, has_appimage, package_owned)
     })
-}
-
-fn validate_appimage(bytes: &[u8], architecture: &str) -> Result<(), String> {
-    let machine = match architecture {
-        "x86_64" => 62_u16,
-        "aarch64" => 183_u16,
-        _ => return Err("当前架构不支持 AppImage 更新".to_string()),
-    };
-    if bytes.len() < 64
-        || &bytes[..6] != b"\x7fELF\x02\x01"
-        || &bytes[8..11] != b"AI\x02"
-        || bytes[18..20] != machine.to_le_bytes()
-    {
-        return Err("更新包不是与当前架构匹配的 Type 2 AppImage，拒绝替换".to_string());
-    }
-    Ok(())
 }
 
 fn file_hash(path: &Path) -> Result<[u8; 32], String> {
@@ -292,6 +289,7 @@ pub(super) async fn install(app: &crate::runtime::AppHandle) -> Result<(), crate
         .await;
         return Ok(());
     };
+    let pacman = update_target(host).is_some_and(|target| target.ends_with("-pacman"));
     let environment = host.linux_install();
     let image = if matches!(environment.bundle, Some(BundleType::AppImage)) {
         environment.appimage
@@ -314,6 +312,9 @@ pub(super) async fn install(app: &crate::runtime::AppHandle) -> Result<(), crate
                 std::env::consts::ARCH,
                 |staged| std::fs::write(staged, &pending.bytes).map_err(|error| error.to_string()),
             )?,
+            None if pacman => {
+                super::pacman::install(&pending.bytes, &pending.update.version, "file-term")?
+            }
             None => pending
                 .update
                 .install(pending.bytes)

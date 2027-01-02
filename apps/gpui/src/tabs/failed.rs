@@ -39,7 +39,7 @@ fn detail(session: &Value, zh: bool) -> String {
 
 impl Workspace {
     pub(crate) fn close_hidden_failure(&mut self, cx: &mut Context<Self>) {
-        if !self.server_mode() || self.store.locked || self.sessions.opening {
+        if !self.server_mode() || self.store.locked || self.sessions.pending_opens != 0 {
             return;
         }
         let s = &mut self.sessions;

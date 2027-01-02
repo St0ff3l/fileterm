@@ -336,6 +336,9 @@ impl Workspace {
                     .on_mouse_down(
                         MouseButton::Right,
                         cx.listener(move |ws, _, w, cx| {
+                            if let Some(focus) = ws.topology.focus.get(&right_id) {
+                                focus.focus(w, cx);
+                            }
                             ws.select_topology_node(right_id.clone(), w, cx);
                             cx.notify();
                         }),

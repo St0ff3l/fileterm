@@ -3,7 +3,7 @@ use crate::ui::unit;
 use gpui_kit::{component::dialog::AlertDialog, prelude::*, *};
 
 use gpui_kit::component::{
-    Disableable,
+    Disableable, FocusableExt,
     button::{ButtonVariant, ButtonVariants},
     dialog::{Cancel, Confirm, DialogEntrance},
 };
@@ -25,12 +25,13 @@ pub struct Confirmation {
 struct Actions {
     ok: SharedString,
     cancel: SharedString,
+    cancel_focus: Option<FocusHandle>,
     variant: ButtonVariant,
-    leading: Option<AnyElement>,
     form: bool,
     extra: Option<AnyElement>,
     trailing: Option<AnyElement>,
     disabled: bool,
+    submitting: bool,
 }
 
 impl FluentBuilder for Confirmation {}
@@ -45,8 +46,9 @@ impl Confirmation {
         self
     }
 
-    pub fn keyboard(mut self, enabled: bool) -> Self {
-        self.dialog = self.dialog.keyboard(enabled);
+    // A scrolling body owns its padding so the scroll track meets the header and footer.
+    pub fn scroll_body(mut self, content: impl IntoElement) -> Self {
+        self.dialog = self.dialog.gap(unit(0.)).child(content);
         self
     }
 
@@ -82,8 +84,18 @@ impl Confirmation {
         self.footer.disabled = disabled;
         self
     }
+    pub(crate) fn submitting(mut self, busy: bool) -> Self {
+        self.footer.submitting = busy;
+        self.dialog = self.dialog.keyboard(!busy);
+        self
+    }
+
     pub fn ok_text(mut self, label: impl Into<SharedString>) -> Self {
         self.footer.ok = label.into();
+        self
+    }
+    pub(crate) fn cancel_focus(mut self, focus: FocusHandle) -> Self {
+        self.footer.cancel_focus = Some(focus);
         self
     }
     pub fn cancel_text(mut self, label: impl Into<SharedString>) -> Self {
@@ -95,10 +107,6 @@ impl Confirmation {
     }
     pub fn trailing(mut self, button: impl IntoElement) -> Self {
         self.footer.trailing = Some(button.into_any_element());
-        self
-    }
-    pub fn leading(mut self, content: impl IntoElement) -> Self {
-        self.footer.leading = Some(content.into_any_element());
         self
     }
     pub fn extra(mut self, button: impl IntoElement) -> Self {
@@ -119,6 +127,10 @@ impl Confirmation {
 }
 
 pub(crate) fn group(p: Palette, title: &'static str) -> Div {
+    fieldset(p, title, 14.)
+}
+
+pub(crate) fn fieldset(p: Palette, title: &'static str, font_size: f32) -> Div {
     div()
         .relative()
         .flex()
@@ -145,7 +157,7 @@ pub(crate) fn group(p: Palette, title: &'static str) -> Div {
                 .max_w_full()
                 .px(unit(8.))
                 .bg(p.modal)
-                .text_size(text(14.))
+                .text_size(text(font_size))
                 .line_height(text(18.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(title)
@@ -310,14 +322,8 @@ pub(crate) fn form_actions(p: Palette) -> Div {
         .border_color(p.border)
 }
 
-pub(crate) fn dialog_button(
-    cx: &App,
-    p: Palette,
-    id: &'static str,
-    label: impl Into<SharedString>,
-    variant: ButtonVariant,
-) -> gpui_kit::component::button::Button {
-    let (fg, bg, border) = match variant {
+fn dialog_button_colors(p: Palette, variant: ButtonVariant) -> (Hsla, Hsla, Hsla) {
+    match variant {
         ButtonVariant::Danger => (p.on_danger, p.danger_action, transparent_black()),
         ButtonVariant::Primary => (p.on_accent, p.accent, transparent_black()),
         _ => (
@@ -325,7 +331,17 @@ pub(crate) fn dialog_button(
             p.secondary_colors()[0],
             p.secondary_border(),
         ),
-    };
+    }
+}
+
+pub(crate) fn dialog_button(
+    cx: &App,
+    p: Palette,
+    id: &'static str,
+    label: impl Into<SharedString>,
+    variant: ButtonVariant,
+) -> gpui_kit::component::button::Button {
+    let (fg, bg, border) = dialog_button_colors(p, variant);
     let variant = if variant == ButtonVariant::Secondary {
         let [_, hover, active, _] = p.secondary_colors();
         ButtonVariant::Custom(
@@ -353,33 +369,74 @@ impl RenderOnce for Actions {
         let p = *cx.global::<Palette>();
 
         let narrow = compact(w.viewport_size().width);
-        let mut button =
-            |id: &'static str, label: SharedString, variant, action: Box<dyn Action>| {
-                let focus = w
-                    .use_keyed_state(id, cx, |_, cx| cx.focus_handle())
+        let mut button = |id: &'static str,
+                          label: SharedString,
+                          variant,
+                          action: Box<dyn Action>| {
+            let initial = self.cancel_focus.as_ref().filter(|_| id == "cancel");
+            let focus = initial.cloned().unwrap_or_else(|| {
+                w.use_keyed_state(id, cx, |_, cx| cx.focus_handle())
                     .read(cx)
-                    .clone();
-                dialog_button(cx, p, id, label, variant)
-                    .when(id == "ok" && self.disabled, |b| {
-                        let alpha = if !self.form {
-                            0.6
-                        } else if variant == ButtonVariant::Secondary {
-                            // The sudo prompt uses the legacy flat button for "Run once".
-                            0.5
-                        } else {
-                            super::button::DISABLED_OPACITY
-                        };
-                        b.disabled(true).opacity(alpha)
-                    })
-                    .when(narrow, |b| b.w_full())
-                    .track_focus(&focus)
-                    .capture_key_down(|e, w, _| {
-                        if e.is_held && matches!(e.keystroke.key.as_str(), "enter" | "space") {
-                            w.prevent_default();
-                        }
-                    })
-                    .on_click(move |_, w, cx| focus.dispatch_action(&*action, w, cx))
-            };
+                    .clone()
+            });
+            dialog_button(cx, p, id, label, variant)
+                // The initial cancel target draws the two-layer dialog ring below.
+                .focus_ring(initial.is_none() && !self.submitting && !(id == "ok" && self.disabled))
+                .when(self.submitting && id == "ok", |b| {
+                    // reserveLoadingSpace keeps the label in layout under a centered spinner.
+                    let (fg, bg, _) = dialog_button_colors(p, variant);
+                    b.relative().text_color(transparent_black()).child(
+                        div()
+                            .absolute()
+                            .inset_0()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .child(crate::motion::loading_ring(
+                                12.,
+                                fg,
+                                bg,
+                                std::time::Duration::from_millis(600),
+                                cx,
+                            )),
+                    )
+                })
+                .when(self.submitting || (id == "ok" && self.disabled), |b| {
+                    let alpha = if !self.form {
+                        0.6
+                    } else if variant == ButtonVariant::Secondary {
+                        // The sudo prompt uses the legacy flat button for "Run once".
+                        0.5
+                    } else {
+                        super::button::DISABLED_OPACITY
+                    };
+                    b.disabled(true).opacity(alpha)
+                })
+                .when(narrow, |b| b.w_full())
+                .track_focus(&focus)
+                .when(
+                    initial.is_some()
+                        && !self.submitting
+                        && focus.is_focused(w)
+                        && w.last_input_was_keyboard(),
+                    |b| {
+                        // GPUI paints shadows underneath transparent fills. Keep the ring outside the button.
+                        b.bg(p.modal.blend(p.secondary_colors()[0]))
+                            .shadow(vec![
+                                BoxShadow::new(unit(0.), unit(0.), p.focus_ring)
+                                    .spread_radius(unit(4.)),
+                                BoxShadow::new(unit(0.), unit(0.), p.bg).spread_radius(unit(2.)),
+                            ])
+                            .border_color(p.highlight)
+                    },
+                )
+                .capture_key_down(|e, w, _| {
+                    if e.is_held && matches!(e.keystroke.key.as_str(), "enter" | "space") {
+                        w.prevent_default();
+                    }
+                })
+                .on_click(move |_, w, cx| focus.dispatch_action(&*action, w, cx))
+        };
         div()
             .flex()
             .w_full()
@@ -393,7 +450,6 @@ impl RenderOnce for Actions {
             .border_t_1()
             .border_color(p.border)
             .when(narrow, |s| s.flex_col_reverse())
-            .children(self.leading)
             .when(!self.cancel.is_empty(), |d| {
                 d.child(button(
                     "cancel",
@@ -415,15 +471,17 @@ impl RenderOnce for Actions {
 
 // Focus the heading so Enter cannot toggle an option or submit before the user chooses an action.
 pub(crate) fn open_without_default(
-    title: &'static str,
+    titles: (&'static str, &'static str),
     w: &mut Window,
     cx: &mut App,
-    build: impl Fn(AlertDialog, AnyElement, &mut Window, &mut App) -> AlertDialog + 'static,
+    build: impl Fn(AlertDialog, AnyElement, bool, &mut Window, &mut App) -> AlertDialog + 'static,
 ) {
     use gpui_kit::component::WindowExt;
     let focus = cx.focus_handle();
     let heading = focus.clone();
     w.open_alert_dialog(cx, move |dialog, w, cx| {
+        let zh = cx.global::<Palette>().zh;
+        let title = super::tr(zh, titles.0, titles.1);
         let title = div()
             .id("confirmation-title")
             .role(Role::Heading)
@@ -438,7 +496,7 @@ pub(crate) fn open_without_default(
                 }
             })
             .child(title);
-        build(dialog, title.into_any_element(), w, cx)
+        build(dialog, title.into_any_element(), zh, w, cx)
     });
     focus.focus(w, cx);
 }
@@ -489,7 +547,8 @@ pub fn action(
         .bg(p.modal)
         .rounded(unit(CONFIRM_RADIUS))
         .border_1()
-        .border_color(p.border)
+        // The dark workstation skin overrides .modal-card, including confirmations.
+        .border_color(if p.dark { p.border_default } else { p.border })
         .px(unit(24.))
         .pt(unit(24.))
         .pb(unit(12.))
@@ -500,12 +559,13 @@ pub fn action(
         footer: Actions {
             ok: "OK".into(),
             cancel: "Cancel".into(),
+            cancel_focus: None,
             variant: ButtonVariant::Primary,
-            leading: None,
             form: false,
             extra: None,
             trailing: None,
             disabled: false,
+            submitting: false,
         },
     }
 }

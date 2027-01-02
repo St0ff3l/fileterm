@@ -28,6 +28,12 @@ export function versionApi(id: string) {
   return {
     platform: 'darwin',
     isDesktop: true,
+    svnCli: async (install: boolean) => {
+      if (!install) return scene.cli === 'manual' ? 'manual' : 'Homebrew'
+      if (scene.cli === 'busy') return new Promise<never>(noop)
+      if (scene.cli === 'failed') throw Error('Installation failed')
+      return 'installed'
+    },
     versionControl: async (target, _kind, { action }) => {
       if (scene.ssh && (target.tabId !== scene.ssh.id || target.expectedSessionRevision !== scene.ssh.revision)) {
         throw Error('Unexpected SSH preview session')
@@ -38,7 +44,7 @@ export function versionApi(id: string) {
         case 'status':
           return scene.status
         case 'compare':
-          return scene.diff
+          return { original: scene.diff.original, modified: scene.diff.modified }
         case 'log':
           return { logs: scene.logs }
         default:
@@ -69,8 +75,8 @@ export function VersionPreview({ id, variant }: { id: string; variant: ThemeVari
         <SvnWorkspace
           tabId="docs"
           profile={svnProfile}
-          status="connected"
-          summary=""
+          status={scene.cli ? 'error' : 'connected'}
+          summary={scene.summary ?? ''}
           isActive
           maskConnectionAddresses={false}
           onReconnect={noop}
@@ -85,7 +91,7 @@ export function VersionPreview({ id, variant }: { id: string; variant: ThemeVari
           isConnected
           maskConnectionAddresses={false}
           svnProfiles={scene.profile ? [svnProfile] : []}
-          onBackToHome={noop}
+          onBackToHome={scene.ssh ? undefined : noop}
           onOpenSvn={noop}
           onCreateSvn={noop}
         />

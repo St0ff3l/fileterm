@@ -5,18 +5,22 @@ publish = false
 
 [dependencies]
 similar = "2.7"
+unicode-segmentation = "1.14"
 fileterm-core = { path = "../../crates/fileterm-core" }
 chrono = "0.4.46"
 gpui-kit = "1.2.0"
 fileterm_lib = { package = "fileterm-runtime", path = "../../crates/fileterm-runtime", default-features = false, features = ["gpui", "windows-shortcuts", "macos-dock", "linux-launcher", "browser-launcher", "portable-updater", "transfer-power"] }
 image = {version = "0.25.10", default-features = false}
 dirs = "7.0.0"
+rfd = "0.17"
+tempfile = "3"
 regex = "1.13.2"
 rodio = { version = "0.21.1", default-features = false, features = ["playback"] }
 serde_json = "1.0.157"
 flate2 = "1.2.0"
 tokio = { version = "1.55.1", features = ["rt-multi-thread"] }
 alacritty_terminal = { version = "0.26.0", default-features = false }
+fancy-regex = "0.22.0"
 
 [target.'cfg(any(windows, target_os = "macos"))'.dependencies]
 tray-icon = { version = "0.27.0", default-features = false }
@@ -26,7 +30,7 @@ ashpd = { version = "0.13", default-features = false, features = ["async-io", "s
 futures-lite = "2.7"
 gpui_platform_linux = { version = "=0.3.0", default-features = false }
 ksni = "0.4.0"
-x11rb = "0.13.2"
+x11rb = { version = "0.13.2", features = ["randr"] }
 raw-window-handle = "0.6.2"
 
 [target.'cfg(windows)'.dependencies]
@@ -38,10 +42,11 @@ windows-sys = { version = "0.101.0", features = ["Win32_UI_WindowsAndMessaging",
 objc2 = { version = "0.6", default-features = false, features = ["std"] }
 block2 = { version = "0.6.2", default-features = false, features = ["alloc"] }
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSNotification", "NSOperation", "block2"] }
-objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSWorkspace", "NSAccessibility", "NSApplication", "NSResponder", "NSEvent"] }
-objc2-core-graphics = { version = "0.3.2", default-features = false, features = ["CGEventSource", "CGEventTypes", "CGRemoteOperation"] }
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSScreen", "NSGraphics", "NSWorkspace", "NSAccessibility", "NSApplication", "NSResponder", "NSEvent", "NSAppearance", "NSColor", "NSColorSpace", "block2", "objc2-core-foundation"] }
+objc2-core-graphics = { version = "0.3.2", default-features = false, features = ["CGDirectDisplay", "CGEventSource", "CGEventTypes", "CGRemoteOperation"] }
 
 [dev-dependencies]
+ssh-key = { version = "=0.7.0-rc.12", default-features = false, features = ["ed25519", "alloc"] }
 gpui-kit = { version = "1.2.0", features = ["test-support"] }
 
 [target.'cfg(target_os = "macos")'.dev-dependencies]

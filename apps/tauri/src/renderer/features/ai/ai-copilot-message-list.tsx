@@ -1,3 +1,4 @@
+import { InlineNotice } from '../../components/common/inline-notice/inline-notice'
 import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import { MaterialIcon } from '../../components/common/material-icon/material-icon'
 import type { RefObject } from 'react'
@@ -101,7 +102,7 @@ export function AiCopilotMessageList({
           </div>
         ) : null}
         {errorMessage ? (
-          <div className="ai-copilot-stream-error" role="alert">
+          <InlineNotice tone="error" className="ai-copilot-stream-error" role="alert">
             <span>{errorMessage}</span>
             {canRetry ? (
               <button disabled={isStreaming} type="button" onClick={() => void onRetryLastRequest()}>
@@ -109,7 +110,7 @@ export function AiCopilotMessageList({
                 <AlignedLabel alignTo="button">{t.aiCopilotRetry}</AlignedLabel>
               </button>
             ) : null}
-          </div>
+          </InlineNotice>
         ) : null}
       </div>
       <VerticalScrollbar ariaLabel={t.scrollContent} scrollRef={messageViewportRef} />

@@ -9,7 +9,7 @@ use gpui_kit::{
         Disableable, WindowExt,
         button::ButtonVariant,
         dialog::DialogId,
-        input::{InputEvent, InputState, Textarea, TextareaState},
+        input::{InputEvent, InputState, TextareaState},
     },
     prelude::*,
     *,
@@ -324,18 +324,10 @@ impl Workspace {
             fields = fields.child(label.to_owned());
             if let Some(a) = &area {
                 fields = fields.child(
-                    p.input_surface(
-                        div().rounded(unit(4.)).border_1(),
-                        a.read(cx).focus_handle(cx).is_focused(w),
-                    )
-                    .child(
-                        Textarea::new(a)
-                            .appearance(false)
-                            .bordered(false)
-                            .aria_label(label.to_owned())
-                            .p(unit(8.))
-                            .h(unit(82.)),
-                    ),
+                    crate::ui::form_textarea(a, p, w, cx)
+                        .aria_label(label.to_owned())
+                        .p(unit(8.))
+                        .h(unit(82.)),
                 );
             } else {
                 fields = fields.child(form_input(&input, p, w, cx).aria_label(label.to_owned()));

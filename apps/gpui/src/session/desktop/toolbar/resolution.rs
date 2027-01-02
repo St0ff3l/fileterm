@@ -34,13 +34,17 @@ impl Workspace {
         let mode = settings.map(|o| o.view_mode.as_str()).unwrap_or("fit");
         let resolution = settings.map(|o| o.resolution.clone()).unwrap_or_default();
         let follow = !legacy && resolution == "follow";
-        let disabled = busy
+        let mode_busy = busy || settings.is_some_and(|o| o.pending.contains(&Key::Mode));
+        let retina_busy = busy || settings.is_some_and(|o| o.pending.contains(&Key::Retina));
+        let blocked = busy
             || self
                 .sessions
                 .desktop
                 .as_ref()
                 .is_some_and(|d| d.resize.waiting())
             || settings.is_none_or(|o| o.read_only);
+        let disabled = blocked || settings.is_some_and(|o| o.pending.contains(&Key::Resolution));
+        let layout_busy = blocked || settings.is_some_and(|o| o.pending.contains(&Key::Layout));
         let (width, height) = self
             .sessions
             .desktop
@@ -63,9 +67,9 @@ impl Workspace {
             .unwrap_or("single")
             .to_owned();
         let modes = [
-            ("fit", tr(zh, "适应窗口", "Fit")),
+            ("fit", tr(zh, "适应窗口", "Fit to window")),
             ("actual", tr(zh, "1:1 原始尺寸", "1:1 Actual size")),
-            ("stretch", tr(zh, "拉伸填充", "Stretch")),
+            ("stretch", tr(zh, "拉伸填充", "Stretch to fill")),
         ];
         let selected = modes.iter().position(|(key, _)| *key == mode).unwrap_or(0);
         let adapt = if legacy {
@@ -77,16 +81,26 @@ impl Workspace {
         } else {
             tr(zh, "动态自适应", "Dynamic resize")
         };
-        let title = if follow { adapt } else { modes[selected].1 };
+        let (glyph, title) = match (follow, mode) {
+            (true, _) => ("app-display-adapt", tr(zh, "动态自适应", "Dynamic resize")),
+            (_, "actual") => ("app-actual-size", tr(zh, "原大小", "100%")),
+            (_, "stretch") => ("app-stretch-fill", tr(zh, "拉伸铺满", "Stretch")),
+            _ => ("app-fit-window", modes[0].1),
+        };
         let view = cx.weak_entity();
         let tab = id.to_string();
         gpui_kit::base::Popover::new("desktop-display-popover")
             .anchor(Anchor::TopLeft)
-            .offset(unit(4.))
+            .offset(unit(6.))
             .trigger_with(move |open, _, _| {
-                toolbar_button(p, "desktop-display", "app-monitor", title, open)
-                    .disabled(width == 0)
-                    .into_any_element()
+                let button = toolbar_button(p, "desktop-display", glyph, title, open);
+                PopoverTrigger {
+                    key: "desktop-resolution-focus",
+                    button,
+                    open,
+                    disabled: busy,
+                }
+                .into_any_element()
             })
             .content(move |_, w, cx| {
                 let mut field = |name: &str, value: u16| {
@@ -96,16 +110,22 @@ impl Workspace {
                         |w, cx| InputState::new(w, cx).default_value(value.to_string()),
                     )
                 };
-                let x = field("width", width);
-                let y = field("height", height);
+                let x = field("width", if width == 0 { 1920 } else { width });
+                let y = field("height", if height == 0 { 1080 } else { height });
+                let field_bg =
+                    p.bg.blend(p.context_menu.opacity(0.35))
+                        .blend(p.accent.opacity(0.045));
                 let button = |key: &'static str, label: String, action: Action, active: bool| {
                     let view = view.clone();
                     let tab = tab.clone();
                     let preset = matches!(action,Action::Resolution(value) if value!="follow");
                     let glyph = match key {
-                        "follow" => "app-refresh",
+                        "follow" => "app-display-adapt",
+                        "fit" => "app-fit-window",
                         "actual" => "app-actual-size",
-                        "stretch" => "app-minimize",
+                        "stretch" => "app-stretch-fill",
+                        "dual" => "app-dual-monitors",
+                        "match-local" => "app-match-monitors",
                         _ => "app-monitor",
                     };
                     p.action_button(key)
@@ -119,10 +139,11 @@ impl Workspace {
                             b.h(unit(23.))
                                 .border_1()
                                 .border_color(p.border)
-                                .bg(p.input)
+                                .bg(field_bg)
                                 .child(
                                     div()
                                         .font(crate::ui::mono(cx))
+                                        .font_weight(FontWeight::NORMAL)
                                         .text_size(crate::ui::text(11.))
                                         .child(label.clone()),
                                 )
@@ -136,6 +157,7 @@ impl Workspace {
                                         .min_w_0()
                                         .truncate()
                                         .text_size(crate::ui::text(11.))
+                                        .font_weight(FontWeight::NORMAL)
                                         .child(label),
                                 )
                                 .when(active, |b| b.child(icon("app-check", 12., p.highlight)))
@@ -145,7 +167,9 @@ impl Workspace {
                                 .when(preset, |b| b.border_color(p.highlight.opacity(0.4)))
                         })
                         .disabled(if matches!(action, Action::Mode(_)) {
-                            busy
+                            mode_busy
+                        } else if matches!(action, Action::Layout(_)) {
+                            layout_busy
                         } else {
                             disabled
                         })
@@ -197,7 +221,11 @@ impl Workspace {
                         } else {
                             tr(zh, "分辨率预设", "Resolution presets")
                         })
-                        .child(format!("{width}×{height}")),
+                        .child(if width == 0 {
+                            "—".into()
+                        } else {
+                            format!("{width}×{height}")
+                        }),
                 );
                 for pair in PRESETS.chunks(2) {
                     panel =
@@ -213,7 +241,11 @@ impl Workspace {
                 }
                 let input = |state: &Entity<InputState>, name: &'static str| {
                     div().flex_1().min_w_0().child(
-                        Styled::h(crate::ui::form_input(state, p, w, cx), unit(28.))
+                        Styled::h(crate::ui::form_input(state, p, w, cx), unit(24.))
+                            .px(unit(6.))
+                            .font(crate::ui::mono(cx))
+                            .text_size(crate::ui::text(11.))
+                            .text_center()
                             .aria_label(name)
                             .disabled(disabled),
                     )
@@ -254,6 +286,7 @@ impl Workspace {
                         .child(
                             p.action_button("desktop-custom-apply")
                                 .small()
+                                .h(unit(24.))
                                 .disabled(disabled)
                                 .compact_label(if legacy {
                                     tr(zh, "重连", "Reconnect")
@@ -276,7 +309,7 @@ impl Workspace {
                                     id: "desktop-retina".into(),
                                     label: retina_label.into(),
                                     checked: retina,
-                                    disabled: busy,
+                                    disabled: retina_busy,
                                     p,
                                 }
                                 .on_change(move |_, w, cx| {

@@ -1,3 +1,4 @@
+import { InlineNotice } from '../../../../components/common/inline-notice/inline-notice'
 import { useEffect, useRef, useState } from 'react'
 import {
   DIAGNOSTIC_LOG_CATEGORIES,
@@ -26,51 +27,68 @@ export function DiagnosticLogSettings({
   const [loadError, setLoadError] = useState(false)
   const [saveError, setSaveError] = useState(false)
   const savingRef = useRef(false)
+  const lifecycleRef = useRef(0)
+  const revisionRef = useRef(0)
+  const requestRef = useRef(0)
+  const refreshRef = useRef<() => void>(() => {})
 
   useEffect(() => {
     if (!desktopApi) return
+    lifecycleRef.current += 1
+    setSaving(false)
     let active = true
-    const apply = (next: UiPreferences) => {
-      if (active) {
-        setPreferences(next)
-        setLoadError(false)
-      }
+    const refresh = () => {
+      const current = ++requestRef.current
+      if (savingRef.current) return
+      void desktopApi.getUiPreferences().then(
+        (next) => {
+          if (active && current === requestRef.current) {
+            setPreferences(next)
+            setLoadError(false)
+          }
+        },
+        () => {
+          if (active && current === requestRef.current) setLoadError(true)
+        }
+      )
     }
-    let receivedPreferenceChange = false
-    const unsubscribe = desktopApi.onUiPreferencesChanged((next) => {
-      receivedPreferenceChange = true
-      apply(next)
+    refreshRef.current = refresh
+    const unsubscribe = desktopApi.onUiPreferencesChanged(() => {
+      revisionRef.current += 1
+      refresh()
     })
-    setLoadError(false)
-    if (!initialPreferences) {
-      void desktopApi
-        .getUiPreferences()
-        .then((next) => {
-          if (!receivedPreferenceChange) apply(next)
-        })
-        .catch(() => {
-          if (active) setLoadError(true)
-        })
-    }
+    refresh()
     return () => {
       active = false
+      lifecycleRef.current += 1
+      savingRef.current = false
+      refreshRef.current = () => {}
       unsubscribe()
     }
-  }, [desktopApi, initialPreferences])
+  }, [desktopApi])
 
   const save = async (input: Pick<UiPreferencesInput, 'basicLoggingEnabled' | 'diagnosticLogCategories'>) => {
     if (!desktopApi || savingRef.current) return
+    const lifecycle = lifecycleRef.current
+    const revision = revisionRef.current
     savingRef.current = true
+    requestRef.current += 1
     setSaving(true)
     setSaveError(false)
     try {
       const next = await desktopApi.setUiPreferences(input)
-      setPreferences(next)
+      if (lifecycleRef.current === lifecycle && revisionRef.current === revision) {
+        requestRef.current += 1
+        setPreferences(next)
+      }
     } catch {
-      setSaveError(true)
+      if (lifecycleRef.current === lifecycle) setSaveError(true)
     } finally {
-      savingRef.current = false
-      setSaving(false)
+      if (lifecycleRef.current === lifecycle) {
+        savingRef.current = false
+        setSaving(false)
+        refreshRef.current()
+      }
     }
   }
 
@@ -112,9 +130,9 @@ export function DiagnosticLogSettings({
       </div>
       <p className="diagnostic-log-help">{t.diagnosticLogTroubleshootingHint}</p>
       {loadError ? (
-        <p className="modal-error" role="alert">
+        <InlineNotice as="p" tone="error" className="modal-error" role="alert">
           {t.diagnosticLogSettingsFailed}
-        </p>
+        </InlineNotice>
       ) : null}
       <FeedbackBubble
         message={saveError ? t.diagnosticLogSettingsFailed : null}

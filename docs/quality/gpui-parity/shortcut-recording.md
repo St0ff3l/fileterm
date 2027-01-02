@@ -1,0 +1,5 @@
+# 快捷键录制、冲突与事件归属
+
+- [Tauri 设置](../../../apps/tauri/src/renderer/features/settings/settings-modal/panels/shortcut-settings-panel.tsx) → [组合键校验和保存](../../../apps/tauri/src/renderer/app/keyboard-shortcuts.ts)；[GPUI 设置](../../../apps/gpui/src/settings/bindings.rs) → [组合键模型](../../../apps/gpui/src/shortcuts.rs)。两端都支持 Esc 取消、退格停用、恢复默认、拒绝冲突及输入法组合；原生保留键不能通过停用移除。Tauri 使用本端浏览器存储，GPUI 使用自身运行时 UI 状态，两端数据独立。
+- 标签操作从 Tauri 的[窗口键盘监听](../../../apps/tauri/src/renderer/features/layout/use-workspace-tab-shortcuts.ts)和 GPUI 的[窗口捕获与标签处理](../../../apps/gpui/src/tabs.rs)分发；终端操作分别由 [xterm](../../../apps/tauri/src/renderer/components/terminal-lifecycle-input.ts)和 [GPUI 终端输入](../../../apps/gpui/src/ui/terminal/input.rs)处理。确认弹窗、输入法和远程桌面键盘捕获具有优先级。macOS 原生编辑与窗口菜单分别见 [Tauri](../../../apps/tauri/src-tauri/src/lib/menu.rs) 和 [GPUI](../../../apps/gpui/src/chrome/menubar/native.rs)。这条调用链处理应用窗口内按键，不代表已检查或验证系统级全局热键。
+- [Renderer 测试](../../../apps/tauri/tests/renderer/workspace-tab-shortcuts.test.mjs)覆盖三种模拟平台的冲突、数字范围、组合输入、远程捕获及关闭；[GPUI 测试](../../../apps/gpui/src/settings/tests.rs)覆盖录制、冲突、焦点丢失和停用，[模型测试](../../../apps/gpui/src/shortcuts.rs)覆盖保留键与符号归一化。本次沿用已通过的全套测试，不据此推断真实跨平台键盘布局、系统热键注册及全部原生菜单组合已验证。

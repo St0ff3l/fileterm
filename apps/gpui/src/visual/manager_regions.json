@@ -1,0 +1,66 @@
+{
+  "profiles": [
+    {
+      "id": "production",
+      "name": "Production",
+      "type": "ssh",
+      "host": "server.example",
+      "port": 22,
+      "username": "deploy",
+      "group": "Operations",
+      "parentId": "operations",
+      "order": 0,
+      "tags": ["production", "linux"]
+    },
+    {
+      "id": "staging",
+      "name": "Staging",
+      "type": "ssh",
+      "host": "staging.example",
+      "port": 22,
+      "username": "deploy",
+      "group": "Operations",
+      "parentId": "operations",
+      "order": 1000,
+      "tags": ["staging"]
+    }
+  ],
+  "folders": [
+    {
+      "id": "operations",
+      "name": "Operations",
+      "type": "folder",
+      "order": 0
+    }
+  ],
+  "commandFolders": [
+    {
+      "id": "ops",
+      "name": "Operations",
+      "type": "command-folder",
+      "order": 0
+    }
+  ],
+  "commandTemplates": [
+    {
+      "id": "restart",
+      "type": "command-template",
+      "name": "Restart service",
+      "command": "sudo systemctl restart [p#1]",
+      "description": "Restart a service on the remote host.",
+      "parentId": "ops",
+      "order": 0,
+      "appendCarriageReturn": true
+    },
+    {
+      "id": "disk",
+      "type": "command-template",
+      "name": "Check disk usage",
+      "command": "df -h",
+      "description": "Show mounted volume usage.",
+      "parentId": "ops",
+      "order": 1000,
+      "appendCarriageReturn": true
+    }
+  ]
+}

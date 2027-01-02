@@ -50,6 +50,7 @@ pub struct OpenWindowInput {
     pub command_id: Option<String>,
     pub folder_id: Option<String>,
     pub command: Option<String>,
+    pub append_carriage_return: Option<bool>,
     pub source: Option<String>,
     pub path: Option<String>,
     pub name: Option<String>,

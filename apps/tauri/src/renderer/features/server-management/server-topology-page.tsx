@@ -6,8 +6,6 @@ import type {
   SessionSnapshot,
   SystemMetrics,
   TopologyServiceProbeIntervalSeconds,
-  TopologyTcpProbeTarget,
-  TopologyTcpProbeResult,
   WorkspaceTab
 } from '@fileterm/core'
 import { getConnectionCapabilities } from '@fileterm/core'
@@ -33,6 +31,7 @@ import { ServiceStatusSettings } from './server-topology/service-status-settings
 import { TopologyCanvasViewport } from './server-topology/topology-canvas-viewport'
 import { useNodeDrag } from './server-topology/use-node-drag'
 import { useTopologyDetailsResize } from './server-topology/use-topology-details-resize'
+import { useTopologyServiceProbes } from './server-topology/use-topology-service-probes'
 import { ServerProfileActions } from './server-profile-actions'
 import { TopologyNodeCard } from './server-topology/node-card'
 import { NodeMemo } from './server-topology/node-memo'
@@ -44,13 +43,10 @@ import {
   moveTopologyNode,
   removeTopologyNode,
   TOPOLOGY_LINK_NAME_LIMIT,
-  TOPOLOGY_SERVICE_BOARD_LIMIT,
-  TOPOLOGY_SERVICE_RESULT_MAX_AGE_MS,
   TOPOLOGY_STORAGE_KEY,
   topologyLinkEndpoints,
   topologyLinkMatches,
   topologyNodeDimensions,
-  topologyServiceProbeId,
   updateTopologyLink,
   updateTopologyNodeIdentity,
   updateTopologyNodeMemo,
@@ -141,14 +137,12 @@ export function ServerTopologyPage({
   const [linkKind, setLinkKind] = useState<TopologyLinkKind>('relation')
   const [linkDirection, setLinkDirection] = useState<TopologyLinkDirection>('none')
   const [linkTo, setLinkTo] = useState('')
-  const [serviceProbeResults, setServiceProbeResults] = useState<Record<string, TopologyTcpProbeResult>>({})
   const [showRoutes, setShowRoutes] = useState(true)
   const [pendingRemoval, setPendingRemoval] = useState<'node' | 'link' | null>(null)
   const [contextMenu, setContextMenu] = useState<{ nodeId: string; position: { x: number; y: number } } | null>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   const detailsScrollRef = useRef<HTMLDivElement>(null)
   const detailsResize = useTopologyDetailsResize()
-  const serviceProbeRef = useRef<() => void>(() => {})
   const {
     preview: dragPreview,
     startDrag,
@@ -168,10 +162,6 @@ export function ServerTopologyPage({
   const { proxies, error: proxyError } = useProxyLibrary()
   const configured = useMemo(() => configuredTopologyRoutes(profiles, proxies), [profiles, proxies])
   const routeLinks = showRoutes ? configured.links : []
-  const serviceProbeProfileIds = useMemo(
-    () => new Set(profiles.filter((profile) => profile.type !== 'serial').map((profile) => profile.id)),
-    [profiles]
-  )
   const routeNodeIds = new Set(routeLinks.flatMap(({ from, to }) => [from, to]))
   const canvas = useMemo(() => {
     if (!board) return null
@@ -186,82 +176,7 @@ export function ServerTopologyPage({
       fontScale
     )
   }, [board, configured, fontScale, showRoutes])
-  const serviceProbeTargetsKey = JSON.stringify(
-    board?.nodes
-      .flatMap((node) =>
-        serviceProbeProfileIds.has(node.id)
-          ? node.services.map((service) => ({
-              id: topologyServiceProbeId(node.id, service.id),
-              host: service.host,
-              port: service.port
-            }))
-          : []
-      )
-      .slice(0, TOPOLOGY_SERVICE_BOARD_LIMIT) ?? []
-  )
-
-  useEffect(() => {
-    const serviceProbeTargets = JSON.parse(serviceProbeTargetsKey) as TopologyTcpProbeTarget[]
-    if (!serviceProbeTargets.length) {
-      setServiceProbeResults({})
-      serviceProbeRef.current = () => {}
-      return
-    }
-
-    let active = true
-    let inFlight = false
-    setServiceProbeResults((current) =>
-      Object.fromEntries(
-        serviceProbeTargets.map((target) => [
-          target.id,
-          current[target.id] ?? { id: target.id, status: 'unknown' as const, latencyMs: null, checkedAt: 0 }
-        ])
-      )
-    )
-    const probe = async () => {
-      const desktopApi = window.fileterm
-      if (!desktopApi || inFlight) return
-      inFlight = true
-      try {
-        const results = await desktopApi.probeTopologyServices(serviceProbeTargets)
-        if (active) setServiceProbeResults(Object.fromEntries(results.map((result) => [result.id, result])))
-      } catch {
-        // Keep the last good sample until it ages out; a transient bridge error is not a service failure.
-        if (active) {
-          setServiceProbeResults((current) => {
-            const updated = { ...current }
-            let changed = false
-            for (const target of serviceProbeTargets) {
-              const previous = current[target.id]
-              if (
-                previous &&
-                previous.status !== 'unknown' &&
-                Date.now() - previous.checkedAt > TOPOLOGY_SERVICE_RESULT_MAX_AGE_MS
-              ) {
-                updated[target.id] = { ...previous, status: 'unknown', latencyMs: null }
-                changed = true
-              }
-            }
-            return changed ? updated : current
-          })
-        }
-      } finally {
-        inFlight = false
-      }
-    }
-
-    serviceProbeRef.current = () => void probe()
-    void probe()
-    return () => {
-      active = false
-      serviceProbeRef.current = () => {}
-    }
-  }, [serviceProbeTargetsKey])
-
-  useEffect(() => {
-    const interval = window.setInterval(() => serviceProbeRef.current(), topologyServiceProbeIntervalSeconds * 1000)
-    return () => window.clearInterval(interval)
-  }, [topologyServiceProbeIntervalSeconds])
+  const visibleServiceProbeResults = useTopologyServiceProbes(board, profiles, topologyServiceProbeIntervalSeconds)
 
   const save = (next: TopologyBoard) => {
     try {
@@ -693,7 +608,7 @@ export function ServerTopologyPage({
                     status={profile ? status : null}
                     statusLabel={statusLabel(status)}
                     metrics={profile ? liveMetrics(profile.id, workspaceTabs, sessions) : null}
-                    serviceProbeResults={serviceProbeResults}
+                    serviceProbeResults={visibleServiceProbeResults}
                     visibleMetrics={
                       profile && getConnectionCapabilities(profile).resourceMonitoring ? node.metrics : []
                     }
@@ -957,7 +872,7 @@ export function ServerTopologyPage({
                     defaultHost={selectedProfile.host}
                     nodeId={selected.id}
                     onChange={(services) => save(updateTopologyNodeServices(storeLayout(), selected.id, services))}
-                    results={serviceProbeResults}
+                    results={visibleServiceProbeResults}
                     services={selected.services}
                     totalServices={totalServiceChecks}
                   />

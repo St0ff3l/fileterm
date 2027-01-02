@@ -47,9 +47,11 @@ pub(super) use saved::Saved;
 struct Route {
     section: usize,
     probe: Option<String>,
+    probe_target: Text,
     ssh_only: bool,
     zh: bool,
     id: Option<String>,
+    expected_updated_at: Option<u64>,
     tunnel: bool,
     name: Text,
     kind: Picker,
@@ -58,6 +60,7 @@ struct Route {
     username: Text,
     secret: Text,
     saved: bool,
+    saved_proxy_identity: Option<(String, String, u16, String)>,
     clear_secret: bool,
     script_url: Text,
     timeout: Text,
@@ -209,6 +212,16 @@ impl Route {
             }
         }
         let saved = source["hasPassword"] == true || source["hasToken"] == true;
+        let saved_proxy_identity = (!tunnel && source["hasPassword"] == true)
+            .then(|| {
+                Some((
+                    field(source, "type").to_owned(),
+                    field(source, "host").to_owned(),
+                    u16::try_from(source["port"].as_u64()?).ok()?,
+                    field(source, "username").to_owned(),
+                ))
+            })
+            .flatten();
         let name = text(source, "name", "", w, cx);
         let username = text(source, "username", "", w, cx);
         let optional = tr(
@@ -255,10 +268,18 @@ impl Route {
         Self {
             section: 0,
             probe: None,
+            probe_target: cx.new(|cx| {
+                InputState::new(w, cx).placeholder(tr(
+                    zh,
+                    "目标主机与端口（例如 example.com:443）",
+                    "Target host and port (e.g. example.com:443)",
+                ))
+            }),
             ssh_only,
             zh,
             tunnel,
             id: source["id"].as_str().map(str::to_owned),
+            expected_updated_at: source["updatedAt"].as_u64(),
             name,
             kind: picker(kinds, field(source, "type"), w, cx),
             host: text(source, "host", "127.0.0.1", w, cx),
@@ -266,6 +287,7 @@ impl Route {
             username,
             secret: cx.new(|cx| InputState::new(w, cx).masked(true).placeholder(hint)),
             saved,
+            saved_proxy_identity,
             clear_secret: false,
             script_url: text(source, "scriptUrl", "", w, cx),
             timeout: text(source, "timeoutSeconds", "30", w, cx),
@@ -283,6 +305,39 @@ impl Route {
         }
     }
 
+    fn probe_input(
+        &self,
+        cx: &App,
+    ) -> Result<fileterm_lib::services::proxies::TestProxyInput, &'static str> {
+        let host = value(&self.host, cx);
+        if host.is_empty() {
+            return Err(tr(self.zh, "请输入代理地址。", "Enter a proxy address."));
+        }
+        let username = value(&self.username, cx);
+        let password = self.secret.read(cx).value().to_string();
+        let target = value(&self.probe_target, cx);
+        let kind = selected(&self.kind, cx);
+        let port = port(&value(&self.port, cx), self.zh)?;
+        let use_saved = self.id.is_some()
+            && !self.clear_secret
+            && password.is_empty()
+            && self.saved_proxy_identity.as_ref().is_some_and(|identity| {
+                identity.0 == kind
+                    && identity.1 == host
+                    && identity.2 == port
+                    && identity.3 == username
+            });
+        Ok(fileterm_lib::services::proxies::TestProxyInput {
+            id: use_saved.then(|| self.id.clone()).flatten(),
+            proxy_type: Some(kind.into()),
+            host: Some(host),
+            port: Some(port),
+            username: (use_saved || !username.is_empty()).then_some(username),
+            password: (!password.is_empty()).then_some(password),
+            target: (!target.is_empty()).then_some(target),
+        })
+    }
+
     fn draft(&self, cx: &App) -> Result<Draft, &'static str> {
         let zh = self.zh;
         let name = value(&self.name, cx);
@@ -291,6 +346,13 @@ impl Route {
         }
         let kind = selected(&self.kind, cx);
         let id = self.id.clone();
+        if id.is_some() && self.expected_updated_at.is_none() {
+            return Err(tr(
+                zh,
+                "配置版本缺失，请重新打开后再保存。",
+                "Configuration version is missing. Reopen it before saving.",
+            ));
+        }
         let secret = value(&self.secret, cx);
         if !self.tunnel {
             let host = value(&self.host, cx);
@@ -305,6 +367,7 @@ impl Route {
             };
             return Ok(Draft::Proxy(SaveProxyInput {
                 id,
+                expected_updated_at: self.expected_updated_at,
                 name,
                 proxy_type: kind.into(),
                 host,
@@ -315,6 +378,7 @@ impl Route {
         }
         let mut input = SaveTunnelInput {
             id,
+            expected_updated_at: self.expected_updated_at,
             name,
             tunnel_type: kind.into(),
             forwards: None,
@@ -534,12 +598,93 @@ mod tests {
     use crate::Page;
     use gpui_kit::test::TestWindowExt;
 
+    #[cfg(target_os = "macos")]
+    #[test]
+    #[ignore = "renders the proxy test target with Metal"]
+    fn proxy_target_region_preview() {
+        use crate::visual::region_previews::{capture, render_regions};
+        render_regions(Some(|app, view, dir| {
+            let main = app.update(|cx| view.read(cx).main_window);
+            app.update_window(main, |_, w, cx| {
+                view.update(cx, |ws, cx| {
+                    ws.edit_route(false, &json!({"type":"socks5"}), w, cx)
+                });
+            })
+            .unwrap();
+            app.run_until_parked();
+            let child = app.update(|cx| {
+                view.read(cx)
+                    .forms
+                    .iter()
+                    .find(|form| form.kind == "proxy-form")
+                    .unwrap()
+                    .handle
+                    .unwrap()
+            });
+            app.simulate_window_scale_factor_change(child, 1.25);
+            app.update_window(child, |_, w, cx| {
+                w.render_frame(cx);
+                w.click(("route-page", 2usize), cx);
+                w.render_frame(cx);
+                assert!(w.find("proxy-test-target").bounds().size.width > gpui_kit::px(300.));
+                w.click("proxy-test-target", cx);
+                w.input("example.test:443", cx);
+                capture(dir, "proxy-test-target", w, cx);
+            })
+            .unwrap();
+        }));
+    }
+
+    #[gpui_kit::test]
+    fn proxy_probe_passes_target_and_current_credentials(cx: &mut gpui_kit::TestAppContext) {
+        let (workspace, cx, root) = crate::visual::open_workspace(cx);
+        cx.update(|w, cx| {
+            let proxy = json!({"name":"Demo","type":"socks5","host":"proxy.test","port":1080,"username":"user"});
+            let form = workspace.update(cx, |ws, cx| cx.new(|cx| Route::new(ws, false, &proxy, w, cx)));
+            form.update(cx, |route, cx| {
+                route.probe_target.update(cx, |input, cx| input.set_value(" [::1]:443 ", w, cx));
+                route.secret.update(cx, |input, cx| input.set_value(" pass ", w, cx));
+            });
+            let input = form.read(cx).probe_input(cx).unwrap();
+            assert_eq!(input.target.as_deref(), Some("[::1]:443"));
+            assert_eq!(input.username.as_deref(), Some("user"));
+            assert_eq!(input.password.as_deref(), Some(" pass "));
+        });
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[gpui_kit::test]
+    fn saved_proxy_probe_reuses_secret_only_for_the_original_endpoint(
+        cx: &mut gpui_kit::TestAppContext,
+    ) {
+        let (workspace, cx, root) = crate::visual::open_workspace(cx);
+        cx.update(|w, cx| {
+            let proxy = json!({"id":"p","name":"Demo","type":"socks5","host":"proxy.test","port":1080,"username":"user","hasPassword":true});
+            let form = workspace.update(cx, |ws, cx| cx.new(|cx| Route::new(ws, false, &proxy, w, cx)));
+            let input = form.read(cx).probe_input(cx).unwrap();
+            assert_eq!(input.id.as_deref(), Some("p"));
+            form.update(cx, |route, cx| route.host.update(cx, |input, cx| input.set_value("other.test", w, cx)));
+            assert!(form.read(cx).probe_input(cx).unwrap().id.is_none());
+            form.update(cx, |route, cx| {
+                route.host.update(cx, |input, cx| input.set_value("proxy.test", w, cx));
+                route.secret.update(cx, |input, cx| input.set_value("replacement", w, cx));
+            });
+            assert!(form.read(cx).probe_input(cx).unwrap().id.is_none());
+            form.update(cx, |route, cx| {
+                route.secret.update(cx, |input, cx| input.set_value("", w, cx));
+                route.clear_secret = true;
+            });
+            assert!(form.read(cx).probe_input(cx).unwrap().id.is_none());
+        });
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
     #[gpui_kit::test]
     fn edits_keep_secrets_and_existing_forward_ids(cx: &mut gpui_kit::TestAppContext) {
         let (workspace, cx, root) = crate::visual::open_workspace(cx);
         cx.update(|w, cx| {
             let proxy = json!({
-                "id":"p","name":"Demo","type":"socks5",
+                "id":"p","updatedAt":42,"name":"Demo","type":"socks5",
                 "host":"localhost","port":1080,"hasPassword":true
             });
             let form = workspace.update(cx, |ws, cx| {
@@ -548,10 +693,11 @@ mod tests {
             let Draft::Proxy(saved) = form.read(cx).draft(cx).unwrap() else {
                 panic!("proxy expected");
             };
+            assert_eq!(saved.expected_updated_at, Some(42));
             assert_eq!(saved.password, None);
             assert_eq!(saved.port, 1080);
             let http = json!({
-                "id":"h","name":"Demo","type":"http",
+                "id":"h","updatedAt":42,"name":"Demo","type":"http",
                 "scriptUrl":"https://example.test","hasToken":true
             });
             let form =
@@ -559,13 +705,14 @@ mod tests {
             let Draft::Tunnel(saved) = form.read(cx).draft(cx).unwrap() else {
                 panic!("tunnel expected");
             };
+            assert_eq!(saved.expected_updated_at, Some(42));
             assert!(saved.token.is_none());
             form.update(cx, |form, _| form.clear_secret = true);
             let Draft::Tunnel(saved) = form.read(cx).draft(cx).unwrap() else {
                 panic!("tunnel expected");
             };
             assert_eq!(saved.token, Some(None));
-            let ssh = json!({"id":"s","name":"SSH","type":"ssh",
+            let ssh = json!({"id":"s","updatedAt":42,"name":"SSH","type":"ssh",
             "standalone":{"connectionId":"missing","autoStart":false},
             "forwards":[
                 {

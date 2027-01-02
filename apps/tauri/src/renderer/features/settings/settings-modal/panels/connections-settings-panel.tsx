@@ -1,5 +1,6 @@
+import { Input } from '../../../../components/common/input/input'
 import './connections-settings-panel.css'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { FileTermDesktopApi, SshConnectionDefaults } from '@fileterm/core'
 import { FeedbackBubble } from '../../../../components/common/feedback-bubble/feedback-bubble'
 import { DropdownSelect } from '../../../common/dropdown-select'
@@ -39,7 +40,12 @@ export function ConnectionsSettingsPanel() {
   } = useSettingsModalContext<ConnectionsSettingsPanelContext>()
   // Commit the socket path on blur/Enter instead of saving every keystroke.
   const [agentSocketDraft, setAgentSocketDraft] = useState(connectionDefaults.sshAgentSocketPath)
-  useEffect(() => setAgentSocketDraft(connectionDefaults.sshAgentSocketPath), [connectionDefaults.sshAgentSocketPath])
+  const socketBaseline = useRef(connectionDefaults.sshAgentSocketPath)
+  useEffect(() => {
+    const previous = socketBaseline.current
+    socketBaseline.current = connectionDefaults.sshAgentSocketPath
+    setAgentSocketDraft((draft) => (draft === previous ? connectionDefaults.sshAgentSocketPath : draft))
+  }, [connectionDefaults.sshAgentSocketPath])
   const commitAgentSocket = () => {
     const next = agentSocketDraft.trim()
     if (next !== connectionDefaults.sshAgentSocketPath) setConnectionDefault('sshAgentSocketPath', next)
@@ -163,7 +169,8 @@ export function ConnectionsSettingsPanel() {
             <h4>{t.sshAgentSettings}</h4>
             <label className="settings-connection-defaults__field">
               <span>{t.sshAgentSocketPath}</span>
-              <input
+              <Input
+                sizeVariant="embedded"
                 spellCheck={false}
                 autoCapitalize="off"
                 placeholder={t.sshAgentSocketPathPlaceholder}

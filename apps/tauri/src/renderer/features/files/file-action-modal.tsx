@@ -1,3 +1,5 @@
+import { Input } from '../../components/common/input/input'
+import { InlineNotice } from '../../components/common/inline-notice/inline-notice'
 import { FormDialogBody } from '../../components/common/dialog/form-dialog-body'
 import { useEffect, useId, useState } from 'react'
 import { CloseButton } from '../common/close-button'
@@ -68,7 +70,8 @@ export function FileActionModal({
             {description ? <div className="file-action-description">{description}</div> : null}
             {inputLabel ? (
               <div className="file-action-field">
-                <input
+                <Input
+                  sizeVariant="embedded"
                   autoFocus
                   id={fieldId}
                   disabled={isSubmitting}
@@ -84,7 +87,11 @@ export function FileActionModal({
               </div>
             ) : null}
             {hint ? <div className="file-action-hint">{hint}</div> : null}
-            {errorMessage ? <div className="modal-error">{errorMessage}</div> : null}
+            {errorMessage ? (
+              <InlineNotice tone="error" className="modal-error">
+                {errorMessage}
+              </InlineNotice>
+            ) : null}
           </div>
         </FormDialogBody>
         <div className="form-actions">

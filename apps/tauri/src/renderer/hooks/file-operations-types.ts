@@ -141,7 +141,11 @@ export type FileOperationsRuntime = UseFileOperationsOptions & {
   isLocalNetworkCredentialsSubmitting: boolean
   setIsLocalNetworkCredentialsSubmitting: Dispatch<SetStateAction<boolean>>
   localNetworkCredentialsSubmittingRef: MutableRefObject<boolean>
-  nativeRemoteDropTargetAtRef: MutableRefObject<number>
+  nativeDropScopeRef: MutableRefObject<{
+    scopeRevision: number
+    startedRevision: number | null
+    remoteTargetAt: number
+  }>
   nativeDropConsumedAtRef: MutableRefObject<number>
   reportOperationError(
     setter: (message: string) => void,

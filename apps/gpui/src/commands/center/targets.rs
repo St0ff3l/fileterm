@@ -107,7 +107,7 @@ impl Center {
         for target in &self.targets {
             let target = target.clone();
             let checked = self.preferences.selected_tab_ids.contains(&target.id);
-            let current = target.id == self.source.id;
+            let current = target.id == self.source.tab_id();
             let badge = if current {
                 tr(zh, " · 当前", " · Current")
             } else {
@@ -163,7 +163,7 @@ impl Center {
         let current = self
             .targets
             .iter()
-            .find(|t| t.id == self.source.id)
+            .find(|t| t.id == self.source.tab_id())
             .map_or_else(|| "-".to_string(), |t| t.index.to_string());
         let names = [
             (

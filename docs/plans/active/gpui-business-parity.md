@@ -1,5 +1,83 @@
 # FileTerm GPUI 业务模块源码对照
 
+## 2027-01-02 深层入口复核
+
+第 101 批核对[串口文件传输](../../quality/gpui-parity/serial-transfer-lifecycle.md)选择器、会话修订、取消与进度。
+
+第 100 批核对[串口快捷发送循环](../../quality/gpui-parity/serial-quick-lifecycle.md)的收起、后台、锁屏及延迟回执。
+
+第 99 批检查[网络采样范围](../../quality/gpui-parity/network-scope.md)，覆盖权限、会话代次和旧请求交错。
+
+第 96 批跟踪代理编辑器测试目标。核对 Tauri、GPUI、Web 到共享服务的参数、握手和目标连接，使用本地模拟代理验证，再补双端预览与未验证项。
+
+第 95 批完成[Tauri/Web 与 GPUI 命令历史条件写入](../../quality/gpui-parity/command-history-concurrency.md#第-95-批--tauri-与-web)，补齐并发冲突、失败反馈和双端预览。
+
+## 2027-01-01 深层入口复核
+
+第 93 批跟踪终端命令历史的跨连接并发写入与 GPUI 命令面板过期保存。核对共享运行时、Tauri/Web 与 GPUI 调用链，复现后修复并验证文件格式兼容；同连接旧快照和跨进程访问另列剩余范围。
+
+第 89 批补齐[连接导入计划释放](../../quality/gpui-parity/import-plan-lifecycle.md)，覆盖 Tauri、Web 和 GPUI 的关闭、锁屏、迟到及跨计划隔离。
+
+第 38 批核对[打开弹窗时切换语言与长菜单跨屏定位](../../quality/gpui-parity/paths.md#第-38-批验证)，真实混合 DPI 屏及三端键鼠待验收。
+
+第 37 批核对[远程桌面重连与共享目录](../../quality/gpui-parity/desktop-session.md)、[锁屏重试与原生菜单](../../quality/gpui-parity/lock-screen.md)，补八组四外观预览。系统托盘和远端挂载待实机。
+
+第 36 批核对[模型能力](../../quality/gpui-parity/providers.md)和[协议草稿、远程桌面代理切换](../../quality/gpui-parity/editor-drafts.md)。真实模型请求和远端转发待实机。
+
+第 35 批核对[AI 服务商与审批](../../quality/gpui-parity/providers.md)，更新[九组清单和优先顺序](../../quality/gpui-parity/paths.md)，补充凭据清除、测试和删除状态。
+
+第 34 批对照[版本控制深层入口](../../quality/gpui-parity/version-tabs.md#变更与历史)，补齐变更操作、半选与 SVN 修订读取顺序，增加四组并排预览。
+
+第 33 批对照[标签关闭](../../quality/gpui-parity/tab-close.md)和[分屏任务](../../quality/gpui-parity/terminal-search.md)，验证双窗口取消，补三组关闭快捷键截图。
+
+第 32 批核对[设备粘贴失败](../../quality/gpui-parity/terminal-paste.md)、深色确认框和关闭测试表单后的迟到请求，新增写入失败对照。
+
+第 31 批隔离[跳板认证和独立测试窗口](../../quality/gpui-parity/ssh-login-response.md)，补三组双端预览。实机重连待验证。
+
+第 30 批对照[独立隧道和会话隧道](../../quality/gpui-parity/proxy-manager.md)。分开处理操作失败、后台状态错误和删除弹窗反馈，补充七组双端预览。
+
+第 29 批补查[容器详情、统计和 sudo](../../quality/gpui-parity/host-tools.md)。保留上一轮统计，区分已存凭据与会话授权，并增加日志拖选和授权失败预览。
+
+第 28 批追踪[服务、容器与进程](../../quality/gpui-parity/host-tools.md)，补齐 macOS 关闭入口和重连时的模块选择，修正筛选与授权缓存。
+
+第 27 批追踪[主机工具](../../quality/gpui-parity/host-tools.md)的 tmux 二次确认和异常重试，复核编辑器预览并新增底色回归。
+
+第 26 批追踪[网络连接](../../quality/gpui-parity/network-connections.md)的双层表格、提权取消和采集重试，并复核进程详情共享组件。
+
+第 25 批核对[进程详情](../../quality/gpui-parity/processes.md)和[放弃修改确认](../../quality/gpui-parity/file-editor.md)，更新监控中断、长命令、窄窗口和键盘焦点预览。
+
+第 24 批核对[跨栏复制、冲突与断点](../../quality/gpui-parity/transfer-home.md)和[终端修饰键](../../quality/gpui-parity/command-panel.md)，补齐复制确认忙态与窗口失焦重置。
+
+第 23 批核对[编辑器读取与保存](../../quality/gpui-parity/file-editor.md)，补齐编码重试，修正离屏布局尺寸，保留外部改写保护。
+
+第 22 批核对[文件编辑器](../../quality/gpui-parity/file-editor.md)，补充保存状态、错误反馈和放弃更改的二级确认。
+
+第 21 批核对[命令面板](../../quality/gpui-parity/command-panel.md)，补充参数输入、清空、焦点和多参数预览。
+
+第 20 批核对[终端查找和分屏](../../quality/gpui-parity/terminal-search.md)，关闭失败与过期响应继续跟踪。
+
+第 19 批将密钥目录与代理、隧道管理纳入[九组路径跟踪](../../quality/gpui-parity/paths.md)，未枚举分支继续单列。
+
+[覆盖清单](../../quality/gpui-parity/README.md)按实际操作路径记录本轮对照。主线基准为 `321d4f8f`。历史交接批次的测试数只代表当时的范围。
+
+- [密钥管理器右键与引用状态](../../quality/gpui-parity/key-menu.md)核对列表、引用中禁删、删除前再次检查、文件夹重命名和取消、备注编辑与重复私钥导入。[11 组对照](../../quality/region-previews/index.html?client=compare&q=home-keys-)。真实删除、失败重试及跨窗口拖放待验。
+- [SSH 登录](../../quality/gpui-parity/ssh-login-password.md)追到[多连接排队、提交和取消](../../quality/gpui-parity/ssh-login-response.md)，从登录和连接编辑器分别进入[私钥导入子窗](../../quality/gpui-parity/ssh-key-import.md)。[登录预览](../../quality/region-previews/index.html?client=compare&q=ssh-login)使用合成凭据。实机认证与原生文件选择仍待验。
+- [串口设备选择](../../quality/gpui-parity/editor-serial-picker.md)继续追到[半双工与冲突提示](../../quality/gpui-parity/editor-serial-mode.md)、[输入与保存](../../quality/gpui-parity/editor-serial-data.md)、[终端与重连上限](../../quality/gpui-parity/editor-serial-terminal.md)。[串口 16 组并排预览](../../quality/region-previews/index.html?client=compare&q=auth-serial)含原密码场景及 15 个新增状态。设备来自合成样本，实际热插拔和驱动适配待验。
+- [编辑连接](../../quality/gpui-parity/editor-general.md#编辑连接的身份与凭据)分开核对了[SSH 与 SFTP 重新验证](../../quality/gpui-parity/editor-trust.md)、[RDP 高级设置](../../quality/gpui-parity/editor-rdp-security.md)与[密码和 OTP](../../quality/gpui-parity/editor-secrets.md)。补入[24 组双端预览](../../quality/region-previews/index.html?client=compare&q=auth-)。临时库测试覆盖取消、保存与旧指纹保护。实际换钥、登录挑战、串口设备和桌面协议协商待验。
+- [新建连接](../../quality/gpui-parity/editor-general.md)从[分组和标签](../../quality/gpui-parity/editor-identity.md)追到设备模式、路径、[SSH 别名](../../quality/gpui-parity/editor-alias.md)和 FTP 认证。补齐[协议草稿与保存校验](../../quality/gpui-parity/editor-drafts.md)及[16 组双端图](../../quality/region-previews/index.html?client=compare&q=profile-)。仍需核对其他认证方式、键盘焦点和跨平台原生交互。
+- [SVN 仓库配置和命令行工具](../../quality/gpui-parity/version-tabs.md#svn-连接配置与命令行工具)单独对照本地提交 `0e02c5af`。修正缺少工具的识别和状态提示。[五组双端预览](../../quality/region-previews/index.html?client=compare&q=version-svn-cli)用模拟安装响应，系统安装与提权待验。
+- [连接导入与导出](../../quality/gpui-parity/manager-exchange-paths.md)追踪多选、目录递归、取消、导出与锁屏。[预览](../../quality/gpui-parity/manager-import-list.md)对齐布局、条件和冲突策略，[提交](../../quality/gpui-parity/manager-windows.md#导入预览的提交取消与反馈)保留等待状态、过期选择与来源窗口提示。[八组对照](../../quality/region-previews/index.html?client=compare&q=connection-import)仍有投影、字体和滚动条差异。三端原生选择器待验。
+- [管理器窗口](../../quality/gpui-parity/manager-windows.md)复核了标题栏、窄窗操作区和跨窗排序。从[目录](../../quality/gpui-parity/manager-tree.md)跟到[行内按钮和拖动](../../quality/gpui-parity/manager-rows.md)、[右键与删除重试](../../quality/gpui-parity/manager-actions.md)。新增[28 个双端状态](../../quality/region-previews/index.html?client=compare&q=manage-)。导入导出、原生焦点及区域排序仍待核对。
+- [传输操作](../../quality/gpui-parity/transfer-actions.md)补齐暂停、终止、继续、清理和强制丢弃确认。[任务行](../../quality/gpui-parity/transfer-rows.md)、[会话底栏](../../quality/gpui-parity/transfer-strip.md)和[事件处理](../../quality/gpui-parity/transfer-events.md)记录分屏、远程桌面、SVN 与下载刷新。新增[十二组双端预览](../../quality/region-previews/index.html?client=compare&q=tasks-)。真实传输和平台差异仍待验证。
+- [工具标签](../../quality/gpui-parity/tool-tabs.md)补齐普通首页原位替换、回到首页和服务器管理模式的分支。[文件传输](../../quality/gpui-parity/transfer-home.md)对照双栏与首次目录，[版本控制](../../quality/gpui-parity/version-tabs.md)分离多标签状态并校验 SSH 来源。补录[十组工具页](../../quality/region-previews/index.html?client=compare&q=tool-)。真实远端操作与原生窗口仍需单独验证。
+- [首页](../../quality/gpui-parity/home.md)补齐内外层按钮的键盘触发、跨屏焦点和区块排序。不同连接同时打开见会话回归。
+- [图标](../../quality/gpui-parity/file-icons.md)复核两项独立设置和文件表、传输、书签、权限及拖动预览的调用点。
+- [MCP / CLI](../../quality/gpui-parity/agent.md)修复载入期间可操作、复制反馈位置与切换页签丢失提示。保留独立注册名和扩大权限前的确认。
+- [调用记录](../../quality/gpui-parity/call-records.md)修复行键盘触发、详情分组、来源标签、执行命令和元数据滚动。新增[双端对照](../../quality/region-previews/index.html?client=compare&q=home-call-)。
+- [会话打开](../../quality/gpui-parity/session-open.md)按连接去重，修复并发启动、终端归属及激活失败回退。[标签关闭与恢复](../../quality/gpui-parity/tab-close.md)记录分组选择、首页持久化和外部会话转后台，右键关闭确认仍有差异。
+- [后台会话](../../quality/gpui-parity/background.md)对齐筛选、排序、重连和关闭确认。[外部审批](../../quality/gpui-parity/approval.md)补齐风险、忙态与危险操作。新增[后台五组](../../quality/region-previews/index.html?client=compare&q=home-background)和[审批四组](../../quality/region-previews/index.html?client=compare&q=home-approval)同数据对照。
+- [独立管理器](../../quality/gpui-parity/manager-windows.md)对齐标题图标、搜索焦点、排序箭头和分组页脚。连接与命令预览使用共同的目录和条目。
+
 本分支负责五组业务模块的第一阶段源码还原、隔离回归和集成交接。以原版用户完成一次操作时看到的结果为准。入口定位、源码核对、实现、静态检查、隔离测试和实机验收分别记录。
 
 ## 第一阶段交接摘要
@@ -572,3 +650,63 @@ cargo test --locked --manifest-path apps/tauri/src-tauri/Cargo.toml --no-fail-fa
 - **C9**　`aliases_match_name_or_resolved_host_without_losing_original_index`。
 - **C22**　`locking_retires_a_scan_and_unlock_resumes_only_the_open_picker`、`serial_event_supersedes_pending_scan_without_rebinding_an_existing_draft`、`serial_picker_keyboard_selection_and_manual_path_update_the_identity_hint`、`serial_snapshot_rejects_ambiguous_paths_and_invalid_usb_metadata`。
 - **M17**　`only_twenty_four_recent_session_module_snapshots_are_kept`。
+
+第 39 批核对 [macOS 子窗口快捷键与退出置前](../../quality/gpui-parity/lock-screen.md#子窗口快捷键)，三端实机仍待补齐。
+
+第 40 批对照[终端右键、日志、串口和缩放](../../quality/gpui-parity/terminal-controls.md)，录制四组双端状态。原生保存框筛选与重名策略按 3.16 单列。
+
+第 41 批补充[原生保存与桌面截图](../../quality/gpui-parity/native-save.md)。三端系统面板和跨操作队列仍待验证。
+
+第 42 批记录[远程桌面工具栏并发与剪贴板](../../quality/gpui-parity/desktop-session.md)，首帧重建时序另列 6.17。
+
+第 43 批核对[首帧重试、离线重连和显示配置](../../quality/gpui-parity/desktop-session.md#617-重连后的首帧与后台帧)，新增六组状态对照。混合 DPI、真实断线与三端验收见[路径清单](../../quality/gpui-parity/paths.md)。
+
+第 44 批补充[双屏视图、显示请求与会话统计](../../quality/gpui-parity/desktop-session.md#621-匹配本机显示器)。Linux 枚举、失败重试与实机验证保留在[路径清单](../../quality/gpui-parity/paths.md)。
+
+第 45 批补充[显示器枚举、弹层回焦与音量](../../quality/gpui-parity/desktop-session.md#623-linux-显示器枚举)，嵌套下拉与三端实机继续见[路径清单](../../quality/gpui-parity/paths.md)。
+
+第 46 批核对[桌面设置与重连队列](../../quality/gpui-parity/desktop-session.md#626-设置中的下拉菜单)，补充编辑器二级菜单到[路径清单](../../quality/gpui-parity/paths.md)。
+
+第 47 批核对[文件编辑器菜单与快捷键](../../quality/gpui-parity/file-editor.md)，偏移跳转和查找选项单列到[路径清单](../../quality/gpui-parity/paths.md)。
+
+第 48 批沿编辑器搜索菜单核对行列和字符偏移跳转，见[入口及验证范围](../../quality/gpui-parity/file-editor.md)。高级搜索和跨平台回归仍待查。
+
+第 49 批修复查找预填和选项快捷键。[查找替换审计](../../quality/gpui-parity/file-editor.md)确认选区范围、保留大小写和历史面板仍有缺口。
+
+第 50 批接入[选区替换和历史面板](../../quality/gpui-parity/file-editor.md)，补充删除选区、撤销和忙碌保护测试。正则方言与多选区复核见 4.20。
+
+第 60 批补齐云冲突重试、数据库写满、系统菜单及 Unicode 路径的源码核对。后续按[未验证分支](../../quality/gpui-parity/paths.md)补证据，真实设备单列。
+
+第 59 批核对[正则、探测、同步覆盖和退出恢复](../../quality/gpui-parity/paths.md)，新增两组查找状态。
+
+第 58 批核对[画板移除、工具结果和云备份切换](../../quality/gpui-parity/paths.md)，新增四组 S3 和一组代理失败预览。
+
+第 57 批核对[历史草稿与审批取消](../../quality/gpui-parity/providers.md)和[云备份密码缺失](../../quality/gpui-parity/lock-screen.md)，补两组对照。
+
+第 56 批核对[密码移除和重置](../../quality/gpui-parity/lock-screen.md)与[本地对话删除](../../quality/gpui-parity/providers.md)，新增八组并排预览。生成中删除与云端恢复另验。
+
+第 55 批核对[画板删除](../../quality/gpui-parity/topology.md)、[选区替换](../../quality/gpui-parity/file-editor.md)和[更新退出](../../quality/gpui-parity/lock-screen.md)，新列安全、AI 和画板深层路径。
+
+第 54 批核对[正则与重做](../../quality/gpui-parity/file-editor.md)、[退出与断点恢复](../../quality/gpui-parity/lock-screen.md)，余 4.24、8.08、9.03。
+
+第 53 批核对[全部替换与原选区](../../quality/gpui-parity/file-editor.md)、[退出重入和传输持久化](../../quality/gpui-parity/lock-screen.md)。继续跟踪 4.23、8.07 和 9.03。
+
+第 52 批核对[正则断言与替换](../../quality/gpui-parity/file-editor.md)和[托盘退出时的多编辑器确认](../../quality/gpui-parity/lock-screen.md)。后续分支见 4.22、8.06。
+
+第 51 批核对[多选区、零宽匹配与折叠导航](../../quality/gpui-parity/file-editor.md)，新增首行选区和行首断言对照图，剩余正则方言与大文件边界见 4.21。
+
+第 102 批补查 [GPUI 串口选择器中断](../../quality/gpui-parity/serial-transfer-lifecycle.md#第-102-批gpui-选择器中断)，验证旧选择与新请求隔离；跨平台原生选择器和真实串口仍待验。
+
+第 103 批对照[远程桌面显示与连接队列](../../quality/gpui-parity/desktop-session.md#第-103-批显示操作队列与会话切换)，补齐旧会话和后台队列检查；真实服务器与跨平台窗口仍待验证。
+
+第 104 批补查[已保存代理测试和列表刷新](../../quality/gpui-parity/proxy-row-testing.md)，覆盖凭据、迟到结果及保存删除后旧读取；真实代理和多窗口仍待验证。
+
+第 105 批核对[命令模板参数与目标会话](../../quality/gpui-parity/command-template-delivery.md)，补齐稀疏参数映射、模板及修订校验；真实 SSH、旧服务端和极大编号仍待验。
+
+### 批量命令模板选择器
+
+第 110 批还原分组标签、计数、模板列表和代码预览，复用命令中心控件；[对照与执行语义](../../quality/gpui-parity/batch-command.md)记录自动化验证和剩余实机缺口。
+
+### 传输弹层请求生命周期
+
+第 111 批核对请求在弹层关闭和重开期间的归属。Tauri 将忙态上移至传输中心，与 GPUI 一样持续锁定正在处理的任务；[记录](../../quality/gpui-parity/transfer-actions.md#第-111-批请求期间关闭与重开)列出自动化结果和实机缺口。

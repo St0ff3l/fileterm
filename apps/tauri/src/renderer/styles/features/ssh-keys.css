@@ -43,7 +43,6 @@
   margin: 10px 14px;
   padding: 9px 12px;
   border: 1px solid var(--danger-border);
-  border-radius: 8px;
   background: var(--danger-surface);
   color: var(--danger-text);
   font-size: var(--ui-font-size-12px, 12px);
@@ -223,7 +222,6 @@
   min-width: 0;
   padding: 10px 12px;
   border: 1px solid var(--border-light);
-  border-radius: 8px;
   background: var(--bg-hover);
   color: var(--text-muted);
   font-size: var(--ui-font-size-12px, 12px);
@@ -406,7 +404,6 @@
   gap: 10px;
   padding: 10px 12px;
   border: 1px solid var(--border-light);
-  border-radius: 8px;
   background: var(--bg-hover);
   color: var(--text-main);
 }

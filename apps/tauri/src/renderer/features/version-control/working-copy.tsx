@@ -1,3 +1,4 @@
+import { InlineNotice } from '../../components/common/inline-notice/inline-notice'
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type {
   FileTermDesktopApi,
@@ -298,10 +299,15 @@ export function WorkingCopy({
       setLogState((prev) => {
         if (!prev) return prev
         const seen = new Set(prev.logs.map((entry) => entry.hash || entry.revision))
-        const appended = res.logs.filter((entry) => !seen.has(entry.hash || entry.revision))
+        const appended = res.logs.filter((entry) => {
+          const key = entry.hash || entry.revision
+          if (seen.has(key)) return false
+          seen.add(key)
+          return true
+        })
         return {
           logs: appended.length ? [...prev.logs, ...appended] : prev.logs,
-          hasMore: !!res.hasMore && res.logs.length > 0
+          hasMore: !!res.hasMore && appended.length > 0
         }
       })
     } catch (reason) {
@@ -522,9 +528,9 @@ export function WorkingCopy({
           />
         </div>
         {conflict && (
-          <div className="svn-conflict" role="alert">
+          <InlineNotice tone="error" className="svn-conflict" role="alert">
             {t.vcConflictHint}
-          </div>
+          </InlineNotice>
         )}
         <SvnScroll label={t.vcChanges}>
           {git && renderGroup(true)}

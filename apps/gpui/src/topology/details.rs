@@ -38,6 +38,36 @@ impl Workspace {
         }
     }
     pub(super) fn topology_details(&self, w: &Window, cx: &Context<Self>) -> Div {
+        let notice = |id: &'static str, message: &'static str| {
+            div()
+                .id(id)
+                .test_support()
+                .text_color(self.palette.danger)
+                .text_size(crate::ui::text(12.))
+                .line_height(crate::ui::text(18.))
+                .aria_label(message)
+                .child(message)
+        };
+        self.topology_selection(w, cx)
+            .when(self.topology.save_failed, |panel| {
+                panel.child(notice("topology-save-error", save_error(self.zh)))
+            })
+            .when(
+                self.topology.show_routes && self.topology.proxy_failed,
+                |panel| {
+                    panel.child(notice(
+                        "topology-proxy-error",
+                        tr(
+                            self.zh,
+                            "无法读取代理配置。",
+                            "Could not load proxy configurations.",
+                        ),
+                    ))
+                },
+            )
+    }
+
+    fn topology_selection(&self, w: &Window, cx: &Context<Self>) -> Div {
         let zh = self.zh;
         let p = self.palette;
         let state = &self.topology;
@@ -325,37 +355,56 @@ impl Workspace {
         } else {
             tr(zh, "移除节点", "Remove node")
         };
-        let text = if link {
-            tr(
-                zh,
-                "从画板删除这条连线？",
-                "Remove this link from the board?",
-            )
-        } else {
-            tr(
-                zh,
-                "从画板移除节点及其连线。已保存的连接会保留。",
-                "Remove this node and its links from the board? The saved connection will remain.",
-            )
-        };
         let view = cx.weak_entity();
         let id = self.topology.selected.clone();
         let target = self.topology.target.clone();
         let stored = self.topology.stored.clone();
-        if !link && !self.topology_removable(&id) {
-            return;
-        }
-        w.open_alert_dialog(cx, move |d, _, cx| {
+        let board = &self.topology.board;
+        let text = if link {
+            let Some(index) = board.link(&id, &target) else {
+                return;
+            };
+            self.endpoints_label(&board.links[index])
+        } else {
+            if !self.topology_removable(&id) {
+                return;
+            }
+            let Some(node) = board.nodes.iter().find(|n| n["id"] == id) else {
+                return;
+            };
+            if let Some(handle) = self.topology.focus.get(&id) {
+                handle.focus(w, cx);
+            }
+            let name = self.topology_title(node);
+            if zh {
+                format!("从画板移除「{name}」及其连线。已保存的连接会保留。")
+            } else {
+                format!(
+                    "Remove “{name}” and its links from the board. The saved connection stays available."
+                )
+            }
+        };
+        w.open_alert_dialog(cx, move |d, w, cx| {
+            let failed = view
+                .upgrade()
+                .is_some_and(|ws| ws.read(cx).topology.save_failed);
             let view = view.clone();
             let id = id.clone();
             let target = target.clone();
             let stored = stored.clone();
-            crate::ui::confirm::action(d, cx, title, Some(text))
+            crate::ui::confirm::action(d, cx, title, Some(text.clone()))
+                .in_window(w)
+                .when(failed, |dialog| {
+                    dialog.child(crate::interaction::modal_error(
+                        *cx.global::<crate::Palette>(),
+                        save_error(zh).to_owned(),
+                    ))
+                })
                 .ok_text(title)
                 .ok_variant(ButtonVariant::Danger)
                 .cancel_text(tr(zh, "取消", "Cancel"))
                 .on_ok(move |_, w, cx| {
-                    let _ = view.update(cx, |ws, cx| {
+                    view.update(cx, |ws, cx| {
                         if ws.store.locked
                             || ws.page != crate::Page::Topology
                             || ws.topology.selected != id
@@ -363,7 +412,7 @@ impl Workspace {
                             || (link && ws.topology.target != target)
                             || (!link && !ws.topology_removable(&id))
                         {
-                            return;
+                            return true;
                         }
                         let mut board = ws.topology.board.clone();
                         if link {
@@ -373,15 +422,21 @@ impl Workspace {
                         } else {
                             board.remove(&id);
                         }
-                        if ws.save_board(board, cx) {
-                            ws.topology.target.clear();
-                            if !link || ws.topology.link_draft.is_some() {
-                                ws.topology.select(String::new(), w, cx);
-                            }
+                        if !ws.save_board(board, cx) {
+                            w.refresh();
+                            return false;
                         }
-                    });
-                    true
+                        if !link || ws.topology.link_draft.is_some() {
+                            ws.topology.select(String::new(), w, cx);
+                        }
+                        true
+                    })
+                    .unwrap_or(true)
                 })
         });
     }
+}
+
+fn save_error(zh: bool) -> &'static str {
+    tr(zh, "无法保存画板更改。", "Could not save the board change.")
 }

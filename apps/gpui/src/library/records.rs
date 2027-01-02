@@ -201,10 +201,21 @@ impl Workspace {
             .as_u64()
             .map(|ms| format!("{ms} ms"))
             .unwrap_or_else(|| "—".to_owned());
+        let keyboard_id = id.clone();
         let button = line(short)
             .id(format!("record-{idx}"))
             .role(Role::Button)
-            .tab_index(0)
+            .focusable()
+            .tab_stop(true)
+            .capture_key_down(
+                cx.listener(move |ws, event: &gpui_kit::KeyDownEvent, w, cx| {
+                    if matches!(event.keystroke.key.as_str(), "enter" | "space") {
+                        w.prevent_default();
+                        cx.stop_propagation();
+                        ws.library_action(Action::Details, &keyboard_id, w, cx);
+                    }
+                }),
+            )
             .aria_label(format!(
                 "{full_time} {source} {action} {approval} {detail} {label} {duration}"
             ))
@@ -212,7 +223,7 @@ impl Workspace {
             .h(unit(36.))
             .text_size(crate::ui::text(13.))
             .border_color(p.border)
-            .focus_visible(|s| s.border_1().border_color(p.focus_ring))
+            .focus_visible(|s| s.border_2().border_color(p.focus_ring))
             .child(
                 cell(0, short)
                     .id(("record-time", idx))

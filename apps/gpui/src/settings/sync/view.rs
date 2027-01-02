@@ -2,12 +2,25 @@ use super::*;
 use crate::ui::segmented::Segments;
 use crate::ui::{PanelButton as _, text};
 
-fn sync_form(p: Palette, zh: bool, title: &'static str) -> Div {
-    let description = tr(
-        zh,
-        "手动上传和下载完整连接配置；新备份会将 FileTerm 密钥库中的 SSH 私钥和已保存口令一起加密。远程备份统一使用“会话安全”中保存的密码。下载会新增或更新备份中的密钥，并保留本机独有的密钥。此前创建的备份仍可导入，但不含 SSH 私钥；重新上传后才会同步密钥。",
-        "Upload and download the complete connection configuration. New backups also encrypt SSH private keys and saved passphrases from the FileTerm key vault with the saved Session Security password. Downloads add or update keys present in the backup while keeping keys that exist only on this device. Existing backups remain importable but do not contain SSH private keys. Upload again to sync them.",
-    );
+fn sync_form(p: Palette, zh: bool, s3: bool) -> Div {
+    let title = if s3 {
+        tr(zh, "S3 配置备份", "S3 Config Backup")
+    } else {
+        tr(zh, "WebDAV 配置同步", "WebDAV Config Sync")
+    };
+    let description = if s3 {
+        tr(
+            zh,
+            "手动备份和恢复完整连接配置；新备份会将 FileTerm 密钥库中的 SSH 私钥和已保存口令一起加密。远程备份使用“会话安全”中保存的密码。下载会新增或更新备份中的密钥，并保留本机独有的密钥。请使用仅授予目标 Bucket 读写权限的 Access Key。",
+            "Back up and restore the complete connection configuration. New backups also encrypt SSH private keys and saved passphrases from the FileTerm key vault with the password saved in Session Security. Downloads add or update keys present in the backup while keeping keys that exist only on this device. Use an Access Key limited to read and write access for the target bucket.",
+        )
+    } else {
+        tr(
+            zh,
+            "手动上传和下载完整连接配置；新备份会将 FileTerm 密钥库中的 SSH 私钥和已保存口令一起加密。远程备份统一使用“会话安全”中保存的密码。下载会新增或更新备份中的密钥，并保留本机独有的密钥。此前创建的备份仍可导入，但不含 SSH 私钥；重新上传后才会同步密钥。",
+            "Upload and download the complete connection configuration. New backups also encrypt SSH private keys and saved passphrases from the FileTerm key vault with the saved Session Security password. Downloads add or update keys present in the backup while keeping keys that exist only on this device. Existing backups remain importable but do not contain SSH private keys. Upload again to sync them.",
+        )
+    };
     section(p, title)
         .gap(unit(12.))
         .child(hint(p, description).max_w(unit(440.)).mb(unit(16.)))
@@ -19,17 +32,23 @@ impl Workspace {
         let generation = self.settings.generation;
         let id = self.settings.draft["provider"].clone();
         let custom = id == "custom";
-        let bitiful = id == "bitiful-s4";
-        let has = self.settings.draft["hasSavedSecret"] == true;
         let picker = select(
             "sync-provider",
             id,
             vec![
-                (json!("custom"), tr(zh, "自定义 S3", "Custom S3").into()),
                 (json!("cloudflare-r2"), "Cloudflare R2".into()),
                 (
                     json!("bitiful-s4"),
-                    tr(zh, "缤纷云 S4", "Bitiful S4").into(),
+                    tr(zh, "缤纷云 Bitiful S4", "Bitiful S4").into(),
+                ),
+                (
+                    json!("custom"),
+                    tr(
+                        zh,
+                        "自定义 / 其他 S3 兼容存储（AWS、MinIO、OSS、COS 等）",
+                        "Custom / other S3-compatible storage (AWS, MinIO, OSS, COS, etc.)",
+                    )
+                    .into(),
                 ),
             ],
             p,
@@ -42,80 +61,81 @@ impl Workspace {
                 }
             },
         );
-        let mut config = sync_form(p, zh, tr(zh, "S3 配置备份", "S3 configuration backup")).child(
-            field_label(p, tr(zh, "服务商", "Provider"))
-                .flex_none()
-                .child(picker.disabled(busy)),
-        );
-        let mut locations = div()
-            .flex()
-            .flex_wrap()
-            .gap_x(unit(16.))
-            .gap_y(unit(12.))
-            .min_w_0();
-        for (key, title, readonly) in [
-            ("endpoint", "Endpoint", bitiful),
-            ("region", "Region", !custom),
-            ("bucket", "Bucket", false),
-            ("object-path", tr(zh, "对象路径", "Object path"), false),
-        ] {
-            let initial = self.settings.draft[if key == "object-path" {
-                "remotePath"
-            } else {
-                key
-            }]
+        let endpoint = self.settings.draft["endpoint"]
             .as_str()
             .unwrap_or_default()
             .to_owned();
-            locations = locations.child(
-                field_label(p, title)
-                    .min_w(unit(175.))
-                    .flex_basis(gpui_kit::relative(0.46))
-                    .child(self.field_control(
-                        key,
-                        title,
-                        &initial,
-                        false,
-                        busy || readonly,
-                        w,
-                        cx,
+        let pair = || line().gap(unit(16.)).items_start();
+        let mut config =
+            sync_form(p, zh, true).child(
+                pair()
+                    .child(
+                        field_label(p, tr(zh, "存储提供商", "Storage provider"))
+                            .min_w_0()
+                            .flex_1()
+                            .child(picker.disabled(busy)),
+                    )
+                    .child(field_label(p, "S3 Endpoint").min_w_0().flex_1().child(
+                        self.field_control(
+                            "endpoint",
+                            "S3 Endpoint",
+                            &endpoint,
+                            false,
+                            busy,
+                            w,
+                            cx,
+                        ),
                     )),
             );
-        }
-        let secret = if has {
-            tr(
-                zh,
-                "Secret Access Key（留空保留原密钥）",
-                "Secret Access Key (blank keeps saved key)",
-            )
-        } else {
-            "Secret Access Key"
-        };
-        config = config
-            .child(locations)
-            .child(
-                line()
-                    .gap(unit(16.))
-                    .flex_wrap()
-                    .child(
-                        self.draft_field("accessKeyId", "Access Key ID", false, w, cx)
-                            .flex_1()
-                            .min_w(unit(175.)),
-                    )
-                    .child(
-                        self.draft_field("secretAccessKey", secret, true, w, cx)
-                            .flex_1()
-                            .min_w(unit(175.)),
+        for fields in [
+            [("region", "Region"), ("bucket", "Bucket")],
+            [
+                ("object-path", tr(zh, "对象路径", "Object key")),
+                ("accessKeyId", "Access Key ID"),
+            ],
+        ] {
+            let mut row = pair();
+            for (key, label) in fields {
+                let initial = self.settings.draft[if key == "object-path" {
+                    "remotePath"
+                } else {
+                    key
+                }]
+                .as_str()
+                .unwrap_or_default()
+                .to_owned();
+                row = row.child(field_label(p, label).min_w_0().flex_1().child(
+                    self.field_control(
+                        key,
+                        label,
+                        &initial,
+                        false,
+                        busy || (key == "region" && !custom),
+                        w,
+                        cx,
                     ),
+                ));
+            }
+            config = config.child(row);
+        }
+        config = config
+            .child(
+                pair()
+                    .child(
+                        self.draft_field("secretAccessKey", "Secret Access Key", true, w, cx)
+                            .min_w_0()
+                            .flex_1(),
+                    )
+                    .child(div().flex_1()),
             )
-            .child(self.draft_checkbox(
+            .child(div().pt(unit(4.)).child(self.draft_checkbox(
                 "enabled",
-                tr(zh, "启用 S3 配置备份", "Enable S3 backup"),
+                tr(zh, "启用 S3 配置备份", "Enable S3 config backup"),
                 cx,
-            ))
+            )))
             .child(self.draft_checkbox_disabled(
                 "pathStyleAccessEnabled",
-                tr(zh, "路径式访问", "Path style access"),
+                tr(zh, "使用 Path-style 地址", "Use path-style addressing"),
                 !custom,
                 cx,
             ));
@@ -123,7 +143,7 @@ impl Workspace {
             config = config
                 .child(self.draft_checkbox(
                     "allowInvalidCertificates",
-                    tr(zh, "允许无效证书", "Allow invalid certificates"),
+                    tr(zh, "允许不安全证书（高风险）", "Allow invalid certificates (high risk)"),
                     cx,
                 ))
                 .when(
@@ -133,8 +153,8 @@ impl Workspace {
                             p,
                             tr(
                                 zh,
-                                "这会跳过证书验证，可能泄露凭据和备份。",
-                                "Skipping certificate checks can expose credentials and backups.",
+                                "跳过 S3 证书验证，仅用于可信自建存储（有中间人风险）。",
+                                "Skips S3 certificate checks; use only with trusted self-hosted storage (man-in-the-middle risk).",
                             ),
                         ))
                     },
@@ -144,15 +164,11 @@ impl Workspace {
     }
     fn dav_fields(&mut self, w: &mut Window, cx: &mut Context<Self>) -> Div {
         let (p, zh) = (self.palette, self.zh);
-        let mut config = sync_form(
-            p,
-            zh,
-            tr(zh, "WebDAV 配置同步", "WebDAV configuration sync"),
-        );
+        let mut config = sync_form(p, zh, false);
         for pair in [
             [
                 ("url", tr(zh, "WebDAV 地址", "WebDAV URL")),
-                ("remotePath", tr(zh, "远端文件", "Remote file")),
+                ("remotePath", tr(zh, "远端文件", "Remote File")),
             ],
             [
                 ("username", tr(zh, "用户名", "Username")),
@@ -218,7 +234,7 @@ impl Workspace {
             titles: ["WebDAV", "S3"],
             font: 13.,
             palette,
-            disabled: [busy; 2],
+            disabled: [false; 2],
         }
         .layout_control(
             tr(zh, "配置同步", "Sync"),
@@ -233,10 +249,13 @@ impl Workspace {
             Some(["app-cloud", "app-database"]),
             cx,
             move |ws, i, cx| {
-                if ws.sync_active(generation, s3) && s3 != (i == 1) {
+                if ws.settings_current(generation)
+                    && ws.settings.tab == "sync"
+                    && ws.settings.sync.s3 == s3
+                    && s3 != (i == 1)
+                {
                     let settings = &mut ws.settings;
-                    settings.sync.switch(&mut settings.draft, i == 1);
-                    settings.feedback = None;
+                    settings.switch_sync(i == 1);
                     cx.notify();
                 }
             },
@@ -259,7 +278,7 @@ impl Workspace {
         } else {
             self.dav_fields(w, cx)
         };
-        let pending = self.settings.pending.get("sync").map(|t| t.action);
+        let pending = self.settings.sync_pending_action();
         let mut controls = line()
             .flex_wrap()
             .gap(unit(10.))
@@ -341,12 +360,18 @@ impl Workspace {
             .child(self.manual_sync(w, cx))
     }
 
-    fn manual_sync(&self, w: &Window, cx: &Context<Self>) -> Div {
+    fn manual_sync(&mut self, w: &Window, cx: &Context<Self>) -> Div {
         let (p, zh, busy) = (self.palette, self.zh, self.settings.pending());
         let generation = self.settings.generation;
         let s3 = self.settings.sync.s3;
-        let pending = self.settings.pending.get("sync").map(|t| t.action);
+        let pending = self.settings.sync_pending_action();
         let ready = self.sync_ready(cx);
+        let buttons = self
+            .settings
+            .sync
+            .transfer_focus
+            .get_or_insert_with(|| std::array::from_fn(|_| cx.focus_handle().tab_stop(true)))
+            .clone();
         let heading = line()
             .gap(unit(7.))
             .text_size(text(13.))
@@ -496,6 +521,7 @@ impl Workspace {
             let loading = pending == Some(op.key());
             let button = p
                 .action_button(format!("sync-{id}"))
+                .track_focus(&buttons[usize::from(download)])
                 .flex_none()
                 .ml_auto()
                 .bg(p.input)

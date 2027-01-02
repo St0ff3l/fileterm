@@ -11,8 +11,8 @@ use fileterm_lib::commands::{self, TerminalCommandHistoryEntry as Entry};
 use gpui_kit::{
     component::{
         Disableable, Sizable,
-        button::{Button, ButtonCustomVariant, ButtonVariants},
-        input::{InputEvent, InputState, Textarea, TextareaState},
+        button::{ButtonCustomVariant, ButtonVariants},
+        input::{InputEvent, InputState, TextareaState},
     },
     prelude::*,
     *,
@@ -220,7 +220,8 @@ impl Workspace {
                     dock.input
                         .update(cx, |state, cx| state.set_value("", w, cx));
                 }
-                let mut history = dock.history.clone();
+                let expected = dock.history.clone();
+                let mut history = expected.clone();
                 history.retain(|entry| entry.command != command);
                 history.insert(
                     0,
@@ -234,7 +235,7 @@ impl Workspace {
                 );
                 history.truncate(40);
                 let profile = dock.profile.clone();
-                ws.save_history(profile, history, cx);
+                ws.save_history(profile, expected, history, true, cx);
             });
         })
         .detach();
@@ -406,7 +407,7 @@ impl Workspace {
             })
             .unzip();
         let icon_button = |name: &'static str, title: &'static str, size: f32, color: Hsla| {
-            Button::new(name)
+            p.icon_button(name)
                 .custom(
                     ButtonCustomVariant::new(cx)
                         .foreground(color)
@@ -420,7 +421,7 @@ impl Workspace {
         };
         let label_button = |key: &'static str, title: String, which: Panel| {
             let active = panel == Some(which);
-            Button::new(key)
+            p.action_button(key)
                 .custom(
                     ButtonCustomVariant::new(cx)
                         .foreground(if active { p.text } else { p.faint })
@@ -500,10 +501,8 @@ impl Workspace {
                             .overflow_hidden()
                             .when(input.read(cx).value().is_empty(), |d| d.opacity(0.65))
                             .child(
-                                Textarea::new(&input)
+                                crate::ui::embedded_textarea(&input)
                                     .xsmall()
-                                    .appearance(false)
-                                    .bordered(false)
                                     .disabled(disabled || connecting)
                                     .h(unit(24.))
                                     .p(unit(4.))
@@ -570,7 +569,9 @@ impl Workspace {
                             )
                             .child(
                                 icon_button("app-search", tr(zh, "查找", "Find"), 16., p.faint)
-                                    .on_click(cx.listener(|ws, _, w, cx| ws.terminal_find(w, cx))),
+                                    .on_click(
+                                        cx.listener(|ws, _, w, cx| ws.toggle_terminal_find(w, cx)),
+                                    ),
                             ),
                     )
                     .children(popup),
@@ -582,7 +583,7 @@ impl Workspace {
                 tr(zh, "隐藏文件面板", "Hide file panel")
             };
             row = row.child(
-                Button::new("file-panel-drawer-toggle")
+                p.icon_button("file-panel-drawer-toggle")
                     .custom(
                         ButtonCustomVariant::new(cx)
                             .foreground(p.faint)

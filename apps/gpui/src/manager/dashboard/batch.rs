@@ -1,6 +1,8 @@
 //! A batch is a review of a particular template and a fixed set of SSH sessions.
 //! Never silently retarget a run when the server selection or a session changes.
 use crate::ui::PanelButton as _;
+#[cfg(all(test, target_os = "macos"))]
+mod previews;
 mod targets;
 #[cfg(test)]
 mod tests;
@@ -17,7 +19,7 @@ use gpui_kit::{
     component::{
         Disableable, WindowExt,
         button::ButtonVariants,
-        input::{InputEvent, InputState},
+        input::{InputEvent, InputState, TextareaState},
     },
     prelude::*,
     *,
@@ -37,6 +39,8 @@ struct Dialog {
     owner: WeakEntity<Workspace>,
     mode: Mode,
     folder: String,
+    folder_scroll: ScrollHandle,
+    preview_code: Entity<TextareaState>,
     templates: Vec<Value>,
     folders: Vec<Value>,
     selected: String,
@@ -70,7 +74,7 @@ impl Workspace {
                     tr(self.zh, "选择", "Select"),
                     row.columns[0]
                 ))
-                .disabled(!checked && s.checked.len() >= LIMIT)
+                .disabled(!checked && s.visible_count() >= LIMIT)
                 .on_change(cx.listener(move |ws, checked: &bool, _, cx| {
                     ws.dashboard.batch.toggle(&id, *checked);
                     cx.stop_propagation();
@@ -156,7 +160,7 @@ impl Workspace {
             && self.server_mode()
             && !self.store.locked
             && self.main_window == w.window_handle()
-            && self.interactions.is_empty()
+            && self.active_prompt(self.main_window).is_none()
     }
 
     fn open_batch(
@@ -200,7 +204,7 @@ impl Workspace {
             let size = match state.mode {
                 Mode::Prepare(..) => 420.,
                 Mode::History if state.history.is_empty() => 420.,
-                Mode::Run(_) if state.run.is_none() => 880.,
+                Mode::Run(_) if state.run.is_none() => 720.,
                 _ => 640.,
             };
             crate::ui::confirm::panel_dialog(d, *cx.global::<crate::Palette>(), w, size)
@@ -235,9 +239,12 @@ impl Dialog {
             folders = ws.commands.folders.clone();
             folders.sort_by(parameters::compare);
         }
+        let preview_code = cx.new(|cx| TextareaState::new(w, cx).rows(14).soft_wrap(true));
         let mut d = Self {
             owner,
             mode,
+            folder_scroll: ScrollHandle::new(),
+            preview_code,
             templates,
             folders,
             selected: String::new(),
@@ -264,7 +271,8 @@ impl Dialog {
         self.visible().find(|t| t["id"] == self.selected)
     }
     fn choose(&mut self, id: Option<&str>, w: &mut Window, cx: &mut Context<Self>) {
-        if self.pending.is_some() || self.run.is_some() {
+        if self.pending.is_some() || self.run.is_some() || id.is_some_and(|id| id == self.selected)
+        {
             return;
         }
         let row = self.visible().find(|t| id.is_none_or(|id| t["id"] == id));
@@ -283,19 +291,35 @@ impl Dialog {
             .filter(|n| *n > 0 && (*n as u64) <= 9_007_199_254_740_991)
         {
             let field = cx.new(|cx| InputState::new(w, cx).placeholder(format!("[p#{number}]")));
-            cx.subscribe(&field, move |d, input, event: &InputEvent, cx| {
+            cx.subscribe_in(&field, w, move |d, input, event: &InputEvent, w, cx| {
                 if matches!(event, InputEvent::Change)
                     && d.pending.is_none()
-                    && d.params.get(&number) == Some(&input)
+                    && d.params.get(&number) == Some(input)
                 {
                     d.edited.insert(number);
+                    d.update_preview(w, cx);
                     cx.notify();
                 }
             })
             .detach();
             self.params.insert(number, field);
         }
+        self.update_preview(w, cx);
         cx.notify();
+    }
+
+    fn choose_folder(&mut self, id: &str, w: &mut Window, cx: &mut Context<Self>) {
+        if self.pending.is_some() || self.run.is_some() || self.folder == id {
+            return;
+        }
+        self.folder = id.to_owned();
+        self.choose(None, w, cx);
+    }
+
+    fn update_preview(&self, w: &mut Window, cx: &mut Context<Self>) {
+        let preview = self.preview(cx);
+        self.preview_code
+            .update(cx, |input, cx| input.set_value(preview, w, cx));
     }
 
     fn args(&self, cx: &App) -> BTreeMap<usize, String> {
@@ -304,6 +328,13 @@ impl Dialog {
             .filter(|(n, _)| self.edited.contains(n))
             .map(|(n, v)| (*n, v.read(cx).value().to_string()))
             .collect()
+    }
+    fn preview(&self, cx: &App) -> String {
+        let command = self
+            .template()
+            .and_then(|template| template["command"].as_str())
+            .unwrap_or_default();
+        parameters::render(command, &self.args(cx), false)
     }
     fn begin(&mut self) -> u64 {
         self.serial += 1;
@@ -381,6 +412,9 @@ impl Dialog {
         let id = self.selected.clone();
         let raw = raw.to_owned();
         let args = self.args(cx);
+        if parameters::render(&raw, &args, false).trim().is_empty() {
+            return;
+        }
         let targets = match serde_json::from_value::<Vec<fileterm_lib::commands::CommandBatchTarget>>(
             json!(hosts.iter().map(|h| h.target.request()).collect::<Vec<_>>()),
         ) {

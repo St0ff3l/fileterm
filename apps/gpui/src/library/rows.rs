@@ -35,7 +35,7 @@ pub(super) fn transfer_actions(task: &Value) -> Vec<Action> {
         _ if task["cleanupPending"] == true => vec![ForceDiscard],
         "failed" if !field(task, "partialPath").is_empty() => vec![Discard],
         "paused" | "interrupted" => vec![Discard],
-        "done" | "canceled" | "failed" if task["cleanupPending"] != true => vec![Clear],
+        "done" | "canceled" | "failed" if !resumable => vec![Clear],
         _ => vec![],
     }
 }
@@ -47,11 +47,6 @@ pub(super) fn transfer_status(task: &Value, zh: bool) -> &'static str {
             "copy" => tr(zh, "等待复制", "Waiting to copy"),
             "upload" => tr(zh, "等待上传", "Waiting to Upload"),
             _ => tr(zh, "等待下载", "Waiting to Download"),
-        },
-        "running" => match direction {
-            "copy" => tr(zh, "复制中", "Copying"),
-            "upload" => tr(zh, "上传中", "Uploading"),
-            _ => tr(zh, "下载中", "Downloading"),
         },
         "done" => match direction {
             "copy" => tr(zh, "复制完成", "Copy completed"),
@@ -72,7 +67,11 @@ pub(super) fn transfer_status(task: &Value, zh: bool) -> &'static str {
         "interrupted" => tr(zh, "传输中断，可继续", "Interrupted, ready to resume"),
         "verifying" => tr(zh, "正在校验", "Verifying"),
         "finalizing" => tr(zh, "正在替换目标文件", "Replacing target file"),
-        _ => "—",
+        _ => match direction {
+            "copy" => tr(zh, "复制中", "Copying"),
+            "upload" => tr(zh, "上传中", "Uploading"),
+            _ => tr(zh, "下载中", "Downloading"),
+        },
     }
 }
 
@@ -134,7 +133,7 @@ impl Workspace {
                 tr(zh, "指纹", "Fingerprint"),
                 tr(zh, "绑定连接", "Connections"),
             ],
-            Page::Background => return self.background_header(cx),
+            Page::Background => return self.background_header(short, cx),
             _ => [
                 tr(zh, "文件", "File"),
                 tr(zh, "状态", "Status"),
@@ -162,7 +161,7 @@ impl Workspace {
         let snapshot = &self.sessions.snapshot;
         let entries = match self.page {
             Page::Transfers => snapshot["transfers"].as_array(),
-            Page::Background => snapshot["tabs"].as_array(),
+            Page::Background => return self.background_rows(filter),
             _ => Some(&self.library.items),
         };
         let mut rows = entries
@@ -174,14 +173,18 @@ impl Workspace {
             })
             .filter_map(|entry| self.library_entry(entry))
             .filter(|row| {
+                if self.page == Page::Proxies {
+                    return super::route_menu::matches_filter(
+                        row.data,
+                        filter,
+                        self.store.preferences["maskConnectionAddresses"] == true,
+                    );
+                }
                 if self.page == Page::Keys {
                     return filter.is_empty()
                         || ["name", "note", "algorithm", "fingerprint"]
                             .iter()
                             .any(|key| field(row.data, key).to_lowercase().contains(filter));
-                }
-                if self.page == Page::Background {
-                    return self.background_matches(row, filter);
                 }
                 filter.is_empty()
                     || row
@@ -201,9 +204,6 @@ impl Workspace {
             super::proxy_order::arrange(&mut rows, &self.library.proxy_order, |r| r.data);
         } else if !sort.manual() {
             rows.sort_by(|a, b| {
-                if self.page == Page::Background {
-                    return super::background::compare(a, b, sort, &snapshot["sessions"]);
-                }
                 use super::proxy_order::{protocol, references, timestamp};
                 let ord = match sort.column {
                     "updated" => match (timestamp(a.data), timestamp(b.data)) {
@@ -243,15 +243,11 @@ impl Workspace {
                     .filter(|text| !text.is_empty())
                     .collect::<Vec<_>>()
                     .join(" · ");
-                actions.extend([CopyFingerprint, EditNote]);
+                actions.push(EditNote);
                 if usage == 0 {
                     actions.push(DeleteKey);
                 }
-                let icon = if data["encrypted"] == true {
-                    "app-shield-check"
-                } else {
-                    "app-key"
-                };
+                let icon = "app-key";
                 (
                     [
                         full_name,
@@ -266,13 +262,11 @@ impl Workspace {
             Page::Proxies if data["host"].is_string() => {
                 actions.extend([TestProxy, EditRoute]);
                 let kind = if data["type"] == "socks5" {
-                    "SOCKS5"
+                    tr(zh, "SOCKS5 代理", "SOCKS5 Proxy")
                 } else {
-                    "HTTP CONNECT"
+                    tr(zh, "HTTP 代理", "HTTP Proxy")
                 };
-                if usage == 0 {
-                    actions.push(DeleteProxy);
-                }
+                actions.push(DeleteProxy);
                 (
                     [
                         name.into(),
@@ -298,12 +292,18 @@ impl Workspace {
                                 color = p.success;
                                 tr(zh, "运行中", "Running")
                             }
-                            "starting" => tr(zh, "启动中", "Starting"),
-                            "stopping" => tr(zh, "停止中", "Stopping"),
+                            "starting" => {
+                                actions.push(StopTunnel);
+                                tr(zh, "启动中", "Starting")
+                            }
+                            "stopping" => {
+                                actions.push(StopTunnel);
+                                tr(zh, "停止中", "Stopping")
+                            }
                             "error" => {
                                 actions.push(StartTunnel);
                                 color = p.danger;
-                                tr(zh, "异常", "Error")
+                                tr(zh, "失败", "Failed")
                             }
                             _ => {
                                 actions.push(StartTunnel);
@@ -320,21 +320,27 @@ impl Workspace {
                     field(data, "scriptUrl").into()
                 };
                 actions.push(EditRoute);
-                if usage == 0 {
-                    actions.push(DeleteTunnel);
-                }
+                actions.push(DeleteTunnel);
                 let kind = if ssh {
                     tr(zh, "SSH 隧道", "SSH Tunnel")
                 } else {
                     tr(zh, "HTTP 隧道", "HTTP Tunnel")
                 };
                 (
-                    [name.into(), kind.into(), summary, usage.to_string()],
+                    [
+                        name.into(),
+                        kind.into(),
+                        summary,
+                        if usage == 0 {
+                            "--".into()
+                        } else {
+                            usage.to_string()
+                        },
+                    ],
                     "material-settings_ethernet",
                     color,
                 )
             }
-            Page::Background => return self.background_entry(data, masked),
             Page::Records => (Default::default(), "material-description", p.text),
             Page::Transfers => {
                 let status = field(data, "status");
@@ -391,9 +397,6 @@ impl Workspace {
         short: bool,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        if self.page == Page::Background {
-            return self.background_row(row, cx);
-        }
         if self.page == Page::Records {
             return self.record_row(index, row.data, short, cx);
         }
@@ -403,7 +406,13 @@ impl Workspace {
                 return div()
                     .flex_none()
                     .w_full()
-                    .child(self.managed_row(index, row, cx))
+                    .child(
+                        div()
+                            .id(format!("key-row-{index}"))
+                            .w_full()
+                            .child(self.managed_row(index, row, cx))
+                            .test_support(),
+                    )
                     .context_menu(menu)
                     .into_any_element();
             }
@@ -428,6 +437,9 @@ impl Workspace {
             }
             let id = row.id.clone();
             let (label, symbol) = action.info(self.zh);
+            let spinning = matches!(action, Action::StartTunnel | Action::StopTunnel)
+                && (self.library.tunnel_pending.contains_key(&id)
+                    || row.data["standaloneStatus"]["status"] == "stopping");
             let tint = if action.destructive() {
                 p.danger
             } else {
@@ -447,14 +459,23 @@ impl Workspace {
             .accessibility_label(label)
             .disabled(
                 matches!(action, Action::EditRoute | Action::DeleteTunnel)
-                    && super::route_menu::active(row.data),
+                    && super::route_menu::active(row.data)
+                    || self.library.tunnel_pending.contains_key(&id)
+                    || (action == Action::StopTunnel
+                        && row.data["standaloneStatus"]["status"] == "stopping"),
             )
             .map(crate::ui::button_tip(label))
             .when(symbol.is_empty(), |b| b.toolbar_label(label))
-            .when(!symbol.is_empty(), |b| b.child(icon(symbol, 15., tint)))
-            .on_click(
-                cx.listener(move |ws, _, window, cx| ws.library_action(action, &id, window, cx)),
-            );
+            .when(spinning, |b| {
+                b.child(gpui_kit::component::spinner::Spinner::new().with_size(unit(12.)))
+            })
+            .when(!spinning && !symbol.is_empty(), |b| {
+                b.child(icon(symbol, 15., tint))
+            })
+            .on_click(cx.listener(move |ws, _, window, cx| {
+                cx.stop_propagation();
+                ws.library_action(action, &id, window, cx)
+            }));
             actions = actions.child(button);
         }
         let detail = compact.then(|| row.cells[1..=2].join(" · "));
@@ -540,7 +561,12 @@ impl Workspace {
             .context_menu(self.key_menu(&row.id, false, cx))
             .into_any_element()
         } else if self.page == Page::Proxies {
-            rendered
+            let failure = row.data["standaloneStatus"]["error"]
+                .as_str()
+                .filter(|e| !e.is_empty() && row.data["standalone"].is_object());
+            let rendered =
+                self.tunnel_feedback(rendered.id(format!("library-row-{index}")), index, failure);
+            self.interactive_route(rendered, row.data, cx)
                 .context_menu(self.route_menu(row.data, cx))
                 .into_any_element()
         } else {

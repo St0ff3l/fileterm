@@ -1,0 +1,57 @@
+{
+  "profiles": [
+    { "id": "demo", "name": "Demo SSH", "type": "ssh", "host": "demo.example", "port": 22, "username": "developer" },
+    {
+      "id": "archive",
+      "name": "Archive",
+      "type": "sftp",
+      "host": "archive.example",
+      "port": 2222,
+      "username": "backup"
+    },
+    { "id": "console", "name": "Console", "type": "serial", "devicePath": "/dev/tty.demo" }
+  ],
+  "tabs": [
+    {
+      "id": "bg-ssh-01",
+      "profileId": "demo",
+      "title": "Demo SSH",
+      "sessionType": "ssh",
+      "source": "mcp",
+      "status": "connected",
+      "isBackground": true
+    },
+    {
+      "id": "bg-sync-02",
+      "profileId": "archive",
+      "title": "Archive",
+      "sessionType": "sftp",
+      "source": "cli",
+      "status": "connecting",
+      "isBackground": true
+    },
+    {
+      "id": "bg-telnet-03",
+      "profileId": "old",
+      "title": "Legacy",
+      "sessionType": "telnet",
+      "source": "cli",
+      "status": "error",
+      "isBackground": true
+    },
+    {
+      "id": "bg-serial-04",
+      "profileId": "console",
+      "title": "Console",
+      "sessionType": "serial",
+      "status": "closed",
+      "isBackground": true
+    }
+  ],
+  "sessions": {
+    "bg-ssh-01": { "connected": true, "accessHost": "gateway.example:2200" },
+    "bg-sync-02": { "connected": false },
+    "bg-telnet-03": { "connected": false },
+    "bg-serial-04": { "connected": false }
+  }
+}

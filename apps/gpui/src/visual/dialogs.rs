@@ -45,7 +45,7 @@ fn dialog_previews() {
                     let img = w.render_to_image().unwrap();
                     assert!(img.width() > 300 && img.height() > 150);
                     let file = dir.join(format!("{name}.png"));
-                    let region = if w.has_active_dialog(cx) {
+                    let region = if w.has_active_dialog(cx) && !name.starts_with("server-topology-") {
                         Some("surface")
                     } else {
                         match name {
@@ -306,18 +306,10 @@ fn dialog_previews() {
                         w.click("cancel", cx);
                     })
                     .unwrap();
-                for name in ["connection-import", "key-import", "key-note", "call-detail"] {
+                for name in ["key-import", "key-note", "call-detail"] {
                     window.update(cx, |_, w, cx| {
                         view.update(cx, |s, cx| {
-                            if name == "connection-import" {
-                                s.preview_import(json!({"id":"test","items":[
-                                    {"id":"1","type":"ssh","host":"server.example","port":22,"name":"Production","username":"deploy","status":"ready"},
-                                    {"id":"2","type":"ssh","host":"staging.example","port":22,"conflictProfileId":"staging-existing","name":"Staging","username":"deploy","status":"ready"},
-                                    {"id":"3","type":"ssh","host":"legacy.example","name":"Legacy device","status":"invalid","reason":"Unsupported authentication format","unsupportedFields":["privateKeyPath"]}
-                                ]}), w, cx)
-                            } else {
-                                s.preview_library_dialog(name, w, cx)
-                            }
+                            s.preview_library_dialog(name, w, cx)
                         })
                     }).unwrap();
                     cx.background_executor().timer(settle).await;
@@ -563,7 +555,7 @@ fn dialog_previews() {
                 }
                 if !sync_only && !server_only {workspace::record(window, &view, cx, &mut shot).await;}
                 if !sync_only && !host_only {server::record(window,&view,cx,&mut shot).await;}
-                assert_eq!(recorded.len(), if sync_only {1} else if host_only {18} else if server_only {8} else if regions_only {35} else {99});
+                assert_eq!(recorded.len(), if sync_only {1} else if host_only {18} else if server_only {10} else if regions_only {37} else {101});
                 }
             }
             window

@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import {
   DEFAULT_FILE_ICON_THEME,
   DEFAULT_VERSION_CONTROL_FILE_ICON_THEME,
@@ -48,6 +48,8 @@ export function useSettingsModalEffects({
     setMaskConnectionAddresses,
     setTopologyServiceProbeIntervalSeconds,
     setMcpAgentPreferences,
+    setMcpAgentMessage,
+    mcpAgentReadRevision: agentRead,
     setConnectionDefaults,
     setTransferPreferences,
     setOverviewShowStats,
@@ -63,6 +65,18 @@ export function useSettingsModalEffects({
     setIsLoadingLocalTerminalShellOptions,
     setLocalTerminalShellError
   } = state
+  const agentSaving = useRef(false)
+  const { shellBaseline } = state
+  const agentRefreshPending = useRef(false)
+  const refreshAgent = useRef<() => void>(() => {})
+  agentSaving.current = state.mcpAgentOperation === 'save'
+
+  useEffect(() => {
+    if (state.mcpAgentOperation === 'save') {
+      agentRead.current += 1
+      agentRefreshPending.current = true
+    } else if (agentRefreshPending.current) refreshAgent.current()
+  }, [state.mcpAgentOperation])
 
   useEffect(() => {
     if (!desktopApi) return
@@ -137,8 +151,29 @@ export function useSettingsModalEffects({
     }
 
     let canceled = false
-    let receivedPreferenceChange = false
-    const applyUiPreferences = (preferences: UiPreferences) => {
+    let readRevision = 0
+    refreshAgent.current = () => {
+      const current = ++agentRead.current
+      agentRefreshPending.current = true
+      void desktopApi
+        .getUiPreferences()
+        .then((preferences) => {
+          if (canceled || current !== agentRead.current) return
+          if (agentSaving.current) {
+            agentRefreshPending.current = true
+            return
+          }
+          agentRefreshPending.current = false
+          setMcpAgentPreferences({ ...DEFAULT_MCP_AGENT_PREFERENCES, ...preferences.mcpAgent })
+          setMcpAgentMessage((message) => (message === t.agentMcpPreferenceLoadFailed ? null : message))
+        })
+        .catch(() => {
+          if (canceled || current !== agentRead.current) return
+          agentRefreshPending.current = true
+          if (!agentSaving.current) setMcpAgentMessage(t.agentMcpPreferenceLoadFailed)
+        })
+    }
+    const applyUiPreferences = (preferences: UiPreferences, includeOverview = true) => {
       if (canceled) return
       setUpdatePreferenceLoadError(null)
       setAutoCheckUpdates(preferences.autoCheckUpdates)
@@ -147,8 +182,15 @@ export function useSettingsModalEffects({
       setTerminalZoomLocked(preferences.terminalZoomLocked)
       setTerminalRenderer(preferences.terminalRenderer)
       setUiZoomLocked(preferences.uiZoomLocked)
-      setLocalTerminalShells({ ...DEFAULT_LOCAL_TERMINAL_SHELLS, ...preferences.localTerminalShells })
-      setLocalTerminalShellDrafts({ ...DEFAULT_LOCAL_TERMINAL_SHELLS, ...preferences.localTerminalShells })
+      const previousShells = shellBaseline.current
+      const nextShells = { ...DEFAULT_LOCAL_TERMINAL_SHELLS, ...preferences.localTerminalShells }
+      shellBaseline.current = nextShells
+      setLocalTerminalShells(nextShells)
+      setLocalTerminalShellDrafts((drafts) => ({
+        darwin: drafts.darwin === previousShells.darwin ? nextShells.darwin : drafts.darwin,
+        linux: drafts.linux === previousShells.linux ? nextShells.linux : drafts.linux,
+        win32: drafts.win32 === previousShells.win32 ? nextShells.win32 : drafts.win32
+      }))
       setFilePanelRememberRatio(preferences.filePanelRememberRatio)
       setRememberWindowSize(preferences.rememberWindowSize)
       setShowMacosMenuBarIcon(preferences.showMacosMenuBarIcon)
@@ -159,40 +201,54 @@ export function useSettingsModalEffects({
       setVersionControlFileIconTheme(preferences.versionControlFileIconTheme ?? DEFAULT_VERSION_CONTROL_FILE_ICON_THEME)
       setMaskConnectionAddresses(preferences.maskConnectionAddresses)
       setTopologyServiceProbeIntervalSeconds(preferences.topologyServiceProbeIntervalSeconds)
-      setMcpAgentPreferences({ ...DEFAULT_MCP_AGENT_PREFERENCES, ...preferences.mcpAgent })
+      if (includeOverview && !agentSaving.current)
+        setMcpAgentPreferences({ ...DEFAULT_MCP_AGENT_PREFERENCES, ...preferences.mcpAgent })
       setConnectionDefaults({ ...DEFAULT_SSH_CONNECTION_DEFAULTS, ...preferences.connectionDefaults })
       setTransferPreferences(readTransferPreferences(preferences))
-      setOverviewShowStats(preferences.overviewShowStats)
-      setOverviewShowRecent(preferences.overviewShowRecent)
-      setOverviewShowAllConnections(preferences.overviewShowAllConnections)
-      setOverviewShowQuickActions(preferences.overviewShowQuickActions)
-      setOverviewSectionOrder((currentOrder) =>
-        sameOverviewSectionOrder(currentOrder, preferences.overviewSectionOrder)
-          ? currentOrder
-          : preferences.overviewSectionOrder
-      )
+      if (includeOverview) {
+        setOverviewShowStats(preferences.overviewShowStats)
+        setOverviewShowRecent(preferences.overviewShowRecent)
+        setOverviewShowAllConnections(preferences.overviewShowAllConnections)
+        setOverviewShowQuickActions(preferences.overviewShowQuickActions)
+        setOverviewSectionOrder((currentOrder) =>
+          sameOverviewSectionOrder(currentOrder, preferences.overviewSectionOrder)
+            ? currentOrder
+            : preferences.overviewSectionOrder
+        )
+      }
     }
 
-    const unsubscribe = desktopApi.onUiPreferencesChanged((preferences) => {
-      receivedPreferenceChange = true
-      applyUiPreferences(preferences)
+    const refresh = () => {
+      const revision = ++readRevision
+      state.preferenceSync.current.revision += 1
+      if (state.preferenceSync.current.pending) return
+      void desktopApi.getUiPreferences().then(
+        (preferences) => {
+          if (!canceled && revision === readRevision && !state.preferenceSync.current.pending) {
+            applyUiPreferences(preferences, false)
+          }
+        },
+        () => {
+          if (!canceled && revision === readRevision) setUpdatePreferenceLoadError(t.updatePreferenceLoadFailed)
+        }
+      )
+    }
+    state.preferenceSync.current.refresh = refresh
+    const unsubscribe = desktopApi.onUiPreferencesChanged(() => {
+      refresh()
+      refreshAgent.current()
     })
+    if (agentRefreshPending.current && !agentSaving.current) refreshAgent.current()
 
     if (!uiPreferences) {
-      void desktopApi
-        .getUiPreferences()
-        .then((preferences) => {
-          if (!receivedPreferenceChange) applyUiPreferences(preferences)
-        })
-        .catch(() => {
-          if (!canceled) {
-            setUpdatePreferenceLoadError(t.updatePreferenceLoadFailed)
-          }
-        })
+      refresh()
+      if (!agentSaving.current) refreshAgent.current()
     }
 
     return () => {
       canceled = true
+      state.preferenceSync.current.refresh = () => {}
+      refreshAgent.current = () => {}
       unsubscribe()
     }
   }, [desktopApi, uiPreferences])

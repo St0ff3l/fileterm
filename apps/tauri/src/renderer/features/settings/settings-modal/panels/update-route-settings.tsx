@@ -1,5 +1,13 @@
+import { InlineNotice } from '../../../../components/common/inline-notice/inline-notice'
 import { AlignedLabel } from '../../../../components/common/icon-label/icon-label'
-import type { AppUpdateStatus, FileTermDesktopApi, UpdateRouteReport, UpdateRoutes } from '@fileterm/core'
+import type {
+  AppUpdateStatus,
+  FileTermDesktopApi,
+  UiPreferences,
+  UiPreferencesInput,
+  UpdateRouteReport,
+  UpdateRoutes
+} from '@fileterm/core'
 import { useRef, useState } from 'react'
 import { Input } from '../../../../components/common/input/input'
 import { Button } from '../../../../components/common/button/button'
@@ -14,6 +22,7 @@ type RouteContext = {
   desktopApi: FileTermDesktopApi
   updateRoutes?: UpdateRoutes
   setUpdateRoutes: (routes: UpdateRoutes) => void
+  saveUiPreferences: (input: UiPreferencesInput) => Promise<UiPreferences>
   updateChannel: UpdateRouteReport['channel']
   updateStatus: AppUpdateStatus
   t: LocaleMessages
@@ -26,6 +35,7 @@ export function UpdateRouteSettings() {
     desktopApi,
     updateRoutes: prefs,
     setUpdateRoutes,
+    saveUiPreferences,
     updateStatus,
     updateChannel,
     t,
@@ -64,7 +74,7 @@ export function UpdateRouteSettings() {
     setMessage(t.saving)
     setError('')
     try {
-      const saved = await desktopApi.setUiPreferences({ updateRoutes: next })
+      const saved = await saveUiPreferences({ updateRoutes: next })
       if (!saved.updateRoutes) throw Error()
       setUpdateRoutes(saved.updateRoutes)
       setManual(undefined)
@@ -234,9 +244,9 @@ export function UpdateRouteSettings() {
           </button>
         )}
         {error ? (
-          <p className="modal-error update-route-feedback" role="alert">
+          <InlineNotice as="p" tone="error" className="modal-error update-route-feedback" role="alert">
             {error}
-          </p>
+          </InlineNotice>
         ) : null}
         {message ? (
           <span className="update-route-status" role="status">

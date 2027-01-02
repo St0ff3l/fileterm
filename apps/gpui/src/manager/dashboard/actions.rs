@@ -129,7 +129,7 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         if self.store.locked
-            || !self.interactions.is_empty()
+            || self.active_prompt(self.main_window).is_some()
             || self.page
                 != if topology {
                     Page::Topology
@@ -188,9 +188,8 @@ impl Workspace {
                     {
                         return self.close_session(tab, w, cx);
                     }
-                    self.snapshot_task(
+                    self.busy_snapshot(
                         fileterm_lib::commands::app_disconnect_tab(self.store.app.clone(), tab),
-                        false,
                         w,
                         cx,
                     );
@@ -325,7 +324,7 @@ mod tests {
             // The synthetic profile is not persisted, so no real server can be reached.
             w.click("dashboard-connect", cx);
             owner.update(cx, |ws,cx| {
-                assert!(!ws.sessions.opening);
+                assert_eq!(ws.sessions.pending_opens, 0);
                 let rev = ws.sessions.snapshot["workspaceRevision"].as_u64().unwrap_or(0)+1;
                 ws.sessions.apply(json!({
                     "workspaceRevision":rev,
@@ -343,7 +342,7 @@ mod tests {
             w.render_frame(cx);
             w.find("dashboard-disconnect");
             w.click("dashboard-activate",cx);
-            assert!(owner.read(cx).sessions.opening);
+            assert_eq!(owner.read(cx).sessions.pending_opens, 1);
         });
         std::fs::remove_dir_all(root).unwrap();
     }

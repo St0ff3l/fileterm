@@ -1,3 +1,5 @@
+import { Input } from '../../components/common/input/input'
+import { InlineNotice } from '../../components/common/inline-notice/inline-notice'
 import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import {
   ManagerSortHeader,
@@ -141,7 +143,8 @@ export function SshKeyManagerMain({
         </span>
         <label className="connection-manager-search ssh-key-manager-search">
           <AppIcon name="search" size={14} />
-          <input
+          <Input
+            sizeVariant="embedded"
             aria-label={t.filterKeys}
             placeholder={t.filterKeysPlaceholder}
             type="search"
@@ -210,7 +213,11 @@ export function SshKeyManagerMain({
               <span>{t.actions}</span>
             </div>
             <div className="manager-body connection-manager-body">
-              {errorMessage ? <div className="ssh-key-manager-error">{errorMessage}</div> : null}
+              {errorMessage ? (
+                <InlineNotice tone="error" className="ssh-key-manager-error">
+                  {errorMessage}
+                </InlineNotice>
+              ) : null}
               {isCreatingFolder && activeFolderId === 'all' ? (
                 <ManagerInlineFolderRow
                   afterNameCells={['--', '--', '--', '--', null]}
@@ -271,7 +278,8 @@ export function SshKeyManagerMain({
                               <AppIcon name="chevron-right" size={12} />
                             </span>
                             {editingFolder?.id === folder.id ? (
-                              <input
+                              <Input
+                                sizeVariant="embedded"
                                 autoFocus
                                 className="manager-inline-input"
                                 disabled={busy}

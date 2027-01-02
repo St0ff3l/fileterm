@@ -277,6 +277,8 @@ function renderWorkspace({
       if (name.endsWith('/use-host-navigation')) return { useHostNavigation: () => ({ groups: [] }) }
       if (name === '@fileterm/core') return { isDesktopOnlySession }
       if (name.endsWith('/use-workspace-tab-shortcuts')) return { useWorkspaceTabShortcuts() {} }
+      if (name.endsWith('/lib/app-events'))
+        return { APP_EVENT: { commandHistoryError: 'history-error' }, onAppEvent: () => () => {} }
       if (name.endsWith('/tauri-api')) return { setHostToolsMinimumWidth: async () => 0 }
       if (name === './host-tools-wing') {
         return {
@@ -395,6 +397,7 @@ test('switching SVN tabs keeps both workspaces mounted with their own profile, s
       if (name === '../common/table-column-layout/table-column-layout')
         return { TableColumnLayoutProvider: ({ children }) => children }
       if (name === '../svn/svn-workspace') return { SvnWorkspace: 'SVN' }
+      if (name === '../serial/serial-quick-activity') return { SerialQuickActivityContext: ({ children }) => children }
       return {}
     }
   })

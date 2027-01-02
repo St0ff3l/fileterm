@@ -2,6 +2,42 @@ use super::Palette;
 use gpui_kit::{Hsla, Rgba, rgb};
 use serde_json::Value;
 
+// A WebView uses the system text selection even when the app overrides its appearance.
+#[cfg(target_os = "macos")]
+pub(super) fn text_selection(dark: bool) -> Option<Hsla> {
+    use objc2_app_kit::{
+        NSAppearance, NSAppearanceNameAqua, NSAppearanceNameDarkAqua, NSColor, NSColorSpace,
+    };
+    use std::cell::Cell;
+
+    // SAFETY: Both names are immutable system constants available on the deployment target.
+    let name = unsafe {
+        if dark {
+            NSAppearanceNameDarkAqua
+        } else {
+            NSAppearanceNameAqua
+        }
+    };
+    let appearance = NSAppearance::appearanceNamed(name)?;
+    let result = Cell::new(None);
+    appearance.performAsCurrentDrawingAppearance(&block2::StackBlock::new(|| {
+        if let Some(color) = NSColor::selectedTextBackgroundColor()
+            .colorUsingColorSpace(&NSColorSpace::sRGBColorSpace())
+        {
+            result.set(Some(
+                Rgba {
+                    r: color.redComponent() as f32,
+                    g: color.greenComponent() as f32,
+                    b: color.blueComponent() as f32,
+                    a: color.alphaComponent() as f32,
+                }
+                .into(),
+            ));
+        }
+    }));
+    result.get()
+}
+
 pub(super) fn color(v: &Value) -> Option<Hsla> {
     parse(v.as_str()?)
 }
@@ -212,6 +248,7 @@ impl Palette {
             "--ref-surface-modal" => modal,
             "--ref-surface-terminal" => terminal_surface,
             "--ref-surface-panel" => panel,
+            "--ref-surface-inset" => inset,
             "--ref-surface-card" => card,
             "--ref-surface-section" => section,
             "--ref-surface-chip" => chip,
@@ -350,6 +387,7 @@ impl Palette {
             self.border_default = self.text.opacity(if self.dark { 0.10 } else { 0.12 });
             self.menu_border = self.border_default;
             self.chip = self.text.opacity(if self.dark { 0.14 } else { 0.08 });
+            self.inset = self.text.opacity(if self.dark { 0.05 } else { 0.03 });
             self.overlay = black.opacity(if self.dark { 0.62 } else { 0.32 });
             let accent = color(&theme["accent"]).unwrap_or(self.accent);
             self.input_focus = mix(self.input, accent, if self.dark { 0.12 } else { 0.08 });

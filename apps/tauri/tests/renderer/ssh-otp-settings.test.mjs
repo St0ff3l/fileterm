@@ -18,6 +18,14 @@ function loadComponent(path, dependencies) {
       exports,
       require(name) {
         if (name === 'react') return dependencies.react ?? react
+        if (name === '../../components/common/input/password-toggle')
+          return loadComponent('../../src/renderer/components/common/input/password-toggle.tsx', {
+            '../../../features/common/app-icon': dependencies['../common/app-icon']
+          })
+        if (name === '../../components/common/input/input')
+          return loadComponent('../../src/renderer/components/common/input/input.tsx', {})
+        if (name === '../../components/common/inline-notice/inline-notice')
+          return loadComponent('../../src/renderer/components/common/inline-notice/inline-notice.tsx', {})
         if (name.endsWith('.css')) return {}
         if (name === 'react/jsx-runtime') return jsxRuntime
         if (name === '../../components/common/icon-label/icon-label')
@@ -164,6 +172,7 @@ test('connection target hints are contextual and low-resource help expands separ
       '../common/dropdown-select': { DropdownSelect: () => null },
       '../common/selection-control': { SelectionControl: () => null },
       '../common/stable-button-content': { StableButtonContent: () => null },
+      '../svn/svn-cli-installer': { SvnCliInstaller: () => null },
       './connection-modal-utils': connectionModalUtils,
       './connection-low-resource-mode': loadComponent(
         '../../src/renderer/features/connections/connection-low-resource-mode.ts',

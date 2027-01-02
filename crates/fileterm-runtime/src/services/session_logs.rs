@@ -302,14 +302,13 @@ pub async fn shutdown(state: &WorkspaceState) {
     }
 }
 
-struct PreparedSessionLogExport {
-    file_name: String,
-    #[cfg_attr(not(feature = "desktop"), allow(dead_code))]
-    default_directory: Option<PathBuf>,
-    bytes: Vec<u8>,
+pub struct PreparedSessionLogExport {
+    pub file_name: String,
+    pub default_directory: Option<PathBuf>,
+    pub bytes: Vec<u8>,
 }
 
-async fn prepare_session_log_export(
+pub async fn prepare_session_log_export(
     app: &AppHandle,
     tab_id: &str,
 ) -> Result<PreparedSessionLogExport, AppError> {

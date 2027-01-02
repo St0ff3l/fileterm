@@ -157,7 +157,10 @@ fn serial_picker_keyboard_selection_and_manual_path_update_the_identity_hint(
                 .unwrap()
                 .change("protocol", "serial".into());
             ws.serial_ports_changed(
-                &json!([{"portName":"COM3","serialNumber":"test-device"}]),
+                &json!([{
+                    "portName":"COM3", "serialNumber":"test-device",
+                    "vendorId":7, "productId":14, "portType":"usb"
+                }]),
                 cx,
             );
         });
@@ -178,6 +181,9 @@ fn serial_picker_keyboard_selection_and_manual_path_update_the_identity_hint(
         let e = view.read(cx).editor.as_ref().unwrap();
         assert_eq!(e.form["devicePath"], "COM3");
         assert_eq!(e.form["deviceSerialNumber"], "test-device");
+        assert_eq!(e.form["deviceVendorId"], 7);
+        assert_eq!(e.form["deviceProductId"], 14);
+        assert_eq!(e.form["devicePortType"], "usb");
         let identity = w.find("serial-port-identity").label().unwrap().to_owned();
         assert_eq!(identity, serial_identity_hint(&e.form, view.read(cx).zh));
         w.click("editor-input-devicePath", cx);
@@ -197,7 +203,10 @@ fn serial_picker_keyboard_selection_and_manual_path_update_the_identity_hint(
         let e = view.read(cx).editor.as_ref().unwrap();
         assert_eq!(e.form["devicePath"], "COM7");
         assert_eq!(e.serial_selection(), None);
-        assert!(e.form["deviceSerialNumber"].is_null());
+        assert_eq!(e.form["deviceSerialNumber"], "");
+        for key in ["deviceVendorId", "deviceProductId", "devicePortType"] {
+            assert!(e.form[key].is_null());
+        }
         assert_ne!(identity, w.find("serial-port-identity").label().unwrap());
         assert_eq!(
             w.find("serial-port-identity").label().unwrap(),
@@ -205,6 +214,154 @@ fn serial_picker_keyboard_selection_and_manual_path_update_the_identity_hint(
         );
         w.press("escape", cx);
         assert!(view.read(cx).editor.is_none());
+    });
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn serial_scan_error_localization_preserves_the_underlying_driver_message() {
+    assert_eq!(
+        serial_error("command error: 串口设备扫描超时", true),
+        "串口设备扫描失败: command error: 串口设备扫描超时，请稍后重试或手动输入设备路径。"
+    );
+    assert_eq!(
+        serial_error("串口设备扫描失败：  Device busy", false),
+        "Unable to scan serial ports: Unable to scan serial ports: Device busy"
+    );
+    assert_eq!(
+        serial_error("Device busy", true),
+        "串口设备扫描失败: Device busy"
+    );
+}
+
+#[gpui_kit::test]
+fn serial_refresh_keeps_its_width_and_the_latest_event_through_minimum_busy_time(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    let (view, cx, dir) = crate::visual::open_workspace(cx);
+    let button = cx.update(|w, cx| {
+        view.update(cx, |ws, cx| {
+            ws.edit_profile(None, false, w, cx);
+            let e = ws.editor.as_mut().unwrap();
+            e.change("protocol", "serial".into());
+            e.change("devicePath", "manual".into());
+            ws.serial_ports_changed(&json!([{"portName":"COM1"}]), cx);
+            let e = ws.editor.as_mut().unwrap();
+            let ticket = e.begin_scan().unwrap();
+            assert!(e.finish_scan(&ticket, Err("Device busy".into())));
+            cx.notify();
+        });
+        w.render_frame(cx);
+        let button = w.find("scan-devices").bounds();
+        let error = w.find("serial-port-error");
+        assert_eq!(
+            error.label().unwrap(),
+            serial_error("Device busy", view.read(cx).zh)
+        );
+        assert_eq!(error.bounds().top() - button.bottom(), gpui_kit::px(16.));
+        assert_eq!(
+            w.find("serial-port-identity").bounds().top() - error.bounds().bottom(),
+            gpui_kit::px(16.)
+        );
+        w.click("scan-devices", cx);
+        w.render_frame(cx);
+        assert_eq!(button.size, w.find("scan-devices").bounds().size);
+        view.update(cx, |ws, cx| {
+            let e = ws.editor.as_mut().unwrap();
+            assert!(e.serial_picker_disabled() && e.begin_scan().is_none());
+            assert!(e.endpoint_error.is_none());
+            assert_eq!(e.endpoints[0]["portName"], "COM1");
+            ws.serial_ports_changed(
+                &json!([{"portName":"COM9","vendorId":0,"portType":"usb"}]),
+                cx,
+            );
+        });
+        button
+    });
+    cx.run_until_parked();
+    cx.executor().advance_clock(Duration::from_millis(359));
+    cx.run_until_parked();
+    cx.update(|_, cx| {
+        let e = view.read(cx).editor.as_ref().unwrap();
+        assert!(e.serial_picker_disabled());
+        assert_eq!(e.form["devicePath"], "manual");
+        assert_eq!(e.endpoints[0]["portName"], "COM9");
+    });
+    cx.executor().advance_clock(Duration::from_millis(1));
+    cx.run_until_parked();
+    cx.update(|w, cx| {
+        w.render_frame(cx);
+        assert_eq!(button.size, w.find("scan-devices").bounds().size);
+        view.update(cx, |ws, cx| {
+            let e = ws.editor.as_mut().unwrap();
+            assert!(!e.serial_picker_disabled());
+            e.change("endpoint", "0".into());
+            assert_eq!(e.form["devicePath"], "COM9");
+            assert_eq!(e.form["deviceVendorId"], 0);
+            assert_eq!(e.form["deviceSerialNumber"], "");
+            assert_eq!(e.form["devicePortType"], "usb");
+            assert_eq!(
+                serial_identity_hint(&e.form, true),
+                "串口设备没有序列号，端口变化后请重新选择"
+            );
+            ws.close_editor(w, cx);
+        });
+    });
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[gpui_kit::test]
+fn empty_serial_list_distinguishes_a_manual_path_even_when_scanning(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    let (view, cx, dir) = crate::visual::open_workspace(cx);
+    cx.update(|w, cx| {
+        view.update(cx, |ws, cx| {
+            ws.edit_profile(None, false, w, cx);
+            let e = ws.editor.as_mut().unwrap();
+            e.change("protocol", "serial".into());
+            e.change("devicePath", "".into());
+            assert!(e.begin_scan().is_some());
+            cx.notify();
+        });
+        w.render_frame(cx);
+        let zh = view.read(cx).zh;
+        assert_eq!(
+            w.find("dropdown-prompt").label(),
+            Some(tr(
+                zh,
+                "未检测到串口设备，可手动输入路径",
+                "No serial ports detected; enter a path manually"
+            ))
+        );
+        w.click("editor-input-devicePath", cx);
+        w.input("COM7", cx);
+    });
+    // InputEvent::Change is delivered when the window update returns.
+    cx.run_until_parked();
+    cx.update(|w, cx| {
+        let zh = view.read(cx).zh;
+        assert_eq!(
+            view.read(cx).editor.as_ref().unwrap().form["devicePath"],
+            "COM7"
+        );
+        w.render_frame(cx);
+        assert_eq!(
+            w.find("dropdown-prompt").label(),
+            Some(tr(
+                zh,
+                "选择已检测到的串口设备",
+                "Select a detected serial port"
+            ))
+        );
+        assert!(
+            view.read(cx)
+                .editor
+                .as_ref()
+                .unwrap()
+                .serial_picker_disabled()
+        );
+        view.update(cx, |ws, cx| ws.close_editor(w, cx));
     });
     std::fs::remove_dir_all(dir).unwrap();
 }

@@ -1,6 +1,6 @@
 [package]
 name = "fileterm-runtime"
-version = "2.3.6-beta.5"
+version = "2.3.6-beta.6"
 description = "FileTerm shared runtime"
 authors = ["FileTerm"]
 edition = "2021"
@@ -15,7 +15,7 @@ macos-dock = ["dep:objc2", "dep:objc2-foundation", "dep:objc2-app-kit"]
 transfer-power = ["dep:keepawake"]
 portable-updater = ["dep:minisign-verify"]
 gpui = ["desktop-tools", "remote-desktop"]
-desktop-tools = ["dep:tar", "dep:tempfile", "dep:quick-xml"]
+desktop-tools = ["dep:tar", "dep:tempfile", "dep:quick-xml", "dep:open"]
 desktop = [
   "desktop-tools",
   "portable-updater",

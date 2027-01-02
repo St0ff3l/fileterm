@@ -24,6 +24,7 @@ pub(super) struct Endpoint {
     focus: FocusHandle,
     pub(super) id: String,
     pub(super) files: Pane,
+    explicit_sort: bool,
     pub(super) request: u64,
     detached: bool,
     refresh_pending: bool,
@@ -39,12 +40,26 @@ pub(in crate::session) struct Board {
     clipboard: Option<actions::Clipboard>,
     replace: bool,
     pub(super) busy: bool,
+    #[cfg(test)]
+    hold_copy: bool,
     message: Option<String>,
     pub(super) error: Option<String>,
 }
 
 fn supported(tab: &Value) -> bool {
     matches!(tab["sessionType"].as_str(), Some("ssh" | "sftp" | "ftp"))
+}
+fn endpoint_label(tab: &Value) -> String {
+    let title = tab["title"]
+        .as_str()
+        .or_else(|| tab["id"].as_str())
+        .unwrap_or_default();
+    let protocol = if tab["sessionType"] == "ftp" {
+        "FTP"
+    } else {
+        "SFTP"
+    };
+    format!("{title} · {protocol}")
 }
 fn connected(ws: &Workspace, id: &str) -> bool {
     let session = &ws.sessions.snapshot["sessions"][id];
@@ -69,9 +84,34 @@ fn revision(ws: &Workspace, id: &str) -> Value {
 impl Workspace {
     pub(crate) fn clear_transfer_board(&mut self) {
         self.sessions.transfer = None;
-        self.sessions.transfer_source = None;
         self.sessions.transfer_queue = false;
     }
+    #[cfg(all(test, target_os = "macos"))]
+    pub(crate) fn preview_transfer_copy(&self, cx: &mut App) {
+        self.sessions.transfer.as_ref().unwrap().update(cx, |b,cx| {
+            b.hold_copy = true;
+            assert!(b.ready(self));
+            b.ends[0].files.update_rows(&[
+                json!({"name":"..","type":"folder","path":"/home","size":"-"}),
+                json!({"name":"production.yaml","type":"file","path":"/home/demo/production.yaml","size":"128 B"}),
+            ]);
+            cx.notify();
+        });
+    }
+
+    #[cfg(all(test, target_os = "macos"))]
+    pub(crate) fn preview_copy_reply(&self, failed: bool, cx: &mut App) {
+        self.sessions
+            .transfer
+            .as_ref()
+            .unwrap()
+            .update(cx, |b, cx| {
+                assert!(b.hold_copy && b.busy && b.replace);
+                let error = failed.then(|| "目标目录不可写".into());
+                b.finish_copy(usize::from(!failed), error, self.zh, cx);
+            });
+    }
+
     #[cfg(all(test, windows))]
     pub(crate) fn set_transfer_busy_fixture(&self, busy: bool, cx: &mut App) {
         self.sessions
@@ -104,32 +144,43 @@ impl Workspace {
                 )
                 .child(self.library_page(w, cx));
         }
-        let owner = cx.weak_entity();
-        let initial = self
-            .sessions
-            .transfer_source
-            .as_ref()
-            .filter(|id| self.sessions.transfer.is_none() && connected(self, id))
-            .cloned();
-        let board = self
-            .sessions
-            .transfer
-            .get_or_insert_with(|| cx.new(|cx| Board::new(owner, zh, w, cx)))
-            .clone();
-        if let Some(id) = initial {
-            w.defer(cx, move |w, cx| {
-                board.update(cx, |b, cx| b.choose(0, id, w, cx));
-            });
+        if self.sessions.transfer.is_none() {
+            let owner = cx.weak_entity();
+            self.sessions.transfer = Some(cx.new(|cx| Board::new(owner, self, w, cx)));
         }
-        div()
-            .size_full()
-            .child(self.sessions.transfer.clone().unwrap())
+        div().size_full().children(self.sessions.transfer.clone())
     }
 }
 impl Board {
-    fn new(owner: WeakEntity<Workspace>, zh: bool, w: &mut Window, cx: &mut Context<Self>) -> Self {
+    fn new(
+        owner: WeakEntity<Workspace>,
+        ws: &Workspace,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let zh = ws.zh;
+        // Resolve the source before issuing any directory request. A missing
+        // or disconnected remote must never start a local listing.
+        let source = ws.sessions.transfer_source.as_deref().unwrap_or(LOCAL);
+        let initial = ws
+            .sessions
+            .transfer_initial_path
+            .as_deref()
+            .unwrap_or_else(|| {
+                if source == LOCAL {
+                    ""
+                } else {
+                    super::remote_path(&ws.sessions.snapshot["sessions"][source])
+                }
+            });
         let ends = std::array::from_fn(|i| {
-            let input = cx.new(|cx| InputState::new(w, cx));
+            let (id, path) = if i == 0 {
+                (source, initial)
+            } else {
+                (LOCAL, "")
+            };
+            let side = if id == LOCAL { Local } else { Remote };
+            let input = cx.new(|cx| InputState::new(w, cx).default_value(Pane::display(path, zh)));
             cx.subscribe_in(
                 &input,
                 w,
@@ -170,18 +221,19 @@ impl Board {
                 }
             })
             .detach();
-            let mut files = Pane::from_inputs(Local, String::new(), input, filter);
+            let mut files = Pane::from_inputs(side, path.to_owned(), input, filter);
             files.sort = Some((0, false));
             Endpoint {
                 focus: cx.focus_handle(),
-                id: LOCAL.into(),
+                id: id.to_owned(),
                 files,
+                explicit_sort: false,
                 detached: false,
                 request: 0,
                 refresh_pending: false,
                 requested_path: String::new(),
                 error: None,
-                revision: Value::Null,
+                revision: revision(ws, id),
             }
         });
         let board = cx.weak_entity();
@@ -189,7 +241,7 @@ impl Board {
             let _ = board.update(cx, |b, cx| {
                 for i in 0..2 {
                     if b.ends[i].request == 0 {
-                        b.load(i, String::new(), w, cx);
+                        b.load(i, b.ends[i].files.path.clone(), w, cx);
                     }
                 }
             });
@@ -201,6 +253,8 @@ impl Board {
             clipboard: None,
             replace: false,
             busy: false,
+            #[cfg(test)]
+            hold_copy: false,
             message: None,
             error: None,
         }
@@ -221,7 +275,18 @@ impl Board {
         let end = &mut self.ends[i];
         end.files.side = if id == LOCAL { Local } else { Remote };
         end.detach();
-        end.files.path.clear();
+        end.files.path.clone_from(&path);
+        // TransferPane is keyed by endpoint in the renderer. A new connection
+        // starts with its own default filter and sort, unlike a refresh.
+        end.files.filter = super::model::Filter::Text;
+        end.files.query.clear();
+        end.files.sort = Some((0, false));
+        end.explicit_sort = false;
+        let placeholder = end.files.filter.placeholder(ws.zh);
+        end.files.filter_input.update(cx, |s, cx| {
+            s.set_placeholder(placeholder, w, cx);
+            s.set_value("", w, cx);
+        });
         end.id = id;
         self.active = Some(i);
         self.error = None;
@@ -250,23 +315,24 @@ impl Board {
         let app = ws.store.app.clone();
         let request = end.begin(path.clone(), revision(ws, &id), zh, w, cx);
         let listing = async move {
-            if id == LOCAL {
+            let side = if id == LOCAL { Local } else { Remote };
+            let (path, mut rows) = if id == LOCAL {
                 #[cfg(test)]
                 {
-                    Ok((
+                    (
                         if path.is_empty() {
                             "fixture".into()
                         } else {
                             path
                         },
                         vec![],
-                    ))
+                    )
                 }
                 #[cfg(not(test))]
                 tokio::task::spawn_blocking(move || {
                     let data = local::app_list_local_directory((!path.is_empty()).then_some(path))
                         .map_err(|e| e.to_string())?;
-                    Ok((
+                    Ok::<_, String>((
                         data.path,
                         data.items
                             .into_iter()
@@ -275,19 +341,26 @@ impl Board {
                     ))
                 })
                 .await
-                .map_err(|e| e.to_string())?
+                .map_err(|e| e.to_string())??
             } else {
                 #[cfg(test)]
-                let mut rows: Vec<Value> = vec![];
+                let rows: Vec<Value> = vec![];
                 #[cfg(not(test))]
-                let mut rows = api::app_browse_transfer_directory(app, id, path.clone())
+                let rows = api::app_browse_transfer_directory(app, id, path.clone())
                     .await
                     .map_err(|e| e.to_string())?;
-                if path != "/" && !rows.iter().any(|r| r["name"] == "..") {
-                    rows.insert(0, json!({"name":"..","type":"folder"}));
-                }
-                Ok::<_, String>((path, rows))
+                (path, rows)
+            };
+            // Match withParentRow on both sides, even when the protocol
+            // already included a synthetic entry in its listing.
+            rows.retain(|row| row["name"] != "..");
+            if path != "/" && path != local::WINDOWS_DRIVES_PATH && !path.is_empty() {
+                rows.insert(
+                    0,
+                    json!({"path":side.parent(&path),"name":"..","type":"folder","size":"-"}),
+                );
             }
+            Ok::<_, String>((path, rows))
         };
         #[cfg(not(test))]
         let job = runtime.spawn(listing);
@@ -314,15 +387,17 @@ impl Board {
         .detach();
         cx.notify();
     }
-    fn browsable(&self, i: usize, ws: &Workspace) -> bool {
+    fn has_directory(&self, i: usize, ws: &Workspace) -> bool {
         let e = &self.ends[i];
         !self.busy
             && !e.detached
             && connected(ws, &e.id)
             && revision(ws, &e.id) == e.revision
-            && !e.files.loading
             && e.error.is_none()
             && !e.files.path.is_empty()
+    }
+    fn browsable(&self, i: usize, ws: &Workspace) -> bool {
+        self.has_directory(i, ws) && !self.ends[i].files.loading
     }
     fn available(&self, i: usize, ws: &Workspace) -> bool {
         self.browsable(i, ws) && self.ends[i].files.path != local::WINDOWS_DRIVES_PATH
@@ -463,6 +538,49 @@ mod tests {
             assert!(!w.has_active_dialog(cx));
             assert!(!board.read(cx).busy);
             assert!(board.read(cx).error.is_some());
+            board.update(cx, |b, _| b.hold_copy = true);
+            w.click("transfer-copy", cx);
+            w.render_frame(cx);
+        });
+        cx.run_until_parked();
+        cx.update(|w, cx| {
+            let board = ws.read(cx).sessions.transfer.clone().unwrap();
+            w.render_frame(cx);
+            w.click("ok", cx);
+            w.render_frame(cx);
+            assert!(board.read(cx).busy);
+            assert!(board.read(cx).error.is_none());
+            assert_eq!(w.find("ok").disabled(), Some(true));
+            assert_eq!(w.find("cancel").disabled(), Some(true));
+            w.press("escape", cx);
+            w.press("enter", cx);
+            w.render_frame(cx);
+            assert!(w.has_active_dialog(cx));
+            assert!(board.read(cx).busy);
+            w.close_dialog(cx);
+            board.update(cx, |b, cx| {
+                b.finish_copy(1, Some("failed".into()), false, cx)
+            });
+            w.render_frame(cx);
+            assert_eq!(board.read(cx).error.as_deref(), Some("failed"));
+            assert_eq!(
+                board.read(cx).message.as_deref(),
+                Some("Added to transfer queue: 1")
+            );
+            assert!(board.read(cx).ready(ws.read(cx)));
+            w.click("transfer-copy", cx);
+        });
+        cx.run_until_parked();
+        cx.update(|w, cx| {
+            let board = ws.read(cx).sessions.transfer.clone().unwrap();
+            assert!(w.has_active_dialog(cx));
+            w.render_frame(cx);
+            w.click("ok", cx);
+            assert!(board.read(cx).busy);
+            assert!(board.read(cx).error.is_none() && board.read(cx).message.is_none());
+            board.update(cx, |b, cx| b.finish_copy(1, None, false, cx));
+            w.close_dialog(cx);
+            w.render_frame(cx);
             ws.update(cx, |ws, _| {
                 ws.sessions.snapshot["sessions"]["terminal-demo"]["fileAccessMode"] = json!("root")
             });

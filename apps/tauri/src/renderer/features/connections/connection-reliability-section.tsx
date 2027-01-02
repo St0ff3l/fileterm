@@ -1,3 +1,4 @@
+import { Input } from '../../components/common/input/input'
 import type { CreateProfileInput, SshConnectionDefaults } from '@fileterm/core'
 import { t } from '../../i18n'
 import { SelectionControl } from '../common/selection-control'
@@ -77,7 +78,8 @@ export function ConnectionReliabilitySection({
                 <div className="reconnect-auto-limit-box">
                   <label className="reconnect-auto-limit-label">
                     <span>{t.reconnectMaxAttempts}:</span>
-                    <input
+                    <Input
+                      sizeVariant="embedded"
                       inputMode="numeric"
                       min={0}
                       max={4294967295}
@@ -104,7 +106,8 @@ export function ConnectionReliabilitySection({
               <div className="reliability-inputs-grid">
                 <label className="reliability-field-box">
                   <span className="reliability-field-label">{t.connectionTimeout}:</span>
-                  <input
+                  <Input
+                    sizeVariant="embedded"
                     inputMode="numeric"
                     min={5}
                     max={300}
@@ -120,7 +123,8 @@ export function ConnectionReliabilitySection({
                 </label>
                 <label className="reliability-field-box">
                   <span className="reliability-field-label">{t.operationTimeout}:</span>
-                  <input
+                  <Input
+                    sizeVariant="embedded"
                     inputMode="numeric"
                     min={5}
                     max={3600}
@@ -150,7 +154,8 @@ export function ConnectionReliabilitySection({
                 <div className="reliability-inputs-grid">
                   <label className="reliability-field-box">
                     <span className="reliability-field-label">{t.keepaliveInterval}:</span>
-                    <input
+                    <Input
+                      sizeVariant="embedded"
                       inputMode="numeric"
                       min={5}
                       max={3600}
@@ -166,7 +171,8 @@ export function ConnectionReliabilitySection({
                   </label>
                   <label className="reliability-field-box">
                     <span className="reliability-field-label">{t.keepaliveMaxMisses}:</span>
-                    <input
+                    <Input
+                      sizeVariant="embedded"
                       inputMode="numeric"
                       min={1}
                       max={32}

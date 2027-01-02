@@ -315,7 +315,6 @@
   align-items: flex-start;
   gap: 8px;
   padding: 7px 8px 7px 10px;
-  border-radius: var(--radius-md);
   border: 1px solid color-mix(in srgb, var(--status-danger) 28%, var(--border-subtle));
   background: var(--status-danger-bg);
 }

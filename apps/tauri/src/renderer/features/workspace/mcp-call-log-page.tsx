@@ -70,7 +70,21 @@ function resultClass(entry: McpCallLogEntry): string {
   }
 }
 
-function summarizeParams(entry: McpCallLogEntry): string {
+function maskedRecord(entry: McpCallLogEntry) {
+  const { ts, source, action, approval, status, durationMs, execution } = entry
+  return {
+    ts,
+    source,
+    action,
+    approval,
+    status,
+    durationMs,
+    ...(execution?.exitCode != null && { execution: { exitCode: execution.exitCode } })
+  }
+}
+
+function summarizeParams(entry: McpCallLogEntry, masked: boolean): string {
+  if (masked) return '••••'
   const target = entry.target
   const params = entry.params
   const host = target?.host ? `${target.host}${target.port ? `:${target.port}` : ''}` : ''
@@ -87,11 +101,19 @@ function formatClock(ts: string): string {
   return `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`
 }
 
-export function McpCallLogPage({ onTotalChange }: { onTotalChange(total: number): void }) {
+export function McpCallLogPage({
+  onTotalChange,
+  maskConnectionAddresses = false
+}: {
+  onTotalChange(total: number): void
+  maskConnectionAddresses?: boolean
+}) {
   const [page, setPage] = useState<McpCallLogPage | null>(null)
   const [loading, setLoading] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
-  const [selected, setSelected] = useState<McpCallLogEntry | null>(null)
+  const [selection, setSelected] = useState<{ entry: McpCallLogEntry; masked: boolean } | null>(null)
+  const selected = selection?.entry
+  const masked = maskConnectionAddresses || selection?.masked === true
   const [copying, setCopying] = useState(false)
   const [copyError, setCopyError] = useState<string | null>(null)
   const pendingLoad = useRef(false)
@@ -130,7 +152,7 @@ export function McpCallLogPage({ onTotalChange }: { onTotalChange(total: number)
   const initialLoading = page === null
   const select = (entry: McpCallLogEntry) => {
     setCopyError(null)
-    setSelected(entry)
+    setSelected({ entry, masked: maskConnectionAddresses })
   }
 
   return (
@@ -206,13 +228,17 @@ export function McpCallLogPage({ onTotalChange }: { onTotalChange(total: number)
                     <span role="cell" title={approvalLabel(entry.approval)}>
                       <span className="mcp-call-approval-badge">{approvalLabel(entry.approval)}</span>
                     </span>
-                    <span className="mcp-call-log-detail" role="cell" title={summarizeParams(entry)}>
-                      {summarizeParams(entry) || '—'}
+                    <span
+                      className="mcp-call-log-detail"
+                      role="cell"
+                      title={summarizeParams(entry, maskConnectionAddresses)}
+                    >
+                      {summarizeParams(entry, maskConnectionAddresses) || '—'}
                     </span>
                     <span
                       className={`mcp-call-log-result ${resultClass(entry)}`}
                       role="cell"
-                      title={entry.error ?? resultLabel(entry)}
+                      title={maskConnectionAddresses ? resultLabel(entry) : (entry.error ?? resultLabel(entry))}
                     >
                       <span>{resultLabel(entry)}</span>
                       <small>{entry.durationMs} ms</small>
@@ -246,7 +272,7 @@ export function McpCallLogPage({ onTotalChange }: { onTotalChange(total: number)
         <ConfirmActionDialog
           cancelLabel={t.closeTab}
           className="external-operation-confirmation mcp-call-log-dialog"
-          confirmLabel={t.mcpCallCopyJson}
+          confirmLabel={masked ? t.mcpCallCopyMaskedJson : t.mcpCallCopyJson}
           confirmVariant="primary"
           errorMessage={copyError}
           isSubmitting={copying}
@@ -255,7 +281,7 @@ export function McpCallLogPage({ onTotalChange }: { onTotalChange(total: number)
             setCopying(true)
             setCopyError(null)
             try {
-              await writeClipboardText(JSON.stringify(selected, null, 2))
+              await writeClipboardText(JSON.stringify(masked ? maskedRecord(selected) : selected, null, 2))
               setSelected(null)
             } catch (error) {
               setCopyError(error instanceof Error ? error.message : String(error))
@@ -291,7 +317,7 @@ export function McpCallLogPage({ onTotalChange }: { onTotalChange(total: number)
                     <span>{t.mcpCallColumnApproval}</span>
                     <span>{approvalLabel(selected.approval)}</span>
                     <span>{t.mcpCallDetailBridgeSession}</span>
-                    <span>{selected.bridgeSessionId ?? '—'}</span>
+                    <span>{masked ? '—' : (selected.bridgeSessionId ?? '—')}</span>
                     <span>{t.mcpCallColumnResult}</span>
                     <span>
                       {resultLabel(selected)} · {selected.durationMs} ms
@@ -306,12 +332,12 @@ export function McpCallLogPage({ onTotalChange }: { onTotalChange(total: number)
                   <div className="external-operation-confirmation__field">
                     <span>{t.mcpCallDetailConnection}</span>
                     <div className="external-operation-confirmation__value">
-                      {summarizeParams(selected) || selected.target?.tabId || '—'}
+                      {summarizeParams(selected, masked) || selected.target?.tabId || '—'}
                     </div>
                   </div>
-                  {selected.error ? <p className="mcp-call-log-error">{selected.error}</p> : null}
+                  {!masked && selected.error ? <p className="mcp-call-log-error">{selected.error}</p> : null}
                 </fieldset>
-                {selected.command ? (
+                {!masked && selected.command ? (
                   <fieldset className="external-operation-confirmation__group">
                     <legend>{t.mcpCallDetailCommand}</legend>
                     <p className="mcp-call-log-metadata-hint">{t.mcpCallCommandStorageHint}</p>
@@ -323,16 +349,18 @@ export function McpCallLogPage({ onTotalChange }: { onTotalChange(total: number)
                     </div>
                   </fieldset>
                 ) : null}
-                <fieldset className="external-operation-confirmation__group">
-                  <legend>{t.mcpCallDetailParams}</legend>
-                  <p className="mcp-call-log-metadata-hint">{t.mcpCallMetadataHint}</p>
-                  <div className="external-operation-confirmation__code">
-                    <pre ref={paramsRef} tabIndex={0} aria-label={t.mcpCallDetailParams}>
-                      {JSON.stringify(selected.params, null, 2)}
-                    </pre>
-                    <VerticalScrollbar ariaLabel={t.mcpCallDetailParams} scrollRef={paramsRef} />
-                  </div>
-                </fieldset>
+                {!masked && (
+                  <fieldset className="external-operation-confirmation__group">
+                    <legend>{t.mcpCallDetailParams}</legend>
+                    <p className="mcp-call-log-metadata-hint">{t.mcpCallMetadataHint}</p>
+                    <div className="external-operation-confirmation__code">
+                      <pre ref={paramsRef} tabIndex={0} aria-label={t.mcpCallDetailParams}>
+                        {JSON.stringify(selected.params, null, 2)}
+                      </pre>
+                      <VerticalScrollbar ariaLabel={t.mcpCallDetailParams} scrollRef={paramsRef} />
+                    </div>
+                  </fieldset>
+                )}
               </div>
               <VerticalScrollbar ariaLabel={t.mcpCallDetailTitle} scrollRef={detailRef} />
             </div>

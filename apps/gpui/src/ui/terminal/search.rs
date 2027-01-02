@@ -7,7 +7,7 @@ use crate::{Palette, Workspace, icon, tr};
 use gpui_kit::{
     component::{
         button::{ButtonCustomVariant, ButtonVariants},
-        input::{Input, InputEvent, InputState},
+        input::{InputEvent, InputState},
     },
     prelude::*,
     *,
@@ -114,7 +114,7 @@ impl Search {
             .absolute()
             .top(unit(14.))
             .right(unit(14.))
-            .w(unit(if self.miss { 440. } else { 340. }))
+            .min_w(unit(340.))
             .max_w_full()
             .occlude()
             .rounded(unit(7.))
@@ -130,7 +130,8 @@ impl Search {
                 div()
                     .flex()
                     .items_center()
-                    .flex_1()
+                    .w(unit(182.))
+                    .flex_shrink(1.)
                     .min_w_0()
                     .gap(unit(5.))
                     .px(unit(6.))
@@ -142,11 +143,9 @@ impl Search {
                     .child(icon("app-search", 14., p.faint))
                     .child(
                         div().flex_1().min_w_0().child(
-                            Styled::h(Input::new(&self.input), unit(22.))
+                            Styled::h(crate::ui::embedded_input(&self.input), unit(22.))
                                 .p_0()
                                 .line_height(crate::ui::text(12.))
-                                .appearance(false)
-                                .bordered(false)
                                 .aria_label(tr(zh, "查找", "Find"))
                                 .font(crate::ui::mono(cx))
                                 .text_size(crate::ui::text(12.)),
@@ -156,6 +155,9 @@ impl Search {
             .when(!self.results.is_empty(), |d| {
                 d.child(
                     div()
+                        .id("find-count")
+                        .test_support()
+                        .role(Role::Status)
                         .text_color(p.muted)
                         .text_size(crate::ui::text(11.))
                         .min_w(unit(26.))
@@ -203,7 +205,11 @@ impl Search {
             .when(self.miss, |d| {
                 d.child(
                     div()
+                        .id("find-miss")
+                        .test_support()
                         .text_size(crate::ui::text(11.))
+                        .role(Role::Status)
+                        .whitespace_nowrap()
                         .text_color(p.danger)
                         .child(tr(zh, "未找到匹配内容。", "No match found.")),
                 )
@@ -327,6 +333,20 @@ impl Terminal {
 }
 
 impl Workspace {
+    pub(crate) fn toggle_terminal_find(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        if !self.terminal_allowed() {
+            return;
+        }
+        if self
+            .active_terminal()
+            .is_some_and(|term| term.search.is_some())
+        {
+            self.close_terminal_find(w, cx);
+        } else {
+            self.terminal_find(w, cx);
+        }
+    }
+
     pub(crate) fn terminal_find(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         if !self.terminal_allowed() {
             return;
@@ -334,7 +354,6 @@ impl Workspace {
         let Some(id) = self.sessions.pane_id().map(str::to_owned) else {
             return;
         };
-        let zh = self.zh;
         let Some(term) = self.active_terminal_mut() else {
             return;
         };
@@ -342,7 +361,7 @@ impl Workspace {
             search.input.update(cx, |input, cx| input.focus(w, cx));
             return;
         }
-        let input = cx.new(|cx| InputState::new(w, cx).placeholder(tr(zh, "查找", "Find")));
+        let input = cx.new(|cx| InputState::new(w, cx));
         cx.subscribe(&input, move |ws, _, event: &InputEvent, cx| {
             if !matches!(event, InputEvent::Change)
                 || ws.sessions.pane_id() != Some(id.as_str())

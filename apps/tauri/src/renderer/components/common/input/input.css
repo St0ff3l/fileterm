@@ -147,3 +147,24 @@
   opacity: 0.55;
   cursor: not-allowed;
 }
+
+:where(.ft-input-embedded) {
+  min-width: 0;
+  font: inherit;
+  color: inherit;
+}
+
+:where(.ft-input-embedded:disabled) {
+  cursor: not-allowed;
+}
+
+:is(.ft-input, .ft-input-embedded)[type='number'] {
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+
+:is(.ft-input, .ft-input-embedded)[type='number']::-webkit-inner-spin-button,
+:is(.ft-input, .ft-input-embedded)[type='number']::-webkit-outer-spin-button {
+  margin: 0;
+  -webkit-appearance: none;
+}

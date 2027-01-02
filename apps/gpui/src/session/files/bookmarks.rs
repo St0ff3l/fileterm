@@ -1,3 +1,6 @@
+#[cfg(all(test, target_os = "macos"))]
+mod previews;
+
 use super::{Entry, Operation, Panel, Side, Side::*, Workspace, icon, tr};
 use crate::ui::PanelButton as _;
 use crate::ui::{text, unit};
@@ -93,8 +96,11 @@ impl Panel {
             || item["path"]
                 .as_str()
                 .is_none_or(|s| s.is_empty() || s.starts_with("fileterm:"))
-            || cfg!(test)
         {
+            return;
+        }
+        #[cfg(test)]
+        if !self.bookmark_hold {
             return;
         }
         let Ok(bookmark) = serde_json::from_value(item) else {
@@ -107,7 +113,13 @@ impl Panel {
         };
         self.bookmark_request += 1;
         self.bookmark_busy = true;
+        self.feedback = None;
         let request = self.bookmark_request;
+        #[cfg(test)]
+        if self.bookmark_hold {
+            cx.notify();
+            return;
+        }
         let app = ws.store.app.clone();
         let job = ws.store.runtime.spawn_blocking(move || {
             commands::app_update_path_bookmark(app, scope, action, bookmark)
@@ -118,24 +130,51 @@ impl Panel {
                 .map_err(|e| e.to_string())
                 .and_then(|v| v.map_err(|e| e.to_string()));
             let _ = panel.update(cx, |panel, cx| {
-                if panel.bookmark_request != request {
-                    return;
-                }
-                panel.bookmark_busy = false;
-                if owner.read(cx).store.locked {
-                    return;
-                }
-                match result {
-                    Ok(entries) => {
-                        panel[side].bookmarks = entries.into_iter().map(|e| json!(e)).collect();
-                        panel.feedback = Some(Ok(message.into()));
-                    }
-                    Err(e) => panel.feedback = Some(Err(e)),
-                }
-                cx.notify();
+                panel.finish_bookmark(
+                    request,
+                    side,
+                    message,
+                    result.map(|entries| entries.into_iter().map(|e| json!(e)).collect()),
+                    cx,
+                );
             });
         })
         .detach();
+        cx.notify();
+    }
+    fn finish_bookmark(
+        &mut self,
+        request: u64,
+        side: Side,
+        message: &'static str,
+        result: Result<Vec<Value>, String>,
+        cx: &mut Context<Self>,
+    ) {
+        if self.bookmark_request != request || !self.bookmark_busy {
+            return;
+        }
+        self.bookmark_busy = false;
+        let locked = self
+            .owner
+            .upgrade()
+            .is_none_or(|owner| owner.read(cx).store.locked);
+        let success = result.is_ok();
+        if !locked {
+            match result {
+                Ok(entries) => {
+                    self[side].bookmarks = entries;
+                    self.feedback = Some(Ok(message.into()));
+                }
+                Err(e) => self.feedback = Some(Err(e)),
+            }
+        }
+        if (success || locked)
+            && let Some((window, dialog)) = self.bookmark_confirmation.take()
+        {
+            cx.defer(move |cx| {
+                let _ = window.update(cx, |_, w, cx| w.close_dialog_by_id(dialog, cx));
+            });
+        }
         cx.notify();
     }
     pub(super) fn bookmark_button(
@@ -180,6 +219,7 @@ impl Panel {
         }
         let zh = self.zh;
         let panel = cx.weak_entity();
+        let dialog_panel = panel.clone();
         let scope = self.scope(side);
         let content = cx.new(|cx: &mut Context<Bookmarks>| {
             if let Some(panel) = panel.upgrade() {
@@ -188,14 +228,20 @@ impl Panel {
             Bookmarks { panel, scope, side }
         });
         w.open_dialog(cx, move |d, w, cx| {
+            let busy = dialog_panel
+                .upgrade()
+                .is_some_and(|panel| panel.read(cx).bookmark_busy);
             crate::ui::confirm::panel_dialog(d, *cx.global::<crate::Palette>(), w, 600.)
                 .title(crate::ui::confirm::closable_heading(
                     *cx.global::<crate::Palette>(),
                     tr(zh, "路径收藏", "Bookmarks"),
                     Some("app-star"),
-                    false,
+                    busy,
                 ))
                 .child(content.clone())
+                .keyboard(!busy)
+                .overlay_closable(!busy)
+                .on_cancel(move |_, _, _| !busy)
         });
         cx.notify();
     }
@@ -215,25 +261,83 @@ impl Bookmarks {
         let zh = panel.read(cx).zh;
         let panel = self.panel.clone();
         let side = self.side;
-        w.open_alert_dialog(cx, move |dialog, _, cx| {
+        let scope = self.scope.clone();
+        let cancel = cx.focus_handle();
+        let initial = cancel.clone();
+        w.open_alert_dialog(cx, move |dialog, w, cx| {
+            let owner = panel.upgrade();
+            let state = owner.as_ref().map(|p| p.read(cx));
+            let valid = state.is_some_and(|p| {
+                p.scope(side) == scope
+                    && p.available(side)
+                    && p.owner
+                        .upgrade()
+                        .is_some_and(|owner| p.current(owner.read(cx)))
+                    && p[side]
+                        .bookmarks
+                        .iter()
+                        .any(|entry| entry["id"] == item["id"])
+            });
+            let busy = state.is_some_and(|p| p.bookmark_busy);
+            let error = state
+                .and_then(|p| p.feedback.as_ref())
+                .and_then(|result| result.as_ref().err())
+                .cloned();
             let target = item.clone();
             let panel = panel.clone();
+            let cancel_panel = panel.clone();
             crate::ui::confirm::action(
                 dialog,
                 cx,
-                tr(zh, "移除路径收藏？", "Remove bookmark?"),
+                tr(zh, "取消收藏", "Remove bookmark"),
                 Some(item["path"].as_str().unwrap_or_default().to_owned()),
             )
+            .in_window(w)
+            .cancel_focus(initial.clone())
             .ok_variant(ButtonVariant::Danger)
-            .ok_text(tr(zh, "移除", "Remove"))
+            .ok_text(tr(zh, "取消收藏", "Remove bookmark"))
             .cancel_text(tr(zh, "取消", "Cancel"))
-            .on_ok(move |_, _, cx| {
-                let _ = panel.update(cx, |panel, cx| {
-                    panel.update_bookmark(side, target.clone(), BookmarkAction::Remove, cx)
+            .ok_disabled(!valid)
+            .submitting(busy)
+            .when_some(error, |dialog, error| {
+                dialog.child(
+                    crate::interaction::modal_error(*cx.global::<crate::Palette>(), error)
+                        .id("bookmark-remove-error")
+                        .test_support(),
+                )
+            })
+            .on_cancel(move |_, w, cx| {
+                if busy {
+                    return false;
+                }
+                let dialog = w.active_dialog(cx);
+                let _ = cancel_panel.update(cx, |panel, _| {
+                    if panel
+                        .bookmark_confirmation
+                        .as_ref()
+                        .is_some_and(|(_, id)| Some(*id) == dialog)
+                    {
+                        panel.bookmark_confirmation = None;
+                    }
                 });
                 true
             })
+            .on_ok(move |_, w, cx| {
+                if let Some(dialog) = w.active_dialog(cx) {
+                    let _ = panel.update(cx, |panel, cx| {
+                        if !panel.bookmark_busy {
+                            panel.update_bookmark(side, target.clone(), BookmarkAction::Remove, cx);
+                            if panel.bookmark_busy {
+                                panel.bookmark_confirmation = Some((w.window_handle(), dialog));
+                                w.refresh();
+                            }
+                        }
+                    });
+                }
+                false
+            })
         });
+        cancel.focus(w, cx);
     }
 }
 
@@ -365,7 +469,7 @@ impl Render for Bookmarks {
                     .gap(unit(8.))
                     .p(unit(6.))
                     .rounded(unit(4.))
-                    .child(icon(entry.icon(), 16., p.muted))
+                    .child(p.file_icon(&entry.path, entry.folder, false, 15.))
                     .child(
                         div()
                             .flex_1()
@@ -472,7 +576,7 @@ impl Render for Bookmarks {
 
 #[cfg(test)]
 mod tests {
-    use super::Remote;
+    use super::{Local, Remote};
     use gpui_kit::{component::WindowExt, test::TestWindowExt};
     #[gpui_kit::test]
     fn bookmark_dialog_keeps_scopes_and_requires_removal_confirmation(
@@ -495,6 +599,144 @@ mod tests {
             assert_eq!(panel.read(cx).remote.bookmarks.len(),1);
             assert!(panel.read(cx).local.bookmarks.is_empty());
             w.close_dialog(cx);
+        });
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[gpui_kit::test]
+    fn bookmark_removal_waits_and_retries_without_closing_parent(
+        cx: &mut gpui_kit::TestAppContext,
+    ) {
+        let (ws, cx, root) = crate::visual::open_workspace(cx);
+        let panel = cx.update(|w, cx| {
+            let panel = super::super::tests::fixture_panel(&ws, w, cx);
+            panel.update(cx, |p, cx| {
+                p.bookmark_hold = true;
+                p.remote.bookmarks = vec![serde_json::json!({"name":"draft","type":"file","path":"/foo/draft","id":"id","scope":p.scope(Remote)})];
+                p.show_bookmarks(Remote, w, cx);
+            });
+            w.render_frame(cx);
+            let parent = w.active_dialog(cx).unwrap();
+            w.click(("bookmark-action", 2usize), cx);
+            w.render_frame(cx);
+            assert_ne!(w.active_dialog(cx), Some(parent));
+            panel
+        });
+        cx.run_until_parked();
+        cx.update(|w, cx| {
+            w.render_frame(cx);
+            assert!(panel.read(cx).current(ws.read(cx)));
+            assert!(panel.read(cx).available(Remote));
+            assert_ne!(w.find("ok").disabled(), Some(true));
+            let confirmation = w.active_dialog(cx);
+            w.click("ok", cx);
+            w.render_frame(cx);
+            assert!(panel.read(cx).bookmark_busy);
+            assert_eq!(w.active_dialog(cx), confirmation);
+            w.press("escape", cx);
+            w.render_frame(cx);
+            assert_eq!(w.active_dialog(cx), confirmation);
+            let request = panel.read(cx).bookmark_request;
+            panel.update(cx, |p, cx| {
+                p.finish_bookmark(request - 1, Remote, "removed", Err("stale".into()), cx);
+                assert!(p.bookmark_busy);
+                p.finish_bookmark(
+                    request,
+                    Remote,
+                    "removed",
+                    Err("synthetic failure".into()),
+                    cx,
+                );
+            });
+            w.render_frame(cx);
+            assert!(w.try_find("bookmark-remove-error").is_some());
+            assert_eq!(panel.read(cx).remote.bookmarks.len(), 1);
+            w.click("ok", cx);
+            w.render_frame(cx);
+            assert!(panel.read(cx).bookmark_busy);
+            panel.update(cx, |p, cx| {
+                let request = p.bookmark_request;
+                p.finish_bookmark(request, Remote, "removed", Ok(vec![]), cx);
+            });
+        });
+        cx.run_until_parked();
+        cx.update(|w, cx| {
+            w.render_frame(cx);
+            assert!(w.has_active_dialog(cx));
+            assert!(panel.read(cx).remote.bookmarks.is_empty());
+            assert!(w.try_find("bookmark-remove-error").is_none());
+            w.close_dialog(cx);
+        });
+        cx.run_until_parked();
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[gpui_kit::test]
+    fn default_directory_waits_for_write_and_closes_only_on_success(
+        cx: &mut gpui_kit::TestAppContext,
+    ) {
+        let (ws, cx, root) = crate::visual::open_workspace(cx);
+        let (panel, real_profile) = cx.update(|w, cx| {
+            let real_profile = ws.read(cx).store.profiles[0]["id"]
+                .as_str()
+                .unwrap()
+                .to_owned();
+            let panel = super::super::tests::fixture_panel(&ws, w, cx);
+            panel.update(cx, |p, cx| {
+                p.local.path = "/tmp/fileterm-default-fixture".into();
+                p.show_bookmarks(Local, w, cx);
+            });
+            (panel, real_profile)
+        });
+        let settle = |cx: &mut gpui_kit::VisualTestContext| {
+            for _ in 0..100 {
+                cx.update(|_, cx| {
+                    ws.read(cx).store.runtime.block_on(async {
+                        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+                    });
+                });
+                cx.run_until_parked();
+                if cx.update(|_, cx| !panel.read(cx).bookmark_busy) {
+                    return;
+                }
+            }
+            panic!("default directory write did not finish");
+        };
+        cx.run_until_parked();
+        cx.update(|w, cx| {
+            w.render_frame(cx);
+            let dialog = w.active_dialog(cx);
+            w.click("bookmark-default", cx);
+            w.render_frame(cx);
+            assert!(panel.read(cx).bookmark_busy);
+            w.press("escape", cx);
+            assert_eq!(w.active_dialog(cx), dialog);
+        });
+        settle(cx);
+        cx.update(|w, cx| {
+            w.render_frame(cx);
+            assert!(w.has_active_dialog(cx));
+            assert!(panel.read(cx).feedback.as_ref().is_some_and(Result::is_err));
+            ws.update(cx, |ws, _| {
+                ws.sessions.snapshot["sessions"]["terminal-demo"]["profileId"] =
+                    real_profile.clone().into();
+            });
+            panel.update(cx, |p, _| p.profile = real_profile.clone());
+            w.render_frame(cx);
+            w.click("bookmark-default", cx);
+            assert!(panel.read(cx).bookmark_busy);
+            panel.update(cx, |p, _| p.local.listing += 1);
+        });
+        settle(cx);
+        cx.update(|w, cx| {
+            w.render_frame(cx);
+            assert!(!w.has_active_dialog(cx));
+            assert!(!panel.read(cx).bookmark_busy);
+            let profiles =
+                fileterm_lib::storage::read_json_array(&ws.read(cx).store.app, "profiles.json")
+                    .unwrap();
+            let profile = profiles.iter().find(|p| p["id"] == real_profile).unwrap();
+            assert_eq!(profile["localPath"], "/tmp/fileterm-default-fixture");
         });
         std::fs::remove_dir_all(root).unwrap();
     }

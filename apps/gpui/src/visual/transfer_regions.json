@@ -1,0 +1,152 @@
+{
+  "active": [
+    {
+      "id": "up",
+      "name": "release",
+      "status": "running",
+      "direction": "upload",
+      "progress": 37.6,
+      "totalBytes": 41943040,
+      "transferredBytes": 15770583,
+      "resumable": true,
+      "speed": "3.4 MB/s",
+      "destinationPath": "/srv/release",
+      "manifest": {
+        "version": 1,
+        "directories": [],
+        "files": []
+      },
+      "message": "assets/icons/file.svg",
+      "updatedAt": 1798732800000
+    },
+    {
+      "id": "stream",
+      "name": "应用日志.tar.gz",
+      "status": "running",
+      "direction": "download",
+      "progress": 0,
+      "transferredBytes": 4096,
+      "speed": "82 KB/s",
+      "destinationPath": "/downloads/应用日志.tar.gz",
+      "updatedAt": 1798732740000
+    }
+  ],
+  "recovery": [
+    {
+      "id": "resume",
+      "name": "archive.tar",
+      "status": "paused",
+      "direction": "download",
+      "progress": 62,
+      "totalBytes": 10485760,
+      "transferredBytes": 6501171,
+      "resumable": true,
+      "partialPath": "/downloads/archive.tar.fileterm-part",
+      "updatedAt": 1798732800000
+    },
+    {
+      "id": "old",
+      "name": "临时导出.csv",
+      "status": "interrupted",
+      "direction": "upload",
+      "progress": 33,
+      "totalBytes": 1536,
+      "transferredBytes": 509,
+      "message": "会话已断开",
+      "updatedAt": 1798732740000
+    }
+  ],
+  "history": [
+    {
+      "id": "done",
+      "name": "notes.md",
+      "status": "done",
+      "direction": "upload",
+      "progress": 100,
+      "totalBytes": 1024,
+      "transferredBytes": 1024,
+      "destinationPath": "/srv/notes.md",
+      "updatedAt": 1798732800000
+    },
+    {
+      "id": "failed",
+      "name": "文档.zip",
+      "status": "failed",
+      "direction": "download",
+      "progress": 30,
+      "resumable": true,
+      "partialPath": "/downloads/文档.zip.fileterm-part",
+      "message": "连接中断",
+      "updatedAt": 1798732740000
+    },
+    {
+      "id": "queued",
+      "name": "other",
+      "status": "queued",
+      "direction": "upload",
+      "progress": 0,
+      "updatedAt": 1798732680000
+    }
+  ],
+  "warning": [
+    {
+      "id": "stale",
+      "name": "导出.zip",
+      "status": "canceled",
+      "direction": "copy",
+      "progress": 46,
+      "cleanupPending": true,
+      "totalBytes": 5242880,
+      "transferredBytes": 2411724,
+      "partialPath": "/archive/.export.fileterm-part",
+      "copySource": {
+        "name": "开发主机",
+        "targetName": "备份服务",
+        "profileId": "source",
+        "tabId": "source-tab"
+      },
+      "message": "传输已取消，但断点清理失败",
+      "updatedAt": 1798732800000
+    }
+  ],
+  "finalizing": [
+    {
+      "id": "check",
+      "name": "logs",
+      "status": "verifying",
+      "direction": "copy",
+      "progress": 100,
+      "transferredBytes": 2097152,
+      "totalBytes": 2097152,
+      "manifest": {
+        "version": 1,
+        "directories": [],
+        "files": []
+      },
+      "copySource": {
+        "name": "开发主机",
+        "targetName": "备份服务",
+        "profileId": "source",
+        "tabId": "source-tab"
+      },
+      "message": "2027/01/app.log",
+      "updatedAt": 1798732800000
+    },
+    {
+      "id": "finish",
+      "name": "说明.txt",
+      "status": "finalizing",
+      "direction": "upload",
+      "progress": 100,
+      "totalBytes": 42,
+      "transferredBytes": 42,
+      "destinationPath": "/srv/说明.txt",
+      "updatedAt": 1798732740000
+    }
+  ],
+  "busy": "active",
+  "resuming": "recovery",
+  "clearing": "history",
+  "force": "warning",
+  "discarding": "warning"
+}

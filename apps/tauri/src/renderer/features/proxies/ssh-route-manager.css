@@ -566,7 +566,6 @@
   gap: 8px;
   min-height: var(--control-height-md);
   padding: 8px 12px;
-  border-radius: var(--radius-sm);
   background: var(--status-info-bg);
   border: 1px solid var(--border-subtle);
   color: var(--text-secondary);

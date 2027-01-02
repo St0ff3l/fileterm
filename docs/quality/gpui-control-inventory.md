@@ -13,78 +13,84 @@
 ## 按等级统计
 
 - 违规 0 处
-- 复核 1036 处
-- 正常 1703 处
+- 复核 1186 处
+- 正常 1950 处
 
 ## 按模块统计
 
 | 模块        | 公共调用 | 直接构造 | 公共层内部 | 样式命中 |
 | ----------- | -------: | -------: | ---------: | -------: |
-| approval    |        4 |        0 |          0 |       12 |
-| chrome      |        1 |        6 |          0 |       40 |
+| approval    |        4 |        0 |          0 |       28 |
+| chrome      |        2 |        6 |          0 |       42 |
 | close       |        2 |        0 |          0 |        0 |
-| commands    |       16 |        3 |          0 |       88 |
-| editor      |       29 |        6 |          0 |      168 |
-| file_editor |        5 |        2 |          0 |       28 |
+| commands    |       20 |        1 |          0 |       95 |
+| editor      |       40 |        3 |          0 |      302 |
+| file_editor |        9 |        4 |          0 |       51 |
 | form_window |        4 |        0 |          0 |       10 |
-| interaction |        5 |        0 |          0 |       41 |
-| library     |       42 |        0 |          0 |      184 |
-| lock_screen |        2 |        1 |          0 |       17 |
+| interaction |        5 |        0 |          0 |       48 |
+| library     |       44 |        0 |          0 |      231 |
+| lock_screen |        3 |        0 |          0 |       16 |
 | main        |        0 |        0 |          0 |        2 |
-| manager     |       28 |        7 |          0 |      195 |
-| overview    |        0 |        0 |          0 |       31 |
-| prompts     |        2 |        1 |          0 |       17 |
-| session     |      149 |       20 |          0 |      942 |
-| settings    |       77 |        3 |          0 |      385 |
+| manager     |       30 |        6 |          0 |      219 |
+| overview    |        0 |        0 |          0 |       30 |
+| prompts     |        3 |        0 |          0 |       16 |
+| session     |      165 |       14 |          0 |      992 |
+| settings    |       82 |        0 |          0 |      430 |
 | status      |        1 |        0 |          0 |        6 |
 | tabs        |        3 |        0 |          0 |        0 |
-| topology    |       25 |        0 |          0 |       63 |
+| topology    |       26 |        0 |          0 |       65 |
 | tray        |        0 |        1 |          0 |        0 |
-| ui          |        2 |        1 |         15 |       38 |
+| ui          |        4 |        0 |         18 |       39 |
 | updates     |        1 |        0 |          0 |        6 |
-| visual      |        0 |        0 |          0 |        2 |
-| 总计        |      398 |       51 |         15 |     2275 |
+| visual      |        0 |        0 |          0 |        7 |
+| 总计        |      448 |       35 |         18 |     2635 |
 
 ## 按符号统计
 
 | 符号                     | 公共调用 | 直接构造 | 公共层内部 | 样式命中 |
 | ------------------------ | -------: | -------: | ---------: | -------: |
-| `Button::new`            |        0 |       14 |          3 |        0 |
+| `Button::new`            |        0 |        7 |          3 |        0 |
 | `Checkbox::new`          |        0 |        0 |          1 |        0 |
 | `Dialog::new`            |        0 |        1 |          0 |        0 |
 | `Editor::new`            |        0 |        1 |          0 |        0 |
 | `FileField::filter`      |        1 |        0 |          0 |        0 |
-| `FileField::path`        |        2 |        0 |          0 |        0 |
-| `Input::new`             |        0 |        7 |          2 |        0 |
+| `FileField::path`        |        1 |        0 |          0 |        0 |
+| `Input::new`             |        0 |        2 |          3 |        0 |
 | `Menu::new`              |        0 |        6 |          0 |        0 |
-| `Popover::new`           |        0 |       10 |          0 |        0 |
-| `Radio::new`             |        0 |        2 |          1 |        0 |
-| `Segments`               |       11 |        0 |          0 |        0 |
+| `Popover::new`           |        0 |       12 |          0 |        0 |
+| `Radio::new`             |        0 |        0 |          2 |        0 |
+| `Segments`               |       13 |        0 |          0 |        0 |
 | `Select::new`            |        0 |        0 |          1 |        0 |
 | `SelectionControl::new`  |       35 |        0 |          0 |        0 |
 | `Slider::new`            |        0 |        1 |          0 |        0 |
-| `Textarea::new`          |        0 |        4 |          1 |        0 |
-| `Toggle`                 |        6 |        0 |          0 |        0 |
+| `Textarea::new`          |        0 |        0 |          2 |        0 |
+| `Toggle`                 |        7 |        0 |          0 |        0 |
 | `Tree::new`              |        0 |        5 |          0 |        0 |
-| `action_button`          |      137 |        0 |          2 |        0 |
-| `close_button`           |       14 |        0 |          2 |        0 |
-| `confirm::action`        |       33 |        0 |          0 |        0 |
-| `confirm::dialog_button` |        8 |        0 |          0 |        0 |
+| `action_button`          |      147 |        0 |          2 |        0 |
+| `close_button`           |       17 |        0 |          2 |        0 |
+| `compact_input`          |       10 |        0 |          0 |        0 |
+| `confirm::action`        |       31 |        0 |          0 |        0 |
+| `confirm::dialog_button` |        9 |        0 |          0 |        0 |
+| `embedded_input`         |        8 |        0 |          0 |        0 |
+| `embedded_textarea`      |        3 |        0 |          0 |        0 |
 | `form_input`             |       29 |        0 |          1 |        0 |
-| `gap`                    |        0 |        0 |          0 |      573 |
-| `icon_button`            |       51 |        0 |          1 |        0 |
+| `form_textarea`          |        6 |        0 |          0 |        0 |
+| `gap`                    |        0 |        0 |          0 |      658 |
+| `icon_button`            |       53 |        0 |          1 |        0 |
 | `menu_item`              |        4 |        0 |          0 |        0 |
 | `p`                      |        0 |        0 |          0 |       74 |
 | `panel_button`           |       11 |        0 |          0 |        0 |
-| `pb`                     |        0 |        0 |          0 |       55 |
-| `pl`                     |        0 |        0 |          0 |       49 |
-| `pr`                     |        0 |        0 |          0 |       40 |
-| `pt`                     |        0 |        0 |          0 |       70 |
-| `px`                     |        0 |        0 |          0 |      286 |
-| `py`                     |        0 |        0 |          0 |      126 |
+| `pb`                     |        0 |        0 |          0 |       63 |
+| `pl`                     |        0 |        0 |          0 |       54 |
+| `pr`                     |        0 |        0 |          0 |       49 |
+| `pt`                     |        0 |        0 |          0 |       81 |
+| `px`                     |        0 |        0 |          0 |      328 |
+| `py`                     |        0 |        0 |          0 |      160 |
 | `rgb`                    |        0 |        0 |          0 |       19 |
-| `rgba`                   |        0 |        0 |          0 |        4 |
-| `rounded`                |        0 |        0 |          0 |      226 |
-| `select`                 |       51 |        0 |          0 |        0 |
+| `rgba`                   |        0 |        0 |          0 |       10 |
+| `rounded`                |        0 |        0 |          0 |      251 |
+| `select`                 |       56 |        0 |          0 |        0 |
 | `select::form_field`     |        5 |        0 |          0 |        0 |
-| `text`                   |        0 |        0 |          0 |      753 |
+| `selection::radio_card`  |        2 |        0 |          0 |        0 |
+| `text`                   |        0 |        0 |          0 |      884 |
+| `text_size`              |        0 |        0 |          0 |        4 |

@@ -233,6 +233,31 @@ impl Terminal {
     }
 }
 
+// AppKit Ctrl+left becomes Right without Control in GPUI. It must still open
+// the menu, even when a plain right click would send clipboard text.
+#[cfg(target_os = "macos")]
+fn native_control_click() -> bool {
+    use objc2::MainThreadMarker;
+    use objc2_app_kit::{NSApplication, NSEventModifierFlags, NSEventType};
+    MainThreadMarker::new()
+        .and_then(|mtm| NSApplication::sharedApplication(mtm).currentEvent())
+        .is_some_and(|event| {
+            event.r#type() == NSEventType::LeftMouseDown
+                && event
+                    .modifierFlags()
+                    .contains(NSEventModifierFlags::Control)
+        })
+}
+
+#[cfg(not(target_os = "macos"))]
+fn native_control_click() -> bool {
+    false
+}
+
+fn paste_on_right_click(modifiers: Modifiers, control_click: bool) -> bool {
+    !modifiers.control && !modifiers.shift && !control_click
+}
+
 impl Workspace {
     pub(super) fn terminal_down(
         &mut self,
@@ -246,8 +271,7 @@ impl Workspace {
         self.sessions.focus.focus(w, cx);
         if e.button == MouseButton::Right {
             if self.store.preferences["terminalInteraction"]["rightClickPaste"] == true
-                && !e.modifiers.control
-                && !e.modifiers.shift
+                && paste_on_right_click(e.modifiers, native_control_click())
             {
                 cx.stop_propagation();
                 self.terminal_paste(w, cx);
@@ -445,7 +469,20 @@ impl Workspace {
 
 #[cfg(test)]
 mod tests {
-    use super::{Encoding, Modifiers, report};
+    use super::{Encoding, Modifiers, paste_on_right_click, report};
+
+    #[test]
+    fn secondary_click_preserves_menu_modifiers_after_platform_translation() {
+        let mut keys = Modifiers::default();
+        assert!(paste_on_right_click(keys, false));
+        assert!(!paste_on_right_click(keys, true));
+        keys.shift = true;
+        assert!(!paste_on_right_click(keys, false));
+        keys.shift = false;
+        keys.control = true;
+        assert!(!paste_on_right_click(keys, false));
+    }
+
     #[cfg(not(target_os = "macos"))]
     #[gpui_kit::test]
     fn alt_drag_selects_only_the_dragged_columns(cx: &mut gpui_kit::TestAppContext) {

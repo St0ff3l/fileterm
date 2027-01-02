@@ -69,9 +69,17 @@ pub(super) async fn dispatch(
                 let action = required_arg(args, "action")?;
                 let value = optional_arg(args, "value")?;
                 let duration_ms = optional_arg(args, "durationMs")?;
+                let expected_session_revision = optional_arg(args, "expectedSessionRevision")?;
                 serialize(
-                    shared::app_serial_control(app.clone(), tab_id, action, value, duration_ms)
-                        .await,
+                    shared::app_serial_control(
+                        app.clone(),
+                        tab_id,
+                        action,
+                        value,
+                        duration_ms,
+                        expected_session_revision,
+                    )
+                    .await,
                 )
             }
             .await;
@@ -86,6 +94,7 @@ pub(super) async fn dispatch(
                 let file_name = optional_arg(args, "fileName")?;
                 let local_paths = optional_arg(args, "localPaths")?;
                 let xmodem_preserve_padding = optional_arg(args, "xmodemPreservePadding")?;
+                let expected_session_revision = optional_arg(args, "expectedSessionRevision")?;
                 serialize(
                     shared::app_serial_transfer(
                         app.clone(),
@@ -96,16 +105,21 @@ pub(super) async fn dispatch(
                         file_name,
                         local_paths,
                         xmodem_preserve_padding,
+                        expected_session_revision,
                     )
                     .await,
                 )
             }
             .await
         }
-        "app_serial_cancel_transfer" => match required_arg::<String>(args, "tabId") {
-            Ok(tab_id) => serialize(shared::app_serial_cancel_transfer(app.clone(), tab_id).await),
-            Err(e) => Err(e),
-        },
+        "app_serial_cancel_transfer" => {
+            async {
+                let tab_id = required_arg(args, "tabId")?;
+                let expected = optional_arg(args, "expectedSessionRevision")?;
+                serialize(shared::app_serial_cancel_transfer(app.clone(), tab_id, expected).await)
+            }
+            .await
+        }
         "app_get_ui_preferences" => serialize(shared::app_get_ui_preferences(app.clone())),
         "app_set_ui_preferences" => match required_arg(args, "input") {
             Ok(input) => serialize(shared::app_set_ui_preferences(app.clone(), input)),
@@ -245,6 +259,17 @@ pub(super) async fn dispatch(
             let value = required_arg(args, "value")?;
             serialize(shared::app_set_ui_state_item(app.clone(), key, value))
         })(),
+        "app_compare_and_set_ui_state_item" => (|| {
+            let key = required_arg(args, "key")?;
+            let expected = optional_arg(args, "expected")?;
+            let value = required_arg(args, "value")?;
+            serialize(shared::app_compare_and_set_ui_state_item(
+                app.clone(),
+                key,
+                expected,
+                value,
+            ))
+        })(),
         "app_remove_ui_state_item" => match required_arg(args, "key") {
             Ok(key) => serialize(shared::app_remove_ui_state_item(app.clone(), key)),
             Err(e) => Err(e),
@@ -262,6 +287,17 @@ pub(super) async fn dispatch(
             serialize(shared::app_set_terminal_command_history(
                 app.clone(),
                 profile_id,
+                entries,
+            ))
+        })(),
+        "app_compare_and_set_terminal_command_history" => (|| {
+            let profile_id = required_arg(args, "profileId")?;
+            let expected = required_arg(args, "expected")?;
+            let entries = required_arg(args, "entries")?;
+            serialize(shared::app_compare_and_set_terminal_command_history(
+                app.clone(),
+                profile_id,
+                expected,
                 entries,
             ))
         })(),
@@ -313,6 +349,12 @@ pub(super) async fn dispatch(
         })(),
         "app_delete_ssh_key" => match required_arg(args, "keyId") {
             Ok(key_id) => serialize(shared::app_delete_ssh_key(app.clone(), key_id)),
+            Err(e) => Err(e),
+        },
+        "app_discard_connection_json_import" => match required_arg(args, "planId") {
+            Ok(plan_id) => {
+                serialize(shared::app_discard_connection_json_import(app.clone(), plan_id).await)
+            }
             Err(e) => Err(e),
         },
         "app_commit_connection_json_import" => {

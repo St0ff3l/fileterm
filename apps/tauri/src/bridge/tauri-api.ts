@@ -136,8 +136,8 @@ export const saveDesktopScreenshot = (fileName: string, pngBytes: Uint8Array) =>
 export const listRdpSharedFolders = (profileId: string) =>
   invoke<RdpSharedFolder[]>('app_list_rdp_shared_folders', { profileId })
 
-export const addRdpSharedFolder = (profileId: string) =>
-  invoke<RdpSharedFolder[]>('app_add_rdp_shared_folder', { profileId })
+export const addRdpSharedFolder = (profileId: string, tabId: string) =>
+  invoke<RdpSharedFolder[]>('app_add_rdp_shared_folder', { profileId, tabId })
 
 export const removeRdpSharedFolder = (profileId: string, folderId: string) =>
   invoke<RdpSharedFolder[]>('app_remove_rdp_shared_folder', { profileId, folderId })
@@ -285,6 +285,11 @@ function registerNativeDragDrop() {
         return
       }
 
+      if (event.payload.type === 'leave') {
+        dispatchAppEvent(APP_EVENT.tauriNativeDragLeave)
+        return
+      }
+
       if (event.payload.type === 'drop') {
         const paths = [...event.payload.paths]
         latestNativeDropPaths = paths
@@ -363,9 +368,15 @@ export async function createTauriApi(): Promise<FileTermDesktopApi> {
       openCommandManagerWindow: () => invoke<void>('app_open_window', { input: { kind: 'command-manager' } }),
       openConnectionFormWindow: (mode: 'create' | 'edit', profileId?: string) =>
         invoke<void>('app_open_window', { input: { kind: 'connection-form', mode, profileId } }),
-      openCommandFormWindow: (mode: 'create' | 'edit', commandId?: string, folderId?: string, command?: string) =>
+      openCommandFormWindow: (
+        mode: 'create' | 'edit',
+        commandId?: string,
+        folderId?: string,
+        command?: string,
+        appendCarriageReturn?: boolean
+      ) =>
         invoke<void>('app_open_window', {
-          input: { kind: 'command-form', mode, commandId, folderId, command }
+          input: { kind: 'command-form', mode, commandId, folderId, command, appendCarriageReturn }
         }),
       openProxyFormWindow: (mode: 'create' | 'edit', profileId?: string, proxyType?: 'socks5' | 'http') =>
         invoke<void>('app_open_window', {
@@ -390,6 +401,7 @@ export async function createTauriApi(): Promise<FileTermDesktopApi> {
       openLogsDirectory: () => invoke<void>('app_open_logs_directory'),
       saveSessionLog: (tabId: string) => invoke<string | null>('app_save_session_log', { tabId }),
       minimizeCurrentWindow: () => invoke<void>('app_window_action', { action: 'minimize' }),
+      lockSessionWindows: () => invoke<void>('app_window_action', { action: 'lock-session' }),
       showCurrentWindow,
       isCurrentWindowMaximized: () => invoke<boolean>('app_is_window_maximized'),
       toggleMaximizeCurrentWindow: () => invoke<void>('app_window_action', { action: 'toggle-maximize' }),
@@ -408,6 +420,7 @@ export async function createTauriApi(): Promise<FileTermDesktopApi> {
       onTerminalData: subscribeTerminalData,
       versionControl: (target, kind, request) => invoke('app_version_control', { target, kind, request }),
       svn: (tabId, request) => invoke('app_svn', { tabId, request }),
+      svnCli: (install) => invoke('app_svn_cli', { install }),
       selectLocalFiles: (defaultPath?: string) =>
         invoke<string[]>('app_select_local_files', { defaultPath: defaultPath ?? null }),
       selectLocalDirectory: (defaultPath?: string) =>

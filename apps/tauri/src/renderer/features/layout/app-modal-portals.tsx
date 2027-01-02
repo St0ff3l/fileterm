@@ -202,7 +202,7 @@ export function AppModalPortals({ model }: { model: AppViewModel }) {
       {connectionImportPlan ? (
         <ConnectionImportPlanPortal
           plan={connectionImportPlan}
-          onClose={() => setConnectionImportPlan(null)}
+          onClose={() => setConnectionImportPlan()}
           onCommit={commitConnectionJsonPreview}
         />
       ) : null}
@@ -218,7 +218,7 @@ export function AppModalPortals({ model }: { model: AppViewModel }) {
                 onUpdateFolder: updateCommandFolder,
                 onUpdateOrder: updateCommandOrder,
                 onCreateCommand: (input) => saveCommandTemplate(null, input),
-                onUpdateCommand: (commandId, input) => saveCommandTemplate(commandId, input),
+                onUpdateCommand: (commandId, input, expected) => saveCommandTemplate(commandId, input, expected),
                 onDeleteCommand: deleteCommandTemplate
               }
             : null
@@ -466,6 +466,8 @@ export function AppModalPortals({ model }: { model: AppViewModel }) {
       {isMainWorkspaceWindow && sessionSecurity.isLocked ? (
         sessionSecurity.status === 'error' ? (
           <SessionLockScreen mode="error" onRetry={sessionSecurity.retry} />
+        ) : sessionSecurity.status === 'loading' ? (
+          <SessionLockScreen mode="loading" />
         ) : (
           <SessionLockScreen mode="locked" onUnlock={sessionSecurity.unlock} />
         )

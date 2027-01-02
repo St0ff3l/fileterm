@@ -15,13 +15,22 @@ pub(super) struct Lines {
     pub(super) changing: bool,
     pub(super) refreshing: bool,
     pub(super) poll: Option<Task<()>>,
+    dialog: Option<(AnyWindowHandle, gpui_kit::component::dialog::DialogId)>,
 }
 
 impl Lines {
+    pub(super) fn dismiss_dialog(&mut self, cx: &mut Context<Workspace>) {
+        if let Some((window, dialog)) = self.dialog.take() {
+            cx.defer(move |cx| {
+                let _ = window.update(cx, |_, w, cx| w.close_dialog_by_id(dialog, cx));
+            });
+        }
+    }
+
     fn allowed(&self, action: &str) -> bool {
         !self.changing
             && match action {
-                "set-rts" | "pulse-rts" => self.status.as_ref().is_some_and(|s| s.rts_manual),
+                "set-rts" | "pulse-rts" => self.status.as_ref().is_none_or(|s| s.rts_manual),
                 "status" => !self.refreshing,
                 _ => true,
             }
@@ -36,7 +45,7 @@ impl Lines {
             _ => (None, None),
         }
     }
-    fn summary(&self, zh: bool) -> String {
+    fn summary(&self, zh: bool) -> Vec<String> {
         let s = self.status.as_ref();
         let mut labels = Vec::new();
         for (name, value, remembered) in [
@@ -70,7 +79,7 @@ impl Lines {
                 labels.push(tr(zh, "RTS 自动", "RTS automatic").into());
             }
         }
-        labels.join(" · ")
+        labels
     }
 }
 
@@ -79,12 +88,19 @@ impl Workspace {
         if !self.can_navigate()
             || !self.sessions.visible_pane(id)
             || !self.sessions.serial_connected(id)
+            || !self.sessions.snapshot["sessions"][id]["aiSessionRevision"].is_string()
         {
             return;
         }
         let Some(p) = self.sessions.serial.get_mut(id) else {
             return;
         };
+        let Some(revision) = p.revision.as_str().map(str::to_owned) else {
+            return;
+        };
+        if self.sessions.snapshot["sessions"][id]["aiSessionRevision"] != revision {
+            return;
+        }
         if p.busy() || !p.lines.allowed(action) {
             return;
         }
@@ -107,6 +123,7 @@ impl Workspace {
             action.into(),
             value,
             duration,
+            Some(revision),
         ));
         cx.spawn(async move |view, cx| {
             let result = job
@@ -141,7 +158,10 @@ impl Workspace {
         connected: bool,
         cx: &mut Context<Self>,
     ) -> Div {
-        let enabled = connected && !self.sessions.serial_busy(id) && self.can_navigate();
+        let enabled = connected
+            && self.sessions.snapshot["sessions"][id]["aiSessionRevision"].is_string()
+            && !self.sessions.serial_busy(id)
+            && self.can_navigate();
         let p = self.sessions.panel(id);
         if !enabled {
             p.lines.status = None;
@@ -176,7 +196,7 @@ impl Workspace {
         let zh = self.zh;
         let palette = self.palette;
         let lines = &p.lines;
-        let mut controls = div().flex().flex_wrap().gap(unit(4.));
+        let mut controls = div().flex().flex_wrap().items_center().gap(unit(4.));
         for (action, label) in [
             ("set-dtr", "DTR"),
             ("pulse-dtr", tr(zh, "脉冲 DTR", "Pulse DTR")),
@@ -199,7 +219,8 @@ impl Workspace {
                 .map(crate::ui::button_tip(label))
                 .h(unit(24.))
                 .when(active, |b| {
-                    b.border_color(palette.focus_ring)
+                    b.text_color(palette.text)
+                        .border_color(palette.focus_ring)
                         .bg(palette.focus_ring.opacity(0.14))
                 })
                 .disabled(!enabled || !lines.allowed(action));
@@ -210,6 +231,11 @@ impl Workspace {
                     palette.muted,
                 ));
             } else {
+                if action == "send-break" {
+                    button = button
+                        .gap(unit(4.))
+                        .child(crate::ui::inherited_icon("app-flash", 13.));
+                }
                 button = button.toolbar_label(label);
             }
             controls = controls.child(button.on_click(cx.listener(move |ws, _, w, cx| {
@@ -231,13 +257,17 @@ impl Workspace {
                 };
                 let view = cx.weak_entity();
                 let id = id.clone();
+                let dialog_key = id.clone();
                 let generation = generation.clone();
-                w.open_alert_dialog(cx, move |dialog, w, cx| {
+                let cancel = cx.focus_handle();
+                let initial = cancel.clone();
+                let dialog = w.open_alert_dialog(cx, move |dialog, w, cx| {
                     let view = view.clone();
                     let id = id.clone();
                     let generation = generation.clone();
                     crate::ui::confirm::action(dialog, cx, label, Some(description.to_string()))
                         .in_window(w)
+                        .cancel_focus(initial.clone())
                         .ok_text(label)
                         .cancel_text(tr(zh, "取消", "Cancel"))
                         .ok_variant(ButtonVariant::Danger)
@@ -255,13 +285,18 @@ impl Workspace {
                             true
                         })
                 });
+                if let Some(p) = ws.sessions.serial.get_mut(&dialog_key) {
+                    p.lines.dialog = Some((w.window_handle(), dialog));
+                }
+                cancel.focus(w, cx);
             })));
         }
         let mut row = div()
             .flex()
             .flex_wrap()
             .items_center()
-            .gap(unit(6.))
+            .gap_x(unit(10.))
+            .gap_y(unit(6.))
             .child(controls)
             .child(
                 div()
@@ -269,13 +304,28 @@ impl Workspace {
                         &self.store.preferences,
                     )))
                     .text_size(crate::ui::text(10.))
-                    .child(lines.summary(zh)),
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .gap(unit(4.))
+                    .text_color(palette.muted)
+                    .children(lines.summary(zh).into_iter().enumerate().map(|(i, label)| {
+                        div()
+                            .flex()
+                            .items_center()
+                            .whitespace_nowrap()
+                            .when(i != 0, |d| {
+                                d.child(div().mr(unit(6.)).text_color(palette.border).child("·"))
+                            })
+                            .child(label)
+                    })),
             );
         if let Some(error) = &lines.error {
             row = row.child(
                 div()
                     .w_full()
                     .text_color(palette.danger)
+                    .truncate()
                     .child(super::notice::notice(zh, error)),
             );
         }
@@ -289,7 +339,9 @@ mod tests {
     #[test]
     fn line_commands_respect_hardware_flow_control_and_pulse_widths() {
         let mut lines = Lines::default();
-        assert!(!lines.allowed("set-rts"));
+        // Tauri INITIAL_STATUS allows manual RTS until hardware reports otherwise.
+        assert!(lines.allowed("set-rts"));
+        assert!(lines.allowed("pulse-rts"));
         lines.status = Some(SerialLineStatus {
             dtr: Some(true),
             rts: Some(false),
@@ -301,13 +353,15 @@ mod tests {
             ring: None,
             carrier_detect: Some(false),
         });
+        assert!(!lines.allowed("set-rts"));
         assert!(!lines.allowed("pulse-rts"));
         assert!(
             lines
                 .summary(false)
+                .join(" · ")
                 .contains("DTR: ON (remembered) · RTS: OFF · RTS automatic")
         );
-        assert!(lines.summary(true).contains("CTS: 不可用"));
+        assert!(lines.summary(true).join(" · ").contains("CTS: 不可用"));
         lines.status.as_mut().unwrap().rts_manual = true;
         assert!(lines.allowed("set-rts"));
         assert_eq!(lines.parameters("set-rts"), (Some(true), None));
@@ -318,5 +372,50 @@ mod tests {
         assert_eq!(lines.parameters("send-break"), (None, Some(250)));
         lines.changing = true;
         assert!(!lines.allowed("reset"));
+    }
+
+    #[gpui_kit::test]
+    fn old_line_confirmation_cannot_control_a_reconnected_session(
+        cx: &mut gpui_kit::TestAppContext,
+    ) {
+        use gpui_kit::component::WindowExt;
+        use gpui_kit::test::TestWindowExt;
+        let (view, cx, root) = crate::visual::open_workspace(cx);
+        let id = "terminal-demo";
+        let other = cx.update(|w, cx| {
+            view.update(cx, |ws, cx| {
+                let mut snapshot: serde_json::Value =
+                    serde_json::from_str(include_str!("../fixture.json")).unwrap();
+                snapshot["tabs"][0]["sessionType"] = "serial".into();
+                snapshot["tabs"][0]["layout"] = "terminal".into();
+                snapshot["sessions"][id]["aiSessionRevision"] = "one".into();
+                snapshot["sessions"][id]["connected"] = true.into();
+                ws.sessions.apply(snapshot, cx);
+                ws.sessions.active = Some(id.into());
+                ws.sessions.panel(id).lines.poll = Some(gpui_kit::Task::ready(()));
+            });
+            w.render_frame(cx);
+            w.click("serial-reset", cx);
+            assert!(w.has_active_dialog(cx));
+            let other = w.open_dialog(cx, |dialog, _, _| dialog.title("Other dialog"));
+            view.update(cx, |ws, cx| {
+                let mut snapshot = ws.sessions.snapshot.clone();
+                snapshot["sessions"][id]["aiSessionRevision"] = "two".into();
+                snapshot["workspaceRevision"] =
+                    (snapshot["workspaceRevision"].as_u64().unwrap() + 1).into();
+                ws.sessions.apply(snapshot, cx);
+                ws.sessions.panel(id).lines.poll = Some(gpui_kit::Task::ready(()));
+            });
+            other
+        });
+        cx.run_until_parked();
+        cx.update(|w, cx| {
+            w.render_frame(cx);
+            assert_eq!(w.active_dialog(cx), Some(other));
+            w.close_dialog_by_id(other, cx);
+            assert!(!w.has_active_dialog(cx));
+            assert!(!view.read(cx).sessions.serial[id].lines.changing);
+        });
+        std::fs::remove_dir_all(root).unwrap();
     }
 }

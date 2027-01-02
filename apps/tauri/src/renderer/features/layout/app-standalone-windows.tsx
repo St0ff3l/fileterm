@@ -1,5 +1,6 @@
 import { lazy, Suspense } from 'react'
-import { CommandEditorModal, emptyCommandForm, toCommandTemplateInput } from '../commands/command-editor-modal'
+import { emptyCommandForm } from '../commands/command-editor-modal'
+import { CommandFormHost } from '../commands/command-form-host'
 import { CommandManagerModal } from '../commands/command-manager-modal'
 import { ConnectionFormHost } from '../connections/connection-form-host'
 import { ConnectionImportPreviewModal } from '../connections/connection-import-preview-modal'
@@ -41,6 +42,7 @@ export function AppStandaloneWindows({ model }: { model: AppViewModel }) {
     formWindowCommandId,
     formWindowFolderId,
     formWindowCommand,
+    formWindowAppendCarriageReturn,
     fileEditorWindowName
   } = route
   const {
@@ -186,7 +188,7 @@ export function AppStandaloneWindows({ model }: { model: AppViewModel }) {
         {connectionImportPlan ? (
           <ConnectionImportPreviewModal
             plan={connectionImportPlan}
-            onClose={() => setConnectionImportPlan(null)}
+            onClose={() => setConnectionImportPlan()}
             onCommit={commitConnectionJsonPreview}
           />
         ) : null}
@@ -207,7 +209,7 @@ export function AppStandaloneWindows({ model }: { model: AppViewModel }) {
           onUpdateFolder={updateCommandFolder}
           onUpdateOrder={updateCommandOrder}
           onCreateCommand={(input) => saveCommandTemplate(null, input)}
-          onUpdateCommand={(commandId, input) => saveCommandTemplate(commandId, input)}
+          onUpdateCommand={(commandId, input, expected) => saveCommandTemplate(commandId, input, expected)}
           onDeleteCommand={deleteCommandTemplate}
         />
       </StandaloneWindowFrame>
@@ -215,33 +217,30 @@ export function AppStandaloneWindows({ model }: { model: AppViewModel }) {
   }
 
   if (isCommandFormWindow) {
-    const editingCommand =
-      formWindowMode === 'edit'
-        ? (workspace.commandTemplates.find((item) => item.id === formWindowCommandId) ?? null)
-        : null
-
     return (
       <StandaloneWindowFrame
         isWindows={isWindowsDesktop}
         showPlatformTitlebar={false}
-        title={editingCommand ? t.commandEdit : t.commandCreate}
+        title={formWindowMode === 'edit' ? t.commandEdit : t.commandCreate}
       >
-        <CommandEditorModal
+        <CommandFormHost
+          key={`${formWindowMode}:${formWindowCommandId ?? ''}`}
           folders={workspace.commandFolders || []}
-          initialValue={
-            editingCommand
-              ? toCommandTemplateInput(editingCommand)
-              : {
-                  ...emptyCommandForm,
-                  command: formWindowCommand,
-                  parentId: formWindowFolderId || undefined
-                }
-          }
-          mode={editingCommand ? 'edit' : formWindowMode}
+          templates={workspace.commandTemplates}
+          loaded={shell.hasLoadedInitialSnapshot}
+          commandId={formWindowCommandId}
+          initialValue={{
+            ...emptyCommandForm,
+            command: formWindowCommand,
+            appendCarriageReturn: formWindowAppendCarriageReturn,
+            parentId: formWindowFolderId || undefined
+          }}
+          mode={formWindowMode}
           isSubmitting={isBusy}
           standalone
+          closeOnSuccess={false}
           onClose={closeCurrentWindow}
-          onSubmit={(input) => saveCommandTemplate(editingCommand?.id ?? null, input)}
+          onSave={saveCommandTemplate}
         />
       </StandaloneWindowFrame>
     )
@@ -288,6 +287,7 @@ export function AppStandaloneWindows({ model }: { model: AppViewModel }) {
         title={formWindowMode === 'edit' ? t.editProxy : t.newProxy}
       >
         <ProxyFormHost
+          key={`${formWindowMode}:${formWindowProfileId ?? ''}`}
           mode={formWindowMode}
           proxyId={formWindowProfileId}
           initialType={formWindowProxyType}
@@ -308,6 +308,7 @@ export function AppStandaloneWindows({ model }: { model: AppViewModel }) {
         }
       >
         <TunnelFormHost
+          key={`${formWindowMode}:${formWindowProfileId ?? ''}`}
           mode={formWindowMode}
           tunnelId={formWindowProfileId}
           initialType={formWindowTunnelType}

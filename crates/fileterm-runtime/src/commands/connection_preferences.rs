@@ -66,6 +66,14 @@ pub struct McpAgentPreferencesInput {
     pub connection_scope: Option<String>,
     pub operation_policy: Option<String>,
     pub allowed_profile_ids: Option<Vec<String>>,
+    pub allowed_profile_change: Option<McpAgentProfileChange>,
+}
+
+#[derive(Deserialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct McpAgentProfileChange {
+    pub profile_id: String,
+    pub allowed: bool,
 }
 
 impl Default for McpAgentPreferences {

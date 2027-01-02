@@ -32,9 +32,11 @@ const PROVIDER_BITIFUL_S4: &str = "bitiful-s4";
 const BITIFUL_S4_ENDPOINT: &str = "https://s3.bitiful.net";
 const BITIFUL_S4_REGION: &str = "cn-east-1";
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 struct StoredConfig {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    revision: Option<String>,
     enabled: bool,
     provider: String,
     endpoint: String,
@@ -59,6 +61,7 @@ struct StoredConfig {
 impl Default for StoredConfig {
     fn default() -> Self {
         Self {
+            revision: None,
             enabled: false,
             provider: PROVIDER_CUSTOM.to_string(),
             endpoint: String::new(),

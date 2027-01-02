@@ -13,25 +13,29 @@ use serde_json::Value;
 
 fn proxy_groups(zh: bool) -> [(&'static str, &'static str, &'static str); 5] {
     [
-        ("", tr(zh, "全部配置", "All profiles"), "manager-app-shield"),
+        (
+            "",
+            tr(zh, "全部配置", "All Configurations"),
+            "manager-app-shield",
+        ),
         (
             "socks5",
-            tr(zh, "SOCKS5 代理", "SOCKS5 proxies"),
+            tr(zh, "SOCKS5 代理", "SOCKS5 Proxies"),
             "manager-app-terminal",
         ),
         (
             "http-connect",
-            tr(zh, "HTTP CONNECT 代理", "HTTP CONNECT proxies"),
+            tr(zh, "HTTP CONNECT 代理", "HTTP CONNECT Proxies"),
             "manager-app-server",
         ),
         (
             "ssh",
-            tr(zh, "SSH 隧道", "SSH tunnels"),
+            tr(zh, "SSH 隧道", "SSH Tunnels"),
             "manager-app-connections",
         ),
         (
             "http-tunnel",
-            tr(zh, "HTTP 隧道", "HTTP tunnels"),
+            tr(zh, "HTTP 隧道", "HTTP Tunnels"),
             "manager-app-cloud",
         ),
     ]
@@ -280,7 +284,10 @@ impl Workspace {
             .pt(unit(8.))
             .pb(unit(16.))
             .gap(unit(12.))
-            .when(page == Page::Keys && width >= 740., |d| d.pr(unit(12.)))
+            .when(
+                (page == Page::Keys && width >= 740.) || page == Page::Background,
+                |d| d.pr(unit(12.)),
+            )
             .when(wrap, |d| d.flex_wrap())
             .child(
                 div()
@@ -290,15 +297,34 @@ impl Workspace {
                     .when(wrap, |d| d.w_full())
                     .when(!wrap, |d| d.flex_1())
                     .gap(unit(12.))
-                    .text_size(crate::ui::text(if width < 740. { 20. } else { 24. }))
+                    .text_size(crate::ui::text(
+                        if width < 740. && page != Page::Background {
+                            20.
+                        } else {
+                            24.
+                        },
+                    ))
                     .font_weight(FontWeight::NORMAL)
                     .line_height(crate::ui::text(30.))
                     .child(icon(
                         symbol,
-                        if page == Page::Records { 20. } else { 26. },
+                        if matches!(page, Page::Records | Page::Background) {
+                            20.
+                        } else {
+                            26.
+                        },
                         p.highlight,
                     ))
-                    .child(div().truncate().child(page.title(zh))),
+                    .when(page == Page::Background, |d| {
+                        d.child(crate::ui::typography::TrackedLabel(
+                            page.title(zh).into(),
+                            -0.015,
+                            Some(unit((width - 360.).max(0.))),
+                        ))
+                    })
+                    .when(page != Page::Background, |d| {
+                        d.child(div().truncate().child(page.title(zh)))
+                    }),
             )
             .child(
                 div()
@@ -336,8 +362,9 @@ impl Workspace {
         let p = self.palette;
         let keys = self.page == Page::Keys;
         let records = self.page == Page::Records;
-        let initial = self.library.loading && !(records && self.library.records_loaded);
         let background = self.page == Page::Background;
+        let initial =
+            !background && self.library.loading && !(records && self.library.records_loaded);
         let detailed = (background || ((keys || records) && !filtered)) && !initial;
         let label = if initial {
             tr(zh, "正在加载…", "Loading…")
@@ -402,13 +429,20 @@ impl Workspace {
             .child(
                 div()
                     .when(detailed, |d| {
-                        d.font_weight(FontWeight::BOLD)
-                            .text_size(crate::ui::text(13.))
-                            .text_color(p.text)
+                        d.font_weight(if background {
+                            FontWeight::MEDIUM
+                        } else {
+                            FontWeight::BOLD
+                        })
+                        .text_size(crate::ui::text(13.))
+                        .text_color(p.text)
                     })
                     .child(label),
             )
-            .when(detailed, |d| d.child(hint))
+            .when(background, |d| {
+                d.p(unit(24.)).child(div().max_w(unit(420.)).child(hint))
+            })
+            .when(detailed && !background, |d| d.child(hint))
     }
 
     pub(super) fn library_routes(&self, cx: &Context<Self>) -> impl IntoElement + use<> {

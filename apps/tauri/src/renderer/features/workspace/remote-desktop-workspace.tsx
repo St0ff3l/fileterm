@@ -1,5 +1,5 @@
 import './remote-desktop-workspace.css'
-import { useCallback, useEffect, useEffectEvent, useId, useRef, useState } from 'react'
+import { use, useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState } from 'react'
 import {
   DEFAULT_DESKTOP_FRAME_RATE,
   DESKTOP_FRAME_RATES,
@@ -22,9 +22,11 @@ import {
   saveDesktopScreenshot,
   setRdpSharedFolderReadOnly
 } from '../../../bridge/tauri-api'
+import { SerialQuickActivityContext as WorkspaceActivityContext } from '../serial/serial-quick-activity'
 import { Button } from '../../components/common/button/button'
 import { Input } from '../../components/common/input/input'
-import { MaterialIcon } from '../../components/common/material-icon/material-icon'
+import { InlineNotice } from '../../components/common/inline-notice/inline-notice'
+import { RemoteDesktopDisconnectCard } from './remote-desktop-disconnect-card'
 import { localizeRemoteDesktopErrorText, t } from '../../i18n'
 import { AppIcon } from '../common/app-icon'
 import { CloseButton } from '../common/close-button'
@@ -115,6 +117,22 @@ export function RemoteDesktopWorkspace({
   const [busyActions, setBusyActions] = useState<ReadonlySet<RemoteDesktopToolbarAction>>(() => new Set())
   const busyActionsRef = useRef(new Set<RemoteDesktopToolbarAction>())
   const actionQueue = useRef(Promise.resolve())
+  const interactionsAllowed = use(WorkspaceActivityContext)
+  const connectionScope = useRef(0)
+  const workspaceScope = useRef(0)
+  useLayoutEffect(() => {
+    workspaceScope.current += 1
+    return () => {
+      workspaceScope.current += 1
+    }
+  }, [active, interactionsAllowed, tab.id, tab.profileId, tab.sessionType])
+  useLayoutEffect(() => {
+    connectionScope.current += 1
+    return () => {
+      connectionScope.current += 1
+    }
+  }, [active, interactionsAllowed, tab.id, tab.profileId, tab.sessionType, session.aiSessionRevision])
+  const connectionIsCurrent = (scope: number) => active && interactionsAllowed && connectionScope.current === scope
   const isRdp = tab.sessionType === 'rdp'
   const standardRdp = isRdp && (session.rdpStandardSecurity ?? displaySettings?.rdpStandardSecurity) === true
   const displayMode = displaySettings?.desktopViewMode ?? 'fit'
@@ -209,25 +227,30 @@ export function RemoteDesktopWorkspace({
     if (showTextInput) textInput.current?.focus()
   }, [showTextInput])
 
-  const queueAction = useCallback((actionKey: RemoteDesktopToolbarAction, run: () => Promise<void>) => {
-    if (busyActionsRef.current.has(actionKey)) return Promise.resolve()
-    busyActionsRef.current.add(actionKey)
-    setBusyActions(new Set(busyActionsRef.current))
-
-    const queuedAction = actionQueue.current.then(async () => {
-      setError('')
-      try {
-        await run()
-      } catch (error) {
-        setError(String(error))
-      }
-    })
-    actionQueue.current = queuedAction.then(() => {
-      busyActionsRef.current.delete(actionKey)
+  const queueAction = useCallback(
+    (actionKey: RemoteDesktopToolbarAction, run: () => Promise<void>) => {
+      if (!active || !interactionsAllowed || busyActionsRef.current.has(actionKey)) return Promise.resolve()
+      const scope = workspaceScope.current
+      busyActionsRef.current.add(actionKey)
       setBusyActions(new Set(busyActionsRef.current))
-    })
-    return actionQueue.current
-  }, [])
+
+      const queuedAction = actionQueue.current.then(async () => {
+        if (workspaceScope.current !== scope) return
+        setError('')
+        try {
+          await run()
+        } catch (error) {
+          if (workspaceScope.current === scope) setError(String(error))
+        }
+      })
+      actionQueue.current = queuedAction.then(() => {
+        busyActionsRef.current.delete(actionKey)
+        setBusyActions(new Set(busyActionsRef.current))
+      })
+      return actionQueue.current
+    },
+    [active, interactionsAllowed]
+  )
 
   const action = useCallback(
     (run: () => Promise<void>, actionKey: RemoteDesktopToolbarAction) => queueAction(actionKey, run),
@@ -324,9 +347,10 @@ export function RemoteDesktopWorkspace({
         ? resolutionForDesktopViewport(view, retinaScale, window.devicePixelRatio)
         : value
     if (!resolution) return
+    const scope = connectionScope.current
     void queueAction('display-resolution', async () => {
       await saveDesktopDisplay(tab.profileId, { resolution })
-      if (resizeOnReconnect && resolution !== 'keep' && session.connected) {
+      if (connectionIsCurrent(scope) && resizeOnReconnect && resolution !== 'keep' && session.connected) {
         await reconnectForDisplayChange()
       }
     })
@@ -586,9 +610,10 @@ export function RemoteDesktopWorkspace({
         }}
         onSelectMonitorLayout={(mode) => {
           if (mode !== 'dual') setSelectedMonitor('all')
+          const scope = connectionScope.current
           void queueAction('monitor-layout', async () => {
             await saveDesktopDisplay(tab.profileId, { monitorLayout: mode })
-            if (!isRdp || !session.connected || !ready) return
+            if (!connectionIsCurrent(scope) || !isRdp || !session.connected || !ready) return
             if (resizeOnReconnect) {
               await reconnectForDisplayChange()
               return
@@ -601,11 +626,12 @@ export function RemoteDesktopWorkspace({
         }}
         onSelectMonitorView={setSelectedMonitor}
         onSelectRdpScale={(scale) => {
+          const scope = connectionScope.current
           void queueAction('rdp-scale', async () => {
             const sessionGeneration = generation.current
             setScaleSavedForReconnect(false)
             await saveDesktopDisplay(tab.profileId, { rdpScale: scale })
-            if (!session.connected || generation.current !== sessionGeneration) return
+            if (!connectionIsCurrent(scope) || !session.connected || generation.current !== sessionGeneration) return
             if (resizeOnReconnect) {
               await reconnectForDisplayChange()
               return
@@ -616,9 +642,10 @@ export function RemoteDesktopWorkspace({
         }}
         onSelectGraphicsMode={(mode) => {
           if (mode === graphicsMode) return
+          const scope = connectionScope.current
           void queueAction('graphics-mode', async () => {
             await saveDesktopDisplay(tab.profileId, { graphicsMode: mode })
-            if (!isRdp || !session.connected) return
+            if (!connectionIsCurrent(scope) || !isRdp || !session.connected) return
             await reconnectForDisplayChange()
           })
         }}
@@ -637,7 +664,7 @@ export function RemoteDesktopWorkspace({
         onDownloadClipboardFile={clipboardControl.downloadFile}
         onAddSharedFolder={() =>
           void queueAction('shared-folders', async () => {
-            const updated = await addRdpSharedFolder(tab.profileId)
+            const updated = await addRdpSharedFolder(tab.profileId, tab.id)
             setSharedFolders(updated)
           })
         }
@@ -697,23 +724,27 @@ export function RemoteDesktopWorkspace({
         onToggleTextInput={() => setShowTextInput((value) => !value)}
         onReconnect={() => {
           releaseInput()
+          const scope = connectionScope.current
           void queueAction('connection', async () => {
+            if (!connectionIsCurrent(scope)) return
             setReady(false)
             await reconnect()
           })
         }}
         onDisconnect={() => {
           releaseInput()
+          const scope = connectionScope.current
           void queueAction('connection', async () => {
+            if (!connectionIsCurrent(scope)) return
             setReady(false)
             await disconnect()
           })
         }}
       />
       {error && (
-        <div className="remote-desktop-notice" role="alert">
+        <InlineNotice className="remote-desktop-notice" role="alert" tone="error">
           {error}
-        </div>
+        </InlineNotice>
       )}
       <div
         ref={viewport}
@@ -734,26 +765,14 @@ export function RemoteDesktopWorkspace({
             {resizeFeedback.status === 'waiting' ? t.desktopResizeWaiting : t.desktopResizeUnchanged}
           </span>
         )}
-        {(!session.connected || !ready) && (
-          <div
-            className={`remote-desktop-status${!session.connected && tab.status !== 'connecting' ? ' is-disconnected' : ''}`}
-            role={!session.connected && tab.status !== 'connecting' ? 'alert' : 'status'}
-          >
-            {session.connected ? (
-              t.desktopWaitingFrame
-            ) : tab.status === 'connecting' ? (
-              t.desktopConnecting
-            ) : (
-              <div className="remote-desktop-disconnect-card">
-                <MaterialIcon name="error" className="remote-desktop-disconnect-icon" />
-                <div className="remote-desktop-disconnect-copy">
-                  <strong>{disconnectTitle}</strong>
-                  <p>{disconnectDetail}</p>
-                </div>
-              </div>
-            )}
-          </div>
-        )}
+        {(!session.connected || !ready) &&
+          (session.connected || tab.status === 'connecting' ? (
+            <div className="remote-desktop-status" role="status">
+              {session.connected ? t.desktopWaitingFrame : t.desktopConnecting}
+            </div>
+          ) : (
+            <RemoteDesktopDisconnectCard title={disconnectTitle} detail={disconnectDetail} />
+          ))}
         <div
           className="remote-desktop-canvas-window"
           hidden={!ready || !session.connected}

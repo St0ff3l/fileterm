@@ -6,7 +6,11 @@ async fn svn_uses_a_dedicated_desktop_tab_and_cannot_run_in_web() {
     use crate::services::workspace::{ConnectionCapabilities, WorkspaceState};
 
     let root = std::env::temp_dir().join(format!("fileterm-svn-web-{}", uuid::Uuid::new_v4()));
-    let app = AppHandle::from_web(StandaloneRuntime::new(root.clone(), root.clone(), root.clone()));
+    let app = AppHandle::from_web(StandaloneRuntime::new(
+        root.clone(),
+        root.clone(),
+        root.clone(),
+    ));
     let input = serde_json::json!({
         "name":"Sample", "type":"svn", "remotePath":"file:///repos/sample"
     });

@@ -32,10 +32,12 @@ export type TerminalViewActionsOptions = {
   isActiveRef: MutableRef<boolean>
   hostRef: MutableRef<HTMLDivElement | null>
   terminalRef: MutableRef<Terminal | null>
+  pasteGenerationRef: MutableRef<number>
   interceptPaste(text: string): boolean
   fitAddonRef: MutableRef<FitAddon | null>
   terminalLogColorizerRef: MutableRef<TerminalLogColorizer | null>
   searchAddonRef: MutableRef<SearchAddon | null>
+  resetSearchRef: MutableRef<(() => void) | null>
   findOpenRef: MutableRef<boolean>
   renderedTranscriptRef: TerminalTranscript
   pendingWriteRef: MutableRef<string>
@@ -68,10 +70,12 @@ export function useTerminalViewActions({
   isActiveRef,
   hostRef,
   terminalRef,
+  pasteGenerationRef,
   interceptPaste,
   fitAddonRef,
   terminalLogColorizerRef,
   searchAddonRef,
+  resetSearchRef,
   findOpenRef,
   renderedTranscriptRef,
   pendingWriteRef,
@@ -238,10 +242,19 @@ export function useTerminalViewActions({
     // Debian/WebKitGTK where the paste target is otherwise the Dock button or
     // the portal context-menu surface when the native read resolves.
     terminal.focus()
+    const tabId = tabIdRef.current
+    const generation = pasteGenerationRef.current
+    const focused = document.activeElement
+    const current = () =>
+      isActiveRef.current &&
+      terminalRef.current === terminal &&
+      tabIdRef.current === tabId &&
+      pasteGenerationRef.current === generation &&
+      (document.activeElement === focused || document.activeElement === document.body)
     let intercepted = false
     try {
       const value = await readClipboardText()
-      if (value) {
+      if (value && current()) {
         terminal.focus()
         clearEphemeralHighlight()
         intercepted = interceptPaste(value)
@@ -251,7 +264,7 @@ export function useTerminalViewActions({
       // Image-only/locked clipboards are a normal empty-paste case on native
       // desktops. Keep the terminal usable and avoid an unhandled rejection.
     } finally {
-      if (!intercepted) terminal.focus()
+      if (!intercepted && current()) terminal.focus()
     }
   }
 
@@ -324,7 +337,10 @@ export function useTerminalViewActions({
     if (!terminal) {
       return
     }
+    clearFindSelection()
     terminal.clear()
+    resetSearchRef.current?.()
+    if (findOpen && findQuery) searchTerminal(findQuery)
     terminal.focus()
   }
 

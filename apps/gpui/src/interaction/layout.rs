@@ -50,7 +50,9 @@ pub(super) fn general(
     };
     let mfa = request["kind"] == "keyboard-interactive";
     let mut section = group(p, tr(zh, "常规", "General"))
-        .when(request["kind"] == "credentials", |d| d.pb(unit(10.)))
+        .when(request["kind"] == "credentials", |d| {
+            d.px(unit(17.)).pb(unit(11.))
+        })
         .when(mfa || request["kind"] == "key-passphrase", |d| {
             d.gap(unit(12.))
         });
@@ -62,6 +64,7 @@ pub(super) fn general(
     for note in notes.into_iter().filter(|s| !s.is_empty()) {
         section = section.child(
             div()
+                .when(request["kind"] == "credentials", |d| d.mt(unit(3.)))
                 .text_size(ui::text(12.))
                 .line_height(ui::text(18.))
                 .text_color(p.muted)
@@ -96,7 +99,7 @@ pub(super) fn general(
     section
 }
 
-pub(super) fn field(label: &str, login: bool, p: Palette) -> Div {
+pub(crate) fn field(label: &str, login: bool, p: Palette) -> Div {
     div()
         .flex()
         .flex_col()

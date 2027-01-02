@@ -115,7 +115,7 @@ theme system   -> tokens -> vars -> skins -> terminal colors
 
 ## Architecture Principles
 
-Tauri remains the default desktop client (`npm run dev`, `npm run build`). The [GPUI client](./docs/plans/active/gpui-frontend.md) runs separately with `npm run dev:gpui` and builds with `npm run build:gpui`. Both use the same Rust services in their own processes, with separate data directories by default. The diagram below describes Tauri.
+Tauri remains the default desktop client (`npm run dev`, `npm run build`). The [GPUI client](./docs/plans/active/gpui-frontend.md) runs separately with `cargo run` from the repository root and builds with `npm run build:gpui`. Both use the same Rust services in their own processes, with separate data directories by default. The diagram below describes Tauri.
 
 ```txt
 Renderer UI
@@ -158,8 +158,9 @@ sudo apt install libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev
 
 ```bash
 npm install
+cargo run
+# For GPUI tests and release builds:
 cd apps/gpui
-cargo run --locked
 cargo test --locked
 cargo build --release --locked
 ```

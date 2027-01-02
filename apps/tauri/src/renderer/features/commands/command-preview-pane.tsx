@@ -1,3 +1,5 @@
+import { Input } from '../../components/common/input/input'
+import { InlineNotice } from '../../components/common/inline-notice/inline-notice'
 import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import { MaterialIcon } from '../../components/common/material-icon/material-icon'
 import type { CommandTemplate, WorkspaceTab } from '@fileterm/core'
@@ -26,6 +28,7 @@ export function CommandPreviewPane({
   rememberSelection,
   selectedTemplate,
   isEditingTemplate,
+  templateSaveError,
   isBusy,
   previewCommand,
   paramIndexes,
@@ -65,6 +68,7 @@ export function CommandPreviewPane({
   rememberSelection: boolean
   selectedTemplate: CommandTemplate | null
   isEditingTemplate: boolean
+  templateSaveError: string | null
   isBusy: boolean
   previewCommand: string
   paramIndexes: number[]
@@ -183,7 +187,11 @@ export function CommandPreviewPane({
                 <MaterialIcon name="edit" className="material-symbols-outlined" aria-hidden="true" />
                 <AlignedLabel alignTo="button">{t.edit}</AlignedLabel>
               </button>
-              <button type="button" onClick={onTemplateSave} disabled={!isEditingTemplate || isBusy}>
+              <button
+                type="button"
+                onClick={onTemplateSave}
+                disabled={!isEditingTemplate || isBusy || !previewCommand.trim()}
+              >
                 <AppIcon name="save" size={14} />
                 <AlignedLabel alignTo="button">{t.save}</AlignedLabel>
               </button>
@@ -196,6 +204,7 @@ export function CommandPreviewPane({
               <label className="command-toggle">
                 <SelectionControl
                   checked={appendCarriageReturn}
+                  disabled={isBusy}
                   type="checkbox"
                   onChange={(event) => onAppendCarriageReturnChange(event.currentTarget.checked)}
                 />
@@ -209,6 +218,12 @@ export function CommandPreviewPane({
           </>
         ) : null}
       </div>
+
+      {templateSaveError && !isTemporaryEditor ? (
+        <InlineNotice role="alert" tone="error">
+          {templateSaveError}
+        </InlineNotice>
+      ) : null}
 
       <div className={`command-runner scrollbar-scroll ${isTemporaryEditor ? 'command-temporary-runner' : ''}`}>
         {isTemporaryEditor ? (
@@ -237,7 +252,7 @@ export function CommandPreviewPane({
               <CommandCodeEditor
                 value={previewCommand}
                 onChange={onTemplateDraftCommandChange}
-                readOnly={!isEditingTemplate}
+                readOnly={!isEditingTemplate || isBusy}
                 ariaLabel={t.commandTemplate}
               />
             </div>
@@ -252,7 +267,8 @@ export function CommandPreviewPane({
                       <span className="command-param-chip-prefix">
                         <span className="command-param-chip-tag">{`p#${index}`}</span>
                       </span>
-                      <input
+                      <Input
+                        sizeVariant="embedded"
                         type="text"
                         value={paramValues[index] ?? ''}
                         placeholder={`[p#${index}]`}

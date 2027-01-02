@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { SvnProfile, VersionControlResult, VersionControlTarget } from '@fileterm/core'
 import { VersionControlFileIconScope } from '../../app/file-icon-theme'
 import { Button } from '../../components/common'
@@ -51,6 +51,7 @@ export function VersionControlWorkspace({
 }: Props) {
   const api = window.fileterm
   const [path, setPath] = useState(initialPath)
+  const pathRevision = useRef(0)
   const [repo, setRepo] = useState<VersionControlResult<'locate'>>()
   const { busy, showBusy, error, notice, run, setNotice, setError } = useVersionControlTask()
   const remote = remoteTabId !== undefined || expectedSessionRevision !== undefined
@@ -67,6 +68,20 @@ export function VersionControlWorkspace({
   }, [remote])
   const host = remote ? (maskConnectionAddresses || !hostName ? 'SSH' : 'SSH · ' + hostName) : t.vcLocal
   const connected = isConnected && (!remote || (!!remoteTabId && !!expectedSessionRevision))
+  const source = JSON.stringify([connected, remoteTabId, expectedSessionRevision])
+  const sourceRef = useRef({ source, revision: 0 })
+  if (sourceRef.current.source !== source) {
+    sourceRef.current = { source, revision: sourceRef.current.revision + 1 }
+  }
+  const visibilityRef = useRef({ active: isActive, mounted: true })
+  visibilityRef.current.active = isActive
+  useEffect(() => {
+    visibilityRef.current.mounted = true
+    return () => {
+      visibilityRef.current.mounted = false
+    }
+  }, [])
+  const [pendingInitialPath, setPendingInitialPath] = useState<string>()
   const editing = repo && path !== repo.workingCopy
   const target = useCallback(
     (workingCopy: string): VersionControlTarget => {
@@ -80,15 +95,19 @@ export function VersionControlWorkspace({
   const open = useCallback(
     async (directory: string, options?: { silentIfNotRepo?: boolean }) => {
       if (!api || !directory || !connected) return
+      const revision = sourceRef.current.revision
+      const pathRequest = ++pathRevision.current
       setPath(directory)
       try {
         const found = await api.versionControl(target(directory), 'detect', { action: 'locate' })
+        if (sourceRef.current.revision !== revision || pathRevision.current !== pathRequest) return
         setRepo(found)
         setPath(found.workingCopy)
         if (!remote) {
           recordRecentLocalRepo(found.workingCopy, found.kind)
         }
       } catch (cause) {
+        if (sourceRef.current.revision !== revision || pathRevision.current !== pathRequest) return
         if (
           options?.silentIfNotRepo &&
           !remote &&
@@ -102,12 +121,28 @@ export function VersionControlWorkspace({
     [api, connected, remote, target]
   )
   useEffect(() => {
-    if (initialPath && connected) void run(() => open(initialPath, { silentIfNotRepo: !remote }))
-  }, [initialPath, connected, remote, open, run])
+    setPendingInitialPath(connected && initialPath ? initialPath : undefined)
+  }, [initialPath, connected, remoteTabId, expectedSessionRevision])
+  useEffect(() => {
+    if (!pendingInitialPath || !connected || busy) return
+    setPendingInitialPath(undefined)
+    void run(() => open(pendingInitialPath, { silentIfNotRepo: !remote }))
+  }, [pendingInitialPath, connected, busy, remote, open, run])
   const choose = () =>
     run(async () => {
-      const folder = await api?.selectLocalDirectory(path || undefined)
-      if (folder) await open(folder)
+      const revision = sourceRef.current.revision
+      const pathRequest = pathRevision.current
+      const isCurrent = () =>
+        visibilityRef.current.mounted &&
+        visibilityRef.current.active &&
+        sourceRef.current.revision === revision &&
+        pathRevision.current === pathRequest
+      try {
+        const folder = await api?.selectLocalDirectory(path || undefined)
+        if (folder && isCurrent()) await open(folder)
+      } catch (error) {
+        if (isCurrent()) throw error
+      }
     })
   return (
     <VersionControlFileIconScope>
@@ -136,7 +171,10 @@ export function VersionControlWorkspace({
             label={repo?.kind === 'git' ? 'Git' : repo ? 'SVN' : 'Git / SVN'}
             disabled={!connected}
             value={path}
-            onChange={setPath}
+            onChange={(value) => {
+              pathRevision.current += 1
+              setPath(value)
+            }}
             onSubmit={(event) => {
               event.preventDefault()
               void run(() => open(path))
@@ -148,6 +186,7 @@ export function VersionControlWorkspace({
                     type="button"
                     className="vc-path-action"
                     onClick={() => {
+                      pathRevision.current += 1
                       setPath(repo.workingCopy)
                       setError('')
                     }}

@@ -2,7 +2,7 @@ use super::*;
 use crate::ui::{text, unit};
 
 impl Topology {
-    pub(super) fn select_link(&mut self, index: usize, w: &mut Window, cx: &mut App) {
+    pub(crate) fn select_link(&mut self, index: usize, w: &mut Window, cx: &mut App) {
         let Some(link) = self.board.links.get(index).cloned() else {
             return;
         };

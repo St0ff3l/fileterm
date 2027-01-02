@@ -1,4 +1,4 @@
-import { useState, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { FileTermDesktopApi, TerminalInteractionPreferences } from '@fileterm/core'
 import {
   getTerminalInteraction,
@@ -17,20 +17,53 @@ export function TerminalInteractionSettingsSection() {
   const settings = useSyncExternalStore(subscribeTerminalInteraction, getTerminalInteraction)
   const [saving, setSaving] = useState(false)
   const [failed, setFailed] = useState(false)
+  const [loadFailed, setLoadFailed] = useState(false)
   const [draft, setDraft] = useState<string | null>(null)
+  const savingRef = useRef(false)
+  const refreshRef = useRef<() => void>(() => {})
+
+  useEffect(() => {
+    if (!desktopApi) return
+    let active = true
+    let readRevision = 0
+    const refresh = () => {
+      const revision = ++readRevision
+      if (savingRef.current) return
+      void desktopApi.getUiPreferences().then(
+        (preferences) => {
+          if (!active || revision !== readRevision || savingRef.current) return
+          setTerminalInteraction(preferences.terminalInteraction)
+          setLoadFailed(false)
+        },
+        () => {
+          if (active && revision === readRevision) setLoadFailed(true)
+        }
+      )
+    }
+    refreshRef.current = refresh
+    const unsubscribe = desktopApi.onUiPreferencesChanged(refresh)
+    refresh()
+    return () => {
+      active = false
+      refreshRef.current = () => {}
+      unsubscribe()
+    }
+  }, [desktopApi])
 
   const save = async (patch: Partial<TerminalInteractionPreferences>) => {
-    if (!desktopApi || saving) return
+    if (!desktopApi || savingRef.current) return
+    savingRef.current = true
     setSaving(true)
     setFailed(false)
     try {
-      const preferences = await desktopApi.setUiPreferences({ terminalInteraction: { ...settings, ...patch } })
-      setTerminalInteraction(preferences.terminalInteraction)
+      await desktopApi.setUiPreferences({ terminalInteraction: patch })
+      setDraft(null)
     } catch {
       setFailed(true)
     } finally {
-      setDraft(null)
+      savingRef.current = false
       setSaving(false)
+      refreshRef.current()
     }
   }
 
@@ -93,7 +126,9 @@ export function TerminalInteractionSettingsSection() {
         ))}
       </div>
       <FeedbackBubble
-        message={failed ? t.terminalInteractionSaveFailed : null}
+        message={
+          failed ? t.terminalInteractionSaveFailed : loadFailed ? t.terminalInteractionPreferenceLoadFailed : null
+        }
         sourceKey="settings.terminal.interaction"
         tone="error"
       />

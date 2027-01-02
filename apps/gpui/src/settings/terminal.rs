@@ -76,20 +76,24 @@ impl Workspace {
         let Some(input) = self.settings.fields.get("history-limit").cloned() else {
             return;
         };
+        if self
+            .settings
+            .defer_conflicted_field("history-limit", self.zh)
+        {
+            cx.notify();
+            return;
+        }
         let raw = input.read(cx).value().to_string();
         self.settings.feedback = None;
         if let Some(n) = parse_lines(&raw)
             && self.store.preferences["terminalInteraction"]["scrollbackLines"] != n
-        {
-            self.set_preference(
-                patch(
-                    &self.store.preferences,
-                    "terminalInteraction.scrollbackLines",
-                    json!(n),
-                ),
+            && !self.persist_preference(
+                patch("terminalInteraction.scrollbackLines", json!(n)),
                 w,
                 cx,
-            );
+            )
+        {
+            return;
         }
         let value = self.store.preferences["terminalInteraction"]["scrollbackLines"]
             .as_u64()
@@ -120,6 +124,7 @@ impl Workspace {
             return;
         }
         let draft = self.settings.text("local-shell", cx);
+        self.settings.field_conflicts.remove("local-shell");
         if draft.contains(['\r', '\n', '\0']) {
             self.settings.feedback = Some(
                 tr(
@@ -140,15 +145,16 @@ impl Workspace {
             w,
             cx,
         );
+        if !saved {
+            return;
+        }
         let value = self.store.preferences["localTerminalShells"][PLATFORM]
             .as_str()
             .unwrap_or_default()
             .to_owned();
         self.set_shell_draft(value, w, cx);
-        if saved {
-            self.settings.feedback =
-                Some(tr(self.zh, "本地 Shell 已保存。", "Local shell saved.").into())
-        }
+        self.settings.feedback =
+            Some(tr(self.zh, "本地 Shell 已保存。", "Local shell saved.").into());
         cx.notify();
     }
 
@@ -545,6 +551,64 @@ mod tests {
                 ws.store.preferences["terminalInteraction"]["scrollbackLines"].to_string(),
                 original
             );
+        });
+        crate::settings::tests::cleanup(root);
+    }
+
+    #[gpui_kit::test]
+    fn preference_write_failure_preserves_drafts_for_retry(cx: &mut gpui_kit::TestAppContext) {
+        let (view, cx, root) = crate::visual::open_workspace(cx);
+        cx.update(|w, cx| {
+            view.update(cx, |ws, cx| {
+                ws.navigate(Page::Settings, cx);
+                ws.settings.select("terminal");
+                ws.set_preference(json!({"terminalFontWeight": 500}), w, cx);
+            });
+            w.render_frame(cx);
+            view.update(cx, |ws, cx| {
+                let path = fileterm_lib::storage::state_path(&ws.store.app).unwrap();
+                assert!(path.starts_with(&root));
+                let original = std::fs::read(&path).unwrap();
+                std::fs::write(&path, b"{broken").unwrap();
+                ws.set_shell_draft("retry-shell".into(), w, cx);
+                ws.settings.fields["history-limit"]
+                    .update(cx, |field, cx| field.set_value("1234", w, cx));
+                ws.save_shell(w, cx);
+                ws.commit_history_limit(w, cx);
+                assert_eq!(ws.settings.text("local-shell", cx), "retry-shell");
+                assert_eq!(ws.settings.text("history-limit", cx), "1234");
+                assert_eq!(std::fs::read(&path).unwrap(), b"{broken");
+                assert!(ws.error.is_some());
+                std::fs::write(&path, original).unwrap();
+                ws.save_shell(w, cx);
+                ws.commit_history_limit(w, cx);
+                assert_eq!(
+                    ws.store.preferences["localTerminalShells"][PLATFORM],
+                    "retry-shell"
+                );
+                assert_eq!(
+                    ws.store.preferences["terminalInteraction"]["scrollbackLines"],
+                    1234
+                );
+                ws.settings.select("connections");
+            });
+            w.render_frame(cx);
+            view.update(cx, |ws, cx| {
+                let path = fileterm_lib::storage::state_path(&ws.store.app).unwrap();
+                let original = std::fs::read(&path).unwrap();
+                std::fs::write(&path, b"{broken").unwrap();
+                ws.settings.fields["agent-socket"]
+                    .update(cx, |field, cx| field.set_value("/retry/agent.sock", w, cx));
+                ws.commit_agent_socket(w, cx);
+                assert_eq!(ws.settings.text("agent-socket", cx), "/retry/agent.sock");
+                assert_eq!(std::fs::read(&path).unwrap(), b"{broken");
+                std::fs::write(&path, original).unwrap();
+                ws.commit_agent_socket(w, cx);
+                assert_eq!(
+                    ws.store.preferences["connectionDefaults"]["sshAgentSocketPath"],
+                    "/retry/agent.sock"
+                );
+            });
         });
         crate::settings::tests::cleanup(root);
     }

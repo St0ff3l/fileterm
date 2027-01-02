@@ -125,25 +125,42 @@ pub async fn app_serial_control(
     action: String,
     value: Option<bool>,
     duration_ms: Option<u64>,
+    expected_session_revision: Option<String>,
 ) -> Result<crate::sessions::SerialLineStatus, AppError> {
     let control = parse_serial_control_action(&action)?;
     let state = app.state::<crate::services::workspace::WorkspaceState>();
-    let is_serial = state
-        .tabs
-        .read()
-        .await
-        .iter()
-        .find(|tab| tab.id == tab_id)
-        .is_some_and(|tab| tab.session_type == "serial");
-    if !is_serial {
-        return Err(AppError::Command("当前会话不是串口会话".to_string()));
-    }
-
-    send_worker_cmd(&app, &tab_id, |respond_to| WorkerCmd::SerialControl {
-        action: control,
-        value,
-        duration_ms,
-        respond_to,
+    let sender = {
+        let tabs = state.tabs.read().await;
+        let revisions = state.ai_session_revisions.read().await;
+        let tab = tabs
+            .iter()
+            .find(|tab| tab.id == tab_id && tab.session_type == "serial")
+            .ok_or_else(|| AppError::Command("当前会话不是串口会话".to_string()))?;
+        if let Some(expected) = expected_session_revision.as_deref() {
+            let current = revisions
+                .get(&tab_id)
+                .copied()
+                .unwrap_or_default()
+                .to_string();
+            if !tab.status.is_connected() || current != expected {
+                return Err(AppError::Command("串口会话已更改，请重试".to_string()));
+            }
+        }
+        state
+            .workers
+            .read()
+            .await
+            .get(&tab_id)
+            .cloned()
+            .ok_or_else(|| AppError::Storage("Session not found".to_string()))?
+    };
+    send_worker_cmd_on_sender(sender, WORKER_FILE_RESPONSE_TIMEOUT, None, |respond_to| {
+        WorkerCmd::SerialControl {
+            action: control,
+            value,
+            duration_ms,
+            respond_to,
+        }
     })
     .await
 }
@@ -158,6 +175,7 @@ pub async fn app_serial_transfer(
     file_name: Option<String>,
     local_paths: Option<Vec<String>>,
     xmodem_preserve_padding: Option<bool>,
+    expected_session_revision: Option<String>,
 ) -> Result<crate::sessions::SerialTransferResult, AppError> {
     let direction = parse_serial_transfer_direction(&direction)?;
     let mode = parse_serial_transfer_mode(&mode)?;
@@ -193,39 +211,53 @@ pub async fn app_serial_transfer(
         .cloned()
         .ok_or_else(|| AppError::Command("串口传输路径不能为空".to_string()))?;
     let state = app.state::<crate::services::workspace::WorkspaceState>();
-    let is_serial = state
-        .tabs
-        .read()
-        .await
-        .iter()
-        .find(|tab| tab.id == tab_id)
-        .is_some_and(|tab| tab.session_type == "serial");
-    if !is_serial {
-        return Err(AppError::Command("当前会话不是串口会话".to_string()));
-    }
-    let worker_cancellation = state
-        .worker_controls
-        .read()
-        .await
-        .get(&tab_id)
-        .cloned()
-        .ok_or_else(|| AppError::Storage("串口会话未运行".to_string()))?;
-    let cancellation = worker_cancellation.child_token();
-    let transfer_id = uuid::Uuid::new_v4().to_string();
-    {
+    let (sender, cancellation, transfer_id, session_revision) = {
+        let tabs = state.tabs.read().await;
+        let revisions = state.ai_session_revisions.read().await;
+        let tab = tabs
+            .iter()
+            .find(|tab| tab.id == tab_id && tab.session_type == "serial")
+            .ok_or_else(|| AppError::Command("当前会话不是串口会话".to_string()))?;
+        let session_revision = revisions
+            .get(&tab_id)
+            .copied()
+            .unwrap_or_default()
+            .to_string();
+        if let Some(expected) = expected_session_revision.as_deref() {
+            if !tab.status.is_connected() || session_revision != expected {
+                return Err(AppError::Command("串口会话已更改，请重试".to_string()));
+            }
+        }
         let mut active_transfers = state.serial_transfer_cancellations.write().await;
         if active_transfers.contains_key(&tab_id) {
             return Err(AppError::Command(
                 "当前串口会话已有文件传输正在进行".to_string(),
             ));
         }
+        let worker_cancellation = state
+            .worker_controls
+            .read()
+            .await
+            .get(&tab_id)
+            .cloned()
+            .ok_or_else(|| AppError::Storage("串口会话未运行".to_string()))?;
+        let sender = state
+            .workers
+            .read()
+            .await
+            .get(&tab_id)
+            .cloned()
+            .ok_or_else(|| AppError::Storage("串口会话未运行".to_string()))?;
+        let cancellation = worker_cancellation.child_token();
+        let transfer_id = uuid::Uuid::new_v4().to_string();
         active_transfers.insert(tab_id.clone(), (transfer_id.clone(), cancellation.clone()));
-    }
+        (sender, cancellation, transfer_id, session_revision)
+    };
 
-    let result = send_worker_cmd_with_response_timeout(
-        &app,
-        &tab_id,
+    let result = send_worker_cmd_on_sender(
+        sender,
         SERIAL_TRANSFER_RESPONSE_TIMEOUT,
+        None,
         |respond_to| WorkerCmd::SerialTransfer {
             request: crate::sessions::SerialTransferRequest {
                 direction,
@@ -233,6 +265,7 @@ pub async fn app_serial_transfer(
                 local_path,
                 local_paths: resolved_paths,
                 xmodem_preserve_padding: xmodem_preserve_padding.unwrap_or(true),
+                session_revision: Some(session_revision),
             },
             cancellation: cancellation.clone(),
             respond_to,
@@ -252,8 +285,28 @@ pub async fn app_serial_transfer(
     result
 }
 
-pub async fn app_serial_cancel_transfer(app: AppHandle, tab_id: String) -> Result<(), AppError> {
+pub async fn app_serial_cancel_transfer(
+    app: AppHandle,
+    tab_id: String,
+    expected_session_revision: Option<String>,
+) -> Result<(), AppError> {
     let state = app.state::<crate::services::workspace::WorkspaceState>();
+    let tabs = state.tabs.read().await;
+    let revisions = state.ai_session_revisions.read().await;
+    if let Some(expected) = expected_session_revision.as_deref() {
+        let current = revisions
+            .get(&tab_id)
+            .copied()
+            .unwrap_or_default()
+            .to_string();
+        if current != expected
+            || !tabs.iter().any(|tab| {
+                tab.id == tab_id && tab.session_type == "serial" && tab.status.is_connected()
+            })
+        {
+            return Err(AppError::Command("串口会话已更改，请重试".to_string()));
+        }
+    }
     let cancellation = state
         .serial_transfer_cancellations
         .read()

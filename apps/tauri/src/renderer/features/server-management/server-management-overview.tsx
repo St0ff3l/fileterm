@@ -260,7 +260,16 @@ export function ServerManagementOverview({
   const visibleProfiles = matchingProfiles.filter(
     (profile) => statusFilter === 'all' || filterStatus(statusByProfile.get(profile.id)?.status) === statusFilter
   )
-  const batchTargets = getCommandBatchTargets(workspaceTabs, sessions)
+  const batchTargets = useMemo(
+    () => getCommandBatchTargets(workspaceTabs, sessions, profiles),
+    [workspaceTabs, sessions, profiles]
+  )
+  useEffect(() => {
+    setCheckedProfiles((current) => {
+      const next = new Set([...current].filter((id) => batchTargets.has(id)))
+      return next.size === current.size ? current : next
+    })
+  }, [batchTargets])
   const selectedTargets = visibleProfiles.flatMap((profile) => {
     const target = batchTargets.get(profile.id)
     return target && checkedProfiles.has(profile.id)

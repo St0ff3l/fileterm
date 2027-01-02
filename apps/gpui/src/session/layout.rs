@@ -122,11 +122,20 @@ impl Workspace {
                 .flex_1()
                 .min_h_0()
                 .when(self.server_mode(), |d| d.child(self.sidebar(cx)))
-                .child(if connected {
-                    self.svn_page(&id, w, cx)
-                } else {
-                    self.svn_disconnected(&id, cx)
-                });
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .flex_1()
+                        .min_w_0()
+                        .min_h_0()
+                        .child(div().flex().flex_1().min_h_0().child(if connected {
+                            self.svn_page(&id, w, cx)
+                        } else {
+                            self.svn_disconnected(&id, cx)
+                        }))
+                        .child(self.transfer_strip(Some(&id), w, cx)),
+                );
         }
         if matches!(kind, "rdp" | "vnc") {
             let expanded = self.sessions.desktop_expanded();
@@ -451,7 +460,7 @@ impl Workspace {
                 .flex_1()
                 .min_w_0()
                 .h_full()
-                .child(self.tabs(cx))
+                .child(self.tabs(w, cx))
                 .child(self.session_view(w, cx)),
         );
         self.with_wings(row, w, cx)

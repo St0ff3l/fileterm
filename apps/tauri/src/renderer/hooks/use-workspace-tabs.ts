@@ -25,6 +25,7 @@ import type {
 import { createWorkspaceTabsSessionActions } from './workspace-tabs-session-actions'
 import { createWorkspaceTabsContextActions } from './workspace-tabs-context-actions'
 import { createWorkspaceTabsPaneActions } from './workspace-tabs-pane-actions'
+import { readWorkspaceTabUiState, writeWorkspaceTabUiState } from './workspace-tab-ui-storage'
 import {
   buildOrderedTabs,
   collectPaneLeafTabIds,
@@ -43,8 +44,6 @@ import {
   withPendingActiveTab,
   uniqueStrings
 } from './workspace-tabs-utils'
-
-const MAIN_TAB_UI_STATE_KEY = 'main.tab-ui'
 
 export function useWorkspaceTabs({
   desktopApi,
@@ -89,6 +88,9 @@ export function useWorkspaceTabs({
     () => initialMainTabUiState.systemSidebarCollapsedByTabId
   )
 
+  const tabStateErrorRef = useRef(onError)
+  tabStateErrorRef.current = onError
+  const pendingHomeTabAddsRef = useRef(0)
   const tabActivationRequestRef = useRef(0)
   const localTabsRef = useRef(localTabs)
   const pendingHomeReplacementKeyRef = useRef<string | null>(null)
@@ -115,7 +117,7 @@ export function useWorkspaceTabs({
 
     async function hydrateMainTabUiState() {
       try {
-        const raw = await uiStateApi.getUiStateItem(MAIN_TAB_UI_STATE_KEY)
+        const raw = await readWorkspaceTabUiState(uiStateApi)
         const storedState = parseStoredMainTabUiState(raw)
         if (!storedState || canceled) {
           return
@@ -334,8 +336,8 @@ export function useWorkspaceTabs({
     // Version control tabs hold live SSH identities and paths scoped to this window.
     const transientIds = new Set(localTabs.filter((tab) => tab.kind === 'version-control').map((tab) => tab.id))
     const transientKeys = new Set([...transientIds].map(homeTabKey))
-    void uiStateApi.setUiStateItem(
-      MAIN_TAB_UI_STATE_KEY,
+    void writeWorkspaceTabUiState(
+      uiStateApi,
       JSON.stringify({
         // PIDs are only meaningful for the current session.
         localTabs: localTabs
@@ -346,7 +348,7 @@ export function useWorkspaceTabs({
         tabOrder: tabOrder.filter((key) => !transientKeys.has(key)),
         systemSidebarCollapsedByTabId
       } satisfies StoredMainTabUiState)
-    )
+    ).catch((error: unknown) => tabStateErrorRef.current('保存标签状态', error))
   }, [
     activeLocalTabId,
     desktopApi,
@@ -699,7 +701,8 @@ export function useWorkspaceTabs({
   })
   const {
     activateHomeTab,
-    addHomeTab,
+    addHomeTab: addHomeTabNow,
+    addHomeTabs,
     closeActiveWorkspaceItem,
     closeHomeTab,
     closeSessionTab,
@@ -719,18 +722,28 @@ export function useWorkspaceTabs({
     endTabDrag
   } = contextActions
 
-  useEffect(() => {
-    if (
-      !isMainWorkspaceWindow ||
-      newTabRequestVersion === 0 ||
-      newTabRequestVersion === handledNewTabRequestVersionRef.current
-    ) {
+  const addHomeTab = () => {
+    if (isMainWorkspaceWindow && !hasHydratedMainTabUiState) {
+      pendingHomeTabAddsRef.current += 1
       return
     }
+    addHomeTabNow()
+  }
 
-    handledNewTabRequestVersionRef.current = newTabRequestVersion
-    addHomeTab()
-  }, [addHomeTab, isMainWorkspaceWindow, newTabRequestVersion])
+  useEffect(() => {
+    if (
+      isMainWorkspaceWindow &&
+      newTabRequestVersion !== 0 &&
+      newTabRequestVersion !== handledNewTabRequestVersionRef.current
+    ) {
+      pendingHomeTabAddsRef.current += Math.max(1, newTabRequestVersion - handledNewTabRequestVersionRef.current)
+      handledNewTabRequestVersionRef.current = newTabRequestVersion
+    }
+    if (!hasHydratedMainTabUiState || pendingHomeTabAddsRef.current === 0) return
+    const count = pendingHomeTabAddsRef.current
+    pendingHomeTabAddsRef.current = 0
+    addHomeTabs(count)
+  }, [addHomeTabs, hasHydratedMainTabUiState, isMainWorkspaceWindow, newTabRequestVersion])
 
   useEffect(() => {
     splitCurrentPaneRef.current = splitCurrentPane

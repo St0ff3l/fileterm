@@ -122,18 +122,8 @@ fn main() -> Result<(), String> {
                 view.update(cx, updates::on_startup);
                 cx.on_window_closed(move |cx, id| {
                     if id == main.window_id() {
-                        let store = &view.read(cx).store;
-                        if bridge_started {
-                            fileterm_lib::services::mcp::remove_runtime_descriptor(&store.app);
-                        }
-                        store.runtime.block_on(async {
-                            if let Err(e) =
-                                fileterm_lib::services::transfers::shutdown(&store.app).await
-                            {
-                                eprintln!("FileTerm transfer shutdown: {e}");
-                            }
-                            fileterm_lib::commands::shutdown_session_workers(&store.app).await;
-                        });
+                        let workspace = view.read(cx);
+                        workspace.finish_main_window_close(bridge_started);
                         cx.quit();
                     }
                 })
@@ -202,8 +192,9 @@ struct Workspace {
     traffic_light_top: Option<Pixels>,
     geometry_save: Option<Task<()>>,
     update_status: Value,
-    #[cfg(windows)]
-    preparing_update: bool,
+    update_task: Option<Task<()>>,
+    exit_task: Option<Task<()>>,
+    exit_checkpoint: Option<tokio::sync::OwnedMutexGuard<()>>,
     links: chrome::Links,
     terminal_colors: ui::TerminalColors,
     focus: FocusHandle,
@@ -269,13 +260,43 @@ fn palette_for(prefs: &Value, window: &Window) -> (Palette, ui::TerminalColors) 
 }
 
 impl Workspace {
-    fn replace_preferences(&mut self, prefs: Value, _cx: &App) {
+    fn finish_main_window_close(&self, bridge_started: bool) {
+        let store = &self.store;
+        if bridge_started {
+            fileterm_lib::services::mcp::remove_runtime_descriptor(&store.app);
+        }
+        store.runtime.block_on(async {
+            // OS teardown can bypass the normal quit action.
+            if self.exit_task.is_none()
+                && self.exit_checkpoint.is_none()
+                && let Err(e) = fileterm_lib::services::transfers::shutdown(&store.app).await
+            {
+                eprintln!("FileTerm transfer shutdown: {e}");
+            }
+            fileterm_lib::commands::shutdown_session_workers(&store.app).await;
+        });
+        if self.exit_checkpoint.is_some()
+            && let Err(e) = fileterm_lib::commands::app_remove_ui_state_item(
+                store.app.clone(),
+                tabs::state::KEY.into(),
+            )
+        {
+            eprintln!("FileTerm tab state: {e}");
+        }
+    }
+
+    fn replace_preferences(&mut self, prefs: Value, cx: &mut Context<Self>) {
         // AppKit owns the traffic lights. Clear its override when returning to system mode.
         #[cfg(target_os = "macos")]
         if native_appearance(&self.store.preferences) != native_appearance(&prefs) {
-            _cx.set_window_appearance(native_appearance(&prefs));
+            cx.set_window_appearance(native_appearance(&prefs));
         }
+        let interval_changed = self.store.preferences["topologyServiceProbeIntervalSeconds"]
+            != prefs["topologyServiceProbeIntervalSeconds"];
         self.store.preferences = prefs;
+        if interval_changed && self.page == Page::Topology {
+            self.reset_topology_interval(cx);
+        }
         self.sessions.refresh_history_limit(&self.store.preferences);
     }
 
@@ -370,6 +391,7 @@ impl Workspace {
         .detach();
         cx.observe_window_activation(window, |ws, w, cx| {
             if !w.is_window_active() {
+                ws.reset_dock_taps();
                 ws.finish_workspace_resize(w, cx);
                 ws.release_desktop_input()
             }
@@ -383,8 +405,9 @@ impl Workspace {
             traffic_light_top: None,
             geometry_save: None,
             update_status: Value::Null,
-            #[cfg(windows)]
-            preparing_update: false,
+            update_task: None,
+            exit_task: None,
+            exit_checkpoint: None,
             links: Default::default(),
             terminal_colors,
             shortcuts: shortcuts::Shortcuts::new(&store, window, cx),
@@ -433,7 +456,8 @@ impl Workspace {
     }
 
     fn lock(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.store.has_lock_password || self.store.locked {
+        if !self.store.has_lock_password || self.store.locked || self.password_removed_before_lock()
+        {
             return;
         }
         self.lock_ui.clear_error();
@@ -452,7 +476,28 @@ impl Workspace {
         self.sessions.line_paste = None;
         self.clear_terminal_composition();
         self.cancel_prompts();
+        self.retire_key_imports();
+        for prompt in &mut self.interactions {
+            if prompt.owner == window.window_handle() {
+                prompt.lock(window, cx);
+            } else {
+                let _ = prompt.owner.update(cx, |_, w, cx| prompt.lock(w, cx));
+            }
+        }
         self.store.lock();
+        self.stop_hidden_serial_activity();
+        // A checkpoint may finish after unlock. Retire only the UI continuation.
+        {
+            self.update_task = None;
+        }
+        self.exit_task = None;
+        for doc in self.forms.iter().filter_map(|f| f.document()) {
+            doc.update(cx, |d, _| {
+                d.close_after_save = false;
+                d.quit_after_save = false;
+                d.discard_quit = Default::default();
+            });
+        }
         for item in &mut self.approvals {
             item.acknowledged = false;
         }
@@ -479,7 +524,7 @@ impl Workspace {
     fn can_navigate(&self) -> bool {
         !self.store.locked
             && (self.editor.is_none() || self.editor_window.is_some())
-            && self.interactions.is_empty()
+            && self.active_prompt(self.main_window).is_none()
             && self.approvals.is_empty()
     }
 
@@ -560,7 +605,7 @@ impl Render for Workspace {
                     }
                 }
             }
-            self.stop_hidden_serial_writes();
+            self.stop_hidden_serial_activity();
             self.sync_tools(window);
             let viewport =
                 crate::ui::design(window.viewport_size().width) - self.tools_reserved_width();
@@ -659,6 +704,10 @@ impl Render for Workspace {
                 MouseButton::Left,
                 cx.listener(|ws, _, w, cx| ws.finish_workspace_resize(w, cx)),
             );
+        #[cfg(target_os = "macos")]
+        if window.window_handle() != self.main_window {
+            root = root.key_context("FileTermChild");
+        }
         if let Some(index) = self
             .forms
             .iter()
@@ -678,11 +727,7 @@ impl Render for Workspace {
             if self.editor.is_some() {
                 root = root.child(self.editor_panel(window, cx));
             }
-            if self
-                .interactions
-                .front()
-                .is_some_and(|i| i.owner == window.window_handle())
-            {
+            if self.active_prompt(window.window_handle()).is_some() {
                 root = root.child(self.interaction(window, cx));
             }
             return root;
@@ -703,6 +748,7 @@ impl Render for Workspace {
             shell = shell.child(self.menubar(window, cx));
         }
         self.sync_transfer_center();
+        self.sync_version_activation(window, cx);
         if self.store.locked || self.sessions.active.is_none() || self.sessions.inspector.is_some()
         {
             self.sessions.entrance.interrupt();
@@ -714,7 +760,7 @@ impl Render for Workspace {
                 self.entrance = Default::default();
                 shell = shell.child(self.connected_view(window, cx));
             } else {
-                shell = shell.child(self.tabs(cx));
+                shell = shell.child(self.tabs(window, cx));
                 self.entrance.tick(window, cx);
                 let body = match self.page {
                     Page::VersionControl(index) => {
@@ -737,9 +783,8 @@ impl Render for Workspace {
                         .flex_1()
                         .min_h_0()
                         .when(
-                            self.page != Page::Transfers
-                                && (self.server_mode()
-                                    || !matches!(self.page, Page::VersionControl(_))),
+                            self.server_mode()
+                                || !matches!(self.page, Page::Transfers | Page::VersionControl(_)),
                             |d| d.child(self.sidebar(cx)),
                         )
                         .child(
@@ -757,9 +802,10 @@ impl Render for Workspace {
                                         .child(body)
                                         .children(self.status_banner(cx)),
                                 )
-                                .when(self.page == Page::Transfers, |d| {
-                                    d.child(self.transfer_strip(None, window, cx))
-                                })
+                                .when(
+                                    matches!(self.page, Page::Transfers | Page::VersionControl(_)),
+                                    |d| d.child(self.transfer_strip(None, window, cx)),
+                                )
                                 .when(
                                     !matches!(self.page, Page::Transfers | Page::VersionControl(_))
                                         && !(self.server_mode() && self.page == Page::Overview),
@@ -775,11 +821,7 @@ impl Render for Workspace {
             if self.editor.is_some() && self.editor_window.is_none() && !self.editor_opening {
                 root = root.child(self.editor(window, cx));
             }
-            if self
-                .interactions
-                .front()
-                .is_some_and(|i| i.owner == window.window_handle())
-            {
+            if self.active_prompt(window.window_handle()).is_some() {
                 root = root.child(self.interaction(window, cx));
             } else if !self.approvals.is_empty() && !window.has_active_dialog(cx) {
                 root = root.child(self.approval(window, cx));

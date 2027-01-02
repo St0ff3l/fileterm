@@ -230,9 +230,11 @@ impl Panel {
                         .gap(unit(6.))
                         .child(tr(zh, "文件传输", "Transfers"))
                 })
-                .on_click(
-                    cx.listener(|panel, _, _, cx| panel.navigate(crate::Page::Transfers, cx)),
-                ),
+                .on_click(cx.listener(|panel, _, _, cx| {
+                    let _ = panel
+                        .owner
+                        .update(cx, |ws, cx| ws.open_tool_tab(crate::Page::Transfers, cx));
+                })),
             );
         let tree = self.tree_mode;
         let modes = [

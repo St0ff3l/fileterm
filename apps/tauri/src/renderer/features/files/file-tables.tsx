@@ -1,3 +1,4 @@
+import { Input } from '../../components/common/input/input'
 import './file-tables.css'
 import { useRememberedColumnWidths } from '../common/table-column-layout/table-column-layout'
 import { TableColumnResizer } from '../../components/common/table-column-resizer/table-column-resizer'
@@ -49,7 +50,8 @@ export function PanePathBar({
   return (
     <form className="pane-path-bar" onSubmit={onSubmit}>
       <strong>{label}</strong>
-      <input
+      <Input
+        sizeVariant="embedded"
         aria-label={formatMessage(t.pathAria, { label })}
         disabled={disabled}
         value={value}
@@ -89,7 +91,8 @@ export function PaneFilterBar({
         <span className="pane-filter-search-icon">
           <AppIcon name="search" size={13} />
         </span>
-        <input
+        <Input
+          sizeVariant="embedded"
           aria-label={t.filterFiles}
           className="pane-filter-input"
           disabled={disabled}

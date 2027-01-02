@@ -1,6 +1,8 @@
 mod audio;
 mod clipboard_sync;
 mod fullscreen;
+#[cfg(all(test, target_os = "macos"))]
+mod previews;
 pub(super) use fullscreen::Fullscreen;
 mod input;
 mod resize;
@@ -18,14 +20,17 @@ use std::{cell::Cell, collections::HashMap, rc::Rc, sync::Arc, time::Duration};
 
 #[derive(Default)]
 pub(super) struct Options {
+    pub(super) actions: Arc<tokio::sync::Mutex<()>>,
     read_only: bool,
     sync_clipboard: bool,
     capture: bool,
     view_mode: String,
     map_cmd: bool,
-    display_busy: bool,
+    pending: std::collections::HashSet<toolbar::Key>,
+    pub(super) connection_error: Option<String>,
+    pub(super) connection_busy: bool,
+    pub(super) connection_pending: bool,
     scale_pending: Option<u32>,
-    live_dual: Option<(u32, bool)>,
     retina: bool,
     resolution: String,
     rdp_scale: Option<u32>,
@@ -35,10 +40,33 @@ pub(super) struct Options {
 }
 
 impl Options {
-    fn dual(&self, generation: Option<u32>, configured: bool) -> bool {
-        self.live_dual
-            .filter(|(g, _)| Some(*g) == generation)
-            .map_or(configured, |(_, dual)| dual)
+    pub(super) fn owns_action(&self, turn: &tokio::sync::OwnedMutexGuard<()>) -> bool {
+        Arc::ptr_eq(&self.actions, tokio::sync::OwnedMutexGuard::mutex(turn))
+    }
+
+    // Reserve immediately so a second click in this frame cannot jump ahead.
+    fn next_action(&self) -> impl Future<Output = tokio::sync::OwnedMutexGuard<()>> + use<> {
+        let queue = self.actions.clone();
+        let reserved = queue.clone().try_lock_owned();
+        async move {
+            match reserved {
+                Ok(turn) => turn,
+                Err(_) => queue.lock_owned().await,
+            }
+        }
+    }
+}
+
+// The tab snapshot can arrive before its frame handle. Dropping Desktop cancels this wait.
+async fn wait_for_surface<T>(
+    executor: &BackgroundExecutor,
+    mut lookup: impl AsyncFnMut() -> Option<T>,
+) -> T {
+    loop {
+        if let Some(surface) = lookup().await {
+            return surface;
+        }
+        executor.timer(Duration::from_millis(250)).await;
     }
 }
 
@@ -96,6 +124,7 @@ pub(super) struct Desktop {
     entry: text::Entry,
     shortcut_hint: Option<Task<()>>,
     toast: Option<(String, Task<()>)>,
+    screenshot_busy: bool,
     clipboard: clipboard_sync::ClipboardSync,
     #[cfg(any(windows, target_os = "macos"))]
     right_alt: input::RightAlt,
@@ -111,10 +140,14 @@ pub(super) struct Desktop {
     stats: stats::Stats,
     audio: audio::Audio,
     volume_control: Option<toolbar::volume::VolumeControl>,
-    _task: Task<()>,
+    frames: Option<Task<()>>,
 }
 
 impl Desktop {
+    fn owns_surface(&self, id: &str, generation: u32) -> bool {
+        self.id == id && self.surface.as_ref().map(Surface::generation) == Some(generation)
+    }
+
     fn show_toast(&mut self, message: String, cx: &mut Context<Workspace>) {
         let task = cx.spawn(async move |view, cx| {
             cx.background_executor()
@@ -141,6 +174,45 @@ impl Desktop {
             .as_ref()
             .ok_or("Remote desktop disconnected")?
             .send(event)
+    }
+}
+
+// Component buttons suppress mouse focus. The popover restores the handle
+// focused at mouse-down, so focus its trigger before the event reaches it.
+#[derive(IntoElement)]
+struct PopoverTrigger {
+    key: &'static str,
+    button: gpui_kit::component::button::Button,
+    open: bool,
+    disabled: bool,
+}
+impl RenderOnce for PopoverTrigger {
+    fn render(self, w: &mut Window, cx: &mut App) -> impl IntoElement {
+        let Self {
+            key,
+            button,
+            open,
+            disabled,
+        } = self;
+        use gpui_kit::component::Disableable;
+        let focus = w
+            .use_keyed_state(key, cx, |_, cx| cx.focus_handle())
+            .read(cx)
+            .clone();
+        div()
+            .child(
+                button
+                    .track_focus(&focus)
+                    .disabled(disabled)
+                    .aria_expanded(open),
+            )
+            .on_mouse_down(MouseButton::Left, move |_, w, cx| {
+                if disabled {
+                    cx.stop_propagation();
+                } else if !open {
+                    focus.focus(w, cx);
+                }
+            })
     }
 }
 
@@ -171,7 +243,7 @@ impl Workspace {
         }
     }
 
-    #[cfg(all(test, any(windows, target_os = "linux")))]
+    #[cfg(test)]
     pub(crate) fn desktop_fixture(
         &mut self,
         protocol: &str,
@@ -197,7 +269,7 @@ impl Workspace {
         self.sessions.desktop_settings.clear();
         state["workspaceRevision"] = (self.sessions.snapshot["workspaceRevision"]
             .as_u64()
-            .unwrap()
+            .unwrap_or_default()
             + 1)
         .into();
         self.sessions.apply(state, cx);
@@ -240,32 +312,39 @@ impl Workspace {
         {
             self.sessions.open_shares = None;
         }
+        if self.store.locked
+            || self
+                .sessions
+                .share_task
+                .as_ref()
+                .is_some_and(|(tab, _)| Some(tab) != self.sessions.active.as_ref())
+        {
+            self.sessions.share_task = None;
+        }
         let active = self
             .sessions
             .active
             .as_ref()
-            .filter(|id| {
-                !self.store.locked
-                    && self.sessions.is_desktop()
-                    && self.sessions.snapshot["sessions"][*id]["connected"] == true
-            })
+            .filter(|_| !self.store.locked && self.sessions.is_desktop())
             .cloned();
+        // A failed first connection still needs toolbar settings and a reconnect action.
+        let connected = active
+            .as_ref()
+            .is_some_and(|id| self.sessions.snapshot["sessions"][id]["connected"] == true);
         if let Some(d) = &mut self.sessions.desktop
             && Some(&d.id) == active.as_ref()
+            && d.frames.is_some() == connected
             && d.surface.as_ref().is_none_or(|s| !s.closed())
         {
             if d.monitor != Monitor::All
                 && !self.sessions.tabs.iter().any(|tab| {
                     tab["id"] == d.id
                         && tab["sessionType"] == "rdp"
-                        && self.sessions.desktop_settings.get(&d.id).is_some_and(|o| {
-                            o.dual(
-                                d.surface.as_ref().map(Surface::generation),
-                                self.store.profiles.iter().any(|p| {
-                                    p["id"] == tab["profileId"] && p["rdpMonitorLayout"] == "dual"
-                                }),
-                            )
-                        })
+                        && self
+                            .store
+                            .profiles
+                            .iter()
+                            .any(|p| p["id"] == tab["profileId"] && p["rdpMonitorLayout"] == "dual")
                 })
             {
                 d.release();
@@ -278,7 +357,11 @@ impl Workspace {
             self.sync_desktop_clipboard(w, cx);
             return;
         }
+        let mut monitor = Monitor::All;
         if let Some(mut old) = self.sessions.desktop.take() {
+            if active.as_ref() == Some(&old.id) {
+                monitor = old.monitor;
+            }
             if let Some(settings) = self.sessions.desktop_settings.get_mut(&old.id) {
                 settings.capture = false;
             }
@@ -332,91 +415,95 @@ impl Workspace {
         let audio_enabled = profile["type"] == "rdp"
             && profile["rdpStandardSecurity"] != true
             && self.sessions.snapshot["sessions"][&id]["rdpStandardSecurity"] != true;
-        let job = self
-            .store
-            .runtime
-            .spawn(native_desktop::attach(self.store.app.clone(), id.clone()));
+        let app = self.store.app.clone();
         let attach_id = id.clone();
-        let task = cx.spawn_in(w, async move |view, cx| {
-            let Ok(Some(surface)) = job.await else { return };
-            let _ = view.update_in(cx, |ws, _, cx| {
-                if let Some(d) = ws.sessions.desktop.as_mut().filter(|d| d.id == attach_id) {
-                    if let Some(o) = ws.sessions.desktop_settings.get_mut(&attach_id) {
-                        let generation = surface.generation();
-                        o.live_dual = Some((generation, o.dual(Some(generation), configured_dual)));
+        let frames = connected.then(|| {
+            cx.spawn_in(w, async move |view, cx| {
+                let surface = wait_for_surface(cx.background_executor(), async || {
+                    native_desktop::attach(app.clone(), attach_id.clone())
+                        .await
+                        .filter(|s| !s.closed())
+                })
+                .await;
+                let _ = view.update_in(cx, |ws, _, cx| {
+                    if let Some(d) = ws.sessions.desktop.as_mut().filter(|d| d.id == attach_id) {
+                        d.surface = Some(surface.clone());
+                        cx.notify();
                     }
-                    d.surface = Some(surface.clone());
-                    cx.notify();
-                }
-            });
-            let mut full = true;
-            loop {
-                let start = cx.background_executor().now();
-                let source = surface.clone();
-                let frame = cx
-                    .background_executor()
-                    .spawn(async move {
-                        source.next_frame(full).await.map(|(frame, read)| {
-                            let start = std::time::Instant::now();
-                            let bytes =
-                                frame.tiles.iter().map(|t| t.rgba.len() as u64).sum::<u64>();
-                            (convert(frame), bytes, read + start.elapsed())
+                });
+                let mut full = true;
+                loop {
+                    let start = cx.background_executor().now();
+                    let source = surface.clone();
+                    let frame = cx
+                        .background_executor()
+                        .spawn(async move {
+                            source.next_frame(full).await.map(|(frame, read)| {
+                                let start = std::time::Instant::now();
+                                let bytes =
+                                    frame.tiles.iter().map(|t| t.rgba.len() as u64).sum::<u64>();
+                                (convert(frame), bytes, read + start.elapsed())
+                            })
                         })
-                    })
-                    .await;
-                let Some(((size, tiles), bytes, read)) = frame else {
-                    let _ = view.update_in(cx, |ws, w, cx| {
-                        if let Some(d) = &mut ws.sessions.desktop {
-                            d.clear(w);
-                        }
-                        cx.notify();
-                    });
-                    break;
-                };
-                full = false;
-                let Some(rate) = view
-                    .update_in(cx, |ws, w, cx| {
-                        let Some(d) = &mut ws.sessions.desktop else {
-                            return None;
-                        };
-                        if d.id != attach_id
-                            || d.surface.as_ref().map(Surface::generation)
-                                != Some(surface.generation())
-                        {
-                            return None;
-                        }
-                        d.stats.record(bytes, read, cx);
-                        if d.size == (0, 0) && audio_enabled {
-                            d.audio.start(surface.clone(), cx);
-                            if let Some(o) = ws.sessions.desktop_settings.get(&d.id) {
-                                d.audio.gain(o);
+                        .await;
+                    let Some(((size, tiles), bytes, read)) = frame else {
+                        let _ = view.update_in(cx, |ws, w, cx| {
+                            if let Some(d) = ws
+                                .sessions
+                                .desktop
+                                .as_mut()
+                                .filter(|d| d.owns_surface(&attach_id, surface.generation()))
+                            {
+                                d.release();
+                                d.clear(w);
+                                d.size = (0, 0);
+                                cx.notify();
                             }
-                        }
-                        if d.size != size {
-                            d.clear(w);
-                            d.resize.clear_feedback();
-                            d.size = size;
-                        }
-                        for (key, tile) in tiles {
-                            if let Some(old) = d.images.insert(key, tile) {
-                                let _ = w.drop_image(old.data);
+                        });
+                        break;
+                    };
+                    full = false;
+                    let Some(rate) = view
+                        .update_in(cx, |ws, w, cx| {
+                            let Some(d) = &mut ws.sessions.desktop else {
+                                return None;
+                            };
+                            if !d.owns_surface(&attach_id, surface.generation()) {
+                                return None;
                             }
-                        }
-                        let rate = ws.sessions.desktop_settings.get(&d.id)?.rate;
-                        cx.notify();
-                        Some(rate)
-                    })
-                    .ok()
-                    .flatten()
-                else {
-                    break;
-                };
-                let remaining = Duration::from_secs_f64(1. / rate as f64)
-                    .saturating_sub(cx.background_executor().now() - start);
-                if !remaining.is_zero() {
-                    cx.background_executor().timer(remaining).await;
+                            d.stats.record(bytes, read, cx);
+                            if d.size == (0, 0) && audio_enabled {
+                                d.audio.start(surface.clone(), cx);
+                                if let Some(o) = ws.sessions.desktop_settings.get(&d.id) {
+                                    d.audio.gain(o);
+                                }
+                            }
+                            if d.size != size {
+                                d.clear(w);
+                                d.resize.clear_feedback();
+                                d.size = size;
+                            }
+                            for (key, tile) in tiles {
+                                if let Some(old) = d.images.insert(key, tile) {
+                                    let _ = w.drop_image(old.data);
+                                }
+                            }
+                            let rate = ws.sessions.desktop_settings.get(&d.id)?.rate;
+                            cx.notify();
+                            Some(rate)
+                        })
+                        .ok()
+                        .flatten()
+                    else {
+                        break;
+                    };
+                    let remaining = Duration::from_secs_f64(1. / rate as f64)
+                        .saturating_sub(cx.background_executor().now() - start);
+                    if !remaining.is_zero() {
+                        cx.background_executor().timer(remaining).await;
+                    }
                 }
-            }
+            })
         });
         let volume_control = audio_enabled.then(|| {
             toolbar::volume::VolumeControl::new(
@@ -427,10 +514,15 @@ impl Workspace {
             )
         });
         self.sessions.desktop = Some(Desktop {
-            monitor: Monitor::All,
+            monitor: if configured_dual {
+                monitor
+            } else {
+                Monitor::All
+            },
             entry: text::Entry::new(w, cx),
             shortcut_hint: None,
             toast: None,
+            screenshot_busy: false,
             clipboard: Default::default(),
             #[cfg(any(windows, target_os = "macos"))]
             right_alt: Default::default(),
@@ -446,7 +538,7 @@ impl Workspace {
             stats: Default::default(),
             audio: Default::default(),
             volume_control,
-            _task: task,
+            frames,
         });
     }
 
@@ -469,13 +561,41 @@ impl Workspace {
             .overflow_hidden()
             .bg(p.bg)
             .child(self.desktop_toolbar(id, tab, w, cx));
-        let Some(d) = self
+        if let Some(error) = self
             .sessions
-            .desktop
-            .as_ref()
-            .filter(|d| session["connected"] == true && d.size.0 > 0 && d.id == id)
-        else {
-            return panel.child(self.desktop_status(session, tab));
+            .desktop_settings
+            .get(id)
+            .and_then(|o| o.connection_error.as_ref())
+        {
+            panel = panel.child(
+                crate::ui::inline_notice(div())
+                    .border_0()
+                    .id("desktop-connection-error")
+                    .test_support()
+                    .role(Role::Alert)
+                    .flex_shrink_0()
+                    .px(crate::ui::unit(14.))
+                    .py(crate::ui::unit(10.))
+                    .text_color(p.muted)
+                    .child(error.clone()),
+            );
+        }
+        let Some(d) = self.sessions.desktop.as_ref().filter(|d| {
+            session["connected"] == true
+                && d.size.0 > 0
+                && d.id == id
+                && !self.sessions.desktop_settings[id].connection_busy
+        }) else {
+            let mut status = self.desktop_status(session, tab);
+            if let Some(d) = self.sessions.desktop.as_ref().filter(|d| d.id == id) {
+                let viewport = d.resize.viewport.clone();
+                status = status.relative().child(
+                    canvas(move |area, _, _| viewport.set(area.size), |_, _, _, _| ())
+                        .absolute()
+                        .size_full(),
+                );
+            }
+            return panel.bg(p.terminal_surface).child(status);
         };
         let options = &self.sessions.desktop_settings[id];
         let mode = options.view_mode.clone();
@@ -485,7 +605,7 @@ impl Workspace {
             1.
         };
         let viewport_size = d.resize.viewport.clone();
-        let display_busy = options.display_busy || d.resize.waiting();
+        let display_busy = !options.pending.is_empty() || d.resize.waiting();
         let resize = d.resize.target.clone();
         let owner = cx.weak_entity();
         let rdp = tab["sessionType"] == "rdp";
@@ -664,5 +784,38 @@ fn display_scale(view: Size<Pixels>, remote: (u16, u16), mode: &str, dpr: f32) -
     } else {
         let percent = (display_factor(view, remote, mode, dpr) * dpr * 100.).round();
         format!("{percent}%")
+    }
+}
+
+#[cfg(test)]
+mod attach_tests {
+    use super::{Arc, Duration, wait_for_surface};
+    #[gpui_kit::test]
+    fn delayed_surface_retries_until_ready_and_stops_on_teardown(
+        cx: &mut gpui_kit::TestAppContext,
+    ) {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        for cancel in [false, true] {
+            let count = Arc::new(AtomicUsize::new(0));
+            let attempts = count.clone();
+            let executor = cx.executor();
+            let task = cx.foreground_executor.spawn(async move {
+                wait_for_surface(&executor, async || {
+                    (attempts.fetch_add(1, Ordering::SeqCst) == 1).then_some(())
+                })
+                .await;
+            });
+            cx.run_until_parked();
+            assert_eq!(count.load(Ordering::SeqCst), 1);
+            let _keep_alive = (!cancel).then_some(task);
+            cx.executor().advance_clock(Duration::from_millis(249));
+            cx.run_until_parked();
+            assert_eq!(count.load(Ordering::SeqCst), 1);
+            cx.executor().advance_clock(Duration::from_millis(1));
+            cx.run_until_parked();
+            cx.executor().advance_clock(Duration::from_secs(1));
+            cx.run_until_parked();
+            assert_eq!(count.load(Ordering::SeqCst), if cancel { 1 } else { 2 });
+        }
     }
 }

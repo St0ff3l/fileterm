@@ -54,30 +54,55 @@ export function TerminalDisplaySettingsSection() {
   const [savingLineHeight, setSavingLineHeight] = useState(false)
   const [weightError, setWeightError] = useState(false)
   const [lineHeightError, setLineHeightError] = useState(false)
+  const [readError, setReadError] = useState(false)
   const savingWeightRef = useRef(false)
   const savingLineHeightRef = useRef(false)
-  useEffect(
-    () =>
-      desktopApi?.onUiPreferencesChanged((preferences) => {
-        setWeight(preferences.terminalFontWeight)
-        setLineHeight(preferences.terminalLineHeight)
-      }),
-    [desktopApi]
-  )
+  const refreshRef = useRef<() => void>(() => {})
+  useEffect(() => {
+    if (!desktopApi) return
+    let active = true
+    let readRevision = 0
+    const refresh = () => {
+      const revision = ++readRevision
+      if (savingWeightRef.current || savingLineHeightRef.current) return
+      void desktopApi.getUiPreferences().then(
+        (preferences) => {
+          if (!active || revision !== readRevision || savingWeightRef.current || savingLineHeightRef.current) return
+          setWeight(preferences.terminalFontWeight)
+          setLineHeight(preferences.terminalLineHeight)
+          setTerminalFontWeight(preferences.terminalFontWeight)
+          setTerminalLineHeight(preferences.terminalLineHeight)
+          setReadError(false)
+        },
+        () => {
+          if (active && revision === readRevision) {
+            setReadError(true)
+          }
+        }
+      )
+    }
+    refreshRef.current = refresh
+    const unsubscribe = desktopApi.onUiPreferencesChanged(refresh)
+    refresh()
+    return () => {
+      active = false
+      refreshRef.current = () => {}
+      unsubscribe()
+    }
+  }, [desktopApi])
   const saveWeight = async (nextWeight: TerminalFontWeight) => {
     if (!desktopApi || savingWeightRef.current) return
     savingWeightRef.current = true
     setSavingWeight(true)
     setWeightError(false)
     try {
-      const preferences = await desktopApi.setUiPreferences({ terminalFontWeight: nextWeight })
-      setWeight(preferences.terminalFontWeight)
-      setTerminalFontWeight(preferences.terminalFontWeight)
+      await desktopApi.setUiPreferences({ terminalFontWeight: nextWeight })
     } catch {
       setWeightError(true)
     } finally {
       savingWeightRef.current = false
       setSavingWeight(false)
+      refreshRef.current()
     }
   }
   const saveLineHeight = async (nextLineHeight: TerminalLineHeight) => {
@@ -86,14 +111,13 @@ export function TerminalDisplaySettingsSection() {
     setSavingLineHeight(true)
     setLineHeightError(false)
     try {
-      const preferences = await desktopApi.setUiPreferences({ terminalLineHeight: nextLineHeight })
-      setLineHeight(preferences.terminalLineHeight)
-      setTerminalLineHeight(preferences.terminalLineHeight)
+      await desktopApi.setUiPreferences({ terminalLineHeight: nextLineHeight })
     } catch {
       setLineHeightError(true)
     } finally {
       savingLineHeightRef.current = false
       setSavingLineHeight(false)
+      refreshRef.current()
     }
   }
 
@@ -117,7 +141,9 @@ export function TerminalDisplaySettingsSection() {
       </div>
       <p className="settings-tools-hint">{t.terminalFontWeightHint}</p>
       <FeedbackBubble
-        message={weightError ? t.terminalFontWeightSaveFailed : null}
+        message={
+          weightError ? t.terminalFontWeightSaveFailed : readError ? t.terminalDisplayPreferenceLoadFailed : null
+        }
         sourceKey="settings.terminal.font-weight"
         tone="error"
       />
@@ -137,7 +163,9 @@ export function TerminalDisplaySettingsSection() {
       </div>
       <p className="settings-tools-hint">{t.terminalLineHeightHint}</p>
       <FeedbackBubble
-        message={lineHeightError ? t.terminalLineHeightSaveFailed : null}
+        message={
+          lineHeightError ? t.terminalLineHeightSaveFailed : readError ? t.terminalDisplayPreferenceLoadFailed : null
+        }
         sourceKey="settings.terminal.line-height"
         tone="error"
       />

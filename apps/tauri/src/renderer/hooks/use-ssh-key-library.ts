@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { SshKeyImportSource, SshKeyMetadata } from '@fileterm/core'
 
 export function useSshKeyLibrary() {
@@ -6,26 +6,36 @@ export function useSshKeyLibrary() {
   const [keys, setKeys] = useState<SshKeyMetadata[]>([])
   const [loading, setLoading] = useState(Boolean(desktopApi))
   const [error, setError] = useState<string | null>(null)
+  const revision = useRef(0)
 
   const refresh = useCallback(async () => {
     if (!desktopApi) return
+    const request = ++revision.current
     try {
-      setKeys(await desktopApi.listSshKeys())
-      setError(null)
+      const result = await desktopApi.listSshKeys()
+      if (request === revision.current) {
+        setKeys(result)
+        setError(null)
+      }
     } catch (nextError) {
-      setError(errorMessage(nextError))
+      if (request === revision.current) setError(errorMessage(nextError))
     } finally {
-      setLoading(false)
+      if (request === revision.current) setLoading(false)
     }
   }, [desktopApi])
 
   useEffect(() => {
     void refresh()
-    return desktopApi?.onSshKeysChanged((nextKeys) => {
+    const unsubscribe = desktopApi?.onSshKeysChanged((nextKeys) => {
+      revision.current++
       setKeys(nextKeys)
       setLoading(false)
       setError(null)
     })
+    return () => {
+      revision.current++
+      unsubscribe?.()
+    }
   }, [desktopApi, refresh])
 
   const selectKeyFile = useCallback(async () => {

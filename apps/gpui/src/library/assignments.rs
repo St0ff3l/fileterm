@@ -24,7 +24,8 @@ use std::collections::{HashMap, HashSet};
 struct Row {
     id: String,
     name: String,
-    caption: String,
+    group: String,
+    host: String,
     source: ProxySource,
     route: String,
     assigned: bool,
@@ -34,6 +35,22 @@ struct Row {
 enum Outcome {
     Saved(bool),
     Refreshed(commands::ProxyAssignmentLibrary),
+}
+
+pub(super) fn notice(zh: bool, refreshed: bool) -> &'static str {
+    if refreshed {
+        tr(
+            zh,
+            "代理变更在新建或手动重连 SSH 会话时生效。",
+            "Proxy changes apply when you open or manually reconnect an SSH session.",
+        )
+    } else {
+        tr(
+            zh,
+            "代理分配已保存。工作区刷新失败，请重新加载 FileTerm。",
+            "Proxy assignments were saved. The workspace could not refresh. Reload FileTerm.",
+        )
+    }
 }
 
 fn proxy_names(items: &[Value]) -> HashMap<String, String> {
@@ -137,22 +154,16 @@ fn rows(
             } else {
                 None
             };
-            let caption = [
-                field(p, "group"),
-                if masked {
-                    "••••"
-                } else {
-                    field(p, "host")
-                },
-            ]
-            .into_iter()
-            .filter(|s| !s.is_empty())
-            .collect::<Vec<_>>()
-            .join(" · ");
             Some(Row {
                 id: id.into(),
                 name: field(p, "name").into(),
-                caption,
+                group: field(p, "group").into(),
+                host: if masked {
+                    "••••"
+                } else {
+                    field(p, "host")
+                }
+                .into(),
                 source,
                 route,
                 assigned,
@@ -163,6 +174,20 @@ fn rows(
 }
 
 impl Workspace {
+    fn finish_assignment_save(&mut self, refreshed: bool, cx: &mut Context<Self>) {
+        if self.store.locked {
+            return;
+        }
+        let refreshed = self.store.reload().is_ok() && refreshed;
+        if self.page == Page::Proxies {
+            self.library.assignment_notice = Some(refreshed);
+            self.load_library(cx);
+        } else if !refreshed {
+            self.show_error(notice(self.zh, false).into(), cx);
+        }
+        cx.notify();
+    }
+
     pub(super) fn assignment_link(
         &self,
         index: usize,
@@ -189,7 +214,7 @@ impl Workspace {
             }))
     }
 
-    pub(super) fn open_assignments(&self, id: &str, w: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn open_assignments(&mut self, id: &str, w: &mut Window, cx: &mut Context<Self>) {
         if !self.can_navigate() || self.page != Page::Proxies {
             return;
         }
@@ -198,6 +223,8 @@ impl Workspace {
             return;
         }
         let zh = self.zh;
+        self.library.assignment_notice = None;
+        cx.notify();
         let masked = self.store.preferences["maskConnectionAddresses"] == true;
         let owner = cx.weak_entity();
         let form = cx.new(|cx: &mut Context<Assignments>| {
@@ -346,26 +373,7 @@ impl Assignments {
                 .map_err(|e| e.to_string())
                 .and_then(|r| r.map_err(|e| e.to_string()));
             if let Ok(Outcome::Saved(refreshed)) = &result {
-                owner.update(cx, |ws, cx| {
-                    if ws.store.locked {
-                        return;
-                    }
-                    if let Err(e) = ws.store.reload() {
-                        ws.show_error(e, cx)
-                    }
-                    if ws.page == Page::Proxies {
-                        ws.load_library(cx);
-                    }
-                    if !refreshed {
-                        let warning = tr(
-                            ws.zh,
-                            "代理分配已保存。工作区刷新失败，请重新加载 FileTerm。",
-                            "Proxy assignments saved. Reload FileTerm to refresh the workspace.",
-                        );
-                        ws.show_error(warning.into(), cx)
-                    }
-                    cx.notify();
-                });
+                owner.update(cx, |ws, cx| ws.finish_assignment_save(*refreshed, cx));
             }
             let _ = form.update_in(cx, |f, w, cx| {
                 f.busy = false;
@@ -436,7 +444,7 @@ impl Render for Assignments {
                 if checked == r.assigned {
                     continue;
                 }
-            } else if ![&r.name, &r.caption, &r.route]
+            } else if ![&r.name, &r.group, &r.host, &r.route]
                 .iter()
                 .any(|s| s.to_lowercase().contains(&query))
             {
@@ -459,7 +467,13 @@ impl Render for Assignments {
                         .truncate()
                         .text_color(p.muted)
                         .text_size(text(11.))
-                        .child(r.caption.clone()),
+                        .child(if review || r.group.is_empty() {
+                            r.host.clone()
+                        } else if r.host.is_empty() {
+                            r.group.clone()
+                        } else {
+                            format!("{} · {}", r.group, r.host)
+                        }),
                 );
             if review {
                 let next = if checked {
@@ -484,11 +498,13 @@ impl Render for Assignments {
                                 .gap(unit(6.))
                                 .flex_1()
                                 .min_w_0()
+                                .text_color(p.muted)
                                 .child(r.route.clone())
                                 .child("→")
                                 .child(
                                     div()
                                         .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(p.text)
                                         .child(next.to_owned()),
                                 ),
                         ),
@@ -535,11 +551,14 @@ impl Render for Assignments {
             visible = true;
         }
         if !visible && self.names.contains_key(&self.proxy) {
-            list = list.child(div().p(unit(12.)).child(tr(
-                zh,
-                "没有匹配的连接",
-                "No matching connections",
-            )));
+            list = list.child(
+                div()
+                    .text_center()
+                    .text_color(p.muted)
+                    .py(unit(18.))
+                    .px(unit(12.))
+                    .child(tr(zh, "没有匹配的连接", "No matching connections")),
+            );
         }
         let review_title = tr(zh, "确认代理变更", "Review proxy changes");
         div()
@@ -555,7 +574,11 @@ impl Render for Assignments {
                         .gap(unit(8.))
                         .child(
                             div().flex_1().min_w_0().child(
-                                crate::ui::form_input(&self.search, p, w, cx).disabled(busy),
+                                crate::ui::compact_input(&self.search, p, w, cx, 28.)
+                                    .cleanable(true)
+                                    .prefix(icon("manager-app-search", 14., p.faint))
+                                    .accessibility_id("assignment-search")
+                                    .disabled(busy),
                             ),
                         )
                         .child(
@@ -563,27 +586,10 @@ impl Render for Assignments {
                                 .ghost()
                                 .disabled(busy)
                                 .accessibility_label(tr(zh, "刷新", "Refresh"))
+                                .map(crate::ui::button_tip(tr(zh, "刷新", "Refresh")))
                                 .child(icon("app-refresh", 15., p.muted))
                                 .on_click(cx.listener(|f, _, w, cx| f.run(w, cx))),
                         ),
-                )
-                .child(
-                    div()
-                        .flex()
-                        .px(unit(12.))
-                        .py(unit(6.))
-                        .gap(unit(10.))
-                        .bg(p.panel)
-                        .text_color(p.muted)
-                        .text_size(text(11.))
-                        .line_height(text(14.3))
-                        .child(div().w(unit(14.)).flex_none())
-                        .child(div().flex_1().child(tr(zh, "连接", "Connection")))
-                        .child(div().w(relative(0.35)).text_right().child(tr(
-                            zh,
-                            "当前出口",
-                            "Current route",
-                        ))),
                 )
             })
             .when_some(self.error.clone(), |d, e| {
@@ -591,30 +597,60 @@ impl Render for Assignments {
             })
             .child(
                 div()
-                    .max_h((w.viewport_size().height * 0.44).min(unit(320.)))
+                    .flex()
+                    .flex_col()
                     .border_1()
                     .border_color(p.border)
-                    .child(list)
-                    .overflow_y_scrollbar()
-                    .id(if review {
-                        "assignment-review-list"
-                    } else {
-                        "assignment-list"
-                    }),
+                    .rounded(unit(6.))
+                    .overflow_hidden()
+                    .when(!review, |d| {
+                        d.child(
+                            div()
+                                .flex()
+                                .px(unit(12.))
+                                .py(unit(6.))
+                                .gap(unit(10.))
+                                .border_b_1()
+                                .border_color(p.border)
+                                .bg(p.panel)
+                                .text_color(p.muted)
+                                .text_size(text(11.))
+                                .line_height(text(14.3))
+                                .child(div().w(unit(14.)).flex_none())
+                                .child(div().flex_1().child(tr(zh, "连接", "Connection")))
+                                .child(div().w(relative(0.35)).text_right().child(tr(
+                                    zh,
+                                    "当前出口",
+                                    "Current route",
+                                ))),
+                        )
+                    })
+                    .child(
+                        div()
+                            .max_h((w.viewport_size().height * 0.44).min(unit(320.)))
+                            .child(list)
+                            .overflow_y_scrollbar()
+                            .id(if review {
+                                "assignment-review-list"
+                            } else {
+                                "assignment-list"
+                            }),
+                    ),
             )
             .when(review && custom, |d| {
-                d.child(div().text_color(p.danger).child(tr(
+                d.child(div().text_color(p.muted).text_size(text(12.)).child(tr(
                     zh,
                     "被替换的自定义代理及其连接级密码将被清除。",
                     "Replacing a custom proxy clears its connection-specific credentials.",
                 )))
             })
             .when(review, |d| {
-                d.child(tr(
-                    zh,
-                    "代理变更在新建或手动重连 SSH 会话时生效。",
-                    "Proxy changes apply when you open or manually reconnect an SSH session.",
-                ))
+                d.child(
+                    div()
+                        .text_size(text(12.))
+                        .text_color(p.muted)
+                        .child(notice(zh, true)),
+                )
             })
             .child(
                 div()
@@ -623,11 +659,17 @@ impl Render for Assignments {
                     .justify_end()
                     .gap(unit(10.))
                     .when(!review, |d| {
-                        d.child(div().flex_1().child(if zh {
-                            format!("已选 {count} 个连接")
-                        } else {
-                            format!("{count} selected")
-                        }))
+                        d.child(
+                            div()
+                                .flex_1()
+                                .text_color(p.muted)
+                                .text_size(text(12.))
+                                .child(if zh {
+                                    format!("已选 {count} 个连接")
+                                } else {
+                                    format!("{count} selected")
+                                }),
+                        )
                     })
                     .child(
                         p.action_button("assignment-cancel")
@@ -646,7 +688,9 @@ impl Render for Assignments {
                     )
                     .child(
                         p.action_button("assignment-next")
-                            .when_else(review && custom, |b| b.danger(), |b| b.primary())
+                            .when(changed, |b| {
+                                b.when_else(review && custom, |b| b.danger(), |b| b.primary())
+                            })
                             .panel_label(if review {
                                 tr(zh, "保存", "Save")
                             } else {
@@ -694,7 +738,7 @@ mod tests {
             true,
         );
         assert_eq!(r.len(), 5);
-        assert!(!r[0].caption.contains("private") && !r[0].route.contains("secret"));
+        assert!(!r[0].host.contains("private") && !r[0].route.contains("secret"));
         assert!(r[0].conflict.is_none() && r[1].conflict.is_some());
         assert!(r[2].assigned && r[2].conflict.is_none());
         assert!(r[3].conflict.is_some() && r[4].conflict.is_some());
@@ -815,6 +859,43 @@ mod tests {
             .unwrap();
         assert!(!latest.names.contains_key(id));
         drop(store);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[gpui_kit::test]
+    fn saved_assignment_reports_refresh_failure_in_the_current_context(
+        cx: &mut gpui_kit::TestAppContext,
+    ) {
+        cx.executor().allow_parking();
+        let (view, cx, root) = crate::visual::open_workspace(cx);
+        cx.update(|_, cx| {
+            view.update(cx, |ws, cx| {
+                ws.set_library_fixture(Page::Proxies);
+                ws.finish_assignment_save(false, cx);
+            });
+        });
+        crate::visual::run_until(&view, cx, std::time::Duration::from_secs(10), |_, cx| {
+            !view.read(cx).library.loading
+        });
+        cx.update(|w, cx| {
+            w.render_frame(cx);
+            w.find("assignment-notice");
+            view.update(cx, |ws, cx| {
+                assert_eq!(ws.library.assignment_notice, Some(false));
+                assert!(ws.error.is_none());
+                ws.navigate(Page::Overview, cx);
+                ws.finish_assignment_save(true, cx);
+                assert!(ws.error.is_none());
+                ws.finish_assignment_save(false, cx);
+                assert_eq!(
+                    ws.error.take().as_deref(),
+                    Some(super::notice(ws.zh, false))
+                );
+                ws.store.locked = true;
+                ws.finish_assignment_save(false, cx);
+                assert!(ws.error.is_none());
+            });
+        });
         std::fs::remove_dir_all(root).unwrap();
     }
 

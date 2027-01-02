@@ -13,8 +13,6 @@ const RELEASES: &str = "https://github.com/St0ff3l/fileterm/releases";
 enum UpdateCommand {
     Check,
     Download,
-    #[cfg(not(windows))]
-    Install,
 }
 
 fn should_check(preferences: &Value, status: &Value) -> bool {
@@ -154,8 +152,6 @@ impl Workspace {
                     Ok(())
                 }
                 UpdateCommand::Download => commands::app_download_update(app).await,
-                #[cfg(not(windows))]
-                UpdateCommand::Install => commands::app_install_update(app).await,
             }
         });
         cx.spawn(async move |view, cx| {
@@ -170,21 +166,29 @@ impl Workspace {
         .detach();
     }
 
-    #[cfg(windows)]
-    fn prepare_restart(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        if self.preparing_update || w.window_handle() != self.main_window {
+    pub(crate) fn prepare_restart(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        if w.window_handle() != self.main_window {
+            let main = self.main_window;
+            let view = cx.weak_entity();
+            cx.defer(move |cx| {
+                let _ = main.update(cx, |_, w, cx| {
+                    let _ = view.update(cx, |ws, cx| ws.prepare_restart(w, cx));
+                });
+            });
             return;
         }
-        self.preparing_update = true;
+        if self.update_task.is_some() || self.exit_task.is_some() {
+            return;
+        }
         let app = self.store.app.clone();
         let job = self
             .store
             .runtime
             .spawn(async move { fileterm_lib::services::updates::prepare_install(&app).await });
-        cx.spawn_in(w, async move |view, cx| {
+        self.update_task = Some(cx.spawn_in(w, async move |view, cx| {
             let result = job.await.map_err(|e| e.to_string()).and_then(|r| r);
             let _ = view.update_in(cx, |ws, w, cx| {
-                ws.preparing_update = false;
+                ws.update_task = None;
                 let prepared = match result {
                     Ok(p) => p,
                     Err(e) => return ws.show_error(e, cx),
@@ -193,12 +197,9 @@ impl Workspace {
                 if ws.store.locked || w.has_active_dialog(cx) || !ws.allow_main_close(cx) {
                     return;
                 }
-                ws.save_geometry(w);
-                prepared.commit();
-                w.remove_window();
+                ws.prepare_exit_with(w, cx, move || prepared.commit());
             });
-        })
-        .detach();
+        }));
     }
 
     fn open_update(&mut self, w: &mut Window, cx: &mut Context<Self>) {
@@ -225,10 +226,7 @@ impl Workspace {
                     );
                     return;
                 }
-                #[cfg(windows)]
                 self.prepare_restart(w, cx);
-                #[cfg(not(windows))]
-                self.run_update(UpdateCommand::Install, cx)
             }
             Some("available") if status["isPortable"] == true => {
                 let zh = self.zh;

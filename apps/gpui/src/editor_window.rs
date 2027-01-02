@@ -171,13 +171,14 @@ mod tests {
             assert!(view.read(cx).editor.is_some());
             assert_eq!(view.read(cx).editor_window, Some(child));
             view.update(cx, |ws, cx| {
+                ws.editor.as_mut().unwrap().test_id = Some("connection-test-demo".into());
                 let test = serde_json::json!({"tabId":"connection-test-demo"});
                 let session = serde_json::json!({"tabId":"demo","kind":"host-verification","requestId":"one"});
-                assert_eq!(ws.interaction_owner(&test), child);
-                assert_eq!(ws.interaction_owner(&session), w.window_handle());
+                assert_eq!(ws.interaction_owner(&test), Some(child));
+                assert_eq!(ws.interaction_owner(&session), Some(w.window_handle()));
                 ws.request_interaction(session, w, cx);
                 assert!(!ws.can_navigate());
-                assert_eq!(ws.interaction_owner(&test), w.window_handle());
+                assert_eq!(ws.interaction_owner(&test), Some(child));
             });
         });
         std::fs::remove_dir_all(root).unwrap();

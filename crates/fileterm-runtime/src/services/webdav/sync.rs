@@ -3,7 +3,19 @@ pub fn get_config(app: &AppHandle) -> Result<Value, AppError> {
 }
 
 pub fn save_config(app: &AppHandle, input: Value) -> Result<Value, AppError> {
-    let next = config_from_input(read_config(app)?, &input)?;
+    let _guard = config_lock(app)?;
+    let previous = read_config_unlocked(app)?;
+    if input
+        .get("revision")
+        .and_then(Value::as_str)
+        .is_some_and(|revision| revision != previous.revision.as_deref().unwrap_or(""))
+    {
+        return Err(command_error(
+            "BACKUP_CONFIG_CONFLICT: 配置已在其他窗口更改，请保留草稿并重新加载 / Settings changed in another window; preserve your draft and reload.",
+        ));
+    }
+    let mut next = config_from_input(previous, &input)?;
+    next.revision = Some(uuid::Uuid::new_v4().to_string());
     write_config(app, &next)?;
     crate::services::logging::info(
         app,
@@ -15,6 +27,34 @@ pub fn save_config(app: &AppHandle, input: Value) -> Result<Value, AppError> {
         ),
     );
     Ok(public_config(&next))
+}
+
+// A transfer must not restore the target or credentials captured at its start.
+fn persist_sync_metadata(
+    app: &AppHandle,
+    started: &StoredConfig,
+    finished: &StoredConfig,
+) -> Result<bool, AppError> {
+    let _guard = config_lock(app)?;
+    let mut latest = read_config_unlocked(app)?;
+    let mut identity = latest.clone();
+    let mut expected = started.clone();
+    identity.revision = None;
+    expected.revision = None;
+    identity.last_synced_at = None;
+    identity.last_etag = None;
+    identity.content_hash = None;
+    expected.last_synced_at = None;
+    expected.last_etag = None;
+    expected.content_hash = None;
+    if identity != expected {
+        return Ok(false);
+    }
+    latest.last_synced_at = finished.last_synced_at.clone();
+    latest.last_etag = finished.last_etag.clone();
+    latest.content_hash = finished.content_hash.clone();
+    write_config(app, &latest)?;
+    Ok(true)
 }
 
 fn config_from_input(previous: StoredConfig, input: &Value) -> Result<StoredConfig, AppError> {
@@ -51,6 +91,7 @@ fn config_from_input(previous: StoredConfig, input: &Value) -> Result<StoredConf
         _ => previous.password,
     };
     let next = StoredConfig {
+        revision: previous.revision,
         enabled,
         url,
         username,
@@ -106,6 +147,7 @@ pub async fn upload(app: &AppHandle, mode: Option<&str>) -> Result<Value, AppErr
 
 async fn upload_inner(app: &AppHandle, mode: UploadMode) -> Result<Value, AppError> {
     let mut config = configured(app, true)?;
+    let started = config.clone();
     let client = client()?;
     let (remote_exists, mut remote_etag) = head_payload(&client, &config).await?;
     tracing::info!(
@@ -129,7 +171,7 @@ async fn upload_inner(app: &AppHandle, mode: UploadMode) -> Result<Value, AppErr
     config.last_etag = next_etag;
     config.last_synced_at = Some(export_timestamp());
     config.content_hash = Some(content_hash);
-    write_config(app, &config)?;
+    let target_changed = !persist_sync_metadata(app, &started, &config)?;
     let message = match mode {
         UploadMode::OverwriteCloud => "已用本地连接配置和 SSH 密钥库覆盖 WebDAV 云端备份。",
         UploadMode::MergeCloud => "已将本地连接配置和 SSH 密钥库合并到 WebDAV 云端备份。",
@@ -140,7 +182,8 @@ async fn upload_inner(app: &AppHandle, mode: UploadMode) -> Result<Value, AppErr
             UploadMode::OverwriteCloud => "overwrite-cloud",
             UploadMode::MergeCloud => "merge-cloud",
         },
-        "message": message,
+        "targetChanged": target_changed,
+        "message": if target_changed { format!("{message} 操作期间备份目标已更改，本次操作使用的是原目标。") } else { message.to_string() },
     }))
 }
 
@@ -240,6 +283,7 @@ pub async fn download(app: &AppHandle, mode: Option<&str>) -> Result<Value, AppE
 
 async fn download_inner(app: &AppHandle, mode: DownloadMode) -> Result<Value, AppError> {
     let mut config = configured(app, true)?;
+    let started = config.clone();
     let client = client()?;
     let (bytes, remote_etag) = download_payload(&client, &config).await?;
     let password = if backup_crypto::requires_password(&bytes)
@@ -259,7 +303,7 @@ async fn download_inner(app: &AppHandle, mode: DownloadMode) -> Result<Value, Ap
     config.last_etag = remote_etag;
     config.last_synced_at = Some(export_timestamp());
     config.content_hash = Some(sha256_hex(&bytes));
-    write_config(app, &config)?;
+    let target_changed = !persist_sync_metadata(app, &started, &config)?;
     let action = match mode {
         DownloadMode::OverwriteLocal => format!(
             "已用 WebDAV 云端备份覆盖本地连接：导入 {} 个，替换 {} 个，跳过 {} 个无效项。SSH 密钥新增 {} 个，更新 {} 个。",
@@ -283,7 +327,8 @@ async fn download_inner(app: &AppHandle, mode: DownloadMode) -> Result<Value, Ap
             DownloadMode::OverwriteLocal => "overwrite-local",
             DownloadMode::MergeLocal => "merge-local",
         },
-        "message": message,
+        "targetChanged": target_changed,
+        "message": if target_changed { format!("{message} 操作期间备份目标已更改，本次操作使用的是原目标。") } else { message.to_string() },
         "foldersChanged": summary.folders_changed,
         "imported": summary.imported,
         "updated": summary.updated,

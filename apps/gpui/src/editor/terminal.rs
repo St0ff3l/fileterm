@@ -1,4 +1,6 @@
-use super::fields::{Form, field, group, row};
+pub(super) mod rs485;
+
+use super::fields::{Form, field, group};
 use super::options::toggle_group;
 use crate::tr;
 use crate::ui::unit;
@@ -227,7 +229,13 @@ impl Form<'_, '_> {
             ("text", tr(zh, "Text（文本）", "Text")),
             ("hex", tr(zh, "Hex（十六进制）", "Hex")),
         ];
-        let mut body = body.child(self.newline(true))
+        let half_legend = crate::ui::text(if zh && cfg!(target_os = "macos") {
+            10.
+        } else {
+            8.
+        })
+        .to_pixels(self.window.rem_size());
+        let mut body = body.mt_0().pt(unit(10.) + half_legend).child(self.newline(true))
             .child(self.select("inputMode", tr(zh, "输入模式", "Input mode"), &modes))
             .child(self.advanced_row("lineMode", tr(zh, "行模式", "Line mode"), false, tr(
                 zh, "缓存键盘输入，按 Enter 后整行发送；适合命令行设备。",
@@ -239,9 +247,9 @@ impl Form<'_, '_> {
                 "Show transmitted bytes immediately; device echo can make the content appear twice.",
             )))
             .child(
-                div().flex().flex_col().gap(unit(6.))
-                    .child(tr(zh, "刷新线路状态", "Refresh line status"))
-                    .child(toggle_group(self.palette).mx_0().mb(unit(6.))
+                div().flex().flex_col().flex_none()
+                    .child(self.reliability_label(tr(zh, "刷新线路状态", "Refresh line status").to_uppercase().into()).pb_0().min_h(unit(14.)).pl(unit(2.)).text_color(self.palette.faint))
+                    .child(toggle_group(self.palette).mx_0().mb(unit(12.)).items_start()
                         .child(self.checkbox("dtrOnOpen", tr(zh, "打开时 DTR", "DTR on open"), true, true))
                         .child(self.checkbox("rtsOnOpen", tr(zh, "打开时 RTS", "RTS on open"), false, true))
                         .child(self.checkbox("dtrOnClose", tr(zh, "关闭时 DTR", "DTR on close"), false, true))
@@ -249,7 +257,7 @@ impl Form<'_, '_> {
                     .child(self.terminal_hint(tr(
                         zh, "DTR/RTS 用于复位、供电或硬件握手；Unix 会尽量读回实际输出线，Windows 显示最近请求状态；设备不支持时可关闭。",
                         "DTR/RTS can reset, power, or handshake a device; Unix reads back output lines when supported, while Windows shows the last requested state; disable them when unsupported.",
-                    ))),
+                    )).ml(unit(22.))),
             );
         for (field, label, hint) in [
             (
@@ -305,87 +313,35 @@ impl Form<'_, '_> {
             ),
         ] {
             body = body.child(self.input(field, label, hint));
-            if field == "serialWriteTimeoutMs" {
-                body = body.child(self.terminal_hint(tr(
-                    zh, "低波特率或硬件流控设备可适当增大；范围 250–600000 毫秒。",
+            let description = match field {
+                "serialLineDelayMs" => tr(
+                    zh,
+                    "慢速设备可设置发送节流；0 表示不延迟。",
+                    "Use pacing for slow devices; 0 means no delay.",
+                ),
+                "serialWriteTimeoutMs" => tr(
+                    zh,
+                    "低波特率或硬件流控设备可适当增大；范围 250–600000 毫秒。",
                     "Increase these for low baud rates or hardware-flow-control devices; range 250–600000 ms.",
-                )));
-            }
+                ),
+                "serialTransferMaxFiles" => tr(
+                    zh,
+                    "接收先写入临时文件，完成并校验后才会提交；达到任一上限会中止传输。",
+                    "Received data is staged and committed only after completion; hitting any limit aborts the transfer.",
+                ),
+                _ => continue,
+            };
+            body = body.child(
+                self.terminal_hint(description)
+                    .ml(unit(82.))
+                    .mt(unit(6.))
+                    .mb(unit(12.)),
+            );
         }
-        body.child(self.terminal_hint(tr(
-            zh, "接收先写入临时文件，完成并校验后才会提交；达到任一上限会中止传输。",
-            "Received data is staged and committed only after completion; hitting any limit aborts the transfer.",
-        )))
-        .child(self.reconnect_choices())
-    }
-}
-
-impl Form<'_, '_> {
-    pub(super) fn rs485(&mut self) -> Div {
-        let zh = self.zh;
-        let half = self.editor.form["rs485Mode"] == "half-duplex";
-        let hardware = self.editor.form["flowControl"] == "hardware";
-        let supported = cfg!(any(target_os = "linux", target_os = "macos")) && !hardware;
-        let mut modes = vec![("none", tr(zh, "无", "None"))];
-        if supported || half {
-            modes.push(("half-duplex", tr(zh, "半双工", "Half duplex")));
-        }
-        let mut body =
-            div()
-                .flex()
-                .flex_col()
-                .gap(unit(8.))
-                .child(self.select("rs485Mode", "RS-485", &modes));
-        if half {
-            body = body
-                .child(self.check(
-                    "rs485RtsOnSend",
-                    tr(zh, "发送时拉高 RTS", "Raise RTS on send"),
-                    true,
-                ))
-                .child(
-                    row()
-                        .child(
-                            self.input(
-                                "rs485DelayRtsBeforeSendMs",
-                                tr(zh, "发送前 ms", "Before (ms)"),
-                                "0",
-                            )
-                            .flex_1(),
-                        )
-                        .child(
-                            self.input(
-                                "rs485DelayRtsAfterSendMs",
-                                tr(zh, "发送后 ms", "After (ms)"),
-                                "0",
-                            )
-                            .flex_1(),
-                        ),
-                );
-        }
-        let hint = if hardware && half {
-            tr(
-                zh,
-                "半双工与硬件流控不能同时启用。",
-                "Half duplex conflicts with hardware flow control.",
-            )
-        } else if !supported {
-            tr(
-                zh,
-                "内置半双工模式仅在 Linux 和 macOS 不使用硬件流控时可用。",
-                "Built-in half duplex requires Linux or macOS without hardware flow control.",
-            )
-        } else {
-            tr(
-                zh,
-                "半双工模式自动控制 RTS。发送前后延迟范围为 0–60000 毫秒。",
-                "Half duplex controls RTS automatically. Delays range from 0 to 60000 ms.",
-            )
-        };
-        body.child(
-            self.hint(hint)
-                .when(half && !supported, |d| d.text_color(self.palette.warning)),
-        )
+        // Include the half-legend in the scroll extent, including the final border.
+        div()
+            .pt(half_legend)
+            .child(body.child(self.reconnect_choices()))
     }
 }
 
@@ -399,6 +355,43 @@ mod tests {
             assert_eq!(super::ssh_backspace(value), "DEL");
         }
         assert_eq!(super::ssh_backspace(Some("Ctrl-H")), "Ctrl-H");
+    }
+
+    #[gpui_kit::test]
+    fn serial_retry_limit_stays_in_place_for_all_modes(cx: &mut gpui_kit::TestAppContext) {
+        use gpui_kit::{ScrollDelta, point};
+        let (view, cx, dir) = crate::visual::open_workspace(cx);
+        cx.simulate_resize(size(px(860.), px(680.)));
+        cx.update(|w, cx| {
+            view.update(cx, |ws, cx| {
+                ws.edit_profile(None, false, w, cx);
+                let e = ws.editor.as_mut().unwrap();
+                e.change("protocol", "serial".into());
+                e.form["reconnectMaxAttempts"] = 5.into();
+            });
+            w.render_frame(cx);
+            w.click("editor-section-terminal", cx);
+            w.scroll(
+                "editor-select-encoding",
+                ScrollDelta::Pixels(point(px(0.), px(-2500.))),
+                cx,
+            );
+            w.render_frame(cx);
+            let field = "editor-input-reconnectMaxAttempts";
+            let bounds = w.find(field).bounds();
+            assert!(
+                bounds.size.width > px(280.)
+                    && bounds.bottom() < w.find("editor-cancel").bounds().top()
+            );
+            for mode in ["enter", "auto", "none"] {
+                w.click(format!("editor-reconnect-{mode}"), cx);
+                let form = &view.read(cx).editor.as_ref().unwrap().form;
+                assert_eq!(form["reconnectMode"], mode);
+                assert_eq!(form["reconnectMaxAttempts"], 5);
+                assert_eq!(w.find(field).bounds(), bounds);
+            }
+        });
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[gpui_kit::test]

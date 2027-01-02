@@ -1,3 +1,5 @@
+import { Input } from '../../components/common/input/input'
+import { InlineNotice } from '../../components/common/inline-notice/inline-notice'
 import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import { useEffect, useRef, useState } from 'react'
 import type { SshCredentialsInput, SshCredentialsPromptRequest } from '@fileterm/core'
@@ -102,7 +104,8 @@ export function SshCredentialsModal({
                     <div className="ssh-form-field__header">
                       <label htmlFor="ssh-login-username">{t.sshAuthPromptUsername}:</label>
                     </div>
-                    <input
+                    <Input
+                      sizeVariant="embedded"
                       autoComplete="username"
                       autoFocus
                       id="ssh-login-username"
@@ -131,9 +134,9 @@ export function SshCredentialsModal({
               </div>
             </fieldset>
             {errorMessage ? (
-              <div className="modal-error" role="alert">
+              <InlineNotice tone="error" className="modal-error" role="alert">
                 {errorMessage}
-              </div>
+              </InlineNotice>
             ) : null}
           </div>
           <VerticalScrollbar scrollRef={scrollRef} />

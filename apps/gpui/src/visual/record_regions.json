@@ -1,0 +1,53 @@
+[
+  {
+    "id": "preview-call-01",
+    "ts": "2026-11-28T09:14:35.000Z",
+    "source": "mcp",
+    "action": "read_file",
+    "approval": "user",
+    "status": "call-succeeded",
+    "durationMs": 138,
+    "bridgeSessionId": "session-preview-8f12",
+    "params": {
+      "path": "/srv/config/app.yaml",
+      "tab_id": "tab-preview"
+    },
+    "target": {
+      "profileId": "production",
+      "tabId": "tab-preview",
+      "host": "server.example",
+      "port": 22
+    },
+    "command": "cat /srv/config/app.yaml",
+    "result": "server:\n  port: 8080\n",
+    "execution": {
+      "exitCode": 0
+    }
+  },
+  {
+    "id": "preview-call-02",
+    "ts": "2026-11-28T09:12:35.000Z",
+    "source": "cli",
+    "action": "run_command",
+    "approval": "not-required",
+    "status": "command-failed",
+    "durationMs": 32,
+    "bridgeSessionId": "session-preview-8f12",
+    "params": {
+      "path": "/srv/config/app.yaml",
+      "tab_id": "tab-preview"
+    },
+    "target": {
+      "profileId": "production",
+      "tabId": "tab-preview",
+      "host": "server.example",
+      "port": 22
+    },
+    "command": "cat /srv/config/app.yaml",
+    "result": "server:\n  port: 8080\n",
+    "execution": {
+      "exitCode": 1
+    },
+    "error": "Permission denied"
+  }
+]

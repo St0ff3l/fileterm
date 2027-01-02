@@ -1,3 +1,4 @@
+import { Input } from '../../components/common/input/input'
 import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import type { CreateProfileInput } from '@fileterm/core'
 import { t } from '../../i18n'
@@ -34,7 +35,8 @@ export function ConnectionSessionLogSection({
             <div className="terminal-key-box session-log-box">
               <strong>{t.sessionLogDirectory}:</strong>
               <div className="session-log-directory-control">
-                <input
+                <Input
+                  sizeVariant="embedded"
                   readOnly
                   placeholder={t.sessionLogDefaultDirectory}
                   spellCheck={false}

@@ -988,7 +988,6 @@
   width: min(620px, calc(100% - 32px));
   padding: 14px 16px;
   border: 1px solid color-mix(in srgb, var(--status-danger) 25%, transparent);
-  border-radius: var(--radius-lg);
   background: color-mix(in srgb, var(--status-danger) 8%, var(--surface-panel));
   color: var(--text-primary);
 }

@@ -128,6 +128,12 @@ test('web bridge bootstraps metadata, handles RPC, dispatches WS events & acks t
       if (command === 'app_get_ui_preferences') {
         return { ok: true, status: 200, json: async () => ({ data: { theme: 'fileterm-dark' } }) }
       }
+      if (
+        command === 'app_compare_and_set_terminal_command_history' ||
+        command === 'app_compare_and_set_ui_state_item'
+      ) {
+        return { ok: true, status: 200, json: async () => ({ data: true }) }
+      }
       if (command === 'app_fail_test') {
         return { ok: false, status: 400, json: async () => ({ error: 'boom' }) }
       }
@@ -192,6 +198,7 @@ test('web bridge bootstraps metadata, handles RPC, dispatches WS events & acks t
   assert.equal(api.isDesktop, false)
   assert.equal(api.platform, 'web')
   assert.equal(api.runtimeName, 'Web')
+
   assert.equal(webLogin.getWebLoginStatus(), null)
   assert.equal(sockets.length, 1)
   assert.ok(sockets[0].url.startsWith('wss://fileterm.example:8443/api/ws?clientId='))
@@ -201,6 +208,55 @@ test('web bridge bootstraps metadata, handles RPC, dispatches WS events & acks t
   assert.deepEqual(JSON.parse(JSON.stringify(prefs)), { theme: 'fileterm-dark' })
   assert.equal(fetchCalls[1].body.command, 'app_get_ui_preferences')
   assert.equal(fetchCalls[1].body.windowLabel, 'main')
+
+  assert.equal(await api.compareAndSetTerminalCommandHistory('profile', [], [{ command: 'pwd', createdAt: 1 }]), true)
+  const historyCall = fetchCalls.find((call) => call.body?.command === 'app_compare_and_set_terminal_command_history')
+  assert.deepEqual(historyCall.body.args, {
+    profileId: 'profile',
+    expected: [],
+    entries: [{ command: 'pwd', createdAt: 1 }]
+  })
+  assert.equal(await api.compareAndSetUiStateItem('ssh-key-manager-ui', null, '{}'), true)
+  const uiStateCall = fetchCalls.find((call) => call.body?.command === 'app_compare_and_set_ui_state_item')
+  assert.deepEqual(uiStateCall.body.args, { key: 'ssh-key-manager-ui', expected: null, value: '{}' })
+
+  const expectedTemplate = { id: 'cmd', type: 'command-template', name: 'Example', command: 'old', order: 1 }
+  const nextTemplate = { name: 'Example', command: 'new', order: 1 }
+  await api.updateCommandTemplateChecked('cmd', nextTemplate, expectedTemplate)
+  const updateCall = fetchCalls.find((call) => call.body?.command === 'app_update_command_template_checked')
+  assert.deepEqual(updateCall.body.args, { commandId: 'cmd', input: nextTemplate, expected: expectedTemplate })
+
+  const commandOptions = {
+    appendCarriageReturn: false,
+    expectedTemplate: 'echo [p#3] [p#1]',
+    parameterValues: { 1: 'one', 3: 'three' },
+    sessionRevision: '7'
+  }
+  await api.executeCommandTemplate('tab', 'cmd', [], commandOptions)
+  const commandCall = fetchCalls.find((call) => call.body?.command === 'app_execute_command_template')
+  assert.deepEqual(commandCall.body.args, { tabId: 'tab', commandId: 'cmd', args: [], options: commandOptions })
+  await api.executeCommandTemplate('tab', 'cmd', ['legacy'])
+  const commandCalls = fetchCalls.filter((call) => call.body?.command === 'app_execute_command_template')
+  assert.deepEqual(commandCalls[1].body.args, { tabId: 'tab', commandId: 'cmd', args: ['legacy'], options: null })
+
+  await api.serialControl('serial', 'reset', undefined, undefined, '7')
+  await api.serialControl('serial', 'status')
+  const controls = fetchCalls.filter((call) => call.body?.command === 'app_serial_control')
+  assert.equal(controls[0].body.args.expectedSessionRevision, '7')
+  assert.equal(controls[1].body.args.expectedSessionRevision, null)
+
+  await api.serialTransfer('serial', 'send', 'raw', '/tmp/synthetic', undefined, undefined, undefined, '7')
+  const serialCall = fetchCalls.find((call) => call.body?.command === 'app_serial_transfer')
+  assert.equal(serialCall.body.args.expectedSessionRevision, '7')
+  await api.serialTransfer('serial', 'send', 'raw', '/tmp/synthetic')
+  const serialCalls = fetchCalls.filter((call) => call.body?.command === 'app_serial_transfer')
+  assert.equal(serialCalls[1].body.args.expectedSessionRevision, null)
+  await api.serialTransferCancel('serial', '7')
+  const cancelCall = fetchCalls.find((call) => call.body?.command === 'app_serial_cancel_transfer')
+  assert.equal(cancelCall.body.args.expectedSessionRevision, '7')
+  await api.serialTransferCancel('serial')
+  const cancelCalls = fetchCalls.filter((call) => call.body?.command === 'app_serial_cancel_transfer')
+  assert.equal(cancelCalls[1].body.args.expectedSessionRevision, null)
 
   // WS broadcast event dispatch
   const receivedEvents = []
@@ -245,6 +301,8 @@ test('web bridge bootstraps metadata, handles RPC, dispatches WS events & acks t
   // Modal overlay events replace native child windows
   await api.openConnectionManagerWindow()
   await api.openConnectionFormWindow('edit', 'prof-1')
+  await api.openCommandFormWindow('create', undefined, undefined, 'printf "a&b"', false)
+  await api.openCommandFormWindow('create', undefined, undefined, 'pwd')
   await api.openFileEditorWindow({ source: 'remote', path: '/etc/hosts', name: 'hosts', tabId: 't1' })
   assert.deepEqual(JSON.parse(JSON.stringify(dispatchedEvents.map((e) => ({ type: e.type, detail: e.detail })))), [
     { type: appEvents.APP_EVENT.webOpenWindow, detail: { kind: 'connection-manager' } },
@@ -254,9 +312,18 @@ test('web bridge bootstraps metadata, handles RPC, dispatches WS events & acks t
     },
     {
       type: appEvents.APP_EVENT.webOpenWindow,
+      detail: { kind: 'command-form', mode: 'create', command: 'printf "a&b"', appendCarriageReturn: false }
+    },
+    { type: appEvents.APP_EVENT.webOpenWindow, detail: { kind: 'command-form', mode: 'create', command: 'pwd' } },
+    {
+      type: appEvents.APP_EVENT.webOpenWindow,
       detail: { kind: 'file-editor', source: 'remote', path: '/etc/hosts', name: 'hosts', tabId: 't1' }
     }
   ])
+
+  await api.discardConnectionJsonImport('fixture-plan')
+  assert.equal(fetchCalls.at(-1).body.command, 'app_discard_connection_json_import')
+  assert.equal(fetchCalls.at(-1).body.args.planId, 'fixture-plan')
 
   // Empty localDirectory downloads via browser /api/web/prepare-download, non-empty uses server RPC
   await api.downloadRemotePath('tab-1', '/etc/hosts', 'file', '')

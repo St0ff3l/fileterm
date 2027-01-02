@@ -189,6 +189,9 @@ fn window_query(input: &OpenWindowInput) -> String {
     if let Some(value) = &input.command {
         serializer.append_pair("command", value);
     }
+    if let Some(value) = input.append_carriage_return {
+        serializer.append_pair("appendCarriageReturn", if value { "true" } else { "false" });
+    }
     if let Some(value) = &input.source {
         serializer.append_pair("source", value);
     }
@@ -205,6 +208,37 @@ fn window_query(input: &OpenWindowInput) -> String {
         serializer.append_pair("encoding", value);
     }
     serializer.finish()
+}
+
+#[cfg(test)]
+mod command_form_query_tests {
+    use super::{window_query, OpenWindowInput};
+
+    #[test]
+    fn preserves_optional_append_setting_and_command_text() {
+        for value in [None, Some(false), Some(true)] {
+            let mut json = serde_json::json!({
+                "kind": "command-form", "mode": "create", "command": "printf 'a&b=中'"
+            });
+            if let Some(value) = value {
+                json["appendCarriageReturn"] = value.into();
+            }
+            let input: OpenWindowInput = serde_json::from_value(json).unwrap();
+            let query = window_query(&input);
+            let values: std::collections::HashMap<_, _> =
+                url::form_urlencoded::parse(query.as_bytes())
+                    .into_owned()
+                    .collect();
+            assert_eq!(
+                values.get("command").map(String::as_str),
+                Some("printf 'a&b=中'")
+            );
+            assert_eq!(
+                values.get("appendCarriageReturn").map(String::as_str),
+                value.map(|value| if value { "true" } else { "false" })
+            );
+        }
+    }
 }
 
 fn window_label(input: &OpenWindowInput) -> String {

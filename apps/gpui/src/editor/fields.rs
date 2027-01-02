@@ -1,9 +1,11 @@
-use crate::ui::PanelButton as _;
+mod alias;
+mod secret;
+
 use crate::ui::unit;
 use gpui_kit::{
     Context, Div, Focusable, FontWeight, Role, SharedString, TestSupportExt, Window,
     component::{
-        Disableable, Sizable,
+        Disableable,
         button::{Button, ButtonCustomVariant, ButtonVariants},
         input::{InputEvent, InputState, TextareaState},
         select::{SelectEvent, SelectState},
@@ -15,8 +17,8 @@ use serde_json::Value;
 
 use super::{
     Editor,
+    draft::serial,
     network::{proxy_field, proxy_mode},
-    options::rdp_mode,
     protocol,
 };
 use crate::{Palette, Workspace, tr};
@@ -87,7 +89,16 @@ pub(crate) fn group(p: Palette, label: &'static str) -> Div {
                 .top(crate::ui::text(-legend_height * 0.5))
                 .left(unit(11.))
                 .px(unit(8.))
-                .bg(surface)
+                // Mask only the line. The upper half of the legend sits outside the group.
+                .child(
+                    div()
+                        .absolute()
+                        .left_0()
+                        .right_0()
+                        .top(crate::ui::text(legend_height * 0.5))
+                        .h(unit(1.))
+                        .bg(surface),
+                )
                 .text_color(p.text)
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_size(crate::ui::text(14.))
@@ -144,13 +155,6 @@ impl Form<'_, '_> {
             )
             .into();
         }
-        if key == "certificateFingerprint" {
-            return format!(
-                "{}-{key}-{}",
-                self.editor.revision, self.editor.certificate_version
-            )
-            .into();
-        }
         if key == "endpoint" {
             return format!(
                 "{}-endpoint-{}-{}",
@@ -184,123 +188,111 @@ impl Form<'_, '_> {
     }
 
     pub fn input(&mut self, key: &'static str, label: &'static str, hint: &'static str) -> Div {
-        let masked = matches!(
+        if matches!(
             key,
-            "password" | "sudoPassword" | "suPassword" | "otpSecret" | "proxyPassword"
-        ) || (self.mask_addresses
-            && matches!(
-                key,
-                "host"
-                    | "username"
-                    | "port"
-                    | "devicePath"
-                    | "proxyHost"
-                    | "proxyPort"
-                    | "proxyUsername"
-                    | "bindHost"
-                    | "targetHost"
-                    | "bindPort"
-                    | "targetPort"
-            ));
-        let form = self.values();
-        let saved = match key {
-            "password" => {
-                form["hasSavedPassword"] == true
-                    && !self.editor.svn_credentials_changed(self.profiles)
-            }
-            "sudoPassword" => form["hasSavedSudoPassword"] == true,
-            "suPassword" => form["hasSavedSuPassword"] == true,
-            "otpSecret" => form["hasSavedOtpSecret"] == true,
-            _ => false,
-        };
-        let cleared = saved && form.get(key) == Some(&Value::Null);
-        let hint = if cleared {
-            tr(
-                self.zh,
-                "保存时将清除已保存的{label}",
-                "The saved {label} will be cleared when you save",
-            )
-        } else if saved {
-            tr(
-                self.zh,
-                "留空保留已保存的{label}",
-                "Leave blank to keep the saved {label}",
-            )
-        } else if matches!(
-            key,
-            "password" | "suPassword" | "sudoPassword" | "otpSecret"
+            "password" | "sudoPassword" | "suPassword" | "otpSecret"
         ) {
-            tr(self.zh, "输入{label}", "Enter {label}")
-        } else {
-            hint
+            return self.secret_field(key, label);
         }
-        .replace("{label}", label);
+        let masked = key == "proxyPassword"
+            || (self.mask_addresses
+                && matches!(
+                    key,
+                    "host"
+                        | "username"
+                        | "port"
+                        | "devicePath"
+                        | "proxyHost"
+                        | "proxyPort"
+                        | "proxyUsername"
+                        | "bindHost"
+                        | "targetHost"
+                        | "bindPort"
+                        | "targetPort"
+                ));
+        let form = self.values();
         let field_value = proxy_field(key)
             .map(|field| &form["proxy"][field])
             .unwrap_or(&form[key]);
+        let serial_number =
+            form["type"] == "serial" && (key == "baudRate" || serial::range(key).is_some());
         let value = match field_value {
+            Value::Number(n) if key == "baudRate" && n.as_u64() == Some(0) => String::new(),
             Value::Number(n) => n.to_string(),
             Value::String(s) => s.clone(),
             _ => String::new(),
         };
+        let serial_value =
+            (serial_number && key == "serialTransferMaxBatchBytes").then(|| value.clone());
         let view = self.cx.weak_entity();
         let revision = self.editor.revision.clone();
         let index = self.rule_index;
-        let disabled = self.editor.testing
-            || cleared
-            || (key == "remotePath" && form["type"] == "ssh" && form["followShellCwd"] == true)
-            || (key == "password"
-                && matches!(form["authType"].as_str(), Some("password" | "kubernetes"))
-                && form["useEmptyPassword"] == true);
-        let stacked = matches!(
-            key,
-            "username"
-                | "password"
-                | "sudoPassword"
-                | "suPassword"
-                | "otpSecret"
-                | "otpPrompt"
-                | "certificateFingerprint"
-        ) && matches!(form["type"].as_str(), Some("ssh" | "sftp" | "ftp" | "svn"));
-        let form = &self.editor.form;
-        let svn_secret = key == "password" && form["type"] == "svn";
-        let password_revision = self.editor.svn_password_revision;
-        let key_id = if svn_secret {
-            format!("{}-{password_revision}-{saved}", self.key(key)).into()
-        } else {
-            self.key(key)
-        };
+        let disabled = self.editor.busy()
+            || (key == "remotePath"
+                && form["type"] == "ssh"
+                && form["followShellCwd"]
+                    .as_bool()
+                    .unwrap_or_else(|| super::draft::default_follow_shell_cwd(form)));
+        let stacked = matches!(key, "username" | "otpPrompt" | "certificateFingerprint")
+            && matches!(form["type"].as_str(), Some("ssh" | "sftp" | "ftp" | "svn"));
+        let key_id = self.key(key);
         let input =
             self.window
                 .use_keyed_state(key_id, self.cx, |window, cx: &mut Context<InputState>| {
-                    cx.subscribe_self(move |input, event: &InputEvent, cx| {
-                        let _ = view.update(cx, |view, cx| {
-                            if let Some(editor) = &mut view.editor
-                                && !editor.testing
-                                && !view.store.locked
-                                && editor.revision == revision
-                                && (!svn_secret
-                                    || editor.svn_password_revision == password_revision)
-                            {
-                                match event {
-                                    InputEvent::Change => {
-                                        editor.change_field(
-                                            index,
-                                            key,
-                                            input.value().to_string().into(),
-                                        );
-                                        cx.notify();
+                    cx.subscribe_in(
+                        &cx.entity(),
+                        window,
+                        move |input, _, event: &InputEvent, w, cx| {
+                            let mut normalized = None;
+                            let _ = view.update(cx, |view, cx| {
+                                if let Some(editor) = &mut view.editor
+                                    && !editor.busy()
+                                    && !view.store.locked
+                                    && editor.revision == revision
+                                {
+                                    match event {
+                                        InputEvent::Change if serial_number => {
+                                            if !input.is_composing() {
+                                                editor.serial_input(key, &input.value());
+                                                let value = &editor.form[key];
+                                                normalized =
+                                                    Some(if key == "baudRate" && value == 0 {
+                                                        String::new()
+                                                    } else {
+                                                        value.to_string()
+                                                    });
+                                                cx.notify();
+                                            }
+                                        }
+                                        InputEvent::Change => {
+                                            editor.change_field(
+                                                index,
+                                                key,
+                                                input.value().to_string().into(),
+                                            );
+                                            cx.notify();
+                                        }
+                                        InputEvent::PressEnter { .. } => {
+                                            view.submit_editor(false, cx)
+                                        }
+                                        InputEvent::Focus | InputEvent::Blur => cx.notify(),
                                     }
-                                    InputEvent::PressEnter { .. } => view.submit_editor(false, cx),
-                                    InputEvent::Focus | InputEvent::Blur => cx.notify(),
                                 }
+                            });
+                            if let Some(value) = normalized
+                                && input.value().as_str() != value
+                            {
+                                input.set_value(value, w, cx);
                             }
-                        });
-                    })
+                        },
+                    )
                     .detach();
                     let mut input = InputState::new(window, cx).masked(masked);
                     if key == "otpPrompt" {
                         input = input.validate(|s, _| s.encode_utf16().count() <= 128);
+                    }
+                    if serial_number {
+                        input = input.validate(move |s, _| serial::accepts(key, s));
                     }
                     input.default_value(value).placeholder(hint)
                 });
@@ -308,9 +300,19 @@ impl Form<'_, '_> {
             .read(self.cx)
             .focus_handle(self.cx)
             .is_focused(self.window);
+        // The batch field can change when the user edits the single-file
+        // limit. Never overwrite keystrokes awaiting their change callback.
+        if let Some(value) = serial_value
+            && !focused
+            && !input.read(self.cx).is_composing()
+            && input.read(self.cx).value().as_str() != value
+        {
+            input.update(self.cx, |s, cx| s.set_value(value, self.window, cx));
+        }
         if masked && !focused && !input.read(self.cx).presentation().is_masked() {
             input.update(self.cx, |state, cx| state.set_masked(true, self.window, cx));
         }
+        let stepper = (serial_number && key != "baudRate" && !disabled).then(|| input.clone());
         let p = self.palette;
         let input = crate::ui::form_input(&input, p, self.window, self.cx)
             .id(format!("editor-input-{}", self.field_id(key)))
@@ -319,54 +321,55 @@ impl Form<'_, '_> {
             .readonly(key == "sessionLogDirectory")
             .when(masked && focused, |input| input.mask_toggle())
             .disabled(disabled);
-        let input = div().flex_1().min_w_0().child(input);
-        let button = saved.then(|| {
-            let title = if cleared {
-                tr(self.zh, "撤销", "Undo")
-            } else {
-                tr(self.zh, "清除", "Clear")
-            };
-            self.palette
-                .action_button(format!("clear-{key}"))
-                .ghost()
-                .small()
-                .h(unit(22.))
-                .toolbar_label(title)
-                .disabled(self.editor.testing)
-                .on_click(self.cx.listener(move |view, _, _, cx| {
-                    if let Some(editor) = &mut view.editor {
-                        editor.change(key, if cleared { "".into() } else { Value::Null });
-                        editor.revision = fileterm_lib::storage::new_id("draft");
+        let input = div()
+            .flex_1()
+            .min_w_0()
+            .child(input)
+            .when_some(stepper, |d, input| {
+                let revision = self.editor.revision.clone();
+                d.capture_key_down(self.cx.listener(
+                    move |ws, e: &gpui_kit::KeyDownEvent, w, cx| {
+                        if ws.store.locked
+                            || input.read(cx).is_composing()
+                            || !input.read(cx).focus_handle(cx).is_focused(w)
+                        {
+                            return;
+                        }
+                        let Some(editor) = ws
+                            .editor
+                            .as_mut()
+                            .filter(|e| !e.busy() && e.revision == revision)
+                        else {
+                            return;
+                        };
+                        let current = super::draft::number(&editor.form[key]).unwrap_or_default();
+                        let next = match e.keystroke.key.as_str() {
+                            "up" => current.saturating_add(1),
+                            "down" => current.saturating_sub(1),
+                            _ => return,
+                        };
+                        editor.serial_input(key, &next.to_string());
+                        input.update(cx, |s, cx| s.set_value(editor.form[key].to_string(), w, cx));
+                        w.prevent_default();
+                        cx.stop_propagation();
                         cx.notify();
-                    }
-                }))
-        });
-        if stacked {
-            let line = self
-                .credential_label(key, label, saved && !cleared)
-                .children(button);
+                    },
+                ))
+            });
+        if serial_number && !label.is_empty() {
+            super::terminal::rs485::serial_field(label).child(input)
+        } else if stacked {
             div()
                 .flex()
                 .flex_col()
                 .min_w_0()
                 .gap(unit(6.))
-                .h(unit(64.))
-                .child(line)
-                .child(input)
+                .child(self.credential_label(key, label, false).flex_1())
+                .child(input.flex_none())
         } else {
-            let omit_colon =
-                key == "port" || (form["type"] == "rdp" && matches!(key, "username" | "rdpDomain"));
-            let label = if key == "password"
-                && (form["type"] == "vnc"
-                    || (form["rdpTlsOnly"] == true && form["rdpPromptForLogin"] == true))
-            {
-                tr(self.zh, "密码(可选)", "Password (optional)")
-            } else {
-                label
-            };
-            field_with_label(label, false, !omit_colon)
-                .child(input)
-                .children(button)
+            let omit_colon = key == "port"
+                || (self.editor.form["type"] == "rdp" && matches!(key, "username" | "rdpDomain"));
+            field_with_label(label, false, !omit_colon).child(input)
         }
     }
 
@@ -385,6 +388,7 @@ impl Form<'_, '_> {
                     if matches!(event, InputEvent::Change) {
                         let _ = view.update(cx, |view, cx| {
                             if let Some(editor) = &mut view.editor
+                                && !editor.busy()
                                 && !view.store.locked
                                 && editor.revision == revision
                             {
@@ -406,7 +410,7 @@ impl Form<'_, '_> {
                 crate::ui::form_textarea(&state, self.palette, self.window, self.cx)
                     .h(unit(72.))
                     .aria_label(label)
-                    .disabled(self.editor.testing),
+                    .disabled(self.editor.busy()),
             ),
         )
     }
@@ -428,15 +432,31 @@ impl Form<'_, '_> {
     }
 
     pub fn choices(&mut self, key: &'static str, label: &'static str, items: Vec<Choice>) -> Div {
+        self.choices_with_disabled(key, label, items, super::jump::slot(key).map(|_| ""))
+    }
+
+    pub(super) fn choices_with_disabled(
+        &mut self,
+        key: &'static str,
+        label: &'static str,
+        items: Vec<Choice>,
+        disabled: Option<&str>,
+    ) -> Div {
         let serial = key == "endpoint" && self.editor.form["type"] == "serial";
+        // The disabled empty device option has value "". It only matches an
+        // empty path. A manually typed, unmatched path uses the prompt.
+        let empty_port = serial
+            && items.is_empty()
+            && self.editor.form["devicePath"]
+                .as_str()
+                .unwrap_or_default()
+                .is_empty();
         let value = if serial {
             self.editor.serial_selection().unwrap_or_default()
         } else if key == "protocol" {
             protocol(&self.editor.form).to_string()
         } else if key == "backspaceKey" && self.editor.form["type"] == "ssh" {
             super::terminal::ssh_backspace(self.editor.form[key].as_str()).to_owned()
-        } else if key == "rdpMode" {
-            rdp_mode(&self.editor.form).to_string()
         } else if key == "proxyMode" {
             proxy_mode(&self.editor.form)
         } else if key == "tunnelProfileId" {
@@ -469,15 +489,30 @@ impl Form<'_, '_> {
             .position(|item| item.0 == value)
             .or_else(|| (!serial && value.is_empty() && !items.is_empty()).then_some(0));
         let view = self.cx.weak_entity();
+        // SelectState captures its options on creation. Refresh group and host labels and
+        // selection when a snapshot or a locale change replaces the option set.
+        let hop = super::jump::slot(key);
+        let picker_key =
+            if matches!(key, "group" | "desktopSshProfileId" | "adapterId") || hop.is_some() {
+                use std::hash::{DefaultHasher, Hash, Hasher};
+                let mut signature = DefaultHasher::new();
+                disabled.hash(&mut signature);
+                for Choice(id, label) in &items {
+                    (id, label).hash(&mut signature);
+                }
+                format!("{}-{}", self.key(key), signature.finish()).into()
+            } else {
+                self.key(key)
+            };
         let state = self.window.use_keyed_state(
-            self.key(key),
+            picker_key,
             self.cx,
             |window, cx: &mut Context<SelectState<MenuItems>>| {
                 cx.subscribe_self(move |_, event: &SelectEvent<MenuItems>, cx| {
                     if let SelectEvent::Confirm(Some(selected)) = event {
                         let _ = view.update(cx, |view, cx| {
                             if let Some(editor) = &mut view.editor
-                                && !editor.testing
+                                && !editor.busy()
                                 && !view.store.locked
                                 && editor.revision == revision
                             {
@@ -504,12 +539,11 @@ impl Form<'_, '_> {
                     }
                 })
                 .detach();
-                SelectState::new(
-                    MenuItems::from(items),
-                    index.map(MenuItems::index),
-                    window,
-                    cx,
-                )
+                let mut menu = MenuItems::from(items);
+                if let Some(value) = disabled {
+                    menu.disable_value(value);
+                }
+                SelectState::new(menu, index.map(MenuItems::index), window, cx)
             },
         );
         let aria_label = if serial {
@@ -523,22 +557,30 @@ impl Form<'_, '_> {
         } else {
             label
         };
-        let placeholder =
-            if serial && self.editor.endpoints.is_empty() && self.editor.scan.is_none() {
-                tr(
-                    self.zh,
-                    "未检测到串口设备，可手动输入路径",
-                    "No serial ports detected. Enter a path manually.",
-                )
-                .to_owned()
-            } else if serial {
-                aria_label.to_owned()
-            } else if value.is_empty() {
-                tr(self.zh, "请选择", "Select").to_owned()
-            } else {
-                value
-            };
-        let field = if key == "protocol" {
+        let placeholder = if empty_port {
+            tr(
+                self.zh,
+                "未检测到串口设备，可手动输入路径",
+                "No serial ports detected; enter a path manually",
+            )
+            .to_owned()
+        } else if serial {
+            aria_label.to_owned()
+        } else if value.is_empty() {
+            tr(self.zh, "请选择", "Select").to_owned()
+        } else {
+            value
+        };
+        let ftp = matches!(key, "securityMode" | "transferMode");
+        let field = if ftp {
+            div()
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_w_0()
+                .gap(unit(6.))
+                .child(self.credential_label(key, label, false))
+        } else if key == "protocol" {
             field("").mx(unit(-2.))
         } else if key == "routeMode" {
             div()
@@ -558,22 +600,30 @@ impl Form<'_, '_> {
         } else {
             super::terminal::select_field(key, label)
         };
+        let select = crate::ui::select::form_field(
+            &state,
+            self.palette,
+            hop.map_or_else(
+                || SharedString::from(aria_label),
+                |i| format!("{} {}", tr(self.zh, "跳板机", "Jump host"), i + 1).into(),
+            ),
+            placeholder,
+            self.editor.busy()
+                || (serial && self.editor.serial_picker_disabled())
+                || ((key.starts_with("route") || key.starts_with("jump"))
+                    && self.editor.routing.busy())
+                || (key == "resourceMonitoringIntervalSeconds"
+                    && self.editor.form["enableResourceMonitoring"] == false),
+        );
         field.child(
             div()
-                .when(key != "routeMode", |d| d.flex_1())
+                .when(key != "routeMode" && !ftp, |d| d.flex_1())
                 .min_w_0()
-                .child(crate::ui::select::form_field(
-                    &state,
-                    self.palette,
-                    aria_label,
-                    placeholder,
-                    self.editor.testing
-                        || (serial && self.editor.serial_picker_disabled())
-                        || ((key.starts_with("route") || key.starts_with("jump"))
-                            && self.editor.routing.busy())
-                        || (key == "resourceMonitoringIntervalSeconds"
-                            && self.editor.form["enableResourceMonitoring"] == false),
-                ))
+                .child(if serial {
+                    select.prompt_label()
+                } else {
+                    select
+                })
                 .id(format!("editor-select-{}", self.field_id(key)))
                 .test_support(),
         )
@@ -592,8 +642,11 @@ impl Form<'_, '_> {
     ) -> Div {
         let p = self.palette;
         let stacked = matches!(key, "lowResource" | "followShellCwd");
-        let clipboard = key == "desktopClipboard";
-        let checked = self.values()[key].as_bool().unwrap_or(fallback);
+        let checked = if key == "lowResource" {
+            fallback
+        } else {
+            self.values()[key].as_bool().unwrap_or(fallback)
+        };
         let index = self.rule_index;
         let revision = self.editor.revision.clone();
         let serial = key == "sshInputCompatibility" || key.starts_with("sessionLog");
@@ -605,44 +658,44 @@ impl Form<'_, '_> {
             .role(Role::CheckBox)
             .h(unit(if compact {
                 18.2
-            } else if clipboard || serial {
+            } else if serial {
                 15.
             } else {
                 24.
             }))
             .p_0()
             .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(unit(if clipboard || serial { LABEL_GAP } else { 8. }))
-                    .child(
+                if stacked {
+                    field_with_label(label, true, true).flex_none()
+                } else {
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(unit(if serial { LABEL_GAP } else { 8. }))
+                }
+                .child(div().flex().child(self.selection_mark(checked)))
+                .when(!stacked, |d| {
+                    d.child(
                         div()
-                            .flex()
-                            .when(clipboard, |d| d.w(unit(LABEL_WIDTH)))
-                            .child(self.selection_mark(checked)),
+                            .font_weight(if compact {
+                                FontWeight::MEDIUM
+                            } else {
+                                FontWeight::NORMAL
+                            })
+                            .text_size(crate::ui::text(13.))
+                            .line_height(crate::ui::text(15.))
+                            .child(label)
+                            .id(format!("editor-label-{}", self.field_id(key)))
+                            .test_support(),
                     )
-                    .when(!stacked, |d| {
-                        d.child(
-                            div()
-                                .font_weight(if compact {
-                                    FontWeight::MEDIUM
-                                } else {
-                                    FontWeight::NORMAL
-                                })
-                                .text_size(crate::ui::text(13.))
-                                .line_height(crate::ui::text(15.))
-                                .child(label)
-                                .id(format!("editor-label-{}", self.field_id(key)))
-                                .test_support(),
-                        )
-                    }),
+                }),
             )
             .accessibility_label(label)
             .toggled(checked)
-            .disabled(self.editor.testing || auto_rts)
+            .disabled(self.editor.busy() || auto_rts)
             .on_click(self.cx.listener(move |view, _, _, cx| {
                 if let Some(editor) = &mut view.editor
+                    && !editor.busy()
                     && !view.store.locked
                     && editor.revision == revision
                 {
@@ -650,14 +703,7 @@ impl Form<'_, '_> {
                     cx.notify();
                 }
             }));
-        let line = if stacked {
-            field_with_label(label, true, true)
-                .flex_grow(0.)
-                .flex_shrink_0()
-        } else {
-            div().flex()
-        };
-        line.child(button)
+        div().flex().when(stacked, |d| d.flex_none()).child(button)
     }
 
     pub(super) fn selection_mark(&self, checked: bool) -> Div {

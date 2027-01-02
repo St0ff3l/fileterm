@@ -126,6 +126,18 @@ pub async fn app_preview_connection_import(
     }
 }
 
+pub async fn app_discard_connection_json_import(
+    app: AppHandle,
+    plan_id: String,
+) -> Result<(), AppError> {
+    app.state::<crate::services::workspace::WorkspaceState>()
+        .connection_import_plans
+        .write()
+        .await
+        .remove(&plan_id);
+    Ok(())
+}
+
 pub async fn app_commit_connection_json_import(
     app: AppHandle,
     plan_id: String,
@@ -324,4 +336,52 @@ pub async fn app_download_s3_backup(
         }
     }
     Ok(result)
+}
+
+#[cfg(test)]
+mod import_discard_tests {
+    use super::*;
+    use crate::runtime::{AppHandle, StandaloneRuntime};
+
+    #[tokio::test]
+    async fn discard_removes_only_the_requested_plan_and_is_idempotent() {
+        let dir =
+            std::env::temp_dir().join(format!("fileterm-import-discard-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let app = AppHandle::from_web(StandaloneRuntime::new(
+            dir.clone(),
+            dir.clone(),
+            dir.clone(),
+        ));
+        let source = r#"[{"name":"fixture","type":"ssh","host":"example.invalid","password":"fixture-secret"}]"#;
+        let first = crate::services::connections::create_import_plan(&app, source, "a.json")
+            .await
+            .unwrap();
+        let second = crate::services::connections::create_import_plan(&app, source, "b.json")
+            .await
+            .unwrap();
+        let first_id = first["id"].as_str().unwrap().to_owned();
+        let second_id = second["id"].as_str().unwrap().to_owned();
+        app_discard_connection_json_import(app.clone(), first_id.clone())
+            .await
+            .unwrap();
+        app_discard_connection_json_import(app.clone(), first_id.clone())
+            .await
+            .unwrap();
+        let state = app.state::<crate::services::workspace::WorkspaceState>();
+        let plans = state.connection_import_plans.read().await;
+        assert!(!plans.contains_key(&first_id));
+        assert!(plans.contains_key(&second_id));
+        drop(plans);
+        assert!(
+            app_commit_connection_json_import(app.clone(), first_id, serde_json::json!({}))
+                .await
+                .is_err()
+        );
+        app_discard_connection_json_import(app.clone(), second_id)
+            .await
+            .unwrap();
+        drop(app);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 }

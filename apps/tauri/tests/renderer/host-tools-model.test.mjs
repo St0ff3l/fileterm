@@ -16,10 +16,10 @@ vm.runInNewContext(
 const { parseToolRows, containerRecords, rememberHostToolList } = exports
 
 test('host tools preserve service descriptions and process command arguments', () => {
-  const [service] = parseToolRows('services', 'sshd.service loaded active running OpenSSH server daemon\r\n')
+  const [service] = parseToolRows('services', 'sshd.service loaded active running OpenSSH  server daemon\r\n')
   assert.equal(service.id, 'sshd.service')
   assert.equal(service.summary, 'active · running')
-  assert.equal(service.fields.find(([key]) => key === 'description')[1], 'OpenSSH server daemon')
+  assert.equal(service.fields.find(([key]) => key === 'description')[1], 'OpenSSH  server daemon')
 
   const [process] = parseToolRows(
     'processes',
@@ -42,10 +42,10 @@ test('container list and stats use the full container id to match data', () => {
 })
 
 test('tmux uses numeric session identifiers separately from display names', () => {
-  const rows = parseToolRows('tmux', '$12 2 1 name with spaces\nnot-a-session 2 1 ignored\n')
+  const rows = parseToolRows('tmux', '$12 2 1 name  with spaces\nnot-a-session 2 1 ignored\n')
   assert.equal(rows.length, 1)
   assert.equal(rows[0].id, '$12')
-  assert.equal(rows[0].name, 'name with spaces')
+  assert.equal(rows[0].name, 'name  with spaces')
 })
 
 test('the list cache retains recent results without accumulating old SSH revisions', () => {

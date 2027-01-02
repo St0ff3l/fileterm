@@ -293,7 +293,7 @@ impl Workspace {
             self.sessions
                 .desktop_settings
                 .get(&d.id)
-                .is_some_and(|o| o.capture && !o.read_only)
+                .is_some_and(|o| o.capture && !o.read_only && !o.connection_busy && d.size.0 > 0)
         }) && self.sessions.focus.is_focused(w)
     }
     fn desktop_key(&mut self, k: &Keystroke, down: bool, w: &mut Window, cx: &mut Context<Self>) {
@@ -310,7 +310,11 @@ impl Workspace {
         if cfg!(windows) && physical_key(&k.key) != k.key {
             m.shift = w.modifiers().shift;
         }
-        if o.read_only || (!o.capture && m.platform && matches!(k.key.as_str(), "q" | "w" | "m")) {
+        if o.connection_busy
+            || d.size.0 == 0
+            || o.read_only
+            || (!o.capture && m.platform && matches!(k.key.as_str(), "q" | "w" | "m"))
+        {
             return;
         }
         if down && ((m.control && m.alt && m.shift && o.capture) || (k.key == "escape" && m.shift))

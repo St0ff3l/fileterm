@@ -1,19 +1,20 @@
+pub(crate) mod save;
 pub(crate) mod terminal;
 
 use crate::{
     Workspace,
     editor::{
-        interfaces::NetworkInterfaces,
         routing::{Request, RouteService},
         shared_routes::EditSavedRoute,
     },
-    settings::agent::{AgentHost, AgentLaunch},
+    settings::agent::AgentHost,
 };
-use fileterm_lib::{commands, sessions::local_terminal::LocalTerminalLaunchOptions};
-use gpui_kit::{App, Context, Window};
+use fileterm_lib::commands;
+use gpui_kit::App;
 
 pub(crate) fn register(cx: &mut App) {
-    cx.set_global(NetworkInterfaces(|| {
+    #[cfg(windows)]
+    cx.set_global(crate::editor::interfaces::NetworkInterfaces(|| {
         commands::app_list_ssh_network_interfaces()
             .map_err(|e| e.to_string())?
             .into_iter()
@@ -43,9 +44,8 @@ pub(crate) fn register(cx: &mut App) {
     }));
     cx.set_global(AgentHost {
         cli_supported: true,
-        launch: Some(launch_agent),
+        launch: Some(Workspace::launch_agent),
     });
-    #[cfg(windows)]
     cx.set_global(crate::settings::updates::RouteProbe(|app| {
         Box::pin(async move {
             fileterm_lib::services::updates::probe_routes(&app)
@@ -53,29 +53,4 @@ pub(crate) fn register(cx: &mut App) {
                 .map_err(|e| e.to_string())
         })
     }));
-}
-
-fn launch_agent(
-    ws: &mut Workspace,
-    request: AgentLaunch,
-    w: &mut Window,
-    cx: &mut Context<Workspace>,
-) {
-    let app = ws.store.app.clone();
-    let options = LocalTerminalLaunchOptions {
-        title: Some(request.title),
-        ..Default::default()
-    };
-    ws.snapshot_task(
-        async move {
-            let (id, snapshot) =
-                commands::open_local_terminal_with_id(app.clone(), Some(options)).await?;
-            commands::app_write_terminal(app, id, format!("{}\r", request.command), None, None)
-                .await?;
-            Ok(snapshot)
-        },
-        true,
-        w,
-        cx,
-    );
 }

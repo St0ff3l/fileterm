@@ -180,10 +180,12 @@ impl Workspace {
             &rows,
             self.sessions.server_tabs(),
             &self.sessions.snapshot["sessions"],
+            &self.store.profiles,
         );
         // Sorting is a presentation choice in ServerManagementList. It must
         // not silently change the default inspection or batch preparation target.
         let first = rows.first().map(|r| r.id);
+        let batch_rows = (state.list && state.order.is_some()).then(|| rows.clone());
         if state.list {
             model::sort(&mut rows, state.order);
         }
@@ -375,7 +377,7 @@ impl Workspace {
                             .child(buttons),
                     ),
             );
-        body = body.child(self.batch_tools(&rows, selected, cx));
+        body = body.child(self.batch_tools(batch_rows.as_deref().unwrap_or(&rows), selected, cx));
         if rows.is_empty() {
             body = body.child(div().text_color(p.muted).child(tr(
                 zh,

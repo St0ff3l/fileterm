@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { Button } from '../../components/common/button/button'
+import { useState } from 'react'
 import type { TransferTask } from '@fileterm/core'
 import { CloseButton } from '../common/close-button'
 import { ConfirmActionDialog } from '../common/confirm-action-dialog'
@@ -8,13 +9,14 @@ import {
   formatTransferBytes,
   formatTransferDateTime,
   getTransferTimestamp,
-  isActiveTransfer,
   isCompletedTransfer,
   transferStatusText
 } from '../../app/app-utils'
 import { t } from '../../i18n'
+import type { useTransferActions } from './use-transfer-actions'
 
 export function TransferPopover({
+  actions,
   onClearTransfers,
   onClose,
   onDiscardTransfer,
@@ -23,6 +25,7 @@ export function TransferPopover({
   onResumeTransfer,
   transfers
 }: {
+  actions: ReturnType<typeof useTransferActions>
   onClearTransfers(transferIds: string[]): Promise<void> | void
   onClose(): void
   onDiscardTransfer(transferId: string): Promise<void> | void
@@ -33,11 +36,8 @@ export function TransferPopover({
 }) {
   const [statusFilter, setStatusFilter] = useState<'running' | 'completed' | 'all'>('all')
   const [directionFilter, setDirectionFilter] = useState<'all' | 'download' | 'upload' | 'copy'>('all')
-  const [pendingActions, setPendingActions] = useState<Record<string, 'pause' | 'resume' | 'discard'>>({})
-  const [isClearing, setIsClearing] = useState(false)
+  const { pendingActions, isClearing, runAction, clearTransfers } = actions
   const [forceDiscardId, setForceDiscardId] = useState<string | null>(null)
-  const pendingTransferIdsRef = useRef(new Set<string>())
-  const isClearingRef = useRef(false)
   const orderedTransfers = transfers
     .map((transfer, index) => ({ index, transfer }))
     .sort((left, right) => {
@@ -63,47 +63,8 @@ export function TransferPopover({
     }
   }
   const clearableTransferIds = visibleTransfers
-    .filter((transfer) => !isActiveTransfer(transfer) && !transfer.resumable && !transfer.cleanupPending)
+    .filter((transfer) => isCompletedTransfer(transfer) && !transfer.resumable && !transfer.cleanupPending)
     .map((transfer) => transfer.id)
-
-  useEffect(() => {
-    setPendingActions((current) =>
-      Object.fromEntries(
-        Object.entries(current).filter(([id, action]) =>
-          transfers.some((transfer) => {
-            if (transfer.id !== id) {
-              return false
-            }
-            if (action === 'resume') {
-              return transfer.status === 'paused' || transfer.status === 'interrupted'
-            }
-            return isActiveTransfer(transfer)
-          })
-        )
-      )
-    )
-  }, [transfers])
-
-  const runAction = (
-    transferId: string,
-    action: 'pause' | 'resume' | 'discard',
-    handler: (id: string) => Promise<void> | void
-  ) => {
-    if (pendingTransferIdsRef.current.has(transferId)) return
-    pendingTransferIdsRef.current.add(transferId)
-    setPendingActions((current) => ({ ...current, [transferId]: action }))
-    void Promise.resolve()
-      .then(() => handler(transferId))
-      .catch(() => undefined)
-      .finally(() => {
-        pendingTransferIdsRef.current.delete(transferId)
-        setPendingActions((current) => {
-          const next = { ...current }
-          delete next[transferId]
-          return next
-        })
-      })
-  }
 
   const requestDiscard = (transfer: TransferTask) => {
     if (transfer.cleanupPending) {
@@ -113,19 +74,6 @@ export function TransferPopover({
       return
     }
     runAction(transfer.id, 'discard', onDiscardTransfer)
-  }
-
-  const clearTransfers = () => {
-    if (!clearableTransferIds.length || isClearingRef.current) return
-    isClearingRef.current = true
-    setIsClearing(true)
-    void Promise.resolve()
-      .then(() => onClearTransfers(clearableTransferIds))
-      .catch(() => undefined)
-      .finally(() => {
-        isClearingRef.current = false
-        setIsClearing(false)
-      })
   }
 
   const getTransferSizeText = (transfer: TransferTask) => {
@@ -147,7 +95,7 @@ export function TransferPopover({
               aria-busy={isClearing}
               className="transfer-clear-button"
               disabled={!clearableTransferIds.length || isClearing}
-              onClick={clearTransfers}
+              onClick={() => clearTransfers(clearableTransferIds, onClearTransfers)}
               type="button"
             >
               <StableButtonContent
@@ -210,7 +158,9 @@ export function TransferPopover({
                 <div className="transfer-row-head">
                   <strong title={transfer.name}>{transfer.name}</strong>
                   {(transfer.status === 'running' || transfer.status === 'queued') && transfer.resumable ? (
-                    <button
+                    <Button
+                      size="compact"
+                      variant="ghost"
                       aria-busy={pendingActions[transfer.id] === 'pause'}
                       className="transfer-cancel"
                       disabled={Boolean(pendingActions[transfer.id])}
@@ -222,9 +172,11 @@ export function TransferPopover({
                         busyLabel={t.pausingTransfer}
                         label={t.pauseTransfer}
                       />
-                    </button>
+                    </Button>
                   ) : transfer.status === 'running' || transfer.status === 'queued' ? (
-                    <button
+                    <Button
+                      size="compact"
+                      variant="ghost"
                       aria-busy={pendingActions[transfer.id] === 'discard'}
                       className="transfer-cancel"
                       disabled={Boolean(pendingActions[transfer.id])}
@@ -236,13 +188,15 @@ export function TransferPopover({
                         busyLabel={t.stopping}
                         label={t.stop}
                       />
-                    </button>
+                    </Button>
                   ) : transfer.resumable &&
                     (transfer.status === 'paused' ||
                       transfer.status === 'interrupted' ||
                       transfer.status === 'failed') ? (
                     <span className="transfer-row-actions">
-                      <button
+                      <Button
+                        size="compact"
+                        variant="ghost"
                         aria-busy={pendingActions[transfer.id] === 'resume'}
                         className="transfer-cancel"
                         disabled={Boolean(pendingActions[transfer.id])}
@@ -254,8 +208,10 @@ export function TransferPopover({
                           busyLabel={t.resumingTransfer}
                           label={t.resumeTransfer}
                         />
-                      </button>
-                      <button
+                      </Button>
+                      <Button
+                        size="compact"
+                        variant="ghost"
                         aria-busy={pendingActions[transfer.id] === 'discard'}
                         className="transfer-cancel"
                         disabled={Boolean(pendingActions[transfer.id])}
@@ -267,13 +223,15 @@ export function TransferPopover({
                           busyLabel={t.discardingCheckpoint}
                           label={t.discardCheckpoint}
                         />
-                      </button>
+                      </Button>
                     </span>
                   ) : transfer.cleanupPending ||
                     transfer.status === 'paused' ||
                     transfer.status === 'interrupted' ||
                     (transfer.status === 'failed' && Boolean(transfer.partialPath)) ? (
-                    <button
+                    <Button
+                      size="compact"
+                      variant="ghost"
                       aria-busy={pendingActions[transfer.id] === 'discard'}
                       className="transfer-cancel"
                       disabled={Boolean(pendingActions[transfer.id])}
@@ -285,7 +243,7 @@ export function TransferPopover({
                         busyLabel={t.discardingCheckpoint}
                         label={t.discardCheckpoint}
                       />
-                    </button>
+                    </Button>
                   ) : null}
                 </div>
                 <div className="transfer-row-main">
@@ -354,7 +312,9 @@ export function TransferPopover({
           onConfirm={() => {
             const transferId = forceDiscardId
             setForceDiscardId(null)
-            runAction(transferId, 'discard', onForceDiscardTransfer)
+            if (transfers.some((task) => task.id === transferId && task.cleanupPending)) {
+              runAction(transferId, 'discard', onForceDiscardTransfer)
+            }
           }}
           title={t.discardTransferCheckpoint}
         />

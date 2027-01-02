@@ -1,3 +1,4 @@
+import { Input } from '../../components/common/input/input'
 import type { SshForwardRule } from '@fileterm/core'
 import { t } from '../../i18n'
 import { AppIcon } from '../common/app-icon'
@@ -55,11 +56,16 @@ export function TunnelRuleEditor({
         </label>
         <label>
           {t.tunnelBindHost}
-          <input value={rule.bindHost} onChange={(event) => onChange({ bindHost: event.target.value })} />
+          <Input
+            sizeVariant="embedded"
+            value={rule.bindHost}
+            onChange={(event) => onChange({ bindHost: event.target.value })}
+          />
         </label>
         <label>
           {t.tunnelBindPort}
-          <input
+          <Input
+            sizeVariant="embedded"
             inputMode="numeric"
             value={rule.bindPort || ''}
             onChange={(event) => onChange({ bindPort: Number(event.target.value) })}
@@ -69,11 +75,16 @@ export function TunnelRuleEditor({
           <>
             <label className="tunnel-target-host">
               {t.tunnelTargetHost}
-              <input value={rule.targetHost ?? ''} onChange={(event) => onChange({ targetHost: event.target.value })} />
+              <Input
+                sizeVariant="embedded"
+                value={rule.targetHost ?? ''}
+                onChange={(event) => onChange({ targetHost: event.target.value })}
+              />
             </label>
             <label>
               {t.tunnelTargetPort}
-              <input
+              <Input
+                sizeVariant="embedded"
                 inputMode="numeric"
                 value={rule.targetPort || ''}
                 onChange={(event) => onChange({ targetPort: Number(event.target.value) })}

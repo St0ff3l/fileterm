@@ -117,6 +117,7 @@ impl Document {
     }
     pub(super) fn changed(&mut self, cx: &mut Context<Self>) {
         self.saved = None;
+        self.refresh_matches(cx);
         cx.notify();
     }
     pub(super) fn ending(&mut self, crlf: bool, w: &mut Window, cx: &mut Context<Self>) {
@@ -168,8 +169,13 @@ impl Document {
         if !self.dirty(cx) && self.source_available(cx) {
             match result {
                 Ok(text) => {
+                    if self.finding(cx) {
+                        self.close_find(w, cx);
+                    }
                     self.input.update(cx, |input, cx| {
-                        input.set_value(normalized(&text), w, cx);
+                        let contents = normalized(&text);
+                        input.set_tab_size(location::indentation(&contents), cx);
+                        input.set_value(contents, w, cx);
                         input.focus(w, cx);
                     });
                     self.baseline = self.input.read(cx).text().clone();

@@ -1,6 +1,5 @@
 use super::{controls::*, *};
 use crate::ui::unit;
-use gpui_kit::base::Radio;
 
 fn preview(p: Palette, server: bool, selected: bool, terminal: Hsla) -> Div {
     let bar = |width, height, color| {
@@ -153,62 +152,62 @@ impl Workspace {
                     ws.set_preference(json!({"workspaceMode":mode}), w, cx)
                 }
             });
-            Radio::new(("mode-radio", server as usize))
-                .set_position(server as usize + 1, 2)
-                .accessibility_label(title)
-                .checked(selected)
-                .flex()
-                .flex_col()
-                .when(stacked, |d| d.w_full().flex_none())
-                .when(!stacked, |d| d.flex_1())
-                .min_w_0()
-                .overflow_hidden()
-                .rounded(unit(10.))
-                .bg(if selected {
-                    p.card.blend(p.highlight.opacity(0.06))
-                } else {
-                    p.card
+            crate::ui::selection::radio_card(
+                ("mode-radio", server as usize),
+                title,
+                server as usize,
+                2,
+                selected,
+                false,
+            )
+            .flex_col()
+            .when(stacked, |d| d.w_full().flex_none())
+            .when(!stacked, |d| d.flex_1())
+            .overflow_hidden()
+            .rounded(unit(10.))
+            .bg(if selected {
+                p.card.blend(p.highlight.opacity(0.06))
+            } else {
+                p.card
+            })
+            .border_color(if selected { p.highlight } else { p.border })
+            .when(!selected, |d| {
+                d.hover(move |s| {
+                    s.border_color(p.border_default)
+                        .bg(p.card.blend(p.hover.opacity(0.55)))
                 })
-                .border_1()
-                .cursor_pointer()
-                .border_color(if selected { p.highlight } else { p.border })
-                .when(!selected, |d| {
-                    d.hover(move |s| {
-                        s.border_color(p.border_default)
-                            .bg(p.card.blend(p.hover.opacity(0.55)))
-                    })
-                })
-                .child(preview(p, server, selected, self.terminal_colors.bg))
-                .child(
-                    div()
-                        .px(unit(16.))
-                        .pt(unit(14.))
-                        .pb(unit(16.))
-                        .flex()
-                        .flex_col()
-                        .gap(unit(6.))
-                        .child(
-                            line()
-                                .justify_between()
-                                .text_size(crate::ui::text(14.))
-                                .line_height(crate::ui::text(18.2))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .child(title)
-                                .child(radio_mark(p, selected)),
-                        )
-                        .child(
-                            div()
-                                .text_size(crate::ui::text(12.))
-                                .line_height(crate::ui::text(18.6))
-                                .text_color(p.muted)
-                                .child(detail),
-                        ),
-                )
-                .on_change(move |value, ev, w, cx| {
-                    if value {
-                        change(ev, w, cx)
-                    }
-                })
+            })
+            .child(preview(p, server, selected, self.terminal_colors.bg))
+            .child(
+                div()
+                    .px(unit(16.))
+                    .pt(unit(14.))
+                    .pb(unit(16.))
+                    .flex()
+                    .flex_col()
+                    .gap(unit(6.))
+                    .child(
+                        line()
+                            .justify_between()
+                            .text_size(crate::ui::text(14.))
+                            .line_height(crate::ui::text(18.2))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(title)
+                            .child(radio_mark(p, selected)),
+                    )
+                    .child(
+                        div()
+                            .text_size(crate::ui::text(12.))
+                            .line_height(crate::ui::text(18.6))
+                            .text_color(p.muted)
+                            .child(detail),
+                    ),
+            )
+            .on_change(move |value, ev, w, cx| {
+                if value {
+                    change(ev, w, cx)
+                }
+            })
         });
         section(p,tr(zh,"工作模式","Workspace mode")).child(hint(p,tr(zh,"选择 FileTerm 的工作空间。切换后立即生效。","Choose the FileTerm workspace. Changes apply right away.")).mt(unit(-4.)))
         .child(div().flex().when(stacked, |d| d.flex_col()).gap(unit(16.)).children(choices))

@@ -1,6 +1,8 @@
 use crate::ui::PanelButton as _;
 mod lines;
 mod notice;
+#[cfg(test)]
+mod picker_tests;
 mod quick;
 use super::{Sessions, Workspace, commands, tr};
 use crate::ui::{selection::SelectionControl, unit};
@@ -27,6 +29,7 @@ pub(super) struct Panel {
     progress: Value,
     message: String,
     generation: Rc<()>,
+    pub(super) picker: Option<Rc<()>>,
 }
 
 impl Panel {
@@ -46,12 +49,16 @@ impl Panel {
             progress: Value::Null,
             message: String::new(),
             generation: Rc::new(()),
+            picker: None,
         }
     }
     pub(super) fn stop_quick(&mut self) {
         if let Some(q) = &mut self.quick {
             q.stop();
         }
+    }
+    pub(super) fn dismiss_line_dialog(&mut self, cx: &mut Context<Workspace>) {
+        self.lines.dismiss_dialog(cx);
     }
     fn busy(&self) -> bool {
         self.pending || self.progress["status"] == "running"
@@ -62,6 +69,18 @@ impl Panel {
 }
 
 impl Sessions {
+    pub(crate) fn retire_hidden_serial_pickers(&mut self) {
+        let hidden: Vec<_> = self
+            .serial
+            .keys()
+            .filter(|id| !self.visible_pane(id))
+            .cloned()
+            .collect();
+        for id in hidden {
+            self.serial.get_mut(&id).unwrap().picker = None;
+        }
+    }
+
     pub(super) fn serial_busy(&self, id: &str) -> bool {
         self.serial.get(id).is_some_and(Panel::busy)
     }
@@ -91,6 +110,11 @@ impl Workspace {
         let Some(id) = data["tabId"].as_str() else {
             return;
         };
+        if data["sessionRevision"].as_str().is_some_and(|revision| {
+            self.sessions.snapshot["sessions"][id]["aiSessionRevision"].as_str() != Some(revision)
+        }) {
+            return;
+        }
         if !self
             .sessions
             .session_tabs()
@@ -123,6 +147,7 @@ impl Workspace {
         match a {
             Action::Toggle => {
                 p.open = !p.open;
+                p.picker = None;
                 if p.open && p.name.is_none() {
                     p.name =
                         Some(cx.new(|cx| InputState::new(w, cx).default_value("received.bin")));
@@ -137,6 +162,7 @@ impl Workspace {
                     .spawn(commands::app_serial_cancel_transfer(
                         self.store.app.clone(),
                         id.clone(),
+                        p.revision.as_str().map(str::to_owned),
                     ));
                 cx.spawn(async move |view, cx| {
                     let result = task
@@ -159,9 +185,19 @@ impl Workspace {
                 .detach();
             }
             _ if p.busy() || p.lines.changing || !connected => return,
-            Action::Mode(mode) => p.mode = mode,
+            Action::Mode(mode) => {
+                if p.mode != mode {
+                    p.picker = None;
+                    p.mode = mode;
+                }
+            }
             Action::Folder | Action::Send => {
+                if p.picker.is_some() {
+                    return;
+                }
                 let send = matches!(a, Action::Send);
+                let request = Rc::new(());
+                p.picker = Some(request.clone());
                 let generation = p.generation.clone();
                 let mode = p.mode;
                 let picker = cx.prompt_for_paths(PathPromptOptions {
@@ -173,6 +209,17 @@ impl Workspace {
                 cx.spawn(async move |view, cx| {
                     let selected = picker.await;
                     let _ = view.update(cx, |ws, cx| {
+                        let Some(p) = ws.sessions.serial.get_mut(&id) else {
+                            return;
+                        };
+                        if !p
+                            .picker
+                            .as_ref()
+                            .is_some_and(|picker| Rc::ptr_eq(picker, &request))
+                        {
+                            return;
+                        }
+                        p.picker = None;
                         if !ws.can_navigate()
                             || !ws.sessions.visible_pane(&id)
                             || !ws.sessions.serial_connected(&id)
@@ -246,6 +293,7 @@ impl Workspace {
             name,
             files.filter(|_| p.batch()),
             (receive && p.mode == "xmodem").then_some(p.preserve),
+            p.revision.as_str().map(str::to_owned),
         ));
         let request = Rc::new(());
         p.generation = request.clone();
@@ -539,6 +587,110 @@ mod tests {
     use gpui_kit::{component::WindowExt, test::TestWindowExt};
     use serde_json::{Value, json};
 
+    #[cfg(target_os = "macos")]
+    #[test]
+    #[ignore = "renders serial control confirmations with Metal"]
+    fn mac_region_previews_serial_controls() {
+        use crate::visual::region_previews::{capture, render_regions};
+        render_regions(Some(|app, view, dir| {
+            let main = app.update(|cx| view.read(cx).main_window);
+            app.simulate_window_scale_factor_change(main, 1.25);
+            let id = "terminal-demo";
+            app.update_window(main, |_, w, cx| {
+                cx.set_reduce_motion(true);
+                view.update(cx, |ws, cx| {
+                    let mut snapshot: Value =
+                        serde_json::from_str(include_str!("fixture.json")).unwrap();
+                    snapshot["tabs"][0]["sessionType"] = "serial".into();
+                    snapshot["tabs"][0]["layout"] = "terminal".into();
+                    snapshot["sessions"][id]["aiSessionRevision"] = "preview".into();
+                    snapshot["sessions"][id]["connected"] = true.into();
+                    ws.sessions.apply(snapshot, cx);
+                    ws.sessions.active = Some(id.into());
+                    ws.sessions.panel(id).lines.poll = Some(gpui_kit::Task::ready(()));
+                    cx.notify();
+                });
+                w.render_frame(cx);
+            })
+            .unwrap();
+            for (button, scene) in [
+                ("serial-clear-buffers", "workspace-serial-clear"),
+                ("serial-reset", "workspace-serial-reset"),
+            ] {
+                app.advance_clock(std::time::Duration::from_millis(350));
+                app.update_window(main, |_, w, cx| {
+                    w.render_frame(cx);
+                    w.click(button, cx);
+                })
+                .unwrap();
+                app.advance_clock(std::time::Duration::from_millis(350));
+                app.update_window(main, |_, w, cx| {
+                    assert!(w.has_active_dialog(cx));
+                    capture(dir, scene, w, cx);
+                    w.press("escape", cx);
+                })
+                .unwrap();
+                app.run_until_parked();
+                app.update_window(main, |_, w, cx| {
+                    assert!(!w.has_active_dialog(cx));
+                    assert!(!view.read(cx).sessions.serial[id].lines.changing);
+                })
+                .unwrap();
+            }
+        }));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    #[ignore = "renders serial file transfer with Metal"]
+    fn mac_region_preview_serial_transfer() {
+        use crate::visual::region_previews::render_regions;
+        render_regions(Some(|app, view, dir| {
+            let main = app.update(|cx| view.read(cx).main_window);
+            app.simulate_window_scale_factor_change(main, 1.25);
+            app.update_window(main, |_, w, cx| {
+                let id = "terminal-demo";
+                view.update(cx, |ws, cx| {
+                    let mut snapshot: Value =
+                        serde_json::from_str(include_str!("fixture.json")).unwrap();
+                    snapshot["tabs"][0]["sessionType"] = "serial".into();
+                    snapshot["tabs"][0]["layout"] = "terminal".into();
+                    snapshot["sessions"][id]["aiSessionRevision"] = "preview".into();
+                    snapshot["sessions"][id]["connected"] = true.into();
+                    ws.sessions.apply(snapshot, cx);
+                    ws.sessions.active = Some(id.into());
+                    ws.sessions.panel(id).lines.poll = Some(gpui_kit::Task::ready(()));
+                    cx.notify();
+                });
+                w.render_frame(cx);
+                w.click("serial-transfer", cx);
+                w.render_frame(cx);
+            })
+            .unwrap();
+            app.run_until_parked();
+            app.update_window(main, |_, w, cx| {
+                w.render_frame(cx);
+                assert!(w.try_find("serial-receive").is_some());
+                let area = w.find("terminal-area").bounds();
+                let header = w.find("serial-transfer").bounds();
+                let last = w.find("serial-receive").bounds();
+                let scale = |value| (f32::from(value) * 1.25).round() as u32;
+                let image = w.render_to_image().unwrap();
+                image::imageops::crop_imm(
+                    &image,
+                    scale(area.left()),
+                    scale(header.top()),
+                    scale(area.right()) - scale(area.left()),
+                    scale(last.bottom() + gpui_kit::px(48.)) - scale(header.top()),
+                )
+                .to_image()
+                .save(dir.join("serial-transfer-picker.png"))
+                .unwrap();
+            })
+            .unwrap();
+        }));
+    }
+
     #[gpui_kit::test]
     fn serial_transfer_isolated_per_connection(cx: &mut gpui_kit::TestAppContext) {
         let (view, cx, root) = crate::visual::open_workspace(cx);
@@ -626,6 +778,10 @@ mod tests {
                 snapshot["workspaceRevision"] = (snapshot["workspaceRevision"].as_u64().unwrap()+1).into();
                 ws.sessions.apply(snapshot,cx);
                 assert!(!ws.sessions.serial.contains_key(id));
+                ws.serial_progress(json!({"tabId":id,"sessionRevision":"one","status":"running"}),cx);
+                assert!(!ws.sessions.serial.contains_key(id));
+                ws.serial_progress(json!({"tabId":id,"sessionRevision":"two","status":"running"}),cx);
+                assert!(ws.sessions.serial[id].busy());
                 ws.sessions.panel(id).lines.poll=Some(gpui_kit::Task::ready(()));
             });
         });

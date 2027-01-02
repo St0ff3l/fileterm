@@ -1,3 +1,4 @@
+import { InlineNotice } from '../../components/common/inline-notice/inline-notice'
 import { useRef } from 'react'
 import { Button } from '../../components/common'
 import { t } from '../../i18n'
@@ -17,7 +18,7 @@ export function WorkspaceFooter({ error, status, busy = false, onDismissError }:
   if (error) {
     return (
       <footer className="svn-footer svn-footer--error">
-        <div className="svn-footer-alert">
+        <InlineNotice tone="error" className="svn-footer-alert">
           <AppIcon name="circle-x" size={14} className="svn-footer-alert-icon" />
           <div className="svn-footer-alert-body">
             <div className="svn-footer-alert-scroll" ref={scrollRef} role="alert" title={error}>
@@ -35,7 +36,7 @@ export function WorkspaceFooter({ error, status, busy = false, onDismissError }:
           >
             <AppIcon name="close" size={13} />
           </Button>
-        </div>
+        </InlineNotice>
       </footer>
     )
   }

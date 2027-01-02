@@ -32,38 +32,24 @@ export type SyncedUiPreferences = Pick<
   | 'overviewSectionOrder'
 >
 
-export function sameSyncedUiPreferences(left: SyncedUiPreferences, right: SyncedUiPreferences) {
-  return (
-    left.followSystemTheme === right.followSystemTheme &&
-    left.theme === right.theme &&
-    JSON.stringify(left.themeConfig) === JSON.stringify(right.themeConfig) &&
-    JSON.stringify(left.customThemes) === JSON.stringify(right.customThemes) &&
-    left.locale === right.locale &&
-    left.terminalZoomLocked === right.terminalZoomLocked &&
-    left.uiZoomLocked === right.uiZoomLocked &&
-    left.uiZoomPercent === right.uiZoomPercent &&
-    left.uiFontScalePercent === right.uiFontScalePercent &&
-    left.rememberWindowSize === right.rememberWindowSize &&
-    left.filePanelRememberRatio === right.filePanelRememberRatio &&
-    left.transferSidebarCollapsedByDefault === right.transferSidebarCollapsedByDefault &&
-    JSON.stringify(left.resourceMonitoringMetrics) === JSON.stringify(right.resourceMonitoringMetrics) &&
-    JSON.stringify(left.resourceMonitoringMetricOrder) === JSON.stringify(right.resourceMonitoringMetricOrder) &&
-    left.connectionDefaults.useEmptyPassword === right.connectionDefaults.useEmptyPassword &&
-    left.connectionDefaults.terminalCommandCompletion === right.connectionDefaults.terminalCommandCompletion &&
-    left.connectionDefaults.enableExecChannel === right.connectionDefaults.enableExecChannel &&
-    left.connectionDefaults.enableResourceMonitoring === right.connectionDefaults.enableResourceMonitoring &&
-    left.connectionDefaults.resourceMonitoringIntervalSeconds ===
-      right.connectionDefaults.resourceMonitoringIntervalSeconds &&
-    left.connectionDefaults.reconnectMode === right.connectionDefaults.reconnectMode &&
-    left.connectionDefaults.legacyAlgorithms === right.connectionDefaults.legacyAlgorithms &&
-    left.connectionDefaults.sshAgentSocketPath === right.connectionDefaults.sshAgentSocketPath &&
-    left.overviewShowStats === right.overviewShowStats &&
-    left.overviewShowRecent === right.overviewShowRecent &&
-    left.overviewShowAllConnections === right.overviewShowAllConnections &&
-    left.overviewShowQuickActions === right.overviewShowQuickActions &&
-    left.overviewSectionOrder.length === right.overviewSectionOrder.length &&
-    left.overviewSectionOrder.every((sectionId, index) => sectionId === right.overviewSectionOrder[index])
-  )
+type SyncedUiPatch = Partial<Omit<SyncedUiPreferences, 'connectionDefaults'>> & {
+  connectionDefaults?: Partial<SshConnectionDefaults>
+}
+
+export function changedSyncedUiPreferences(before: SyncedUiPreferences, after: SyncedUiPreferences): SyncedUiPatch {
+  const patch: SyncedUiPatch = {}
+  for (const key of Object.keys(after) as Array<keyof SyncedUiPreferences>) {
+    if (key === 'connectionDefaults') continue
+    if (JSON.stringify(before[key]) !== JSON.stringify(after[key])) Object.assign(patch, { [key]: after[key] })
+  }
+  const connectionDefaults: Partial<SshConnectionDefaults> = {}
+  for (const key of Object.keys(after.connectionDefaults) as Array<keyof SshConnectionDefaults>) {
+    if (JSON.stringify(before.connectionDefaults[key]) !== JSON.stringify(after.connectionDefaults[key])) {
+      Object.assign(connectionDefaults, { [key]: after.connectionDefaults[key] })
+    }
+  }
+  if (Object.keys(connectionDefaults).length) patch.connectionDefaults = connectionDefaults
+  return patch
 }
 
 export function syncedUiPreferencesFrom(preferences: UiPreferences): SyncedUiPreferences {

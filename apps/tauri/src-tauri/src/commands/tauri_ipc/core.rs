@@ -1,4 +1,4 @@
-use tauri::{AppHandle, WebviewWindow};
+use tauri::{AppHandle, Manager, WebviewWindow};
 
 use crate::commands as shared;
 use crate::AppError;
@@ -119,8 +119,17 @@ pub async fn app_serial_control(
     action: String,
     value: Option<bool>,
     duration_ms: Option<u64>,
+    expected_session_revision: Option<String>,
 ) -> Result<crate::sessions::SerialLineStatus, AppError> {
-    shared::app_serial_control(crate::runtime_app(&app), tab_id, action, value, duration_ms).await
+    shared::app_serial_control(
+        crate::runtime_app(&app),
+        tab_id,
+        action,
+        value,
+        duration_ms,
+        expected_session_revision,
+    )
+    .await
 }
 
 #[tauri::command]
@@ -134,6 +143,7 @@ pub async fn app_serial_transfer(
     file_name: Option<String>,
     local_paths: Option<Vec<String>>,
     xmodem_preserve_padding: Option<bool>,
+    expected_session_revision: Option<String>,
 ) -> Result<crate::sessions::SerialTransferResult, AppError> {
     shared::app_serial_transfer(
         crate::runtime_app(&app),
@@ -144,13 +154,19 @@ pub async fn app_serial_transfer(
         file_name,
         local_paths,
         xmodem_preserve_padding,
+        expected_session_revision,
     )
     .await
 }
 
 #[tauri::command]
-pub async fn app_serial_cancel_transfer(app: AppHandle, tab_id: String) -> Result<(), AppError> {
-    shared::app_serial_cancel_transfer(crate::runtime_app(&app), tab_id).await
+pub async fn app_serial_cancel_transfer(
+    app: AppHandle,
+    tab_id: String,
+    expected_session_revision: Option<String>,
+) -> Result<(), AppError> {
+    shared::app_serial_cancel_transfer(crate::runtime_app(&app), tab_id, expected_session_revision)
+        .await
 }
 
 #[tauri::command]
@@ -178,7 +194,18 @@ pub fn app_set_ui_preferences(
 pub fn app_get_security_settings(
     app: AppHandle,
 ) -> Result<crate::services::security::SecuritySettings, AppError> {
-    shared::app_get_security_settings(crate::runtime_app(&app))
+    let registry = app.state::<crate::SessionLockRegistry>();
+    let (settings, labels) = {
+        let mut state = registry
+            .data
+            .lock()
+            .map_err(|error| AppError::Window(error.to_string()))?;
+        let settings = shared::app_get_security_settings(crate::runtime_app(&app))?;
+        let labels = state.reconcile_settings(settings.lock_enabled, settings.has_lock_password);
+        (settings, labels)
+    };
+    crate::restore_session_windows(&app, labels);
+    Ok(settings)
 }
 
 #[tauri::command]
@@ -186,6 +213,12 @@ pub fn app_set_security_settings(
     app: AppHandle,
     input: crate::services::security::SecuritySettingsInput,
 ) -> Result<crate::services::security::SecuritySettings, AppError> {
+    let registry = app.state::<crate::SessionLockRegistry>();
+    let state = registry
+        .data
+        .lock()
+        .map_err(|error| AppError::Window(error.to_string()))?;
+    state.require_unlocked()?;
     shared::app_set_security_settings(crate::runtime_app(&app), input)
 }
 
@@ -193,12 +226,46 @@ pub fn app_set_security_settings(
 pub fn app_reset_security_backup_password(
     app: AppHandle,
 ) -> Result<crate::services::security::SecuritySettings, AppError> {
+    let registry = app.state::<crate::SessionLockRegistry>();
+    let state = registry
+        .data
+        .lock()
+        .map_err(|error| AppError::Window(error.to_string()))?;
+    state.require_unlocked()?;
     shared::app_reset_security_backup_password(crate::runtime_app(&app))
 }
 
 #[tauri::command]
-pub fn app_verify_security_password(app: AppHandle, password: String) -> Result<bool, AppError> {
-    shared::app_verify_security_password(crate::runtime_app(&app), password)
+pub fn app_verify_security_password(
+    app: AppHandle,
+    window: WebviewWindow,
+    password: String,
+) -> Result<bool, AppError> {
+    let registry = app.state::<crate::SessionLockRegistry>();
+    let generation = registry
+        .data
+        .lock()
+        .map_err(|error| AppError::Window(error.to_string()))?
+        .generation;
+    let valid = shared::app_verify_security_password(crate::runtime_app(&app), password)?;
+    if window.label() != "main" {
+        return Err(AppError::Window("请在主窗口解锁会话".into()));
+    }
+    if !valid {
+        return Ok(false);
+    }
+    let labels = {
+        let mut state = registry
+            .data
+            .lock()
+            .map_err(|error| AppError::Window(error.to_string()))?;
+        let Some(labels) = state.unlock(generation) else {
+            return Ok(false);
+        };
+        labels
+    };
+    crate::restore_session_windows(&app, labels);
+    Ok(true)
 }
 
 #[tauri::command]
@@ -215,6 +282,16 @@ pub fn app_get_ui_state_item(app: AppHandle, key: String) -> Result<Option<Strin
 #[tauri::command]
 pub fn app_set_ui_state_item(app: AppHandle, key: String, value: String) -> Result<(), AppError> {
     shared::app_set_ui_state_item(crate::runtime_app(&app), key, value)
+}
+
+#[tauri::command]
+pub fn app_compare_and_set_ui_state_item(
+    app: AppHandle,
+    key: String,
+    expected: Option<String>,
+    value: String,
+) -> Result<bool, AppError> {
+    shared::app_compare_and_set_ui_state_item(crate::runtime_app(&app), key, expected, value)
 }
 
 #[tauri::command]
@@ -237,6 +314,21 @@ pub fn app_set_terminal_command_history(
     entries: Vec<shared::TerminalCommandHistoryEntry>,
 ) -> Result<(), AppError> {
     shared::app_set_terminal_command_history(crate::runtime_app(&app), profile_id, entries)
+}
+
+#[tauri::command]
+pub fn app_compare_and_set_terminal_command_history(
+    app: AppHandle,
+    profile_id: String,
+    expected: Vec<shared::TerminalCommandHistoryEntry>,
+    entries: Vec<shared::TerminalCommandHistoryEntry>,
+) -> Result<bool, AppError> {
+    shared::app_compare_and_set_terminal_command_history(
+        crate::runtime_app(&app),
+        profile_id,
+        expected,
+        entries,
+    )
 }
 
 #[tauri::command]
@@ -356,6 +448,14 @@ pub async fn app_preview_connection_import(
     source: Option<String>,
 ) -> Result<Option<serde_json::Value>, AppError> {
     shared::app_preview_connection_import(crate::runtime_app(&app), source).await
+}
+
+#[tauri::command]
+pub async fn app_discard_connection_json_import(
+    app: AppHandle,
+    plan_id: String,
+) -> Result<(), AppError> {
+    shared::app_discard_connection_json_import(crate::runtime_app(&app), plan_id).await
 }
 
 #[tauri::command]

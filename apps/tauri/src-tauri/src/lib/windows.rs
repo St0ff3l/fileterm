@@ -1,4 +1,23 @@
 pub fn open_child_window(app: &AppHandle, input: OpenWindowInput) -> Result<(), AppError> {
+    let locked = {
+        let registry = app.state::<SessionLockRegistry>();
+        let state = registry
+            .data
+            .lock()
+            .map_err(|error| AppError::Window(error.to_string()))?;
+        state.locked
+    };
+    if locked {
+        show_main_window(app);
+        return Err(AppError::Window("会话已锁定，请先解锁".into()));
+    }
+    if app
+        .state::<QuitPreparationRegistry>()
+        .in_progress
+        .load(Ordering::Acquire)
+    {
+        return Err(AppError::Window("正在确认退出，请稍后重试".into()));
+    }
     if input.kind == "file-editor"
         && input.source.as_deref() == Some("remote")
         && input.tab_id.as_deref().is_none_or(str::is_empty)
@@ -30,12 +49,38 @@ pub fn open_child_window(app: &AppHandle, input: OpenWindowInput) -> Result<(), 
                 restore_window(app, &window, true);
                 return Ok(());
             }
-            window
-                .hide()
-                .map_err(|error| AppError::Window(error.to_string()))?;
-            if let Err(error) = window.navigate(target_url) {
+            let (sender, receiver) = std::sync::mpsc::sync_channel(1);
+            let window_to_navigate = window.clone();
+            let app_for_navigation = app.clone();
+            app.run_on_main_thread(move || {
+                let registry = app_for_navigation.state::<SessionLockRegistry>();
+                let result = registry
+                    .data
+                    .lock()
+                    .map_err(|error| AppError::Window(error.to_string()))
+                    .and_then(|state| {
+                        if state.locked
+                            || app_for_navigation
+                                .state::<QuitPreparationRegistry>()
+                                .in_progress
+                                .load(Ordering::Acquire)
+                        {
+                            return Err(AppError::Window("窗口请求已因锁屏或退出失效".into()));
+                        }
+                        window_to_navigate
+                            .hide()
+                            .and_then(|()| window_to_navigate.navigate(target_url))
+                            .map_err(|error| AppError::Window(error.to_string()))
+                    });
+                let _ = sender.send(result);
+            })
+            .map_err(|error| AppError::Window(error.to_string()))?;
+            if let Err(error) = receiver
+                .recv()
+                .map_err(|error| AppError::Window(error.to_string()))?
+            {
                 restore_window(app, &window, true);
-                return Err(AppError::Window(error.to_string()));
+                return Err(error);
             }
             center_child_window_on_main(app, &window);
             // The new renderer reveals the window after its form is ready.
@@ -123,6 +168,19 @@ pub fn open_child_window(app: &AppHandle, input: OpenWindowInput) -> Result<(), 
             );
             AppError::Window(error.to_string())
         })?;
+    let locked_or_quitting = app
+        .state::<SessionLockRegistry>()
+        .data
+        .lock()
+        .map_or(true, |state| state.locked)
+        || app
+            .state::<QuitPreparationRegistry>()
+            .in_progress
+            .load(Ordering::Acquire);
+    if locked_or_quitting {
+        let _ = window.destroy();
+        return Err(AppError::Window("窗口请求已因锁屏或退出失效".into()));
+    }
     center_child_window_on_main(app, &window);
     #[cfg(target_os = "linux")]
     crate::linux_renderer::attach(&window);
@@ -201,6 +259,14 @@ fn restore_linux_gtk_window(app: &AppHandle<Wry>, window: &WebviewWindow<Wry>, f
 
 fn restore_window_on_main_thread(app: &AppHandle<Wry>, window: &WebviewWindow<Wry>, focus: bool) {
     let label = window.label();
+    let registry = app.state::<SessionLockRegistry>();
+    let mut session = registry
+        .data
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    if !session.allow_show(label, false) {
+        return;
+    }
     #[cfg(target_os = "linux")]
     restore_linux_gtk_window(app, window, focus);
 
@@ -236,6 +302,13 @@ fn restore_window_on_main_thread(app: &AppHandle<Wry>, window: &WebviewWindow<Wr
             );
         }
     }
+    let deferred = if label == "main" && !session.locked {
+        session.deferred.drain().collect()
+    } else {
+        Vec::new()
+    };
+    drop(session);
+    restore_session_windows(app, deferred);
 }
 
 fn restore_window(app: &AppHandle<Wry>, window: &WebviewWindow<Wry>, focus: bool) {

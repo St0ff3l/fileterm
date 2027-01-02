@@ -28,6 +28,15 @@ pub struct LocalTerminalShellPreferencesInput {
     pub linux: Option<String>,
 }
 
+#[derive(Deserialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct TerminalInteractionPreferencesInput {
+    pub scrollback_lines: Option<u32>,
+    pub unlimited_scrollback: Option<bool>,
+    pub copy_on_select: Option<bool>,
+    pub right_click_paste: Option<bool>,
+}
+
 #[derive(Serialize, Deserialize, Debug, Default, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum FileIconTheme {
@@ -156,7 +165,7 @@ pub struct UiPreferences {
 #[derive(Deserialize, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct UiPreferencesInput {
-    pub terminal_interaction: Option<TerminalInteractionPreferences>,
+    pub terminal_interaction: Option<TerminalInteractionPreferencesInput>,
     pub follow_system_theme: Option<bool>,
     pub theme: Option<String>,
     pub locale: Option<String>,

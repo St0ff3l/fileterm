@@ -365,7 +365,12 @@ fn normalize_ftp_certificate_fingerprint(value: &str) -> Result<String, String> 
     if compact.len() == 64 && compact.bytes().all(|byte| byte.is_ascii_hexdigit()) {
         return Ok(format!("sha256:{}", compact.to_ascii_lowercase()));
     }
-    let decoded = base64::engine::general_purpose::STANDARD
+    let engine = if compact.len() == 43 {
+        base64::engine::general_purpose::STANDARD_NO_PAD
+    } else {
+        base64::engine::general_purpose::STANDARD
+    };
+    let decoded = engine
         .decode(compact.as_bytes())
         .map_err(|_| "FTPS certificate fingerprint must be SHA-256 hex or Base64".to_string())?;
     if decoded.len() != 32 {

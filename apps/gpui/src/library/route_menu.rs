@@ -1,4 +1,4 @@
-use super::{Library, actions::Action, field, proxy_order::references};
+use super::{Library, actions::Action, field};
 use crate::{Page, Workspace, icon, tr, ui::unit};
 use fileterm_lib::{commands, services::proxies::TestProxyInput};
 use gpui_kit::{
@@ -23,9 +23,17 @@ impl Library {
                 .find(same)
                 .zip(items.iter().find(same))
                 .is_some_and(|(old, new)| {
-                    ["type", "host", "port", "updatedAt"]
-                        .iter()
-                        .all(|key| old[*key] == new[*key])
+                    [
+                        "type",
+                        "host",
+                        "port",
+                        "username",
+                        "hasPassword",
+                        "createdAt",
+                        "updatedAt",
+                    ]
+                    .iter()
+                    .all(|key| old[*key] == new[*key])
                 })
         });
         self.items = items;
@@ -49,6 +57,18 @@ impl Library {
     }
 }
 
+fn saved_test_input(proxy: &Value) -> Option<TestProxyInput> {
+    Some(TestProxyInput {
+        id: Some(proxy["id"].as_str()?.into()),
+        proxy_type: Some(proxy["type"].as_str()?.into()),
+        host: Some(proxy["host"].as_str()?.into()),
+        port: Some(proxy["port"].as_u64()?.try_into().ok()?),
+        username: Some(proxy["username"].as_str().unwrap_or_default().into()),
+        password: None,
+        target: None,
+    })
+}
+
 pub(super) fn active(data: &Value) -> bool {
     matches!(
         field(&data["standaloneStatus"], "status"),
@@ -56,26 +76,71 @@ pub(super) fn active(data: &Value) -> bool {
     )
 }
 
+pub(super) fn matches_filter(data: &Value, query: &str, masked: bool) -> bool {
+    let matches = |v: &Value| match v {
+        Value::String(value) => value.to_lowercase().contains(query),
+        Value::Number(value) => value.to_string().contains(query),
+        _ => false,
+    };
+    if query.is_empty() || matches(&data["name"]) || matches(&data["type"]) {
+        return true;
+    }
+    if masked {
+        return false;
+    }
+    if data["host"].is_string() {
+        return ["host", "port", "username"]
+            .iter()
+            .any(|key| matches(&data[*key]));
+    }
+    matches(&data["scriptUrl"])
+        || data["forwards"].as_array().is_some_and(|rules| {
+            rules.iter().any(|rule| {
+                ["bindHost", "bindPort", "targetHost", "targetPort"]
+                    .iter()
+                    .any(|key| matches(&rule[*key]))
+            })
+        })
+}
+
 impl Workspace {
+    pub(super) fn interactive_route(
+        &self,
+        row: Stateful<Div>,
+        data: &Value,
+        cx: &Context<Self>,
+    ) -> Stateful<Div> {
+        let id = field(data, "id").to_owned();
+        let proxy = data["host"].is_string();
+        row.role(Role::Button)
+            .aria_label(field(data, "name").to_owned())
+            .tab_index(0)
+            .on_click(cx.listener(move |ws, e: &ClickEvent, w, cx| {
+                if (e.is_keyboard() || e.click_count() == 2)
+                    && ws.page == Page::Proxies
+                    && !ws.library.loading
+                    && ws.can_navigate()
+                    && ws.library.items.iter().any(|item| {
+                        item["id"] == id && item["host"].is_string() == proxy && !active(item)
+                    })
+                {
+                    ws.library_action(Action::EditRoute, &id, w, cx);
+                }
+            }))
+    }
+
     pub(super) fn test_saved_proxy(&mut self, id: &str, cx: &mut Context<Self>) {
-        if self.page != Page::Proxies
-            || !self.can_navigate()
-            || self.library.testing(id)
-            || !self
-                .library
-                .items
-                .iter()
-                .any(|p| p["id"] == id && p["host"].is_string())
-        {
+        if self.page != Page::Proxies || !self.can_navigate() || self.library.testing(id) {
             return;
         }
-        let input = TestProxyInput {
-            id: Some(id.into()),
-            proxy_type: None,
-            host: None,
-            port: None,
-            username: None,
-            password: None,
+        let Some(input) = self
+            .library
+            .items
+            .iter()
+            .find(|p| p["id"] == id && p["host"].is_string())
+            .and_then(saved_test_input)
+        else {
+            return;
         };
         let request = Rc::new(());
         let id = id.to_owned();
@@ -172,8 +237,8 @@ impl Workspace {
         let owner = cx.weak_entity();
         let testing = self.library.testing(&id);
         let zh = self.zh;
-        let locked = active(data);
-        let used = references(data) > 0;
+        let locked = active(data) || self.library.tunnel_pending.contains_key(&id);
+
         move |mut menu, _, _| {
             let item = |label, action: Option<Action>, disabled: bool| {
                 let owner = owner.clone();
@@ -197,10 +262,7 @@ impl Workspace {
                             else {
                                 return;
                             };
-                            if active(current)
-                                || (action.is_some_and(Action::destructive)
-                                    && references(current) > 0)
-                            {
+                            if active(current) {
                                 return;
                             }
                             if let Some(action) = action {
@@ -230,12 +292,13 @@ impl Workspace {
             } else {
                 Action::DeleteTunnel
             };
-            menu.item(item(
-                tr(zh, "编辑", "Edit"),
-                Some(Action::EditRoute),
-                locked,
-            ))
-            .item(item(tr(zh, "删除", "Delete"), Some(delete), locked || used).danger())
+            menu.min_w(unit(144.))
+                .item(item(
+                    tr(zh, "编辑", "Edit"),
+                    Some(Action::EditRoute),
+                    locked,
+                ))
+                .item(item(tr(zh, "删除", "Delete"), Some(delete), locked).danger())
         }
     }
 }
@@ -243,7 +306,7 @@ impl Workspace {
 #[cfg(test)]
 mod tests {
     use super::{Action, Page, TestState};
-    use gpui_kit::{MouseButton, component::WindowExt, px, size, test::TestWindowExt};
+    use gpui_kit::{component::WindowExt, px, size, test::TestWindowExt};
     use serde_json::json;
     use std::rc::Rc;
 
@@ -270,11 +333,24 @@ mod tests {
                 assert!(!lib.finish_test("p", &first, Some(99)));
                 assert!(lib.finish_test("p", &second, Some(17)));
                 proxy["usageCount"] = 3.into();
-                lib.replace_routes(vec![proxy]);
+                lib.replace_routes(vec![proxy.clone()]);
                 assert!(matches!(
                     lib.proxy_tests.get("p"),
                     Some(TestState::Success(17))
                 ));
+                for (field, value) in [
+                    ("username", json!("changed")),
+                    ("hasPassword", json!(true)),
+                    ("createdAt", json!(5)),
+                ] {
+                    let pending = Rc::new(());
+                    lib.proxy_tests
+                        .insert("p".into(), TestState::Pending(pending.clone()));
+                    proxy[field] = value;
+                    lib.replace_routes(vec![proxy.clone()]);
+                    assert!(lib.proxy_tests.is_empty());
+                    assert!(!lib.finish_test("p", &pending, Some(9)));
+                }
                 lib.replace_routes(vec![]);
                 assert!(lib.proxy_tests.is_empty());
             })
@@ -282,11 +358,86 @@ mod tests {
         std::fs::remove_dir_all(root).unwrap();
     }
 
+    #[test]
+    fn saved_proxy_test_includes_identity_without_exposing_password() {
+        let proxy = json!({"id":"p", "type":"socks5", "host":"proxy.test", "port":1080, "username":"alice"});
+        let input = super::saved_test_input(&proxy).unwrap();
+        assert_eq!(input.id.as_deref(), Some("p"));
+        assert_eq!(input.proxy_type.as_deref(), Some("socks5"));
+        assert_eq!(input.host.as_deref(), Some("proxy.test"));
+        assert_eq!(input.port, Some(1080));
+        assert_eq!(input.username.as_deref(), Some("alice"));
+        assert!(input.password.is_none() && input.target.is_none());
+        let mut invalid = proxy;
+        invalid["port"] = json!(65536);
+        assert!(super::saved_test_input(&invalid).is_none());
+    }
+
+    #[test]
+    fn proxy_and_tunnel_search_uses_configured_fields_not_usage_counts() {
+        let proxy = serde_json::json!({"type":"http","name":"Test","host":"proxy.example","username":"Alice","port":3128,"usageCount":7});
+        let tunnel = serde_json::json!({"type":"ssh","name":"Forward","forwards":[{"bindHost":"localhost","targetHost":"db.example","bindPort":8181,"targetPort":3306}]});
+        for term in ["alice", "3128", "proxy.example"] {
+            assert!(super::matches_filter(&proxy, term, false));
+            assert!(!super::matches_filter(&proxy, term, true));
+        }
+        assert!(!super::matches_filter(&proxy, "7", false));
+        for term in ["localhost", "db.example", "3306", "8181"] {
+            assert!(super::matches_filter(&tunnel, term, false));
+            assert!(!super::matches_filter(&tunnel, term, true));
+        }
+        assert!(super::matches_filter(&tunnel, "forward", true));
+    }
+
+    #[gpui_kit::test]
+    fn standalone_tunnels_retry_and_ignore_old_actions(cx: &mut gpui_kit::TestAppContext) {
+        let (view, cx, root) = crate::visual::open_workspace(cx);
+        cx.update(|w, cx| {
+            view.update(cx, |ws, cx| {
+                ws.set_library_fixture(Page::Proxies);
+                ws.library.items = vec![json!({
+                    "id":"t", "type":"ssh", "standalone":{"connectionId":"test"},
+                    "standaloneStatus":{"status":"starting"}
+                })];
+                let rev = ws.library.revision;
+                ws.library_action(Action::StopTunnel, "t", w, cx);
+                let first = ws.library.tunnel_pending["t"].clone();
+                ws.finish_tunnel_toggle("t", &first, rev, Err("retry".into()), cx);
+                assert_eq!(ws.library.tunnel_error.as_deref(), Some("retry"));
+                ws.library_action(Action::StopTunnel, "t", w, cx);
+                assert!(ws.library.tunnel_error.is_none());
+                let second = ws.library.tunnel_pending["t"].clone();
+                ws.finish_tunnel_toggle("t", &first, rev, Err("expired".into()), cx);
+                assert!(Rc::ptr_eq(&second, &ws.library.tunnel_pending["t"]));
+                ws.library.revision += 1;
+                ws.library.items[0]["standaloneStatus"]["status"] = "stopping".into();
+                ws.finish_tunnel_toggle("t", &second, rev, Ok(json!({"status":"running"})), cx);
+                assert_eq!(
+                    ws.library.items[0]["standaloneStatus"]["status"],
+                    "stopping"
+                );
+                assert!(ws.library.tunnel_error.is_none());
+                ws.library.items[0]["standaloneStatus"] =
+                    json!({"status":"error","error":"bind failed"});
+                cx.notify();
+            });
+        });
+        for width in [780., 1522.] {
+            cx.simulate_resize(size(px(width), px(797.)));
+            cx.update(|w, cx| {
+                w.render_frame(cx);
+                w.find(("tunnel-status-error", 0usize));
+            });
+        }
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
     #[gpui_kit::test]
     fn context_menu_and_running_tunnel_guards(cx: &mut gpui_kit::TestAppContext) {
         let (view, cx, root) = crate::visual::open_workspace(cx);
         cx.simulate_resize(size(px(1522.), px(797.)));
-        let pos = cx.update(|w, cx| {
+        cx.update(|w, cx| {
+            cx.set_reduce_motion(true);
             view.update(cx, |ws, cx| {
                 ws.set_library_fixture(Page::Proxies);
                 ws.library.items = vec![json!({
@@ -302,10 +453,8 @@ mod tests {
                 w.find("library-0-EditRoute").bounds().left() - test.right(),
                 super::unit(6.)
             );
-            w.find("library-0-cell-0").bounds().center()
+            w.right_click("library-0-cell-0", cx);
         });
-        cx.simulate_mouse_down(pos, MouseButton::Right, Default::default());
-        cx.simulate_mouse_up(pos, MouseButton::Right, Default::default());
         cx.run_until_parked();
         cx.update(|w, cx| {
             w.render_frame(cx);
@@ -332,7 +481,23 @@ mod tests {
                     })];
                     ws.library_action(Action::DeleteTunnel, "t", w, cx);
                     assert!(!w.has_active_dialog(cx));
+                    if state == "stopping" {
+                        ws.library_action(Action::StopTunnel, "t", w, cx);
+                        assert!(ws.library.tunnel_pending.is_empty());
+                    }
                 }
+                ws.library.items[0]["standaloneStatus"]["status"] = "stopped".into();
+                let request = std::rc::Rc::new(());
+                ws.library
+                    .tunnel_pending
+                    .insert("t".into(), request.clone());
+                ws.library_action(Action::StartTunnel, "t", w, cx);
+                ws.library_action(Action::DeleteTunnel, "t", w, cx);
+                assert!(!w.has_active_dialog(cx));
+                assert!(std::rc::Rc::ptr_eq(
+                    &request,
+                    &ws.library.tunnel_pending["t"]
+                ));
                 cx.notify();
             });
         });

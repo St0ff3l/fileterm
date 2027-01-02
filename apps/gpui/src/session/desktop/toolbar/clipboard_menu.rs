@@ -11,9 +11,10 @@ fn ready_message(zh: bool, count: usize) -> String {
 }
 
 fn file_size(bytes: u64) -> String {
-    for (unit, suffix) in [(1 << 30, "GB"), (1 << 20, "MB"), (1 << 10, "KB")] {
+    for (unit, suffix) in [(1 << 20, "MB"), (1 << 10, "KB")] {
         if bytes >= unit {
-            return format!("{:.1} {suffix}", bytes as f64 / unit as f64);
+            let tenths = (u128::from(bytes) * 10 + u128::from(unit / 2)) / u128::from(unit);
+            return format!("{}.{} {suffix}", tenths / 10, tenths % 10);
         }
     }
     format!("{bytes} B")
@@ -58,6 +59,7 @@ impl Workspace {
         write: bool,
     ) -> Option<&Surface> {
         let d = self.sessions.desktop.as_ref()?;
+        let options = self.sessions.desktop_settings.get(id)?;
         let session = &self.sessions.snapshot["sessions"][id];
         if self.store.locked
             || self.sessions.active.as_deref() != Some(id)
@@ -65,7 +67,8 @@ impl Workspace {
             || d.size.0 == 0
             || session["connected"] != true
             || session["rdpStandardSecurity"] == true
-            || (write && self.sessions.desktop_settings.get(id)?.read_only)
+            || options.connection_busy
+            || (write && options.read_only)
         {
             return None;
         }
@@ -86,40 +89,66 @@ impl Workspace {
         if self.clipboard_surface(&id, generation, write).is_none() {
             return;
         }
-        let Some(d) = self
-            .sessions
-            .desktop
-            .as_mut()
-            .filter(|d| !d.clipboard.file_busy)
-        else {
+        let Some(d) = self.sessions.desktop.as_mut() else {
             return;
         };
-        d.clipboard.file_busy = true;
-        cx.notify();
-        let save = if let Files::Download(_, file) = &files {
-            let dir = dirs::download_dir()
-                .or_else(dirs::home_dir)
-                .unwrap_or_default();
-            Some(cx.prompt_for_new_path(&dir, Some(&file.name)))
+        let busy = if write {
+            &mut d.clipboard.file_busy
         } else {
-            None
+            &mut d.clipboard.download_busy
         };
-        let picker = matches!(files, Files::Pick).then(|| {
-            cx.prompt_for_paths(PathPromptOptions {
-                files: true,
-                directories: false,
-                multiple: true,
-                prompt: None,
-            })
-        });
+        if *busy {
+            return;
+        }
+        *busy = true;
+        let next = self.sessions.desktop_settings[&id].next_action();
+        cx.notify();
         cx.spawn(async move |view, cx| {
-            let (picked, download) = match (files, save, picker) {
-                (Files::Download(version, file), Some(save), _) => (
-                    save.await.map(|r| r.map(|path| path.map(|v| vec![v]))),
+            let _turn = next.await;
+            let prompts = view
+                .update(cx, |ws, cx| {
+                    ws.clipboard_surface(&id, generation, write)?;
+                    if ws
+                        .sessions
+                        .desktop_settings
+                        .get_mut(&id)?
+                        .connection_error
+                        .take()
+                        .is_some()
+                    {
+                        cx.notify();
+                    }
+                    let save = if let Files::Download(_, file) = &files {
+                        Some(crate::services::save::Save::Clipboard.pick(cx, &file.name, None))
+                    } else {
+                        None
+                    };
+                    let picker = matches!(files, Files::Pick).then(|| {
+                        cx.prompt_for_paths(PathPromptOptions {
+                            files: true,
+                            directories: false,
+                            multiple: true,
+                            prompt: None,
+                        })
+                    });
+                    Some((save, picker))
+                })
+                .ok()
+                .flatten();
+            let (picked, download) = match (files, prompts) {
+                (Files::Download(version, file), Some((Some(save), _))) => (
+                    save.await.map(|path| path.map(|target| vec![target.path])),
                     Some((version, file)),
                 ),
-                (Files::Pick, _, Some(picker)) => (picker.await, None),
-                (Files::Drop(paths), _, _) => (Ok(Ok(Some(paths))), None),
+                (Files::Pick, Some((_, Some(picker)))) => (
+                    picker
+                        .await
+                        .map_err(std::io::Error::other)
+                        .and_then(|r| r.map_err(std::io::Error::other)),
+                    None,
+                ),
+                (Files::Drop(paths), Some(_)) => (Ok(Some(paths)), None),
+                (_, None) => (Ok(None), None),
                 _ => unreachable!(),
             };
             let job = view
@@ -128,7 +157,7 @@ impl Workspace {
                         .clipboard_surface(&id, generation, download.is_none())?
                         .clone();
                     match picked {
-                        Ok(Ok(Some(paths))) if !paths.is_empty() => {
+                        Ok(Some(paths)) if !paths.is_empty() => {
                             Some(ws.store.runtime.spawn(async move {
                                 if let Some((version, file)) = download {
                                     surface
@@ -144,7 +173,7 @@ impl Workspace {
                                 }
                             }))
                         }
-                        Ok(Err(e)) => {
+                        Err(e) => {
                             ws.show_error(e.to_string(), cx);
                             None
                         }
@@ -159,11 +188,16 @@ impl Workspace {
                 Ok(0)
             };
             let _ = view.update(cx, |ws, cx| {
+                let current = ws.clipboard_surface(&id, generation, write).is_some();
                 if let Some(d) = ws.sessions.desktop.as_mut().filter(|d| {
                     d.id == id && d.surface.as_ref().map(Surface::generation) == generation
                 }) {
-                    d.clipboard.file_busy = false;
-                    if !ws.store.locked && ws.sessions.active.as_ref() == Some(&id) {
+                    if write {
+                        d.clipboard.file_busy = false;
+                    } else {
+                        d.clipboard.download_busy = false;
+                    }
+                    if current {
                         match result {
                             Ok(count) if dropped && count > 0 => {
                                 d.show_toast(ready_message(ws.zh, count), cx)
@@ -191,9 +225,16 @@ impl Workspace {
         let d = self.sessions.desktop.as_ref();
         let surface = d.and_then(|d| d.surface.as_ref());
         let generation = surface.map(Surface::generation);
+        #[cfg(test)]
+        let preview = d
+            .map(|d| d.clipboard.preview_files.clone())
+            .unwrap_or_default();
         let surface = surface.cloned();
         let busy = d.is_some_and(|d| d.clipboard.file_busy);
+        let downloading = d.is_some_and(|d| d.clipboard.download_busy);
         let options = self.sessions.desktop_settings.get(id);
+        let sending = options.is_some_and(|o| o.pending.contains(&Key::Send));
+        let receiving = options.is_some_and(|o| o.pending.contains(&Key::Receive));
         let sync = options.is_some_and(|o| o.sync_clipboard);
         let read_only = options.is_none_or(|o| o.read_only);
         let tab = id.to_owned();
@@ -205,16 +246,15 @@ impl Workspace {
         let label = tr(zh, "剪贴板", "Clipboard");
         gpui_kit::base::Popover::new("desktop-clipboard-popover")
             .anchor(Anchor::TopRight)
-            .offset(unit(4.))
-            .trigger_with(move |_, _, _| {
-                p.icon_button("desktop-clipboard")
+            .offset(unit(6.))
+            .trigger_with(move |open, _, _| {
+                let button = p.icon_button("desktop-clipboard")
                     .ghost()
                     .size(unit(24.))
                     .p_0()
                     .map(crate::ui::button_tip(label))
-                    .disabled(!ready)
-                    .child(icon("app-clipboard", 14., p.muted))
-                    .into_any_element()
+                    .when(open, |b| b.bg(p.accent_muted)).child(icon("app-clipboard", 14., if open {p.highlight} else {p.muted}));
+                PopoverTrigger { key: "desktop-clipboard-focus", button, open, disabled: !ready }.into_any_element()
             })
             .on_open_change(move |open, _, cx| {
                 let _ = refresh_owner.update(cx, |ws, cx| {
@@ -232,11 +272,14 @@ impl Workspace {
                     }));
                 });
             })
-            .content(move |_, w, _| {
+            .content(move |_, w, cx| {
                 let (version, offered, files) = surface
                     .as_ref()
                     .map(Surface::clipboard_files)
                     .unwrap_or_default();
+                #[cfg(test)]
+                let files = if preview.is_empty() { files } else { preview.clone() };
+                let mono = crate::ui::mono(cx);
                 let download_owner = file_owner.clone();
                 let download_tab = file_tab.clone();
                 let act = move |action, w: &mut Window, cx: &mut App| {
@@ -253,11 +296,13 @@ impl Workspace {
                 let send = act.clone();
                 let title = tr(zh, "同步剪贴板", "Sync clipboard");
                 let button = |key: &'static str, glyph, label: &'static str| {
+                    let offer = key == "desktop-clipboard-offer";
                     p.action_button(key)
-                        .h(unit(26.))
-                        .px(unit(6.))
-                        .text_size(text(12.))
-                        .child(icon(glyph, 13., p.text))
+                        .h(unit(if offer {24.} else {26.}))
+                        .px(unit(if offer {8.} else {6.}))
+                        .when(offer,|b|b.gap(unit(4.)).flex_none())
+                        .text_size(text(11.))
+                        .child(icon(glyph, if offer {12.} else {13.}, p.text))
                         .toolbar_label(label)
                 };
                 div()
@@ -265,15 +310,15 @@ impl Workspace {
                     .test_support()
                     .flex()
                     .flex_col()
-                    .gap(unit(8.))
-                    .w(unit(260.).min(w.viewport_size().width - unit(42.)))
-                    .p(unit(10.))
+                    .gap(unit(6.))
+                    .w(unit(278.).min(w.viewport_size().width - unit(24.)))
+                    .p(unit(8.))
                     .bg(p.context_menu)
                     .rounded(unit(8.))
                     .border_1()
                     .border_color(p.menu_border)
                     .text_color(p.text)
-                    .text_size(text(12.))
+                    .text_size(text(11.)).line_height(text(16.))
                     .child(
                         div()
                             .flex()
@@ -303,7 +348,7 @@ impl Workspace {
                                     tr(zh, "推送本机剪贴板", "Push local clipboard"),
                                 )
                                 .flex_1()
-                                .disabled(!ready || read_only)
+                                .disabled(!ready || read_only || sending)
                                 .on_click(move |_, w, cx| send(Action::Send, w, cx)),
                             )
                             .child(
@@ -313,7 +358,7 @@ impl Workspace {
                                     tr(zh, "接收远程文本", "Receive remote text"),
                                 )
                                 .flex_1()
-                                .disabled(!ready)
+                                .disabled(!ready || receiving)
                                 .on_click(move |_, w, cx| act(Action::Receive, w, cx)),
                             ),
                     )
@@ -327,7 +372,8 @@ impl Workspace {
                                     .flex()
                                     .items_center()
                                     .justify_between()
-                                    .child(tr(zh, "RDP 剪贴板文件", "RDP clipboard files"))
+                                    .gap(unit(8.))
+                                    .child(div().flex().items_center().gap(unit(6.)).child(icon("app-file",13.,p.muted)).child(tr(zh, "RDP 剪贴板文件", "RDP clipboard files")))
                                     .child(
                                         button(
                                             "desktop-clipboard-offer",
@@ -350,10 +396,10 @@ impl Workspace {
                                     ),
                             )
                             .when(offered > 0, |panel| {
-                                panel.child(div().text_color(p.muted).child(ready_message(zh,offered)))
+                                panel.child(div().px(unit(6.)).py(unit(4.)).rounded(unit(4.)).bg(p.accent_muted).text_color(p.highlight).child(ready_message(zh,offered)))
                             })
                             .when(files.is_empty(), |panel| {
-                                panel.child(div().text_color(p.muted).child(tr(
+                                panel.child(div().text_color(p.faint).child(tr(
                                     zh,
                                     "远程复制的文件可在此下载；本地文件可拖到画布发送。",
                                     "Download remote files here, or drag local files onto the canvas to send.",
@@ -374,17 +420,21 @@ impl Workspace {
                                             div()
                                                 .flex()
                                                 .items_center()
-                                                .gap(unit(4.))
+                                                .gap(unit(6.)).px(unit(6.)).py(unit(4.))
+                                                .border_1().border_color(p.border).rounded(unit(4.))
+                                                .bg(p.bg.blend(p.context_menu.opacity(0.35)).blend(p.accent.opacity(0.045)))
                                                 .child(
                                                     div()
                                                         .flex_1()
                                                         .min_w_0()
                                                         .truncate()
+                                                        .id(("desktop-clipboard-filename",file.index as usize))
+                                                        .tooltip({let name=file.name.clone();move |w,cx|crate::ui::compact_tip(name.clone(),w,cx)})
                                                         .child(file.name.clone()),
                                                 )
                                                 .child(
                                                     div()
-                                                        .text_color(p.muted)
+                                                        .font(mono.clone()).text_color(p.faint)
                                                         .child(file_size(file.size)),
                                                 )
                                                 .when(!file.is_directory, |row| {
@@ -395,9 +445,9 @@ impl Workspace {
                                                         ))
                                                         .ghost()
                                                         .h(unit(24.))
-                                                        .text_size(text(12.))
+                                                        .text_size(text(11.))
                                                         .toolbar_label(tr(zh, "下载", "Download"))
-                                                        .disabled(!ready || busy)
+                                                        .disabled(!ready || downloading)
                                                         .on_click(move |_, _, cx| {
                                                             let _ = owner.update(cx, |ws, cx| {
                                                                 ws.pick_clipboard_files(
@@ -420,6 +470,12 @@ impl Workspace {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn clipboard_sizes_match_toolbar_units_and_half_rounding() {
+        assert_eq!(super::file_size(1023), "1023 B");
+        assert_eq!(super::file_size(1280), "1.3 KB");
+        assert_eq!(super::file_size(1 << 30), "1024.0 MB");
+    }
     #[gpui_kit::test]
     fn replaced_file_notice_gets_a_full_timeout(cx: &mut gpui_kit::TestAppContext) {
         use gpui_kit::test::TestWindowExt;

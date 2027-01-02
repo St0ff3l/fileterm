@@ -17,7 +17,7 @@ FileTerm 第一版要解决的是“桌面端远程工作台”的核心闭环�
 
 ### Tauri 与 GPUI 共存
 
-根目录的 `npm run dev`、`npm run build`、`npm test` 和现有发布流程保留 Tauri。GPUI 使用 `npm run dev:gpui`、`npm run build:gpui` 和 `npm run test:gpui`，这些命令先生成终端补全资源。两端通过 `desktop-tools` 复用 Git、SVN 和打包传输服务，Web 不启用这些桌面能力。
+根目录的 `npm run dev`、`npm run build`、`npm test` 和现有发布流程保留 Tauri。GPUI 使用 `cargo run`、`npm run build:gpui` 和 `npm run test:gpui`，这些命令先生成终端补全资源。两端通过 `desktop-tools` 复用 Git、SVN 和打包传输服务，Web 不启用这些桌面能力。
 
 GPUI 使用 `com.fileterm.gpui`，默认数据目录和 MCP 连接信息独立于 Tauri，便携模式使用单独的 `gpui` 子目录。GPUI 不自动迁入旧版数据。显式设置 `FILETERM_DATA_DIR` 时请给两端指定不同目录，避免并发写入同一份配置。
 
@@ -46,6 +46,8 @@ GPUI 单独启用 `remote-desktop`，Tauri 通过 `desktop` 启用同一功能�
 - 桌面端的 SVN 仓库连接独立于 SSH 和 FTP。连接保存完整仓库 URL，凭据按规范化后的仓库地址和用户名匹配。向本机 SVN 命令行传递密码时写完即关闭标准输入，不追加换行符。主窗口通过 `app_svn` 使用对应标签的会话，关闭标签时取消操作。
 - 「版本控制」是本机或 SSH 目录对应的工作区标签。主窗口通过 `app_version_control` 传递结构化操作、仓库根目录和可选的 SSH 标签及连接标识。Rust 在本机调用 Git 或 SVN 命令行，远端使用已连接 SSH worker 的独立非交互通道。重连会替换 `sshConnectionId`，旧标签无法再执行操作。两种来源复用工作副本视图和只读 Monaco 差异编辑器。详见 [版本控制与 SVN 连接](./plans/completed/svn-connections.md)。
 - 基于文件的 profile 存储（`profiles.json`）
+- 密钥文件夹和归属保存在 `ssh-key-manager-ui` 状态条目中；Tauri、Web 与 GPUI 对该条目使用运行时条件写入，防止同进程窗口间旧快照覆盖新状态。独立进程不共用此锁。
+- 命令面板编辑和 GPUI 命令表单保存使用完整模板快照进行条件更新，检查和写入均在工作区库锁内；旧调用仍可使用原有更新接口。
 - 本地目录浏览
 - 本地文件读写
 - SSH 会话连接
@@ -385,6 +387,7 @@ fileterm mcp             fileterm cli --jsonl fileterm cli <cmd>
 - MCP 和 CLI 共用 SSH 建连结果。SSH worker 在同一次连接的各跳之间保留最先出现的失败原因，根据系统 I/O 错误类型识别直连 TCP 故障。打开连接和等待连接都只向外传递稳定错误码、失败阶段、固定说明和连接操作 ID。凭据交互取消、认证失败与权限拒绝会阻止自动重连。连接结束时的 `ssh:interaction-flow-ended` 只移除对应流程的弹窗。
 - `fileterm_execute_remote_command` 使用独立、非交互 SSH exec channel；请求取消或超时后在该通道上按 INT → TERM → KILL → close 做有界的 best-effort 清理，绝不在重连通道上重跑已接受的命令。长命令的后台工具在接受命令后把 reader/writer 和有界输出缓冲交给 workspace registry，MCP bridge 只承载启动、增量读取和终止/关闭控制；后台最长 6 小时，输出缓存上限 256 KiB，单次读取上限 64 KiB。MCP/CLI 的 sudo/su 可接收用户明确的一次性参数或复用加密 profile。缺少凭据时，FileTerm 自动恢复、解除最小化并聚焦主窗口后进入本地安全 prompt；Copilot 对话区和 MCP/CLI bridge 都会报告等待前台输入，原始命令继续等待用户完成密码后再返回最终结果，外部 Agent 不应重复调用。内置 Copilot 永远不接收或转发密码字段，只使用已保存凭据或主窗口安全 prompt；如果 prompt 不可用，它会停止本轮并等待用户明确重试。MCP/CLI 在主窗口/renderer 不可用时返回 `SUDO_PASSWORD_NEEDED` / `SU_PASSWORD_NEEDED`，外部 Agent 可以询问用户后用一次性字段重试；用户取消或超时返回对应的 `*_PASSWORD_CANCELLED`。密码不进入命令文本或 tool result。短命令的独立通道结束后无法继续交互。普通非提权后台长任务如遇明确的 [y/n] 或 [yes/no] 提示，可由 FileTerm 主窗口询问，确认后复核访问权限和输出位置，再向同一任务发送肯定答复。取消时请求停止任务。任意文本、MFA 和 REPL 仍需预先选择可见终端。旧的 `fileterm_execute_command_template` 也属于可见终端路径，MCP 调用要求目标 session 已激活。
 - MCP / CLI 设置存于 `UiPreferences.mcpAgent`，只含非敏感策略：连接白名单（全部已保存连接 / 指定已保存连接）与操作策略（仅只读 / 基础安全操作 / 完全访问）。该策略在桌面 bridge 的 action route 前执行；连接列表、会话上下文、传输列表、清理传输的剩余结果与等待传输也必须按白名单过滤，不能只依赖 renderer 隐藏。基础安全操作自动放行查询和完整匹配固定白名单的只读远程命令，命令前缀、额外参数及 shell 复合语法不能自动放行；变更、破坏性、提权或未知命令，以及打开/重连/断开会话、文件变更、上传下载、传输管理、隧道、sudo/su 和未知 action 送回 FileTerm 主窗口审批；一次性 CLI、CLI JSONL 与 MCP 共用同一判定。设置页以两张全局策略卡片展示执行权限和允许连接，不增加 per-connection MCP 权限；旧的活动会话/默认连接配置只在读取时安全迁移。设置页仅检测本机 PATH 和常见用户安装目录，提供通用 stdio 启动命令、Claude Code 注册命令，以及 Codex、DeepSeek Harness、OpenCode、Antigravity CLI 的配置片段。具体客户端的配置均按 600 秒工具调用预算生成，仅在用户点击时复制。主窗口审批和凭据输入期间，桥接层发送等待进度，原请求继续等待最终结果。
+- MCP / CLI 指定连接的单项勾选通过 `allowedProfileChange` 进入共用偏好命令，在偏好文件锁内读取最新列表并按连接合并；新增授权时核对连接仍存在。旧的完整 `allowedProfileIds` 输入保留兼容。删除连接后的授权清理与该命令共享偏好锁，偏好事件仅在本进程广播。
 - 设置页还可以按用户点击创建新的本地 PTY tab 并写入固定的 `claude`、`codex`、`dsh web`、`opencode` 或 `agy` 启动命令；它不是后台 CLI JSONL 进程或隐藏终端代理。密码、MFA、登录确认和 TUI 输入只会出现在这个可见的本地终端，MCP 不能触发或向该 terminal 注入任意连续键盘输入。Agent tab 使用可选、受 Rust 校验的本地 terminal title，启动命令由 Rust 按内置客户端生成，renderer 仅在用户点击后写入新的本地 PTY。本地 terminal 允许复用统一 pane tree 拆分，但同一树只含 local pane；每一个 pane 都启动独立 PTY/runtime、输入通道和取消令牌，不能与 SSH pane 混合或共享 shell 状态。这里的本地 PTY 只是用户点击启动的可见 Agent 终端，不改变外部 Agent 必须复用 MCP/CLI JSONL bridge 的约束。
 - `fileterm_input_single` / `fileterm_input_multiple` 与 CLI 对应命令接收目标操作及字段名、标题和用途。Rust 识别字段类型，桌面主窗口完成单卡或连续卡片输入，然后将值交给已注册的后端操作。SSH worker 按弹窗时的文件模式，通过 SFTP 或已授权的 root 通道写入权限为 0600 的纯文本、JSON 或 raw 环境文件。默认独占创建，仅显式传入 `overwrite: true` 时允许整体替换普通文件。提交前重新检查当前授权范围和文件模式。返回值和交互记录只报告状态与目标。旧 `fileterm_create_remote_env_file` 保留为兼容入口。
 - 安全约束：`subtle::ConstantTimeEq` 常时 token 比较、非 loopback peer 拒绝、非 loopback descriptor 地址拒绝、单条消息上限 2 MiB、单文件读写上限 512 KiB、并发客户端上限 8、bridge writer queue 128、bridge progress queue 64、审批超时 120s、sudo/su 前台密码提示最长 300s、bridge 单次读写超时 5s（后台命令增量读取可额外等待 30s）、连接等待最长 420s（bridge 预留 5s）、需审批/密码/命令执行串联时的 bridge 有界等待为 545s、CLI/MCP client 超时 600s（设计上大于最长 bridge 等待，保证审批或密码输入超时不触发 client 读超时）。

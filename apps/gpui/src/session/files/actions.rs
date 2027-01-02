@@ -1,6 +1,6 @@
 use super::{Entry, Panel, Side, Side::*, Workspace, remote_path, tr, unavailable};
 use fileterm_lib::{AppError, commands, runtime::AppHandle, sessions::local_files as local};
-use gpui_kit::{Context, PathPromptOptions, Window};
+use gpui_kit::{Context, PathPromptOptions, Window, component::WindowExt};
 use serde_json::{Value, json};
 use std::collections::HashSet;
 use std::path::Path;
@@ -376,6 +376,11 @@ impl Panel {
         if self.busy {
             return;
         }
+        let bookmark_dialog = if matches!(action, Operation::Default(_)) {
+            w.active_dialog(cx)
+        } else {
+            None
+        };
         let Some(owner) = self.owner.upgrade() else {
             return;
         };
@@ -436,6 +441,9 @@ impl Panel {
             self.local.path.clone(),
         ));
         self.busy = true;
+        if bookmark_dialog.is_some() {
+            self.bookmark_busy = true;
+        }
         self.feedback = None;
         cx.spawn_in(w, async move |panel, cx| {
             let result = job
@@ -444,6 +452,9 @@ impl Panel {
                 .and_then(|r| r.map_err(|e| e.to_string()));
             let _ = panel.update_in(cx, |panel, w, cx| {
                 panel.busy = false;
+                if bookmark_dialog.is_some() {
+                    panel.bookmark_busy = false;
+                }
                 panel.opening_remote = false;
                 if owner.read(cx).store.locked
                     || connection != panel.connection
@@ -451,6 +462,12 @@ impl Panel {
                 {
                     cx.notify();
                     return;
+                }
+                if result.is_ok()
+                    && panel.current(owner.read(cx))
+                    && let Some(dialog) = bookmark_dialog
+                {
+                    w.close_dialog_by_id(dialog, cx);
                 }
                 if refresh_tree && result.is_ok() {
                     panel.tree.refresh();

@@ -65,30 +65,44 @@ export function useFileOperations({
   const [isWorkspaceRefreshing, setIsWorkspaceRefreshing] = useState(false)
   const [isLocalNetworkCredentialsSubmitting, setIsLocalNetworkCredentialsSubmitting] = useState(false)
   const localNetworkCredentialsSubmittingRef = useRef(false)
-  const nativeRemoteDropTargetAtRef = useRef(0)
+  const nativeDropScopeRef = useRef<{ scopeRevision: number; startedRevision: number | null; remoteTargetAt: number }>({
+    scopeRevision: 0,
+    startedRevision: null,
+    remoteTargetAt: 0
+  })
   const nativeDropConsumedAtRef = useRef(0)
 
   useEffect(() => {
     if (!isMainWorkspaceWindow) return
     const markRemoteDropTarget = () => {
-      nativeRemoteDropTargetAtRef.current = Date.now()
+      const state = nativeDropScopeRef.current
+      state.startedRevision ??= state.scopeRevision
+      state.remoteTargetAt = Date.now()
     }
 
-    const markNativeRemoteDropTarget = (detail: { position: { x: number; y: number } }) => {
+    const markNativeRemoteDropTarget = (detail: { paths: string[]; position: { x: number; y: number } }) => {
+      const state = nativeDropScopeRef.current
+      if (detail.paths.length) {
+        state.startedRevision = state.scopeRevision
+        nativeDropConsumedAtRef.current = 0
+      } else state.startedRevision ??= state.scopeRevision
       const { x, y } = detail.position
       if (typeof x !== 'number' || typeof y !== 'number') return
       const ratio = window.devicePixelRatio || 1
       const targets = [document.elementFromPoint(x, y), document.elementFromPoint(x / ratio, y / ratio)]
-      if (targets.some((target) => target?.closest('.remote-pane'))) {
-        nativeRemoteDropTargetAtRef.current = Date.now()
-      }
+      state.remoteTargetAt = targets.some((target) => target?.closest('.remote-pane')) ? Date.now() : 0
     }
 
     const offRemoteDragOver = onAppEvent(APP_EVENT.tauriRemoteDragOver, markRemoteDropTarget)
     const offNativeDragOver = onAppEvent(APP_EVENT.tauriNativeDragOver, markNativeRemoteDropTarget)
+    const offNativeDragLeave = onAppEvent(APP_EVENT.tauriNativeDragLeave, () => {
+      nativeDropScopeRef.current.startedRevision = null
+      nativeDropScopeRef.current.remoteTargetAt = 0
+    })
     return () => {
       offRemoteDragOver()
       offNativeDragOver()
+      offNativeDragLeave()
     }
   }, [isMainWorkspaceWindow])
 
@@ -204,7 +218,7 @@ export function useFileOperations({
     isLocalNetworkCredentialsSubmitting,
     setIsLocalNetworkCredentialsSubmitting,
     localNetworkCredentialsSubmittingRef,
-    nativeRemoteDropTargetAtRef,
+    nativeDropScopeRef,
     nativeDropConsumedAtRef,
     reportOperationError,
     reportStatusError,

@@ -142,13 +142,14 @@ export async function createWebApi(): Promise<FileTermDesktopApi> {
       openConnectionFormWindow: async (mode, profileId) => {
         dispatchAppEvent(APP_EVENT.webOpenWindow, { kind: 'connection-form', mode, profileId })
       },
-      openCommandFormWindow: async (mode, commandId, folderId, command) => {
+      openCommandFormWindow: async (mode, commandId, folderId, command, appendCarriageReturn) => {
         dispatchAppEvent(APP_EVENT.webOpenWindow, {
           kind: 'command-form',
           mode,
           commandId,
           folderId,
-          command
+          command,
+          appendCarriageReturn
         })
       },
       openProxyFormWindow: async (mode, profileId, proxyType) => {
@@ -222,6 +223,9 @@ export async function createWebApi(): Promise<FileTermDesktopApi> {
       },
       svn: async () => {
         throw new Error('SVN requires FileTerm desktop')
+      },
+      svnCli: async () => {
+        throw new Error('SVN installation requires FileTerm desktop')
       },
       importFont: async () => {
         const files = await pickBrowserFiles({ accept: '.ttf,.otf', multiple: false })

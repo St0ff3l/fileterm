@@ -159,8 +159,27 @@ impl Panel<'_> {
     ) -> impl Fn(&ClickEvent, &mut Window, &mut App) + use<> {
         let id = self.key.to_owned();
         let owner = cx.weak_entity();
-        move |_, w, cx| {
-            let _ = owner.update(cx, |ws, cx| ws.run_version(&id, req.clone(), false, w, cx));
+        move |event, w, cx| {
+            let _ = owner.update(cx, |ws, cx| {
+                let mut request = req.clone();
+                if event.click_count() == 2 && req["action"] == "cat" {
+                    let Some(board) = ws.sessions.versions.get_mut(&id) else {
+                        return;
+                    };
+                    if let Some((path, queued)) = &mut board.pending_document
+                        && req["path"] == *path
+                        && board.busy
+                    {
+                        *queued = true;
+                        return;
+                    }
+                    if req["path"] != board.file || board.preview["external"] != true {
+                        return;
+                    }
+                    request["action"] = "open".into();
+                }
+                ws.run_version(&id, request, false, w, cx);
+            });
         }
     }
 
@@ -238,7 +257,10 @@ impl Panel<'_> {
                     p.action_button("svn-head")
                         .compact_label(tr(zh, "返回最新版本", "Return to HEAD"))
                         .disabled(busy)
-                        .on_click(self.request(json!({"action":"list","path":b.directory}), cx)),
+                        .on_click(self.request(
+                            json!({"action":"list","path":b.directory,"reopen":b.file}),
+                            cx,
+                        )),
                 )
             })
             .child(
@@ -341,7 +363,8 @@ impl Panel<'_> {
         if b.entries.is_empty() && idle {
             rows = rows.child(empty(p).child(tr(zh, "此目录为空", "This directory is empty")))
         }
-        let preview = b.preview["output"].as_str();
+        let external = b.preview["external"] == true;
+        let preview = b.preview["output"].as_str().or(external.then_some(""));
         let history = tr(zh, "提交历史", "History");
         let show = tr(zh, "文件预览", "Preview");
         let side = toolbar()
@@ -373,16 +396,23 @@ impl Panel<'_> {
                 } else {
                     p.action_button("svn-show-file")
                         .compact_label(show)
-                        .on_click(
-                            self.request(json!({"action":"cat","path":b.file,"revision":rev}), cx),
-                        )
+                        .on_click(self.request(
+                            json!({"action":"cat","path":b.file,"revision":rev,"previewOnly":true}),
+                            cx,
+                        ))
                 })
             });
         let mut content = column()
             .flex_1()
             .overflow_y_scrollbar()
             .id(format!("svn-preview-{path}-{}", preview.is_some()));
-        if let Some(output) = preview {
+        if external {
+            content = content.child(empty(p).child(tr(
+                zh,
+                "双击文件，用默认应用打开只读副本。",
+                "Double-click the file to open a read-only copy in the default app.",
+            )));
+        } else if let Some(output) = preview {
             content = content.child(
                 div()
                     .font(mono(cx))
@@ -395,7 +425,7 @@ impl Panel<'_> {
         } else {
             for (i, r) in b.logs.iter().enumerate() {
                 let message = string(&r["message"]);
-                let req = json!({"action":"list","path":b.directory,"revision":r["revision"]});
+                let req = json!({"action":"list","path":b.directory,"revision":r["revision"],"reopen":b.file});
                 content = content.child(
                     column()
                         .id(("svn-log", i))
@@ -503,6 +533,7 @@ impl Workspace {
             .map(|profile| string(&profile["name"]))
             .unwrap_or("SVN");
         let summary = string(&self.sessions.snapshot["sessions"][id]["summary"]);
+        let missing = crate::editor::svn_cli::is_missing(summary);
         let key = id.to_owned();
         empty(p)
             .flex_1()
@@ -519,14 +550,28 @@ impl Workspace {
                 tab["status"] == "connecting",
                 |d| d.child(tr(zh, "连接中", "Connecting")),
                 |d| {
-                    d.child(
-                        div()
-                            .id("svn-connection-failure")
-                            .role(Role::Alert)
-                            .child(crate::editor::localize_connection_error(summary, zh)),
+                    d.when_else(
+                        missing,
+                        |d| {
+                            d.child(crate::editor::svn_cli::Installer {
+                                runtime: self.store.runtime.handle().clone(),
+                                palette: p,
+                                zh,
+                                missing: true,
+                            })
+                        },
+                        |d| {
+                            d.child(
+                                div()
+                                    .id("svn-connection-failure")
+                                    .role(Role::Alert)
+                                    .child(crate::editor::localize_connection_error(summary, zh)),
+                            )
+                        },
                     )
                     .child(
                         p.action_button("svn-reconnect")
+                            .border_color(p.secondary_border())
                             .panel_label(tr(zh, "重连", "Reconnect"))
                             .on_click(cx.listener(move |ws, _, w, cx| {
                                 if ws.sessions.active.as_deref() == Some(key.as_str())
@@ -537,12 +582,11 @@ impl Workspace {
                                             && t["status"] != "connecting"
                                     })
                                 {
-                                    ws.snapshot_task(
+                                    ws.busy_snapshot(
                                         commands::app_reconnect_tab(
                                             ws.store.app.clone(),
                                             key.clone(),
                                         ),
-                                        false,
                                         w,
                                         cx,
                                     )

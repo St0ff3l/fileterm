@@ -25,13 +25,18 @@ function loadComponent(path, api, library = {}) {
         if (name === 'react/jsx-runtime') return { jsx, jsxs: jsx }
         if (name === 'react') {
           return {
-            useState: (initial) => [typeof initial === 'function' ? initial() : initial, () => {}],
+            useState: (initial) => [
+              library.states?.length ? library.states.shift() : typeof initial === 'function' ? initial() : initial,
+              () => {}
+            ],
             useRef: (initial) => ({ current: initial }),
             useMemo: (factory) => factory(),
             useEffect() {}
           }
         }
         if (name.endsWith('/use-proxy-library')) return { useProxyLibrary: () => ({ proxies: [proxy], ...library }) }
+        if (name.endsWith('/use-proxy-test-states'))
+          return { useProxyTestStates: () => ({ testStates: {}, handleTestProxy() {} }) }
         if (name.endsWith('/use-tunnel-library'))
           return { useTunnelLibrary: () => ({ tunnels: library.tunnels ?? [] }) }
         if (name.endsWith('/use-pointer-sort-fallback')) return { usePointerSortFallback: () => () => {} }
@@ -166,6 +171,9 @@ test('proxy edit host waits for its profile before revealing the native window',
   assert.equal(ready.at(-1), false)
   library.loading = false
   library.proxies = [proxy]
+  ProxyFormHost({ mode: 'edit', proxyId: proxy.id, standalone: true })
+  assert.equal(ready.at(-1), false, 'the snapshot is captured before revealing the window')
+  library.states = [false, false, proxy]
   const form = ProxyFormHost({ mode: 'edit', proxyId: proxy.id, standalone: true })
   assert.equal(ready.at(-1), true)
   assert.equal(form.props.initialProxy.id, proxy.id)

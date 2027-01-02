@@ -106,6 +106,9 @@ fn ordered_models_and_capability_budget_survive_a_local_provider_roundtrip() {
     assert_eq!(rows.len(), 1);
     assert!(rows[0].usable && !rows[0].has_api_key && rows[0].is_default);
     assert_eq!(rows[0].models, ["unknown", "vision-test"]);
+    let mut legacy = rows[0].clone();
+    legacy.model.clear();
+    assert_eq!(from_saved(Some(&legacy), false).0["model"], "unknown");
     assert!(payload(d, "".into(), false, &rows, Action::Save, false).is_err());
     let (mut draft, mut form) = from_saved(rows.first(), false);
     assert_eq!(
@@ -236,8 +239,18 @@ fn manual_model_keyboard_reordering_and_request_lifetime(cx: &mut gpui_kit::Test
             );
             ws.provider_action(Action::Test, cx);
             let testing = ws.settings.pending["ai"];
+            ws.provider_reply(
+                testing,
+                Action::Test,
+                Ok(Reply::Test("response".into())),
+                cx,
+            );
+            assert_eq!(ws.settings.feedback.as_deref(), Some("response"));
+            ws.provider_action(Action::Test, cx);
+            assert_eq!(ws.settings.feedback.as_deref(), Some("response"));
+            let testing = ws.settings.pending["ai"];
             ws.settings.select("security");
-            ws.provider_reply(testing, Action::Test, Ok(Reply::Test(true)), cx);
+            ws.provider_reply(testing, Action::Test, Ok(Reply::Test("late".into())), cx);
             assert!(
                 ws.settings.draft.is_null()
                     && ws.settings.fields.is_empty()
@@ -248,4 +261,207 @@ fn manual_model_keyboard_reordering_and_request_lifetime(cx: &mut gpui_kit::Test
     });
     cx.run_until_parked();
     crate::settings::tests::cleanup(root);
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+#[ignore = "renders provider settings and confirmation with Metal"]
+fn mac_region_previews_providers() {
+    use crate::visual::region_previews::{capture, park_mouse, render_regions, scroll};
+    use fileterm_lib::services::ai::{AiProviderKind, AiProviderSummary};
+    use gpui_kit::{px, size};
+    render_regions(Some(|app, view, dir| {
+        let main = app.update(|cx| cx.windows()[0]);
+        app.update_window(main, |_, w, cx| {
+            cx.set_reduce_motion(true);
+            view.update(cx, |ws, cx| ws.open_settings_window(w, cx))
+        })
+        .unwrap();
+        app.run_until_parked();
+        let child = app.update(|cx| {
+            view.read(cx)
+                .forms
+                .iter()
+                .find(|f| f.kind == "settings")
+                .unwrap()
+                .handle
+                .unwrap()
+        });
+        app.update_window(child, |_, w, cx| {
+            w.resize(size(px(1040.), px(680.)));
+            view.update(cx, |ws, cx| {
+                ws.settings.select("ai");
+                cx.notify()
+            });
+        })
+        .unwrap();
+        app.simulate_window_scale_factor_change(child, 1.25);
+        app.run_until_parked();
+        app.update_window(child, |_, w, cx| {
+            w.render_frame(cx);
+            let local=view.update(cx, |ws, cx| {
+                let ticket = ws.settings.pending["ai"];
+                let mut provider = AiProviderSummary {
+                    id: "test".into(),
+                    name: "Local".into(),
+                    kind: AiProviderKind::OpenaiCompatibleChat,
+                    model: "first".into(),
+                    models: vec!["first".into(), "second".into()],
+                    base_url: "https://example.invalid".into(),
+                    enabled: true,
+                    usable: true,
+                    is_default: true,
+                    has_api_key: true,
+                    allow_no_auth: false,
+                    allow_insecure_http: false,
+                    model_capabilities: Default::default(),
+                };
+                let local = provider.clone();
+                provider.name="OpenAI Responses".into();
+                provider.kind=AiProviderKind::OpenaiResponses;
+                provider.base_url="https://api.openai.com/v1".into();
+                ws.provider_reply(ticket,Action::Load,Ok(Reply::Providers(vec![provider],None)),cx);
+                local
+            });
+            park_mouse(w,cx);
+            w.render_frame(cx);
+            let center=|w:&mut gpui_kit::Window,cx:&mut gpui_kit::App,id:&'static str|{
+                let rect=w.find(id).bounds();
+                scroll(w,cx,px(340.)-rect.center().y);
+            };
+            center(w,cx,"model-auto");
+            assert!(w.try_find("model-manual").is_none());
+            capture(dir,"settings-ai-auto",w,cx);
+            view.update(cx,|ws,cx|{
+                ws.settings.providers=Some(vec![local]);
+                ws.select_provider(Some("test"),cx);
+                ws.settings.draft["modelCapabilities"]["first"]=json!({"inputModalities":["text","image"],"reasoning":{"mode":"budget","parameter":"thinking-budget","efforts":["low","high"],"budgets":{"low":512,"high":4096}}});
+            });
+            w.render_frame(cx);
+            center(w,cx,"model-manual");
+            capture(dir,"settings-ai-budget",w,cx);
+            assert_eq!(view.read(cx).settings.text("budget-high",cx),"4096");
+            view.update(cx,|ws,cx|{
+                ws.settings.fields["budget-low"].update(cx,|s,cx|s.set_value("64.9",w,cx));
+            });
+            w.render_frame(cx);
+            w.click("model-image",cx);
+            w.render_frame(cx);
+            assert_eq!(view.read(cx).settings.draft["modelCapabilities"]["first"]["inputModalities"],json!(["text"]));
+            w.click(("model-effort",4usize),cx);
+            w.render_frame(cx);
+            assert!(!view.read(cx).settings.fields.contains_key("budget-high"));
+            w.click("provider-model-second",cx);
+            w.render_frame(cx);
+            assert_eq!(view.read(cx).settings.draft["model"],"second");
+            assert!(!view.read(cx).settings.fields.contains_key("budget-low"));
+            w.click("provider-model-first",cx);
+            w.render_frame(cx);
+            assert_eq!(view.read(cx).settings.text("budget-low",cx),"64");
+            scroll(w,cx,px(4000.));
+            view.update(cx,|ws,cx|{
+                ws.select_provider(Some("test"),cx);
+            });
+            park_mouse(w, cx);
+            w.render_frame(cx);
+            capture(dir, "settings-ai", w, cx);
+            scroll(w, cx, px(-4000.));
+            capture(dir, "settings-ai-actions", w, cx);
+            w.click("clear-provider-key", cx);
+            w.render_frame(cx);
+            assert!(view.read(cx).settings.ai.clear_key);
+            w.click("allowInsecureHttp", cx);
+            w.render_frame(cx);
+            w.find("ai-http-warning");
+            scroll(w, cx, px(-4000.));
+            park_mouse(w, cx);
+            capture(dir, "settings-ai-clear", w, cx);
+            w.click("allowInsecureHttp", cx);
+            w.render_frame(cx);
+            assert!(w.try_find("ai-http-warning").is_none());
+            w.click("clear-provider-key", cx);
+            w.render_frame(cx);
+            assert!(!view.read(cx).settings.ai.clear_key);
+            w.click("test-provider", cx);
+            park_mouse(w, cx);
+            capture(dir, "settings-ai-testing", w, cx);
+            assert_eq!(w.find("save-provider").disabled(), Some(true));
+            view.update(cx, |ws, cx| {
+                let ticket = ws.settings.pending["ai"];
+                ws.provider_reply(
+                    ticket,
+                    Action::Test,
+                    Ok(Reply::Test("连接成功：Provider 已响应测试请求。".into())),
+                    cx,
+                );
+                ws.settings.feedback = None;
+            });
+            w.render_frame(cx);
+            w.click("delete-provider", cx);
+            park_mouse(w, cx);
+            w.render_frame(cx);
+            capture(dir, "settings-ai-delete", w, cx);
+            w.click("cancel", cx);
+        })
+        .unwrap();
+        app.run_until_parked();
+        app.update_window(child, |_, w, cx| {
+            assert!(!w.has_active_dialog(cx));
+            assert!(!view.read(cx).settings.pending());
+            w.render_frame(cx);
+            w.click("delete-provider", cx);
+        })
+        .unwrap();
+        app.run_until_parked();
+        app.advance_clock(std::time::Duration::from_millis(360));
+        app.update_window(child, |_, w, cx| {
+            w.render_frame(cx);
+            w.click("ok", cx);
+        })
+        .unwrap();
+        app.run_until_parked();
+        let ticket = app
+            .update_window(child, |_, w, cx| {
+                park_mouse(w, cx);
+                w.render_frame(cx);
+                capture(dir, "settings-ai-deleting", w, cx);
+                let ticket = view.read(cx).settings.pending["ai"];
+                w.press("escape", cx);
+                w.render_frame(cx);
+                assert!(w.has_active_dialog(cx));
+                view.update(cx, |ws, cx| {
+                    ws.provider_reply(ticket, Action::Delete, Err("failure".into()), cx)
+                });
+                w.render_frame(cx);
+                assert!(w.has_active_dialog(cx));
+                ticket
+            })
+            .unwrap();
+        app.run_until_parked();
+        app.update_window(child, |_, w, cx| {
+            w.render_frame(cx);
+            w.click("ok", cx);
+        })
+        .unwrap();
+        app.run_until_parked();
+        app.update_window(child, |_, _, cx| {
+            view.update(cx, |ws, cx| {
+                let retry = ws.settings.pending["ai"];
+                assert_ne!(ticket.sequence, retry.sequence);
+                ws.provider_reply(
+                    retry,
+                    Action::Delete,
+                    Ok(Reply::Providers(vec![], None)),
+                    cx,
+                );
+            });
+        })
+        .unwrap();
+        app.run_until_parked();
+        app.update_window(child, |_, w, cx| {
+            assert!(!w.has_active_dialog(cx));
+            assert!(view.read(cx).settings.draft["id"].is_null());
+        })
+        .unwrap();
+    }));
 }

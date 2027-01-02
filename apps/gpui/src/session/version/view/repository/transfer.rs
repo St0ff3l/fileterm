@@ -1,6 +1,10 @@
 use super::*;
 use crate::ui::{confirm, form_input};
 
+fn transfer_request(mode: &str, path: &str, revision: Option<u64>, destination: &str) -> Value {
+    json!({"action":mode,"path":path,"revision":revision,"destination":destination})
+}
+
 impl Workspace {
     pub(in crate::session::version) fn open_svn_transfer(
         &mut self,
@@ -135,12 +139,12 @@ impl Workspace {
                         .filter(|b| b.transfer == Some(mode))
                         && let Ok(rev) = b.revision_number(ws.zh, cx)
                     {
-                        let req = json!({
-                          "action":mode,
-                          "path":b.target(checkout),
-                          "revision":rev,
-                          "destination":b.destination.read(cx).value().trim()
-                        });
+                        let req = transfer_request(
+                            mode,
+                            b.target(checkout),
+                            rev,
+                            b.destination.read(cx).value().as_ref(),
+                        );
                         ws.run_version(&submit_key, req, false, w, cx);
                     }
                 });
@@ -248,5 +252,19 @@ impl Workspace {
             }
         })
         .detach();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::transfer_request;
+
+    #[test]
+    fn svn_transfer_preserves_destination_whitespace() {
+        for mode in ["checkout", "export"] {
+            let request = transfer_request(mode, "folder", Some(12), "/tmp/working copy ");
+            assert_eq!(request["action"], mode);
+            assert_eq!(request["destination"], "/tmp/working copy ");
+        }
     }
 }

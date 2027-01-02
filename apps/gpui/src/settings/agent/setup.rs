@@ -53,11 +53,9 @@ fn description(p: Palette, heading: &'static str, body: &'static str) -> Div {
 
 // Match the single-line file preview. Whitespace inside a quoted path is significant.
 fn config_preview(source: &str) -> String {
-    source
-        .split('\n')
-        .map(|s| s.trim_matches([' ', '\t', '\r']))
-        .collect::<Vec<_>>()
-        .join(" ")
+    static BREAK: std::sync::LazyLock<regex::Regex> =
+        std::sync::LazyLock::new(|| regex::Regex::new(r"[ \t]*\r?\n[ \t]*").unwrap());
+    BREAK.replace_all(source, " ").into_owned()
 }
 
 struct Snippet {
@@ -119,12 +117,13 @@ impl Workspace {
                         .p_0()
                         .flex_none()
                         .map(crate::ui::button_tip(copy))
+                        .accessibility_label(copy)
                         .child(icon("app-copy", 14., p.faint))
                         .disabled(!enabled || content.is_empty())
                         .on_click(cx.listener(move |ws, _, _, cx| {
                             if enabled && !content.is_empty() && ws.agent_page(generation) {
                                 cx.write_to_clipboard(ClipboardItem::new_string(content.clone()));
-                                ws.settings.feedback = Some(copied.into());
+                                ws.settings.draft["message"] = copied.into();
                                 cx.notify()
                             }
                         })),
@@ -197,8 +196,8 @@ impl Workspace {
             tr(zh, "CLI 的两种调用模式", "Two FileTerm CLI modes"),
             tr(
                 zh,
-                "一次性模式 `fileterm cli <command>` 每次调用启动一个新的 CLI 进程，执行一次请求后退出。它会在 GUI 启动前分流，不会打开新的 FileTerm 窗口。JSONL 模式 `fileterm cli --jsonl` 使用同一个可执行文件和同一套权限/bridge，保持一个 stdin/stdout 进程，用 request ID 和 worker pool 处理多次请求，直到 stdin 关闭。AI Agent 只需启动一次 JSONL 模式，不要按每个动作重新启动一次性 CLI。",
-                "One-shot commands run once and exit without opening a window. JSONL reuses one process and the same bridge and permissions, serving requests by ID until stdin closes. Start it once per agent session.",
+                "一次性模式 `fileterm cli <command>` 每次调用启动一个新的 CLI 进程，执行一次请求后退出；它会在 GUI 启动前分流，不会打开新的 FileTerm 窗口。JSONL 模式 `fileterm cli --jsonl` 使用同一个可执行文件和同一套权限/bridge，保持一个 stdin/stdout 进程，用 request ID 和 worker pool 处理多次请求，直到 stdin 关闭。AI Agent 只需启动一次 JSONL 模式，不要按每个动作重新启动一次性 CLI。",
+                "One-shot mode, `fileterm cli <command>`, starts one CLI process per request, completes it, and exits. It is routed before GUI startup, so it does not open another FileTerm window. JSONL mode, `fileterm cli --jsonl`, uses the same executable and the same policy/bridge while keeping one stdin/stdout process alive; request IDs and a bounded worker pool handle multiple requests until stdin closes. An AI Agent only starts JSONL mode once and must not relaunch one-shot CLI for every action.",
             ),
         );
         let intro = description(
@@ -212,7 +211,8 @@ impl Workspace {
         );
         card(p, 12., 10.)
             .child(intro)
-            .child(commands.child(keep_open(p, modes)))
+            .child(commands)
+            .child(keep_open(p, modes))
     }
 
     fn agent_client_card(
@@ -259,8 +259,8 @@ impl Workspace {
             }
             None => tr(
                 zh,
-                "仅复制命令，请在本机 shell 中执行。",
-                "This only copies a command. Run it in your local shell.",
+                "仅复制命令；请在本机 shell 中执行。",
+                "This only copies a command; run it yourself in a local shell.",
             )
             .to_owned(),
         };
@@ -272,19 +272,19 @@ impl Workspace {
             .action_button(format!("agent-launch-{id}"))
             .small()
             .flex_none()
-            .px(unit(9.))
             .disabled(!enabled)
             .map(crate::ui::button_tip(if available {
                 tr(
                     zh,
-                    "在新的可见本地终端中启动外部客户端，登录、密码和确认只在该终端中交互。",
-                    "Launch the client in a new visible local terminal. Sign in and confirm there.",
+                    "在新的可见本地终端中启动外部客户端；登录、密码和确认只在该终端中交互。",
+                    "Start the external client in a new visible local terminal. Login, passwords and confirmations stay in that terminal.",
                 )
             } else {
                 status
             }))
             .child(icon("app-terminal-file", 14., p.text))
-            .compact_label(tr(zh, "在 FileTerm 中启动", "Launch in FileTerm"))
+            .compact_label(tr(zh, "在 FileTerm 中启动", "Start in FileTerm"))
+            .px(unit(9.))
             .on_click(cx.listener(move |ws, _, w, cx| {
                 if ws.agent_page(generation)
                     && ws.settings.draft["cli"] != true
@@ -292,7 +292,9 @@ impl Workspace {
                     && let Some(launch) = cx.try_global::<AgentHost>().and_then(|h| h.launch)
                     && let Some(request) = client_launch(&ws.settings.draft["setup"], &id)
                 {
-                    launch(ws, request, w, cx)
+                    ws.settings.draft["message"] = Value::Null;
+                    launch(ws, request, w, cx);
+                    cx.notify();
                 }
             }));
         Some(
@@ -321,7 +323,7 @@ impl Workspace {
                 .child(
                     line()
                         .gap(unit(10.))
-                        .child(caption(p, note).min_w_0().flex_1())
+                        .child(caption(p, note).line_height(text(14.5)).min_w_0().flex_1())
                         .child(button),
                 ),
         )
@@ -337,20 +339,13 @@ impl Workspace {
         if !supported {
             panel=panel.child(hint(p,tr(zh,"此构建尚未接入命令行入口。下方生成的配置仅供预览。","CLI entry points are unavailable in this build. Generated configuration is for preview only.")));
         }
-        let Some(command) = setup["filetermCommand"].as_str() else {
-            return if self.settings.pending() {
-                panel.child(hint(p, tr(zh, "正在检测客户端…", "Detecting clients…")))
-            } else {
-                panel.child(hint(
-                    p,
-                    tr(zh, "客户端检测失败。", "Client detection failed."),
-                ))
-            };
-        };
+        let command = setup["filetermCommand"].as_str();
         if self.settings.draft["cli"] == true {
-            return panel.child(self.agent_cli(command, supported, cx));
+            return panel.when_some(command, |d, command| {
+                d.child(self.agent_cli(command, supported, cx))
+            });
         }
-        let launch = Snippet {
+        let launch = command.map(|command| Snippet {
             id: "agent-mcp".into(),
             content: format!("{command} mcp"),
             config: false,
@@ -364,7 +359,7 @@ impl Workspace {
                 "通用 MCP 启动命令已复制",
                 "Generic MCP launch command copied",
             ),
-        };
+        });
         let mut clients = column(8.).child(
             div()
                 .font_weight(FontWeight::SEMIBOLD)
@@ -377,12 +372,6 @@ impl Workspace {
             .as_array()
             .map(Vec::as_slice)
             .unwrap_or_default();
-        if rows.is_empty() {
-            clients = clients.child(hint(
-                p,
-                tr(zh, "没有可配置的客户端。", "No clients to configure."),
-            ));
-        }
         clients = clients.children(
             rows.iter()
                 .filter_map(|c| self.agent_client_card(c, supported, cx)),
@@ -392,8 +381,8 @@ impl Workspace {
             tr(zh, "FileTerm MCP 本机桥接", "FileTerm MCP local bridge"),
             tr(
                 zh,
-                "MCP 或 CLI 通过本机回环连接已运行的 FileTerm，外部客户端应复用桥接进程，连接凭据和 SSH 会话始终留在应用内。",
-                "MCP or CLI connects to the running FileTerm app over local loopback. External clients should reuse one bridge process. Credentials and SSH sessions always remain in the app.",
+                "MCP 或 CLI 通过本机回环连接已运行的 FileTerm；外部客户端应复用桥接进程，连接凭据和 SSH 会话始终留在应用内。",
+                "MCP or CLI connects to the running FileTerm app over local loopback. External clients should reuse one bridge process; credentials and SSH sessions always remain in the app.",
             ),
         );
         let reminder = description(
@@ -401,8 +390,8 @@ impl Workspace {
             tr(zh, "保持 FileTerm 运行", "Keep FileTerm running"),
             tr(
                 zh,
-                "MCP/CLI 桥接进程连接已运行的 FileTerm，请让外部客户端复用同一进程，不要为每个动作重新启动。应用退出或重启后，客户端需要重试。",
-                "The MCP/CLI bridge connects to the running FileTerm. Reuse a single process across operations and retry when FileTerm exits or restarts.",
+                "MCP/CLI 桥接进程连接已运行的 FileTerm；请让外部客户端复用同一进程，不要为每个动作重新启动。应用退出或重启后，客户端需要重试。",
+                "The MCP/CLI bridge process connects to the running FileTerm app. External clients should reuse one process instead of restarting it per action. Clients need to retry after the app exits or restarts.",
             ),
         );
         panel
@@ -423,11 +412,13 @@ impl Workspace {
                     )
                     .child(intro),
             )
-            .child(
-                card(p, 11., 8.)
-                    .child(title(p, "FileTerm MCP"))
-                    .child(self.agent_snippet(launch, supported, cx)),
-            )
+            .when_some(launch, |d, launch| {
+                d.child(
+                    card(p, 11., 8.)
+                        .child(title(p, "FileTerm MCP"))
+                        .child(self.agent_snippet(launch, supported, cx)),
+                )
+            })
             .child(clients)
             .child(keep_open(p, reminder))
     }
@@ -439,6 +430,15 @@ impl Workspace {
     ) -> Div {
         if self.settings.draft.is_null() {
             self.settings.draft = json!({});
+        }
+        if self
+            .settings
+            .pending
+            .get("agent")
+            .is_some_and(|ticket| ticket.generation != self.settings.generation)
+        {
+            // A previous visit must not block a fresh request when switching tabs quickly.
+            self.settings.pending.remove("agent");
         }
         if self.settings.draft["loaded"] != true && !self.settings.pending() {
             self.load_agent(cx)
@@ -486,7 +486,6 @@ impl Workspace {
             move |ws, i, cx| {
                 if ws.agent_page(generation) {
                     ws.settings.draft["cli"] = (i == 1).into();
-                    ws.settings.feedback = None;
                     cx.notify();
                 }
             },
@@ -510,7 +509,20 @@ impl Workspace {
                     )
                 },
             ))
-            .child(self.agent_clients(cx))
+            .child(self.agent_clients(cx).when_some(
+                self.settings.draft["message"].as_str(),
+                |d, message| {
+                    d.child(
+                        div()
+                            .id("agent-message")
+                            .test_support()
+                            .text_color(p.muted)
+                            .text_size(text(11.))
+                            .line_height(text(15.))
+                            .child(message.to_owned()),
+                    )
+                },
+            ))
     }
 }
 
@@ -522,5 +534,7 @@ mod tests {
             super::config_preview("[server]\r\n  command = \"A  B\"\n\targs = []"),
             "[server] command = \"A  B\" args = []"
         );
+        assert_eq!(super::config_preview("  a  \r\n\tb\tc  "), "  a b\tc  ");
+        assert_eq!(super::config_preview("a\n\nb"), "a  b");
     }
 }

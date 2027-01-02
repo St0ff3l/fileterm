@@ -1,3 +1,5 @@
+import { Input } from '../../components/common/input/input'
+import { InlineNotice } from '../../components/common/inline-notice/inline-notice'
 import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import { FeedbackBubble } from '../../components/common/feedback-bubble/feedback-bubble'
 import { useEffect, useRef, useState } from 'react'
@@ -418,7 +420,8 @@ export function SecuritySettingsPanel({
             {hasLockPassword ? (
               <label>
                 <span>{t.securityCurrentMasterPassword}</span>
-                <input
+                <Input
+                  sizeVariant="embedded"
                   autoComplete="current-password"
                   onChange={(event) => {
                     setCurrentLockPassword(event.target.value)
@@ -434,7 +437,8 @@ export function SecuritySettingsPanel({
             ) : null}
             <label>
               <span>{hasLockPassword ? t.securityNewMasterPassword : t.securitySetMasterPassword}</span>
-              <input
+              <Input
+                sizeVariant="embedded"
                 autoComplete="new-password"
                 onChange={(event) => {
                   setLockPassword(event.target.value)
@@ -449,7 +453,8 @@ export function SecuritySettingsPanel({
             </label>
             <label>
               <span>{hasLockPassword ? t.securityConfirmNewMasterPassword : t.securityConfirmMasterPassword}</span>
-              <input
+              <Input
+                sizeVariant="embedded"
                 autoComplete="new-password"
                 onChange={(event) => {
                   setLockPasswordConfirmation(event.target.value)
@@ -540,10 +545,10 @@ export function SecuritySettingsPanel({
             </span>
           </div>
 
-          <div className="security-callout">
+          <InlineNotice tone="info" className="security-callout">
             <AppIcon name="shield" size={14} />
             <span>{t.securityBackupPasswordUsage}</span>
-          </div>
+          </InlineNotice>
 
           <div
             aria-busy={isLoading || isSecurityMutationInFlight}
@@ -553,7 +558,8 @@ export function SecuritySettingsPanel({
             {hasBackupPassword ? (
               <label>
                 <span>{t.securityCurrentBackupPassword}</span>
-                <input
+                <Input
+                  sizeVariant="embedded"
                   autoComplete="current-password"
                   onChange={(event) => {
                     setCurrentBackupPassword(event.target.value)
@@ -569,7 +575,8 @@ export function SecuritySettingsPanel({
             ) : null}
             <label>
               <span>{hasBackupPassword ? t.securityNewBackupPassword : t.securityBackupPassword}</span>
-              <input
+              <Input
+                sizeVariant="embedded"
                 autoComplete="new-password"
                 onChange={(event) => {
                   setBackupPassword(event.target.value)
@@ -585,7 +592,8 @@ export function SecuritySettingsPanel({
             </label>
             <label>
               <span>{hasBackupPassword ? t.securityConfirmNewBackupPassword : t.securityConfirmBackupPassword}</span>
-              <input
+              <Input
+                sizeVariant="embedded"
                 autoComplete="new-password"
                 onChange={(event) => {
                   setBackupPasswordConfirmation(event.target.value)
@@ -673,7 +681,8 @@ export function SecuritySettingsPanel({
               <p>{t.securityRemoveLockPasswordDescription}</p>
               <label className="security-remove-lock-password-field">
                 <span>{t.securityCurrentMasterPassword}</span>
-                <input
+                <Input
+                  sizeVariant="embedded"
                   autoComplete="current-password"
                   autoFocus
                   disabled={isLockResetting}

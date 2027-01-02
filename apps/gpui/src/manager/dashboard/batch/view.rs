@@ -34,84 +34,165 @@ impl Dialog {
 
     fn picker(&self, hosts: &[Host], p: Palette, zh: bool, w: &Window, cx: &Context<Self>) -> Div {
         let busy = self.running();
-        let mut folders = vec![(json!("all"), tr(zh, "全部", "All").into())];
-        folders.extend(self.folders.iter().map(|v| {
-            (
-                v["id"].clone(),
-                v["name"].as_str().unwrap_or_default().to_owned(),
-            )
-        }));
-        folders.push((json!("ungrouped"), tr(zh, "未分类", "Uncategorized").into()));
-        let choices = self
-            .visible()
-            .map(|v| {
-                (
-                    v["id"].clone(),
-                    v["name"].as_str().unwrap_or_default().to_owned(),
+        let mut folders = vec![("all", tr(zh, "全部", "All"))];
+        folders.extend(
+            self.folders
+                .iter()
+                .filter_map(|v| Some((v["id"].as_str()?, v["name"].as_str()?))),
+        );
+        if self.templates.iter().any(|v| belongs(v, "ungrouped")) {
+            folders.push(("ungrouped", tr(zh, "未分类", "Uncategorized")));
+        }
+        let mut tabs = div()
+            .id("batch-folder-tabs")
+            .flex()
+            .items_end()
+            .gap(unit(4.))
+            .h(unit(24.));
+        for (id, name) in folders {
+            let selected = self.folder == id;
+            let count = self.templates.iter().filter(|v| belongs(v, id)).count();
+            let id = id.to_owned();
+            let click_id = id.clone();
+            let key_id = id.clone();
+            tabs = tabs.child(
+                crate::commands::library_view::folder_tab(
+                    SharedString::from(format!("batch-folder-{id}")),
+                    name,
+                    Some(count),
+                    selected,
+                    false,
+                    p,
                 )
-            })
-            .collect::<Vec<_>>();
-        let empty = choices.is_empty();
-        let template = self
-            .template()
-            .and_then(|row| row["command"].as_str())
-            .unwrap_or_default();
-        let preview = parameters::batch_preview(template, &self.args(cx));
-        let mut form = column()
+                .when(!busy, |tab| {
+                    tab.cursor_pointer()
+                        .on_click(cx.listener(move |d, _, w, cx| d.choose_folder(&click_id, w, cx)))
+                        .capture_key_down(cx.listener(move |d, e: &KeyDownEvent, w, cx| {
+                            if matches!(e.keystroke.key.as_str(), "enter" | "space") {
+                                w.prevent_default();
+                                cx.stop_propagation();
+                                d.choose_folder(&key_id, w, cx);
+                            }
+                        }))
+                })
+                .test_support(),
+            );
+        }
+        let mut rows = div().flex().flex_col();
+        for (i, item) in self.visible().enumerate() {
+            let Some(id) = item["id"].as_str().map(str::to_owned) else {
+                continue;
+            };
+            let name = item["name"].as_str().unwrap_or_default();
+            let selected = self.selected == id;
+            let key_id = id.clone();
+            rows = rows.child(
+                crate::commands::library_view::template_row(
+                    SharedString::from(format!("batch-template-{id}")),
+                    name,
+                    selected,
+                    p,
+                )
+                .when(i % 2 == 1 && !selected, |row| row.bg(p.sidebar))
+                .when(!busy, |row| {
+                    row.cursor_pointer()
+                        .on_click(cx.listener(move |d, _, w, cx| d.choose(Some(&id), w, cx)))
+                        .capture_key_down(cx.listener(move |d, e: &KeyDownEvent, w, cx| {
+                            if matches!(e.keystroke.key.as_str(), "enter" | "space") {
+                                w.prevent_default();
+                                cx.stop_propagation();
+                                d.choose(Some(&key_id), w, cx);
+                            }
+                        }))
+                })
+                .test_support(),
+            );
+        }
+        if self.visible().next().is_none() {
+            rows = rows.child(
+                div()
+                    .id("batch-library-empty")
+                    .test_support()
+                    .p(unit(12.))
+                    .text_color(p.muted)
+                    .child(tr(zh, "当前分组没有命令。", "No templates in this folder.")),
+            );
+        }
+        let narrow = design(w.viewport_size().width) <= 550.;
+        let library = div()
+            .id("batch-library")
+            .test_support()
+            .flex()
+            .flex_col()
+            .min_w_0()
+            .min_h_0()
+            .when(narrow, |d| d.h(unit(160.)).flex_none())
+            .when(!narrow, |d| d.flex_basis(unit(0.)).flex_grow(2.))
             .child(
-                line()
-                    .child(
-                        div().flex_1().min_w_0().child(
-                            select(
-                                "batch-folders",
-                                json!(self.folder),
-                                folders,
-                                p,
-                                cx,
-                                |d, v, w, cx| {
-                                    if !d.running() && v != d.folder {
-                                        d.folder = v.as_str().unwrap_or("all").into();
-                                        d.choose(None, w, cx);
-                                    }
-                                },
-                            )
-                            .compact(busy),
-                        ),
-                    )
-                    .child(
-                        div().flex_1().min_w_0().child(
-                            select(
-                                "batch-templates",
-                                json!(self.selected),
-                                choices,
-                                p,
-                                cx,
-                                |d, v, w, cx| {
-                                    if v != d.selected {
-                                        d.choose(v.as_str(), w, cx);
-                                    }
-                                },
-                            )
-                            .compact(busy || empty),
-                        ),
-                    ),
+                div()
+                    .flex_none()
+                    .overflow_hidden()
+                    .border_b_1()
+                    .border_color(p.border)
+                    .child(scroll::horizontal(tabs, &self.folder_scroll, cx)),
             )
-            .child(tr(zh, "命令预览", "Command preview"))
+            .child(
+                div()
+                    .h(unit(24.))
+                    .px(unit(12.))
+                    .text_color(p.muted)
+                    .child(tr(zh, "名称", "Name")),
+            )
+            .child(div().flex_1().min_h_0().child(scroll::pane(
+                "batch-template-list".into(),
+                rows,
+                p,
+            )));
+        let preview = div()
+            .id("batch-preview-pane")
+            .test_support()
+            .flex()
+            .flex_col()
+            .min_w_0()
+            .min_h_0()
+            .when(narrow, |d| d.h(unit(170.)).flex_none())
+            .when(!narrow, |d| d.flex_basis(unit(0.)).flex_grow(3.))
+            .child(
+                div()
+                    .h(unit(24.))
+                    .px(unit(12.))
+                    .text_color(p.muted)
+                    .child(tr(zh, "命令预览", "Command preview")),
+            )
             .child(
                 div()
                     .id("batch-preview")
                     .test_support()
-                    .rounded(unit(8.))
-                    .bg(p.section)
-                    .min_h(unit(84.))
-                    .p(unit(12.))
-                    .whitespace_normal()
-                    .child(if empty {
-                        tr(zh, "当前分组没有命令。", "No templates in this folder.").into()
-                    } else {
-                        preview
-                    }),
+                    .flex_1()
+                    .min_h_0()
+                    .child(crate::commands::editor::code_area(
+                        &self.preview_code,
+                        tr(zh, "命令预览", "Command preview"),
+                        true,
+                        true,
+                        w,
+                        cx,
+                    )),
             );
+        let height = (design(w.viewport_size().height) * 0.38).clamp(200., 320.);
+        let mut form = column().child(
+            div()
+                .flex()
+                .min_w_0()
+                .overflow_hidden()
+                .border_1()
+                .border_color(p.border)
+                .rounded(unit(6.))
+                .when(narrow, |d| d.flex_col())
+                .when(!narrow, |d| d.h(unit(height)).flex_row())
+                .child(library)
+                .child(preview),
+        );
         for (index, field) in &self.params {
             form = form.child(
                 line()
@@ -134,6 +215,11 @@ impl Dialog {
         for host in hosts {
             form = form.child(
                 line()
+                    .id(SharedString::from(format!(
+                        "batch-host-{}",
+                        host.target.profile
+                    )))
+                    .test_support()
                     .child(icon("material-dns", 16., p.muted))
                     .child(
                         div()
@@ -341,10 +427,7 @@ impl Render for Dialog {
                     );
                 }
                 body = body.child(self.picker(hosts, p, zh, w, cx));
-                let empty = self
-                    .template()
-                    .and_then(|t| t["command"].as_str())
-                    .is_none_or(|s| s.trim().is_empty());
+                let empty = self.preview(cx).trim().is_empty();
                 footer = footer
                     .child(
                         p.action_button("batch-cancel")

@@ -24,6 +24,9 @@ import './network-connections-workspace.css'
 
 export function NetworkConnectionsWorkspace({
   tabId,
+  sessionRevision,
+  monitoringGeneration,
+  profileId,
   connected,
   isActive,
   maskConnectionAddresses,
@@ -33,6 +36,9 @@ export function NetworkConnectionsWorkspace({
   onToggleAccessMode
 }: {
   tabId: string
+  sessionRevision?: string
+  monitoringGeneration?: number
+  profileId?: string
   connected: boolean
   isActive: boolean
   maskConnectionAddresses: boolean
@@ -41,8 +47,16 @@ export function NetworkConnectionsWorkspace({
   privilegeBusy: boolean
   onToggleAccessMode(): void
 }) {
-  const [snapshot, setSnapshot] = useState<NetworkConnectionsSnapshot | null>(null)
-  const [error, setError] = useState('')
+  const scope = JSON.stringify([tabId, accessMode, accessUser, sessionRevision, monitoringGeneration, profileId])
+  const [sample, setSample] = useState<{
+    scope: string
+    snapshot: NetworkConnectionsSnapshot
+    updatedAt: string
+  } | null>(null)
+  const [failure, setFailure] = useState<{ scope: string; message: string } | null>(null)
+  const snapshot = connected && sample?.scope === scope ? sample.snapshot : null
+  const error = connected && failure?.scope === scope ? failure.message : ''
+  const updatedAt = sample?.scope === scope ? sample.updatedAt : ''
   const [busy, setBusy] = useState(false)
   const [refresh, setRefresh] = useState(0)
   const [query, setQuery] = useState('')
@@ -50,8 +64,13 @@ export function NetworkConnectionsWorkspace({
   const [selectedKey, setSelectedKey] = useState<string | null>('')
   const [sort, setSort] = useState<NetworkTableSort>({ column: 4, direction: 'asc' })
   const [peerSort, setPeerSort] = useState<NetworkTableSort>({ column: 0, direction: 'asc' })
-  const [updatedAt, setUpdatedAt] = useState('')
-  const requestPending = useRef(false)
+  const requestPending = useRef<symbol | null>(null)
+
+  useEffect(() => {
+    setSelectedKey('')
+    setSample((previous) => (connected && previous?.scope === scope ? previous : null))
+    setFailure((previous) => (connected && previous?.scope === scope ? previous : null))
+  }, [scope, connected])
 
   useEffect(() => {
     if (!isActive || !connected || !tabId) {
@@ -65,32 +84,33 @@ export function NetworkConnectionsWorkspace({
         timer = setTimeout(() => void load(), 3000)
         return
       }
-      requestPending.current = true
+      const request = Symbol()
+      requestPending.current = request
       const startedAt = performance.now()
       if (showLoading) setBusy(true)
       try {
         if (!window.fileterm) throw new Error('NETWORK_SESSION_UNAVAILABLE')
         const result = await window.fileterm.getNetworkConnections(tabId)
         if (!disposed) {
-          setSnapshot(result)
-          setError('')
-          setUpdatedAt(new Date().toLocaleTimeString())
+          setSample({ scope, snapshot: result, updatedAt: new Date().toLocaleTimeString() })
+          setFailure(null)
         }
       } catch (cause) {
         if (!disposed) {
           const message = String(cause)
-          setError(
-            message.includes('PLATFORM_UNSUPPORTED')
+          setFailure({
+            scope,
+            message: message.includes('PLATFORM_UNSUPPORTED')
               ? t.networkUnsupported
               : message.includes('SS_REQUIRED')
                 ? t.networkSsRequired
                 : t.networkLoadFailed
-          )
+          })
         }
         return // A failed collector needs an explicit retry, not a background retry loop.
       } finally {
         if (showLoading) await waitForMinimumBusyDuration(startedAt)
-        requestPending.current = false
+        if (requestPending.current === request) requestPending.current = null
         if (!disposed) setBusy(false)
       }
       if (!disposed) timer = setTimeout(() => void load(), 3000)
@@ -100,7 +120,7 @@ export function NetworkConnectionsWorkspace({
       disposed = true
       clearTimeout(timer)
     }
-  }, [tabId, refresh, isActive, connected, accessMode, accessUser])
+  }, [tabId, refresh, isActive, connected, accessMode, accessUser, scope])
 
   const sockets = snapshot?.sockets ?? []
   const listeners = sockets.filter((socket) => socket.listening)

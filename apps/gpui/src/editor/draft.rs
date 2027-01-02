@@ -3,6 +3,10 @@ use crate::tr;
 use fileterm_lib::storage;
 use serde_json::{Value, json};
 
+pub(super) mod serial;
+#[cfg(test)]
+mod tests;
+
 pub(super) fn number(value: &Value) -> Option<u64> {
     value
         .as_u64()
@@ -19,6 +23,54 @@ fn default_port(kind: &str) -> u64 {
     }
 }
 
+pub(super) fn effective_port(form: &Value) -> Option<u64> {
+    port_or_default(&form["port"], protocol(form))
+}
+
+fn port_or_default(port: &Value, kind: &str) -> Option<u64> {
+    let parsed = number(port);
+    if port.as_str().is_some_and(|text| text.trim().is_empty()) || parsed == Some(0) {
+        Some(default_port(kind))
+    } else {
+        parsed
+    }
+}
+
+pub(super) fn endpoint_changed(form: &Value, key: &str, value: &Value) -> bool {
+    if form[key] == *value {
+        return false;
+    }
+    match key {
+        "host" => {
+            let before = crate::store::normalize_host(form[key].as_str().unwrap_or_default());
+            let after = crate::store::normalize_host(value.as_str().unwrap_or_default());
+            before.is_err() || before != after
+        }
+        "port" => {
+            let before = effective_port(form);
+            before.is_none() || before != port_or_default(value, protocol(form))
+        }
+        "jumpProfileId" => true,
+        "jumpProfileIds" => !same_hops(form, value),
+        _ => false,
+    }
+}
+
+// An omitted list is like [] only without a legacy jumpProfileId. An
+// explicit [] bypasses a legacy hop in the runtime's route resolver.
+pub(super) fn same_hops(form: &Value, b: &Value) -> bool {
+    let a = &form["jumpProfileIds"];
+    let empty = |ids: &Value| ids.is_null() || ids.as_array().is_some_and(Vec::is_empty);
+    a == b || (form["jumpProfileId"].is_null() && empty(a) && empty(b))
+}
+
+pub(super) fn default_follow_shell_cwd(form: &Value) -> bool {
+    matches!(
+        form["remotePath"].as_str().unwrap_or_default().trim(),
+        "" | "." | "/"
+    )
+}
+
 pub(super) fn new_form(kind: &str, defaults: &Value) -> Value {
     let (kind, auth) = match kind {
         "ssh-config" => ("ssh", "sshConfig"),
@@ -31,7 +83,10 @@ pub(super) fn new_form(kind: &str, defaults: &Value) -> Value {
         "remotePath":match kind {"ssh" | "sftp" => ".", "ftp" => "/", _ => "" },
         "filePaneMode":"local", "localPath":"", "note":""
     });
-    if matches!(kind, "ssh" | "sftp" | "ftp" | "telnet") {
+    if matches!(kind, "telnet" | "serial") {
+        form["authType"] = "password".into();
+    }
+    if matches!(kind, "ssh" | "sftp" | "ftp" | "telnet" | "serial") {
         form["reconnectMode"] = "none".into();
         form["reconnectMaxAttempts"] = 0.into();
         form["reconnectInitialDelayMs"] = 2000.into();
@@ -98,6 +153,16 @@ pub(super) fn new_form(kind: &str, defaults: &Value) -> Value {
             form["newlineMode"] = "crlf".into();
         }
         "serial" => {
+            form["devicePath"] = "".into();
+            form["deviceSerialNumber"] = "".into();
+            form["sessionLogEnabled"] = false.into();
+            form["sessionLogDirectory"] = "".into();
+            form["lineMode"] = false.into();
+            form["localEcho"] = false.into();
+            form["rtsOnOpen"] = false.into();
+            form["sessionLogIncludeInput"] = false.into();
+            form["sessionLogTimestamps"] = false.into();
+            form["sessionLogRaw"] = false.into();
             form["baudRate"] = 115200.into();
             form["dataBits"] = 8.into();
             form["stopBits"] = 1.into();
@@ -126,9 +191,34 @@ pub(super) fn new_form(kind: &str, defaults: &Value) -> Value {
 
 pub(super) fn saved_form(profile: &Value, defaults: &Value) -> Value {
     let mut form = profile.clone();
-    if let Some(overrides) = profile["connectionOverrides"].as_object() {
-        for (key, value) in overrides {
-            form[key] = value.clone();
+    if matches!(profile["type"].as_str(), Some("telnet" | "serial")) {
+        form["authType"] = "password".into();
+        form["password"] = "".into();
+    }
+    if matches!(profile["type"].as_str(), Some("ssh" | "sftp")) {
+        for key in [
+            "terminalCommandCompletion",
+            "useEmptyPassword",
+            "enableExecChannel",
+            "enableResourceMonitoring",
+            "resourceMonitoringIntervalSeconds",
+            "reconnectMode",
+            "legacyAlgorithms",
+        ] {
+            if let Some(value) = profile["connectionOverrides"]
+                .get(key)
+                .filter(|v| !v.is_null())
+            {
+                form[key] = value.clone();
+            }
+        }
+        if form["authType"] == "system" {
+            form["authType"] = "password".into();
+        }
+        if form["type"] == "sftp" {
+            form["enableExecChannel"] = false.into();
+            form["enableResourceMonitoring"] = false.into();
+            form["sftpEnabled"] = true.into();
         }
     }
     if form["type"] == "ftp" && form["securityMode"].is_null() {
@@ -140,8 +230,7 @@ pub(super) fn saved_form(profile: &Value, defaults: &Value) -> Value {
         .into();
     }
     if form["type"] == "ssh" && form["followShellCwd"].is_null() {
-        form["followShellCwd"] =
-            matches!(form["remotePath"].as_str(), None | Some("" | "." | "/")).into();
+        form["followShellCwd"] = default_follow_shell_cwd(&form).into();
     }
     if form["type"] == "ssh" && form["terminalCommandCompletion"].is_null() {
         form["terminalCommandCompletion"] = true.into();
@@ -152,7 +241,7 @@ pub(super) fn saved_form(profile: &Value, defaults: &Value) -> Value {
             if !matches!(
                 key.as_str(),
                 "resourceMonitoringMetrics" | "resourceMonitoringMetricOrder"
-            ) && form.get(&key).is_none()
+            ) && form[&key].is_null()
             {
                 form[key] = value;
             }
@@ -223,83 +312,12 @@ impl Editor {
         {
             return;
         }
-        let mut next = self.drafts.remove(kind).unwrap_or_else(|| {
-            let mut form = new_form(kind, &self.defaults);
-            // An SSH config alias is a separate draft for the same profile.
-            if form["type"] == self.form["type"] {
-                let mut alias = self.form.clone();
-                alias["authType"] = if kind == "ssh-config" {
-                    "sshConfig"
-                } else {
-                    "system"
-                }
-                .into();
-                return alias;
-            }
-            for field in [
-                "name",
-                "group",
-                "deviceRole",
-                "tags",
-                "note",
-                "host",
-                "encoding",
-                "localPath",
-                "filePaneMode",
-            ] {
-                if (kind == "svn" || current == "svn") && matches!(field, "host" | "localPath") {
-                    continue;
-                }
-                if let Some(v) = self.form.get(field) {
-                    form[field] = v.clone();
-                }
-            }
-            let desktop = |p: &str| matches!(p, "rdp" | "vnc" | "svn");
-            if !desktop(current)
-                && !desktop(kind)
-                && kind != "serial"
-                && let Some(port) = number(&self.form["port"])
-                && port != 0
-                && port != default_port(current)
-            {
-                form["port"] = port.into();
-            }
-            if matches!(current, "ssh" | "ssh-config" | "sftp")
-                && matches!(kind, "ssh" | "ssh-config" | "sftp")
-            {
-                if !self.form["remotePath"]
-                    .as_str()
-                    .unwrap_or_default()
-                    .is_empty()
-                {
-                    form["remotePath"] = self.form["remotePath"].clone();
-                }
-                if kind != "ssh-config" && self.form["authType"] != "sshConfig" {
-                    form["authType"] = self.form["authType"].clone();
-                }
-                form["useEmptyPassword"] = self.form["useEmptyPassword"].clone();
-            }
-            if let Some((_, original)) = &self.editing
-                && form["type"] != *original
-            {
-                let source = self
-                    .drafts
-                    .get(original)
-                    .or_else(|| self.drafts.get("ssh-config"))
-                    .unwrap_or(&self.form);
-                if let Some(name) = source["name"].as_str().filter(|name| !name.is_empty()) {
-                    form["name"] =
-                        format!("{name} · {}", form["type"].as_str().unwrap().to_uppercase())
-                            .into();
-                }
-            }
-            form
-        });
+        let mut next = self
+            .drafts
+            .remove(kind)
+            .unwrap_or_else(|| self.first_protocol_draft(current, kind));
         if kind != "svn" && current != "svn" && next["host"] != self.form["host"] {
             forget_test_fingerprints(&mut next);
-            if next["type"] == "ftp" {
-                next["certificateFingerprint"] = Value::Null;
-            }
             next["host"] = self.form["host"].clone();
         }
         self.drafts
@@ -317,10 +335,278 @@ impl Editor {
         self.revision = storage::new_id("draft");
     }
 
+    fn first_protocol_draft(&self, current: &str, kind: &str) -> Value {
+        let mut form = new_form(kind, &self.defaults);
+        // An SSH config alias is a separate draft for the same profile.
+        if form["type"] == self.form["type"] {
+            let mut alias = self.form.clone();
+            if number(&alias["port"]).is_none_or(|port| port == 0) {
+                alias["port"] = 22.into();
+            }
+            alias["authType"] = if kind == "ssh-config" {
+                "sshConfig"
+            } else {
+                "system"
+            }
+            .into();
+            return alias;
+        }
+        // Keep the shared settings from changeConnectionProtocol, without
+        // cloning the prior protocol's credentials or hidden routing state.
+        for field in [
+            "name",
+            "group",
+            "deviceRole",
+            "tags",
+            "note",
+            "host",
+            "encoding",
+            "localPath",
+            "filePaneMode",
+            "transferSidebarCollapsedByDefault",
+            "sftpNoDelete",
+        ] {
+            if (kind == "svn" || current == "svn") && matches!(field, "host" | "localPath") {
+                continue;
+            }
+            if let Some(v) = self.form.get(field) {
+                form[field] = v.clone();
+            }
+        }
+        if matches!(
+            kind,
+            "ssh" | "ssh-config" | "sftp" | "ftp" | "telnet" | "serial"
+        ) {
+            for field in [
+                "reconnectMode",
+                "reconnectMaxAttempts",
+                "reconnectInitialDelayMs",
+                "reconnectMaxDelayMs",
+                "connectTimeoutSeconds",
+                "operationTimeoutSeconds",
+                "keepaliveEnabled",
+                "keepaliveIntervalSeconds",
+                "keepaliveMaxMisses",
+            ] {
+                if let Some(value) = self.form.get(field) {
+                    form[field] = value.clone();
+                }
+            }
+        }
+        if !matches!(kind, "svn" | "serial") && current != "svn" {
+            if let Some(id) = self.form["proxyProfileId"]
+                .as_str()
+                .filter(|id| !id.is_empty())
+            {
+                form["proxyProfileId"] = id.into();
+            } else if network::proxy_mode(&self.form) == "custom" {
+                for key in ["type", "host", "port", "username"] {
+                    if let Some(value) = self.form["proxy"].get(key) {
+                        form["proxy"][key] = value.clone();
+                    }
+                }
+            }
+        }
+        if matches!(kind, "ssh" | "ssh-config" | "serial" | "telnet")
+            && matches!(current, "ssh" | "ssh-config" | "serial" | "telnet")
+        {
+            for key in ["sessionLogEnabled", "sessionLogDirectory"] {
+                if let Some(value) = self.form.get(key) {
+                    form[key] = value.clone();
+                }
+            }
+        }
+        let desktop = |p: &str| matches!(p, "rdp" | "vnc" | "svn");
+        let ssh_transport = |p: &str| matches!(p, "ssh" | "ssh-config" | "sftp");
+        if matches!(kind, "telnet" | "serial") {
+            form["newlineMode"] = self.form["newlineMode"].as_str().unwrap_or("none").into();
+        }
+        if !desktop(current)
+            && !desktop(kind)
+            && kind != "serial"
+            && let Some(port) = number(&self.form["port"])
+            && port != 0
+            && port != default_port(current)
+        {
+            form["port"] = port.into();
+        }
+        if form["type"] == "ssh" {
+            form["followShellCwd"] = self.form["followShellCwd"]
+                .as_bool()
+                .unwrap_or_else(|| default_follow_shell_cwd(&self.form))
+                .into();
+            if desktop(current) {
+                form["enableExecChannel"] = false.into();
+                form["enableResourceMonitoring"] = false.into();
+            }
+            if !ssh_transport(current) {
+                form["sftpEnabled"] = false.into();
+            }
+        }
+        if ssh_transport(kind) && !ssh_transport(current) {
+            form["useEmptyPassword"] = false.into();
+            form["legacyAlgorithms"] = false.into();
+        } else if ssh_transport(kind) {
+            if !self.form["remotePath"]
+                .as_str()
+                .unwrap_or_default()
+                .is_empty()
+            {
+                form["remotePath"] = self.form["remotePath"].clone();
+            }
+            if kind != "ssh-config" && self.form["authType"] != "sshConfig" {
+                form["authType"] = self.form["authType"].clone();
+            }
+            for field in [
+                "useEmptyPassword",
+                "legacyAlgorithms",
+                "disableChecksumTimeoutCap",
+                "otpPrompt",
+                "followShellCwd",
+                "resourceMonitoringIntervalSeconds",
+                "resourceMonitoringMetrics",
+                "resourceMonitoringMetricOrder",
+            ] {
+                if let Some(value) = self.form.get(field) {
+                    form[field] = value.clone();
+                }
+            }
+        }
+        if let Some((_, original)) = &self.editing
+            && form["type"] != *original
+        {
+            // Tauri records the active draft before deriving the new name.
+            let source = if original == current {
+                &self.form
+            } else {
+                self.drafts
+                    .get(original)
+                    .or_else(|| self.drafts.get("ssh-config"))
+                    .unwrap_or(&self.form)
+            };
+            if let Some(name) = source["name"].as_str().filter(|name| !name.is_empty()) {
+                form["name"] =
+                    format!("{name} · {}", form["type"].as_str().unwrap().to_uppercase()).into();
+            }
+        }
+        form
+    }
+
+    pub(super) fn submission(
+        &mut self,
+        profiles: &[Value],
+        test: bool,
+        zh: bool,
+    ) -> Result<Value, String> {
+        let form = &self.form;
+        if form["type"] == "ftp" {
+            if form["securityMode"] == "implicit" && network::proxy_mode(form) != "none" {
+                self.section = "network";
+                return Err(implicit_proxy_error(zh).into());
+            }
+            if !test && fileterm_lib::commands::validate_connection_draft(form, profiles).is_err() {
+                self.section = "general";
+                return Err(tr(
+                    zh,
+                    "FTPS 证书指纹格式无效，请填写 32 字节 SHA-256 指纹。",
+                    "Invalid FTPS certificate fingerprint. Enter a 32-byte SHA-256 fingerprint.",
+                )
+                .into());
+            }
+        }
+        let blank = |key: &str| form[key].as_str().is_none_or(|s| s.trim().is_empty());
+        let network_host = !matches!(form["type"].as_str(), Some("serial" | "svn"));
+        if network_host && blank("host") {
+            return Err(tr(
+                zh,
+                "请输入主机名或 IP 地址。",
+                "Enter a host name or IP address.",
+            )
+            .into());
+        }
+        if form["type"] == "serial" {
+            // Save validates the form locally. Test resolves the device first
+            // and checks the actual line settings in the shared serial service.
+            if !test && let Some(error) = serial::error(form, zh) {
+                self.section = "general";
+                return Err(error.into());
+            }
+            if blank("devicePath") {
+                return Err(tr(
+                    zh,
+                    "串口设备路径不能为空",
+                    "A serial device path is required",
+                )
+                .into());
+            }
+            match number(&form["baudRate"]) {
+                Some(1..=4_294_967_295) => {}
+                Some(0) => {
+                    return Err(tr(
+                        zh,
+                        "串口波特率必须大于 0",
+                        "Serial baud rate must be greater than 0",
+                    )
+                    .into());
+                }
+                _ => {
+                    return Err(tr(
+                        zh,
+                        "串口波特率超出支持范围",
+                        "Serial baud rate is outside the supported range",
+                    )
+                    .into());
+                }
+            }
+        }
+        if !test {
+            if blank("name") || blank("group") {
+                return Err(tr(
+                    zh,
+                    "请填写连接名称并选择分组。",
+                    "Enter a connection name and select a group.",
+                )
+                .into());
+            }
+            if (matches!(form["type"].as_str(), Some("ftp" | "sftp"))
+                || (form["type"] == "ssh" && form["deviceMode"] != "network-device"))
+                && form["remotePath"].as_str().is_none_or(str::is_empty)
+            {
+                return Err(tr(zh, "请输入远程路径。", "Enter a remote path.").into());
+            }
+        }
+        if network_host
+            && crate::store::normalize_host(form["host"].as_str().unwrap_or_default()).is_err()
+        {
+            return Err(tr(zh,
+                "请输入有效主机地址，支持域名、IPv4 或 IPv6；不要包含协议、端口或路径。",
+                "Enter a valid host address. Hostnames, IPv4, and IPv6 are supported, but do not include a protocol, port, or path.",
+            ).into());
+        }
+        self.payload(zh)
+    }
+
     pub(super) fn payload(&self, zh: bool) -> Result<Value, String> {
         let mut form = self.form.clone();
         if form["type"] == "svn" {
-            form["authType"] = "password".into();
+            // Match svnProfileInput. No transport, proxy, or key data belongs
+            // in the repository payload, even for legacy or copied profiles.
+            form.as_object_mut().unwrap().retain(|key, _| {
+                matches!(
+                    key.as_str(),
+                    "type"
+                        | "name"
+                        | "group"
+                        | "tags"
+                        | "deviceRole"
+                        | "note"
+                        | "remotePath"
+                        | "localPath"
+                        | "username"
+                        | "password"
+                        | "copyPasswordFromProfileId"
+                )
+            });
             form["username"] = form["username"].as_str().unwrap_or_default().trim().into();
             form["localPath"] = form["localPath"].as_str().unwrap_or_default().trim().into();
             fileterm_lib::services::connections::normalize_svn_profile(form.as_object_mut().unwrap())
@@ -358,7 +644,11 @@ impl Editor {
             }
         }
         if form["type"] == "ssh" {
-            if network::jumps(&form)
+            let hops = network::jumps(&form);
+            if let Some(error) = super::jump::proxy_conflict(&form, &hops, zh) {
+                return Err(error.into());
+            }
+            if hops
                 .iter()
                 .any(|hop| hop.as_str().is_none_or(|s| s.trim().is_empty()))
             {
@@ -373,7 +663,12 @@ impl Editor {
                 .iter()
                 .all(|key| form[*key].as_str().is_none_or(|s| s.trim().is_empty()))
         {
-            return Err(tr(zh, "请选择 SSH 私钥", "Select an SSH key").into());
+            return Err(tr(
+                zh,
+                "请选择或填写私钥路径。",
+                "Please choose or enter the private key path.",
+            )
+            .into());
         }
         if form["securityMode"] == "implicit"
             && (form["proxyProfileId"]
@@ -383,17 +678,10 @@ impl Editor {
                     .as_str()
                     .is_some_and(|kind| kind != "none"))
         {
-            return Err(tr(
-                zh,
-                "隐式 FTPS 不支持代理",
-                "Implicit FTPS does not support proxies",
-            )
-            .into());
+            return Err(implicit_proxy_error(zh).into());
         }
-        if form["port"].as_str().is_some_and(|s| s.trim().is_empty())
-            || number(&form["port"]) == Some(0)
-        {
-            form["port"] = default_port(protocol(&form)).into();
+        if let Some(port) = effective_port(&form) {
+            form["port"] = port.into();
         }
         for (key, min, max) in [
             ("port", 0, 65535),
@@ -402,24 +690,17 @@ impl Editor {
             ("operationTimeoutSeconds", 5, 3600),
             ("keepaliveIntervalSeconds", 5, 3600),
             ("keepaliveMaxMisses", 1, 32),
-            ("reconnectMaxAttempts", 0, u64::from(u32::MAX)),
             ("dataBits", 5, 8),
             ("stopBits", 1, 2),
             ("resourceMonitoringIntervalSeconds", 1, 60),
-            ("serialCharDelayMs", 0, 60_000),
-            ("serialLineDelayMs", 0, 60_000),
-            ("rs485DelayRtsBeforeSendMs", 0, 60_000),
-            ("rs485DelayRtsAfterSendMs", 0, 60_000),
-            ("serialReceiveIdleTimeoutMs", 250, 600_000),
-            ("serialWriteTimeoutMs", 250, 600_000),
-            ("serialTransferMaxFileBytes", 1 << 20, 64 << 30),
-            ("serialTransferMaxBatchBytes", 1 << 20, 256 << 30),
-            ("serialTransferMaxFiles", 1, 4096),
-        ] {
+        ]
+        .into_iter()
+        .chain(serial::LIMITS.iter().copied())
+        {
             if !form[key].is_null() {
                 let number = number(&form[key])
                     .filter(|n| (min..=max).contains(n))
-                    .ok_or_else(|| format!("{key} · {min}–{max}"))?;
+                    .ok_or_else(|| serial::range_error(key, min, max, zh))?;
                 form[key] = number.into();
             }
         }
@@ -451,29 +732,15 @@ impl Editor {
                 )
                 .into());
             }
-            if matches!(form["parity"].as_str(), Some("mark" | "space"))
-                && !(cfg!(any(windows, target_os = "linux"))
-                    || (cfg!(target_os = "macos") && form["dataBits"] == 7))
-            {
-                return Err(tr(
-                    zh,
-                    "当前平台与数据位不支持所选校验方式",
-                    "Unsupported parity for this platform and data width",
-                )
-                .into());
-            }
-            if form["rs485Mode"] == "half-duplex"
-                && (form["flowControl"] == "hardware"
-                    || !cfg!(any(target_os = "linux", target_os = "macos")))
-            {
-                return Err(tr(
-                    zh,
-                    "当前平台或流控设置不支持半双工 RS-485",
-                    "Half-duplex RS-485 is unavailable for this platform or flow control setting",
-                )
-                .into());
-            }
         }
         Ok(form)
     }
+}
+
+fn implicit_proxy_error(zh: bool) -> &'static str {
+    tr(
+        zh,
+        "当前实现不支持“隐式 FTPS + 代理”，请改用显式 FTPS 或关闭代理。",
+        "Implicit FTPS through a proxy is not supported yet. Use explicit FTPS or disable the proxy.",
+    )
 }

@@ -48,7 +48,8 @@ impl Endpoint {
         w: &mut Window,
         cx: &mut App,
     ) -> Request {
-        let refresh = !self.detached
+        let refresh = self.request != 0
+            && !self.detached
             && self.error.is_none()
             && !self.files.path.is_empty()
             && self.files.path == path

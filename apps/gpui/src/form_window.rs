@@ -277,7 +277,56 @@ impl Workspace {
         true
     }
 
+    pub(crate) fn quit_after_editors(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        let Some(form) = self.blocking_form(cx) else {
+            self.prepare_exit(w, cx);
+            return;
+        };
+        if self.store.locked || form.document().is_none() {
+            self.allow_main_close(cx);
+            return;
+        }
+        if let Some(child) = form.handle {
+            let owner = cx.weak_entity();
+            cx.defer(move |cx| {
+                let _ = child.update(cx, |_, w, cx| {
+                    let _ = owner.update(cx, |ws, cx| {
+                        if ws.store.locked {
+                            return;
+                        }
+                        if ws.blocking_form(cx).and_then(|f| f.handle) != Some(child) {
+                            return ws.resume_editor_quit(cx);
+                        }
+                        #[cfg(any(windows, target_os = "linux"))]
+                        crate::tray::reveal_child(w, cx);
+                        w.activate_window();
+                        ws.close_form_for_exit(w, cx, true);
+                    });
+                });
+            });
+        }
+    }
+
+    // Recheck every editor after each approval. Cancel never schedules the next one.
+    pub(crate) fn resume_editor_quit(&self, cx: &mut Context<Self>) {
+        let main = self.main_window;
+        let owner = cx.weak_entity();
+        cx.defer(move |cx| {
+            let _ = main.update(cx, |_, w, cx| {
+                let _ = owner.update(cx, |ws, cx| {
+                    if !ws.store.locked {
+                        ws.quit_after_editors(w, cx);
+                    }
+                });
+            });
+        });
+    }
+
     pub(crate) fn close_form(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        self.close_form_for_exit(w, cx, false);
+    }
+
+    fn close_form_for_exit(&mut self, w: &mut Window, cx: &mut Context<Self>, quitting: bool) {
         let Some(index) = self
             .forms
             .iter()
@@ -289,41 +338,70 @@ impl Workspace {
             return self.return_to_unlock(cx);
         }
         if self.forms[index].busy(cx) {
+            if let Some(doc) = self.forms[index].document() {
+                doc.update(cx, |d, _| {
+                    d.close_after_save = true;
+                    d.quit_after_save |= quitting;
+                });
+            }
             return;
         }
         if let Some(doc) = self.forms[index].document()
             && doc.read(cx).dirty(cx)
         {
             if w.has_active_dialog(cx) {
+                // Only the live discard dialog may join a later tray quit.
+                if quitting && let Some(pending) = doc.read(cx).discard_quit.upgrade() {
+                    pending.set(true);
+                }
                 return;
             }
-            let zh = self.zh;
+            let quitting = Rc::new(std::cell::Cell::new(quitting));
+            doc.update(cx, |d, _| d.discard_quit = Rc::downgrade(&quitting));
             let view = cx.weak_entity();
-            let title = tr(zh, "放弃未保存的更改？", "Discard unsaved changes?");
-            crate::ui::confirm::open_without_default(title, w, cx, move |dialog, title, w, cx| {
+            let cancel = cx.focus_handle();
+            let initial = cancel.clone();
+            w.open_alert_dialog(cx, move |dialog, w, cx| {
+                let zh = cx.global::<crate::ui::Palette>().zh;
+                let quitting = quitting.clone();
+                let title = tr(zh, "放弃未保存的更改？", "Discard unsaved changes?");
                 let view = view.clone();
-                crate::ui::confirm::action(dialog, cx, title, None::<Div>)
-                    .ok_variant(ButtonVariant::Danger)
-                    .in_window(w)
-                    .ok_text(tr(zh, "放弃更改", "Discard changes"))
-                    .cancel_text(tr(zh, "取消", "Cancel"))
-                    .on_ok(move |_, w, cx| {
-                        let _ = view.update(cx, |ws, cx| {
-                            if !ws.store.locked
-                                && let Some(i) = ws
-                                    .forms
-                                    .iter()
-                                    .position(|f| f.handle == Some(w.window_handle()))
-                                && !ws.forms[i].busy(cx)
-                            {
-                                ws.forms.remove(i);
-                                w.remove_window();
-                                cx.notify();
+                crate::ui::confirm::action(
+                    dialog,
+                    cx,
+                    title,
+                    Some(tr(
+                        zh,
+                        "关闭编辑器将丢失这份文件中尚未保存的修改。",
+                        "Closing the editor will permanently discard unsaved changes to this file.",
+                    )),
+                )
+                .ok_variant(ButtonVariant::Danger)
+                .in_window(w)
+                .cancel_focus(initial.clone())
+                .ok_text(tr(zh, "放弃更改", "Discard Changes"))
+                .cancel_text(tr(zh, "取消", "Cancel"))
+                .on_ok(move |_, w, cx| {
+                    let _ = view.update(cx, |ws, cx| {
+                        if !ws.store.locked
+                            && let Some(i) = ws
+                                .forms
+                                .iter()
+                                .position(|f| f.handle == Some(w.window_handle()))
+                            && !ws.forms[i].busy(cx)
+                        {
+                            ws.forms.remove(i);
+                            w.remove_window();
+                            if quitting.get() {
+                                ws.resume_editor_quit(cx);
                             }
-                        });
-                        true
-                    })
+                            cx.notify();
+                        }
+                    });
+                    true
+                })
             });
+            cancel.focus(w, cx);
             return;
         }
         if self.forms[index].kind == "settings" {
@@ -378,7 +456,11 @@ impl Workspace {
             } else {
                 Page::Commands
             };
-            return div().size_full().child(self.manager(page, w, cx));
+            return div()
+                .size_full()
+                .relative()
+                .child(self.manager(page, w, cx))
+                .children(self.manager_banner(w.window_handle(), cx));
         };
         let (body, save, footer) = match content {
             Content::File(doc) => return div().size_full().child(doc.clone()),

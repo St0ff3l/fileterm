@@ -72,13 +72,13 @@ pub(crate) fn assign_ssh_proxy(
 ) -> Result<bool, AppError> {
     let path = workspace_file(app, "profiles.json")?;
     let root = profile_secret_storage_root(&path)?;
+    let (guard, mut profiles, _) = read_profiles_for_update(app)?;
     let proxy =
         crate::services::proxies::get_internal(root, &input.proxy_id)?.ok_or_else(|| {
             AppError::Command(
                 "The selected proxy no longer exists. Refresh the list and try again.".into(),
             )
         })?;
-    let (guard, mut profiles, _) = read_profiles_for_update(app)?;
     if !apply_assignments(&mut profiles, &proxy, &input.changes)? {
         return Ok(false);
     }

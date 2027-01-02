@@ -10,6 +10,20 @@ impl From<String> for SshTransportError {
     }
 }
 
+pub(crate) async fn probe_proxy_target(
+    profile: &Value,
+    host: &str,
+    port: u16,
+) -> Result<(), String> {
+    connect_ssh_transport(profile, host, port)
+        .await
+        .map(|_| ())
+        .map_err(|error| match error {
+            SshTransportError::Tcp(error) => error.to_string(),
+            SshTransportError::Other(error) => error,
+        })
+}
+
 /// Creates the raw transport used by russh. Profiles with a SOCKS5 or HTTP
 /// CONNECT proxy must reach the target through that proxy before SSH begins
 /// its handshake; passing the profile directly to `russh::connect` bypasses
@@ -111,7 +125,7 @@ fn validate_proxy_host(host: &str) -> Result<(), String> {
 /// HTTP Basic Auth 无硬限制，但超长值既无意义又可能是注入尝试。
 /// 控制字符检查防止 HTTP CONNECT 头注入（build_http_connect_request
 /// 已检查 CRLF，这里作为纵深防御覆盖 SOCKS5 路径）。
-fn validate_proxy_credentials(username: &str, password: &str) -> Result<(), String> {
+pub(crate) fn validate_proxy_credentials(username: &str, password: &str) -> Result<(), String> {
     for (field, label) in [(username, "username"), (password, "password")] {
         if field.len() > 255 {
             return Err(format!(

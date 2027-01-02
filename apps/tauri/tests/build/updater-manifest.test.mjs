@@ -242,3 +242,62 @@ test('Windows GPUI portable updates keep their own target and reject mismatched 
     await fs.rm(directory, { recursive: true, force: true })
   }
 })
+
+test('GPUI signed updates keep separate targets for both architectures and every installer', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'fileterm-native-'))
+  try {
+    const dirs = []
+    const expected = {}
+    for (const [osName, formats] of Object.entries({
+      macos: ['.app.tar.gz'],
+      windows: ['-setup.exe', '-portable.exe'],
+      linux: ['.deb', '.rpm', '.AppImage']
+    })) {
+      for (const arch of ['arm64', osName === 'linux' ? 'x86_64' : 'x64']) {
+        const dir = path.join(root, 'FileTerm-GPUI-' + osName + '-' + arch)
+        dirs.push(dir)
+        await fs.mkdir(dir)
+        for (const suffix of formats) {
+          const file = 'FileTerm-9.0.0-' + osName + '-' + arch + '-gpui' + suffix
+          const key =
+            [osName === 'macos' ? 'darwin' : osName, arch === 'arm64' ? 'aarch64' : 'x86_64', 'gpui'].join('-') +
+            (osName === 'macos' ? '' : '-' + suffix.slice(1).replace('.exe', '').toLowerCase())
+          expected[key] = file
+          await fs.writeFile(path.join(dir, file), 'payload')
+          await fs.writeFile(path.join(dir, file + '.sig'), file)
+        }
+      }
+    }
+    const archDir = path.join(root, 'FileTerm-Linux-Arch')
+    dirs.push(archDir)
+    await fs.mkdir(archDir)
+    for (const [asset, cpu] of [
+      ['arm64', 'aarch64'],
+      ['x86_64', 'x86_64']
+    ]) {
+      for (const suffix of ['', '-gpui']) {
+        const file = `FileTerm-9.0.0-linux-${asset}${suffix}.pkg.tar.zst`
+        expected[`linux-${cpu}${suffix}-pacman`] = file
+        await fs.writeFile(path.join(archDir, file), 'payload')
+        await fs.writeFile(path.join(archDir, file + '.sig'), file)
+      }
+    }
+    const run = () =>
+      spawnSync(process.execPath, [fileURLToPath(script), '--merge', ...dirs], {
+        cwd: root,
+        env: { ...process.env, GITHUB_REPOSITORY: 'St0ff3l/fileterm', GITHUB_REF_NAME: 'v9.0.0' },
+        encoding: 'utf8'
+      })
+    const result = run()
+    assert.equal(result.status, 0, result.stderr)
+    const { platforms } = JSON.parse(await fs.readFile(path.join(root, 'latest.json'), 'utf8'))
+    assert.deepEqual(
+      Object.fromEntries(Object.entries(platforms).map(([key, value]) => [key, value.signature])),
+      expected
+    )
+    await fs.unlink(path.join(dirs[0], expected['darwin-aarch64-gpui'] + '.sig'))
+    assert.notEqual(run().status, 0)
+  } finally {
+    await fs.rm(root, { recursive: true, force: true })
+  }
+})

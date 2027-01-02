@@ -2,6 +2,8 @@ mod capture;
 mod clipboard;
 mod clipboard_menu;
 mod display;
+mod queue;
+pub(super) use queue::Key;
 mod resolution;
 pub(super) mod volume;
 use super::*;
@@ -49,7 +51,6 @@ enum Action {
     Resolution(&'static str),
     Custom(u16, u16),
     Retina,
-    Screenshot(bool),
     Type,
     Send,
     Receive,
@@ -71,29 +72,13 @@ const COMBOS: [(&str, &[&str]); 10] = [
 ];
 
 impl Workspace {
-    fn desktop_action(&mut self, id: &str, action: Action, w: &mut Window, cx: &mut Context<Self>) {
-        if self.store.locked || self.sessions.active.as_deref() != Some(id) {
-            return;
-        }
-        if let Action::Screenshot(save) = action {
-            self.desktop_screenshot(save, cx);
-            return;
-        }
-        if matches!(
-            action,
-            Action::Mode(_)
-                | Action::Map
-                | Action::Rate(_)
-                | Action::Scale(_)
-                | Action::Layout(_)
-                | Action::Graphics(_)
-                | Action::Resolution(_)
-                | Action::Custom(_, _)
-                | Action::Retina
-        ) {
-            self.save_display(id, action, w, cx);
-            return;
-        }
+    fn apply_desktop_action(
+        &mut self,
+        id: &str,
+        action: Action,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Some(d) = self.sessions.desktop.as_mut().filter(|d| d.id == id) else {
             return;
         };
@@ -129,7 +114,6 @@ impl Workspace {
                     o.read_only = !o.read_only;
                     o.capture = false;
                 }
-                Action::Screenshot(_) => unreachable!(),
                 Action::Mode(_)
                 | Action::Map
                 | Action::Rate(_)
@@ -203,8 +187,10 @@ impl Workspace {
                 .as_bool()
                 .unwrap_or_else(|| profile.is_some_and(|v| v["rdpStandardSecurity"] == true));
         let connected = self.sessions.snapshot["sessions"][id]["connected"] == true;
-        let ready = connected && d.is_some_and(|d| d.id == id && d.size.0 > 0);
         let settings = self.sessions.desktop_settings.get(id);
+        let connecting = tab["status"] == "connecting"
+            || settings.is_some_and(|o| o.connection_busy || o.connection_pending);
+        let ready = connected && !connecting && d.is_some_and(|d| d.id == id && d.size.0 > 0);
         let read_only = settings.is_some_and(|o| o.read_only);
         let capture = settings.is_some_and(|o| o.capture);
 
@@ -221,12 +207,12 @@ impl Workspace {
             let view = cx.weak_entity();
             let id = id.to_owned();
             button.dropdown_menu(move |mut m, _, _| {
-                for &(label, action, checked) in &items {
+                for &(label, action, disabled) in &items {
                     let view = view.clone();
                     let id = id.clone();
                     m = m.item(
                         crate::ui::menu_action(label, false)
-                            .checked(checked)
+                            .disabled(disabled)
                             .on_click(move |_, w, cx| {
                                 let _ = view.update(cx, |ws, cx| {
                                     if ws.sessions.snapshot["sessions"][&id]["connected"] != true
@@ -258,22 +244,32 @@ impl Workspace {
         };
         let capture_id = id.to_owned();
         let owner = cx.weak_entity();
-        let selects = self.display_selects(id, is_rdp, profile, ready, cx);
+        let selects = self.display_selects(id, is_rdp, standard, profile, connected && !ready, cx);
         let settings_id = id.to_owned();
-        let busy = d.is_none() || settings.is_none_or(|o| o.display_busy) || profile.is_none();
+        let busy = d.is_none() || settings.is_none() || profile.is_none();
         let switches = [
             (
                 "desktop-readonly",
+                "app-eye",
                 tr(zh, "只读模式", "Read-only mode"),
                 read_only,
-                !ready,
+                settings.is_none(),
                 Action::ReadOnly,
             ),
             (
+                "desktop-settings-retina",
+                "app-monitor",
+                tr(zh, "Retina 高清缩放", "Retina HiDPI scaling"),
+                settings.is_some_and(|o| o.retina),
+                busy || settings.is_some_and(|o| o.pending.contains(&Key::Retina)),
+                Action::Retina,
+            ),
+            (
                 "desktop-map",
+                "app-keyboard",
                 tr(zh, "Cmd 映射为 Ctrl", "Map Cmd to Ctrl"),
                 settings.is_some_and(|o| o.map_cmd),
-                busy,
+                busy || settings.is_some_and(|o| o.pending.contains(&Key::Map)),
                 Action::Map,
             ),
         ];
@@ -395,19 +391,13 @@ impl Workspace {
                     .chain([(
                         tr(zh, "将剪贴板按键输入", "Type clipboard as keystrokes"),
                         Action::Type,
-                        false,
+                        settings.is_some_and(|o| o.pending.contains(&Key::Type)),
                     )])
                     .collect(),
             ))
             .child(self.resolution_menu(id, busy, is_rdp, cx))
             .when(
-                is_rdp
-                    && settings.is_some_and(|o| {
-                        o.dual(
-                            d.and_then(|d| d.surface.as_ref()).map(Surface::generation),
-                            profile.is_some_and(|p| p["rdpMonitorLayout"] == "dual"),
-                        )
-                    }),
+                is_rdp && profile.is_some_and(|p| p["rdpMonitorLayout"] == "dual"),
                 |el| {
                     let selected = d.map(|d| d.monitor).unwrap_or_default();
                     let tab_id = id.to_owned();
@@ -419,7 +409,7 @@ impl Workspace {
                             titles: [tr(zh, "全部", "All"), "1", "2"],
                             font: 11.,
                             palette: p,
-                            disabled: [!ready; 3],
+                            disabled: [false; 3],
                         }
                         .layout_control(
                             tr(zh, "显示器视图", "Monitor view"),
@@ -429,7 +419,7 @@ impl Workspace {
                                 "desktop-monitor-2",
                             ],
                             (
-                                Some(120.),
+                                Some(90.),
                                 18.,
                                 2.,
                                 2.,
@@ -476,7 +466,7 @@ impl Workspace {
             .child(div().flex_1())
             .child(self.desktop_stats(id, is_rdp, standard, ready, w, cx))
             .when(is_rdp && !standard && profile.is_some(), |d| {
-                d.child(self.desktop_shares(tab, read_only, cx))
+                d.child(self.desktop_shares(tab, cx))
             })
             .when(is_rdp && !standard, |d| {
                 if let (Some(control), Some(o)) = (
@@ -497,79 +487,91 @@ impl Workspace {
             .child(
                 gpui_kit::base::Popover::new("desktop-settings-popover")
                     .anchor(Anchor::TopRight)
-                    .offset(unit(4.))
-                    .trigger_with(move |_, _, _| {
-                        p.icon_button("desktop-settings")
+                    .offset(unit(6.))
+                    .trigger_with(move |open, _, _| {
+                        let button = p
+                            .icon_button("desktop-settings")
                             .ghost()
+                            .rounded(unit(6.))
+                            .when(open, |b| b.bg(p.accent_muted))
                             .size(unit(24.))
                             .p_0()
                             .map(crate::ui::button_tip(tr(zh, "设置", "Settings")))
-                            .child(icon("app-sliders", 14., p.muted))
-                            .into_any_element()
+                            .child(icon(
+                                "app-sliders",
+                                14.,
+                                if open { p.highlight } else { p.muted },
+                            ));
+                        PopoverTrigger {
+                            key: "desktop-toolbar-focus",
+                            button,
+                            open,
+                            disabled: false,
+                        }
+                        .into_any_element()
                     })
                     .content(move |_, _, _| {
                         div()
                             .flex()
                             .flex_col()
                             .min_w(unit(212.))
-                            .gap(unit(8.))
-                            .p(unit(10.))
+                            .gap(unit(6.))
+                            .p(unit(8.))
                             .rounded(unit(8.))
                             .bg(p.context_menu)
                             .border_1()
                             .border_color(p.menu_border)
-                            .children(switches.into_iter().map(
-                                |(id, label, checked, disabled, action)| {
+                            .children(switches.into_iter().flat_map(
+                                |(id, glyph, label, checked, disabled, action)| {
                                     let view = owner.clone();
                                     let tab = settings_id.clone();
-                                    div()
-                                        .flex()
-                                        .items_center()
-                                        .justify_between()
-                                        .gap(unit(10.))
-                                        .min_h(unit(22.))
-                                        .text_size(crate::ui::text(12.))
-                                        .text_color(p.text)
-                                        .child(label)
-                                        .child(
-                                            crate::ui::toggle::Toggle {
-                                                id: id.into(),
-                                                label: label.into(),
-                                                checked,
-                                                disabled,
-                                                p,
-                                            }
-                                            .on_change(move |_, w, cx| {
-                                                let _ = view.update(cx, |ws, cx| {
-                                                    ws.desktop_action(&tab, action, w, cx)
-                                                });
-                                            }),
-                                        )
+                                    [
+                                        div()
+                                            .flex()
+                                            .items_center()
+                                            .justify_between()
+                                            .gap(unit(10.))
+                                            .min_h(unit(22.))
+                                            .text_size(crate::ui::text(11.))
+                                            .text_color(p.text)
+                                            .child(
+                                                div()
+                                                    .flex()
+                                                    .items_center()
+                                                    .gap(unit(6.))
+                                                    .child(icon(glyph, 14., p.muted))
+                                                    .child(label),
+                                            )
+                                            .child(
+                                                crate::ui::toggle::Toggle {
+                                                    id: id.into(),
+                                                    label: label.into(),
+                                                    checked,
+                                                    disabled,
+                                                    p,
+                                                }
+                                                .on_change(move |_, w, cx| {
+                                                    let _ = view.update(cx, |ws, cx| {
+                                                        ws.desktop_action(&tab, action, w, cx)
+                                                    });
+                                                }),
+                                            ),
+                                        div().flex_none().h(unit(1.)).bg(p.border),
+                                    ]
                                 },
                             ))
                             .child(selects)
                     }),
             )
-            .child(menu(
-                tool(
-                    "desktop-screenshot",
-                    "app-camera",
-                    tr(zh, "截图", "Screenshot"),
-                )
-                .disabled(!ready),
-                vec![
-                    (
-                        tr(zh, "复制截图", "Copy screenshot"),
-                        Action::Screenshot(false),
-                        false,
-                    ),
-                    (
-                        tr(zh, "保存截图", "Save screenshot"),
-                        Action::Screenshot(true),
-                        false,
-                    ),
-                ],
-            ))
+            .child(self.screenshot_menu(id, ready, cx))
+            .child(
+                div()
+                    .flex_none()
+                    .w(unit(1.))
+                    .h(unit(15.))
+                    .mx(unit(4.))
+                    .bg(p.border_strong),
+            )
             .child(
                 tool(
                     "desktop-fullscreen",
@@ -584,7 +586,10 @@ impl Workspace {
                         tr(zh, "全屏", "Fullscreen")
                     },
                 )
-                .disabled(!ready && !expanded)
+                .disabled(
+                    (!ready && !expanded)
+                        || settings.is_some_and(|o| o.pending.contains(&Key::Fullscreen)),
+                )
                 .on_click(cx.listener(move |ws, _, w, cx| {
                     ws.desktop_action(&fullscreen_id, Action::Fullscreen, w, cx)
                 })),
@@ -593,12 +598,13 @@ impl Workspace {
                 tool(
                     "desktop-reconnect",
                     "app-rotate-ccw",
-                    tr(zh, "重新连接", "Reconnect"),
+                    tr(zh, "重连", "Reconnect"),
                 )
+                .disabled(connecting)
                 .on_click(cx.listener(move |ws, _, w, cx| {
-                    ws.snapshot_task(
+                    ws.desktop_connection_task(
+                        &reconnect,
                         commands::app_reconnect_tab(ws.store.app.clone(), reconnect.clone()),
-                        false,
                         w,
                         cx,
                     )
@@ -611,10 +617,11 @@ impl Workspace {
                         "power",
                         tr(zh, "断开连接", "Disconnect"),
                     )
+                    .disabled(connecting)
                     .on_click(cx.listener(move |ws, _, w, cx| {
-                        ws.snapshot_task(
+                        ws.desktop_connection_task(
+                            &disconnect,
                             commands::app_disconnect_tab(ws.store.app.clone(), disconnect.clone()),
-                            false,
                             w,
                             cx,
                         )
@@ -768,6 +775,10 @@ pub(super) mod tests {
             assert!(w.try_find("desktop-custom-apply").is_some());
             assert!(w.try_find("desktop-retina").is_some());
             assert!(w.try_find("match-local").is_none());
+            w.press("escape", cx);
+            w.render_frame(cx);
+            assert!(w.try_find("desktop-resolution-panel").is_none());
+            assert_eq!(w.find("desktop-display").focused(), Some(true));
         });
         std::fs::remove_dir_all(root).unwrap();
     }
@@ -877,6 +888,16 @@ pub(super) mod tests {
         cx.update(|w, cx| {
             w.render_frame(cx);
             assert!(w.try_find("desktop-text-panel").is_none());
+            assert!(
+                view.read(cx)
+                    .sessions
+                    .desktop
+                    .as_ref()
+                    .unwrap()
+                    .entry
+                    .trigger
+                    .is_focused(w)
+            );
             w.click("desktop-type-text", cx);
             assert_eq!(field.read(cx).value().len(), 258);
             field.update(cx, |input, cx| {

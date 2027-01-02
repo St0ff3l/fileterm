@@ -6,6 +6,7 @@ impl Panel<'_> {
         host: &str,
         profiles: &[Value],
         connected: bool,
+        home: Option<AnyElement>,
         w: &Window,
         cx: &Context<Workspace>,
     ) -> Div {
@@ -14,6 +15,8 @@ impl Panel<'_> {
         } = *self;
         let local = b.source == Source::Local;
         let git = b.kind == "git" && !b.root.is_empty();
+        let can_open = connected && !self.busy && !b.path.read(cx).value().is_empty();
+        let host_title = host.to_owned();
         let mut header = row()
             .relative()
             .gap(unit(if self.width > 760. { 8. } else { 4. }))
@@ -25,26 +28,15 @@ impl Panel<'_> {
             .border_b(unit(1.))
             .border_color(p.border)
             .when(self.width <= 760., |d| d.flex_wrap())
-            .when(local, |d| {
-                d.child(
-                    tool(p, "vc-home")
-                        .h(unit(24.))
-                        .px(unit(7.))
-                        .gap(unit(5.))
-                        .text_size(text(12.))
-                        .child(inherited_icon("app-home", 13.))
-                        .sized_label(
-                            crate::ui::button::Size::Panel,
-                            tr(zh, "回到首页", "Back to Home"),
-                        )
-                        .on_click(cx.listener(|ws, _, _, cx| ws.navigate(Page::Overview, cx))),
-                )
-                .when(self.width > 470., |d| {
-                    d.child(div().h(unit(14.)).w(unit(1.)).bg(p.border))
+            .when_some(home, |d, home| {
+                d.child(home).when(self.width > 470., |d| {
+                    d.child(div().flex_none().h(unit(14.)).w(unit(1.)).bg(p.border))
                 })
             })
             .child(
                 row()
+                    .id("vc-host")
+                    .tooltip(move |w, cx| crate::ui::compact_tip(host_title.clone(), w, cx))
                     .gap(unit(6.))
                     .text_size(text(12.))
                     .font_weight(FontWeight::MEDIUM)
@@ -72,6 +64,7 @@ impl Panel<'_> {
                 .border_color(transparent_black())
         };
         let id = self.key.to_owned();
+        let choose_key = self.key.to_owned();
         let actions = row()
             .flex_none()
             .gap(unit(2.))
@@ -125,7 +118,11 @@ impl Panel<'_> {
                         .child(inherited_icon("app-folder", 12.))
                         .toolbar_label(tr(zh, "选择目录", "Choose folder"))
                         .disabled(self.busy)
-                        .on_click(cx.listener(|ws, _, w, cx| ws.pick_copy("vc:0".into(), w, cx))),
+                        .on_click(
+                            cx.listener(move |ws, _, w, cx| {
+                                ws.pick_copy(choose_key.clone(), w, cx)
+                            }),
+                        ),
                 )
             })
             .child(
@@ -133,14 +130,22 @@ impl Panel<'_> {
                     .bg(p.chip)
                     .border_color(p.border)
                     .text_color(p.text)
-                    .when(editing, |btn| {
-                        btn.primary().bg(p.accent).text_color(p.on_accent)
+                    .when(editing && can_open, |btn| {
+                        btn.primary()
+                            .bg(p.accent)
+                            .border_color(transparent_black())
+                            .text_color(p.on_accent)
                     })
                     .toolbar_label(tr(zh, "打开", "Open"))
-                    .disabled(!connected || self.busy || b.path.read(cx).value().is_empty())
+                    .disabled(!can_open)
+                    .when(!can_open, |btn| btn.opacity(0.45))
                     .on_click(self.cmd("locate", "", cx)),
             );
         let focused = b.path.read(cx).focus_handle(cx).is_focused(w);
+        // The session and light skins override .vc-source .pane-path-bar.
+        // Its input is transparent until hovered or focused.
+        let path_background = if p.dark { p.card } else { p.toolbar };
+        let input_background = if p.dark { p.bg } else { p.hover };
         let bar = p
             .input_surface(
                 row()
@@ -152,6 +157,7 @@ impl Panel<'_> {
                     .rounded(unit(6.)),
                 focused,
             )
+            .bg(path_background)
             .when(self.width > 470., |d| d.flex_1())
             .when(self.width <= 470., |d| {
                 d.w_full().px_0().border_0().bg(transparent_black())
@@ -171,14 +177,26 @@ impl Panel<'_> {
                     }),
             )
             .child(
-                div().flex_1().min_w_0().child(
-                    compact_input(&b.path, p, w, cx, 22.)
-                        .font(mono(cx))
-                        .when(!focused, |d| d.text_color(p.muted))
-                        .border_0()
-                        .text_size(text(12.))
-                        .disabled(!connected),
-                ),
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .rounded(unit(4.))
+                    .text_color(p.faint)
+                    .when(connected, |d| {
+                        d.hover(|s| s.bg(input_background).text_color(p.text))
+                    })
+                    .child(
+                        compact_input(&b.path, p, w, cx, 22.)
+                            .font(mono(cx))
+                            .when_else(
+                                focused,
+                                |d| d.bg(input_background).text_color(p.text),
+                                |d| d.bg(transparent_black()),
+                            )
+                            .border_0()
+                            .text_size(text(12.))
+                            .disabled(!connected),
+                    ),
             )
             .child(actions);
         header = header.child(bar);
@@ -224,8 +242,10 @@ impl Panel<'_> {
                     })
                     .child(
                         tool(p, "vc-new-svn")
-                            .h(unit(28.))
-                            .px(unit(12.))
+                            .h(unit(22.))
+                            .min_w(unit(24.))
+                            .px(unit(7.))
+                            .rounded(unit(5.))
                             .gap(unit(6.))
                             .child(inherited_icon("app-plus", 13.))
                             .toolbar_label(tr(zh, "新建 SVN 仓库连接", "New SVN connection"))
@@ -258,6 +278,8 @@ impl Panel<'_> {
             "Open a Git repository or SVN working copy",
         );
         let logo = row()
+            .id("vc-empty")
+            .test_support()
             .size(unit(48.))
             .justify_center()
             .bg(p.chip)
@@ -284,13 +306,16 @@ impl Panel<'_> {
                     .child(hint),
             )
             .when(local, |d| {
+                let choose_key = self.key.to_owned();
                 let button = p
                     .panel_button("vc-welcome-select", zh, w)
                     .primary()
                     .text_color(p.on_accent)
                     .panel_label(tr(zh, "选择目录", "Choose folder"))
                     .disabled(self.busy)
-                    .on_click(cx.listener(|ws, _, w, cx| ws.pick_copy("vc:0".into(), w, cx)));
+                    .on_click(
+                        cx.listener(move |ws, _, w, cx| ws.pick_copy(choose_key.clone(), w, cx)),
+                    );
                 d.child(button)
                     .when(!b.recent.is_empty(), |d| d.child(self.recent(false, cx)))
             })
@@ -315,10 +340,20 @@ impl Panel<'_> {
                 .unwrap_or(&path)
                 .to_owned();
             let pinned = r["pinned"] == true;
+            let key = self.key.to_owned();
+            let select_key = key.clone();
+            let selection = path.clone();
+            let keyboard_key = key.clone();
+            let keyboard_path = path.clone();
+            let tooltip = path.clone();
             let action = |pin: bool, label| {
+                let key = key.clone();
+                let path = path.clone();
                 div()
                     .when(!pin || !pinned, |d| {
-                        d.invisible().group_hover("vc-recent-row", |d| d.visible())
+                        d.opacity(0.)
+                            .group_hover("vc-recent-row", |d| d.opacity(1.))
+                            .in_focus(|d| d.opacity(1.))
                     })
                     .child(
                         glyph(
@@ -331,18 +366,7 @@ impl Panel<'_> {
                         .w(unit(22.))
                         .when(pin && pinned, |d| d.text_color(p.warning))
                         .on_click(cx.listener(move |ws, _, _, cx| {
-                            if let Some(b) = ws.sessions.versions.get_mut("vc:0")
-                                && i < b.recent.len()
-                            {
-                                if pin {
-                                    b.recent[i]["pinned"] = (!pinned).into()
-                                } else {
-                                    b.recent.remove(i);
-                                }
-                                b.recent_open = popup && !b.recent.is_empty();
-                                b.save_recent(&ws.store.app);
-                                cx.notify();
-                            }
+                            ws.change_recent_repo(&key, &path, pin, popup, cx);
                         })),
                     )
             };
@@ -360,10 +384,14 @@ impl Panel<'_> {
                     .child(
                         row()
                             .id(("vc-recent-item", i))
+                            .tooltip(move |w, cx| crate::ui::compact_tip(tooltip.clone(), w, cx))
+                            .test_support()
                             .role(Role::Button)
                             .aria_label(path.clone())
                             .aria_selected(path == b.root)
                             .tab_index(0)
+                            .tab_stop(true)
+                            .focus_visible(move |s| s.bg(p.accent_muted))
                             .flex_1()
                             .h_full()
                             .gap(unit(8.))
@@ -400,11 +428,17 @@ impl Panel<'_> {
                                             .text_size(text(11.)),
                                     ),
                             )
-                            .on_click(cx.listener(move |ws, _, w, cx| {
-                                if let Some(b) = ws.sessions.versions.get_mut("vc:0") {
-                                    b.recent_open = false;
+                            .on_key_down(cx.listener(move |ws, event: &KeyDownEvent, w, cx| {
+                                if matches!(event.keystroke.key.as_str(), "enter" | "space") {
+                                    w.prevent_default();
+                                    cx.stop_propagation();
+                                    if !event.is_held {
+                                        ws.open_recent_repo(&keyboard_key, &keyboard_path, w, cx);
+                                    }
                                 }
-                                ws.open_version(None, path.clone(), w, cx);
+                            }))
+                            .on_click(cx.listener(move |ws, _, w, cx| {
+                                ws.open_recent_repo(&select_key, &selection, w, cx);
                             })),
                     )
                     .child(action(

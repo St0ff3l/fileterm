@@ -1,3 +1,5 @@
+#[cfg(target_os = "linux")]
+mod x11;
 use super::*;
 use crate::ui::select::select;
 use serde_json::json;
@@ -19,14 +21,72 @@ fn reconnect(action: Action, legacy: bool) -> bool {
     }
 }
 
+#[cfg(target_os = "macos")]
+fn local_monitors(w: &Window, cx: &App) -> Vec<native_desktop::LocalMonitorSpec> {
+    use objc2::MainThreadMarker;
+    use objc2_app_kit::NSScreen;
+    use objc2_core_graphics::{CGDisplayBounds, CGDisplayPixelsHigh, CGDisplayPixelsWide};
+    use objc2_foundation::{NSNumber, ns_string};
+
+    let Some(main) = MainThreadMarker::new() else {
+        return Vec::new();
+    };
+    let current = w.display(cx).map(|display| u64::from(display.id()));
+    // GPUI's MacDisplay::bounds discards the global origin. Read the same coordinates as Tao.
+    NSScreen::screens(main)
+        .iter()
+        .filter_map(|screen| {
+            let id = screen
+                .deviceDescription()
+                .objectForKey(ns_string!("NSScreenNumber"))?
+                .downcast::<NSNumber>()
+                .ok()?
+                .unsignedIntValue();
+            let origin = CGDisplayBounds(id).origin;
+            let size = (CGDisplayPixelsWide(id), CGDisplayPixelsHigh(id));
+            if size.0 == 0 || size.1 == 0 {
+                return None;
+            }
+            Some(mac_monitor(
+                (origin.x, origin.y),
+                size,
+                screen.backingScaleFactor(),
+                current == Some(u64::from(id)),
+            ))
+        })
+        .collect()
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn mac_monitor(
+    origin: (f64, f64),
+    size: (usize, usize),
+    scale: f64,
+    primary: bool,
+) -> native_desktop::LocalMonitorSpec {
+    native_desktop::LocalMonitorSpec {
+        left: (origin.0 * scale).round() as i32,
+        top: (origin.1 * scale).round() as i32,
+        width: (size.0 as f64 * scale).round() as u32,
+        height: (size.1 as f64 * scale).round() as u32,
+        primary,
+        scale_percent: (scale * 100.).round().clamp(100., 500.) as u32,
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
 fn local_monitors(w: &Window, cx: &App) -> Vec<native_desktop::LocalMonitorSpec> {
     let current = w.display(cx).map(|display| display.id());
-    cx.displays()
-        .iter()
-        .map(|display| {
+    #[cfg(target_os = "linux")]
+    let displays = gpui_platform_linux::displays_with_scales(cx, w.scale_factor()).into_iter();
+    #[cfg(not(target_os = "linux"))]
+    let displays = cx
+        .displays()
+        .into_iter()
+        .map(|display| (display, w.scale_factor()));
+    displays
+        .map(|(display, scale)| {
             let bounds = display.bounds();
-            // shortcut: use window DPI until GPUI exposes individual display scales on other platforms.
-            let scale = w.scale_factor();
             #[cfg(windows)]
             let scale = {
                 use windows_sys::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
@@ -59,6 +119,7 @@ impl Workspace {
         &mut self,
         id: &str,
         action: Action,
+        key: Key,
         w: &Window,
         cx: &mut Context<Self>,
     ) {
@@ -77,10 +138,20 @@ impl Workspace {
         let Some(d) = self.sessions.desktop.as_mut().filter(|d| d.id == id) else {
             return;
         };
-        if o.display_busy || !can_apply(action, o.read_only || d.resize.waiting()) {
+        if o.pending.contains(&key) || !can_apply(action, o.read_only || d.resize.waiting()) {
             return;
         }
-        let configured_dual = self
+        if let Action::Graphics(mode) = action
+            && self
+                .store
+                .profiles
+                .iter()
+                .find(|p| p["id"] == profile)
+                .is_some_and(|p| p["rdpGraphicsMode"].as_str().unwrap_or("quality") == mode)
+        {
+            return;
+        }
+        let old_dual = self
             .store
             .profiles
             .iter()
@@ -94,12 +165,7 @@ impl Workspace {
                 d.release();
                 change.map_cmd_to_ctrl = Some(map);
             }
-            Action::Mode(mode) => {
-                change.view_mode = Some(mode.into());
-                if !legacy && !o.read_only && o.resolution == "follow" {
-                    change.resolution = Some("keep".into());
-                }
-            }
+            Action::Mode(mode) => change.view_mode = Some(mode.into()),
             Action::Custom(width, height) => change.resolution = Some(format!("{width}x{height}")),
             Action::Rate(rate) => change.frame_rate = Some(rate),
             Action::Resolution("follow") if legacy => {
@@ -112,25 +178,73 @@ impl Workspace {
             Action::Resolution(value) => change.resolution = Some(value.into()),
             Action::Retina => change.retina_scale = Some(retina),
             Action::Scale(value) => change.rdp_scale = Some(value),
-            Action::Layout(mode) if d.size.0 > 0 && d.size.1 > 0 => {
+            Action::Layout(mode) => {
                 d.release();
+                if mode != "dual" {
+                    d.monitor = Monitor::All;
+                }
                 change.monitor_layout = Some(mode.into());
             }
             Action::Graphics(value) => change.graphics_mode = Some(value.into()),
             _ => return,
         }
         let saved_resolution = change.resolution.clone();
-        let generation = d.surface.as_ref().map(Surface::generation);
-        let old_dual = o.dual(generation, configured_dual);
-        o.display_busy = true;
+        let mut generation = d.surface.as_ref().map(Surface::generation);
+        let queued_for_connection =
+            action.settings_change() && (o.connection_busy || o.connection_pending);
+        o.pending.insert(key);
         cx.notify();
-        let job = self.store.runtime.spawn(native_desktop::set_display(
-            self.store.app.clone(),
-            profile.to_owned(),
-            change,
-        ));
+        let next = o.next_action();
+        let profile = profile.to_owned();
         let id = id.to_owned();
         cx.spawn_in(w, async move |view, cx| {
+            let turn = next.await;
+            let job = view
+                .update(cx, |ws, cx| {
+                    let o = ws.sessions.desktop_settings.get_mut(&id)?;
+                    if !o.owns_action(&turn) {
+                        return None;
+                    }
+                    let current = ws.sessions.desktop.as_ref().filter(|d| d.id == id);
+                    if queued_for_connection {
+                        generation = current
+                            .and_then(|d| d.surface.as_ref())
+                            .map(Surface::generation);
+                    }
+                    if ws.store.locked
+                        || !ws
+                            .sessions
+                            .tabs
+                            .iter()
+                            .any(|t| t["id"] == id && t["profileId"] == profile)
+                        || ws.sessions.active.as_ref() != Some(&id)
+                        || o.connection_busy
+                        || !current.is_some_and(|d| {
+                            d.surface.as_ref().map(Surface::generation) == generation
+                                && can_apply(action, o.read_only || d.resize.waiting())
+                        })
+                    {
+                        o.pending.remove(&key);
+                        cx.notify();
+                        return None;
+                    }
+                    if o.connection_error.take().is_some() {
+                        cx.notify();
+                    }
+                    if matches!(action, Action::Scale(_)) {
+                        o.scale_pending = None;
+                    }
+                    Some(ws.store.runtime.spawn(native_desktop::set_display(
+                        ws.store.app.clone(),
+                        profile.clone(),
+                        change,
+                    )))
+                })
+                .ok()
+                .flatten();
+            let Some(job) = job else {
+                return;
+            };
             let result = job
                 .await
                 .map_err(|e| e.to_string())
@@ -139,9 +253,18 @@ impl Workspace {
                 let Some(o) = ws.sessions.desktop_settings.get_mut(&id) else {
                     return;
                 };
-                o.display_busy = false;
+                if !o.owns_action(&turn) {
+                    return;
+                }
+                o.pending.remove(&key);
                 cx.notify();
-                if ws.store.locked {
+                if ws.store.locked
+                    || !ws
+                        .sessions
+                        .tabs
+                        .iter()
+                        .any(|t| t["id"] == id && t["profileId"] == profile)
+                {
                     return;
                 }
                 let snapshot = match result {
@@ -155,7 +278,6 @@ impl Workspace {
                     Action::Retina => o.retina = retina,
                     Action::Scale(value) => {
                         o.rdp_scale = (value != 0).then_some(value);
-                        o.scale_pending = generation;
                     }
                     _ => {}
                 }
@@ -169,6 +291,9 @@ impl Workspace {
                 let Some(d) = ws.sessions.desktop.as_mut().filter(|d| d.id == id) else {
                     return;
                 };
+                if matches!(action, Action::Layout(_)) && d.size == (0, 0) {
+                    return;
+                }
                 let Some(surface) = d
                     .surface
                     .clone()
@@ -179,7 +304,8 @@ impl Workspace {
                 let Some(o) = ws.sessions.desktop_settings.get_mut(&id) else {
                     return;
                 };
-                if ws.sessions.active.as_ref() != Some(&id)
+                if o.connection_busy
+                    || ws.sessions.active.as_ref() != Some(&id)
                     || !can_apply(action, o.read_only || d.resize.waiting())
                 {
                     return;
@@ -190,10 +316,10 @@ impl Workspace {
                     d.resize.clear_feedback();
                 }
                 if reconnect(action, legacy) {
-                    d.release();
-                    ws.snapshot_task(
+                    ws.start_desktop_connection(
+                        &id,
+                        turn,
                         commands::app_reconnect_tab(ws.store.app.clone(), id.clone()),
-                        false,
                         w,
                         cx,
                     );
@@ -205,8 +331,24 @@ impl Workspace {
                     } else {
                         Vec::new()
                     };
-                    o.display_busy = true;
+                    #[cfg(target_os = "linux")]
+                    let x11 = if matches!(action, Action::Layout("match-local")) {
+                        crate::window_icon::xid(w).map(|id| (id, w.scale_factor()))
+                    } else {
+                        None
+                    };
+                    o.pending.insert(key);
                     let job = ws.store.runtime.spawn(async move {
+                        #[cfg(target_os = "linux")]
+                        let monitors = if let Some((id, scale)) = x11 {
+                            tokio::task::spawn_blocking(move || x11::monitors(id, scale))
+                                .await
+                                .ok()
+                                .flatten()
+                                .unwrap_or(monitors)
+                        } else {
+                            monitors
+                        };
                         match action {
                             Action::Scale(scale) => surface.apply_rdp_scale(scale).await,
                             Action::Layout(mode) => {
@@ -219,34 +361,21 @@ impl Workspace {
                     });
                     cx.spawn(async move |view, cx| {
                         let applied = job.await.unwrap_or(false);
+                        let _turn = turn;
                         let _ = view.update(cx, |ws, cx| {
                             if let Some(o) = ws.sessions.desktop_settings.get_mut(&id) {
-                                o.display_busy = false;
-                                if matches!(action, Action::Scale(_)) {
-                                    o.scale_pending = generation.filter(|_| !applied);
-                                } else if applied {
-                                    if let Action::Layout(mode) = action
-                                        && let Some((g, dual)) = &mut o.live_dual
-                                        && Some(*g) == generation
-                                    {
-                                        *dual = mode == "dual";
-                                    }
-                                } else if !ws.store.locked
-                                    && ws.sessions.desktop.as_ref().is_some_and(|d| {
-                                        d.id == id
-                                            && d.surface.as_ref().map(Surface::generation)
-                                                == generation
-                                    })
+                                o.pending.remove(&key);
+                                // Tauri follows the saved layout even if the server declines it.
+                                if matches!(action, Action::Scale(_))
+                                    && let Some(generation) = generation
+                                    && !ws.store.locked
+                                    && ws
+                                        .sessions
+                                        .desktop
+                                        .as_ref()
+                                        .is_some_and(|d| d.owns_surface(&id, generation))
                                 {
-                                    ws.show_error(
-                                        tr(
-                                            ws.zh,
-                                            "显示器布局已保存，请重连后应用。",
-                                            "Monitor layout saved. Reconnect to apply it.",
-                                        )
-                                        .into(),
-                                        cx,
-                                    );
+                                    o.scale_pending = (!applied).then_some(generation);
                                 }
                                 cx.notify();
                             }
@@ -263,16 +392,15 @@ impl Workspace {
         &self,
         id: &str,
         rdp: bool,
+        standard: bool,
         profile: Option<&Value>,
-        ready: bool,
+        awaiting_frame: bool,
         cx: &Context<Self>,
     ) -> Div {
         let zh = self.zh;
         let p = self.palette;
         let settings = self.sessions.desktop_settings.get(id);
-        let busy = self.sessions.desktop.is_none()
-            || profile.is_none()
-            || settings.is_none_or(|s| s.display_busy);
+        let busy = self.sessions.desktop.is_none() || profile.is_none() || settings.is_none();
         let waiting = self
             .sessions
             .desktop
@@ -290,17 +418,26 @@ impl Workspace {
                     ws.desktop_action(&tab, a, w, cx)
                 }
             })
-            .compact(disabled);
+            .menu_panel(disabled);
             div()
                 .flex()
-                .flex_col()
-                .gap(unit(4.))
+                .items_center()
+                .gap(unit(14.))
                 .text_size(crate::ui::text(12.))
-                .text_color(p.text)
-                .child(label)
-                .child(div().flex().w_full().child(field))
+                .text_color(p.muted)
+                .child(
+                    div()
+                        .flex_none()
+                        .w(unit(if zh { 72. } else { 126. }))
+                        .child(label),
+                )
+                .child(div().flex().flex_1().min_w_0().child(field))
         };
-        let mut panel = div().flex().flex_col().gap(unit(8.)).w(unit(232.));
+        let mut panel = div()
+            .flex()
+            .flex_col()
+            .gap(unit(6.))
+            .w(unit(if zh { 240. } else { 302. }));
         if rdp {
             let scale = settings.and_then(|s| s.rdp_scale).unwrap_or_default();
             panel = panel.child(row(
@@ -320,11 +457,14 @@ impl Workspace {
                         )
                     })
                     .collect(),
-                busy || waiting || !ready || settings.is_some_and(|s| s.read_only),
+                busy || settings.is_some_and(|o| o.pending.contains(&Key::Scale))
+                    || waiting
+                    || awaiting_frame
+                    || settings.is_some_and(|s| s.read_only),
                 |v| Some(Action::Scale(v.as_u64()?.try_into().ok()?)),
             ));
             if let Some(pending) =
-                settings.and_then(|s| s.scale_pending.filter(|_| !s.display_busy))
+                settings.and_then(|s| s.scale_pending.filter(|_| !s.pending.contains(&Key::Scale)))
                 && self
                     .sessions
                     .desktop
@@ -344,6 +484,8 @@ impl Workspace {
                         )),
                 );
             }
+        }
+        if rdp && !standard {
             let graphics = profile
                 .and_then(|v| v["rdpGraphicsMode"].as_str())
                 .unwrap_or("quality");
@@ -361,7 +503,7 @@ impl Workspace {
                         tr(zh, "流畅优先（H.264 高帧率）", "Smooth H.264 (High FPS)").into(),
                     ),
                 ],
-                busy,
+                busy || settings.is_some_and(|o| o.pending.contains(&Key::Graphics)),
                 |v| match v.as_str()? {
                     "quality" => Some(Action::Graphics("quality")),
                     "smooth" => Some(Action::Graphics("smooth")),
@@ -386,7 +528,7 @@ impl Workspace {
                     )
                 })
                 .collect(),
-            busy,
+            busy || settings.is_some_and(|o| o.pending.contains(&Key::Rate)),
             |v| Some(Action::Rate(v.as_u64()?.try_into().ok()?)),
         ))
     }
@@ -394,17 +536,165 @@ impl Workspace {
 
 #[cfg(test)]
 mod tests {
-    use super::{Action, Options, can_apply, reconnect};
+    use super::{Action, can_apply, reconnect};
+
+    #[gpui_kit::test]
+    fn settings_nested_escape_and_protocol_fields(cx: &mut gpui_kit::TestAppContext) {
+        use gpui_kit::test::TestWindowExt;
+        let (view, cx, root) = crate::visual::open_workspace(cx);
+        for (protocol, standard) in [("rdp", false), ("rdp", true), ("vnc", false)] {
+            cx.update(|w, cx| {
+                view.update(cx, |ws, cx| {
+                    ws.desktop_fixture(protocol, w, cx);
+                    ws.sessions.snapshot["sessions"]["terminal-demo"]["rdpStandardSecurity"] =
+                        standard.into();
+                    ws.sessions.snapshot["sessions"]["terminal-demo"]["connected"] = false.into();
+                    cx.notify();
+                });
+                w.render_frame(cx);
+                w.click("desktop-settings", cx);
+                w.render_frame(cx);
+                w.find("desktop-settings-retina");
+                assert_eq!(
+                    w.try_find("desktop-graphics").is_some(),
+                    protocol == "rdp" && !standard
+                );
+                assert_eq!(w.try_find("desktop-scale").is_some(), protocol == "rdp");
+                w.find("desktop-refresh");
+                let field = if protocol == "rdp" {
+                    "desktop-scale"
+                } else {
+                    "desktop-refresh"
+                };
+                w.click(field, cx);
+                w.render_frame(cx);
+                w.find("dropdown-checked");
+                w.press("escape", cx);
+                w.render_frame(cx);
+                assert!(w.try_find("dropdown-checked").is_none());
+                w.find(field);
+                if protocol == "rdp" && !standard {
+                    view.update(cx, |ws, cx| {
+                        ws.desktop_action("terminal-demo", Action::Graphics("quality"), w, cx);
+                        assert!(
+                            ws.sessions.desktop_settings["terminal-demo"]
+                                .pending
+                                .is_empty()
+                        );
+                    });
+                    w.click("desktop-readonly", cx);
+                    w.render_frame(cx);
+                    assert!(view.read(cx).sessions.desktop_settings["terminal-demo"].read_only);
+                    w.click(field, cx);
+                    w.render_frame(cx);
+                    assert!(w.try_find("dropdown-checked").is_none());
+                    w.click("desktop-graphics", cx);
+                    w.render_frame(cx);
+                    w.find("dropdown-checked");
+                    w.press("escape", cx);
+                    w.render_frame(cx);
+                }
+                w.press("escape", cx);
+                w.render_frame(cx);
+                assert_eq!(w.find("desktop-settings").focused(), Some(true));
+            });
+        }
+        std::fs::remove_dir_all(root).unwrap();
+    }
 
     #[test]
-    fn pending_or_failed_layout_keeps_the_current_crop_until_reconnect() {
-        for dual in [true, false] {
-            let o = Options {
-                live_dual: Some((7, dual)),
-                ..Default::default()
-            };
-            assert_eq!(o.dual(Some(7), !dual), dual);
-            assert_eq!(o.dual(Some(8), !dual), !dual);
+    fn mac_layout_preserves_negative_offsets_and_per_display_scale() {
+        let external = super::mac_monitor((-1920., -120.), (1920, 1080), 1., false);
+        let built_in = super::mac_monitor((0., 0.), (1440, 900), 2., true);
+        assert_eq!(
+            (
+                external.left,
+                external.top,
+                external.width,
+                external.scale_percent
+            ),
+            (-1920, -120, 1920, 100)
+        );
+        assert_eq!(
+            (built_in.width, built_in.height, built_in.scale_percent),
+            (2880, 1800, 200)
+        );
+        assert!(!external.primary && built_in.primary);
+    }
+
+    #[gpui_kit::test]
+    fn offline_display_changes_persist_without_resetting_follow(cx: &mut gpui_kit::TestAppContext) {
+        use crate::visual::{open_workspace, run_until};
+        use serde_json::json;
+        for (action, field, value) in [
+            (Action::Scale(125), "rdpDesktopScale", json!(125)),
+            (Action::Rate(15), "desktopFrameRate", json!(15)),
+            (Action::Layout("dual"), "rdpMonitorLayout", json!("dual")),
+            (Action::Mode("actual"), "desktopViewMode", json!("actual")),
+        ] {
+            let (view, cx, root) = open_workspace(cx);
+            let id = cx.update(|w, cx| {
+                view.update(cx, |ws, cx| {
+                    use fileterm_lib::runtime::{AppHandle, StandaloneRuntime};
+                    ws.store.app = AppHandle::from_gpui(StandaloneRuntime::new(
+                        root.clone(),
+                        root.clone(),
+                        root.clone(),
+                    ));
+                    let profile = json!({
+                        "name":"Preview", "group":"开发环境", "remotePath":".",
+                        "type":"rdp", "host":"demo.example", "port":3389,
+                        "desktopResolution":"follow"
+                    });
+                    let id = ws.store.save_profile(None, profile).unwrap();
+                    ws.desktop_fixture("rdp", w, cx);
+                    ws.store.reload().unwrap();
+                    ws.sessions.tabs[0]["profileId"] = id.clone().into();
+                    ws.sessions.snapshot["workspaceRevision"] = 200.into();
+                    ws.sessions.snapshot["sessions"]["terminal-demo"]["connected"] = false.into();
+                    ws.sessions.desktop_settings.clear();
+                    ws.sync_desktop(w, cx);
+                    if matches!(action, Action::Rate(_)) {
+                        ws.desktop_connection_task(
+                            "terminal-demo",
+                            async {
+                                Err(fileterm_lib::AppError::Command("reconnect failed".into()))
+                            },
+                            w,
+                            cx,
+                        );
+                    }
+                    ws.desktop_action("terminal-demo", action, w, cx);
+                    assert!(
+                        !ws.sessions.desktop_settings["terminal-demo"]
+                            .pending
+                            .is_empty()
+                    );
+                    id
+                })
+            });
+            run_until(&view, cx, std::time::Duration::from_secs(5), |_, cx| {
+                let ws = view.read(cx);
+                ws.sessions
+                    .desktop_settings
+                    .get("terminal-demo")
+                    .is_none_or(|o| o.pending.is_empty())
+            });
+            cx.update(|_, cx| {
+                view.update(cx, |ws, _| {
+                    assert!(ws.error.is_none(), "{:?}", ws.error);
+                    assert!(
+                        ws.sessions.desktop_settings["terminal-demo"]
+                            .connection_error
+                            .is_none()
+                    );
+                    ws.store.reload().unwrap();
+                    let profile = ws.store.profiles.iter().find(|p| p["id"] == id).unwrap();
+                    assert_eq!(profile[field], value);
+                    assert_eq!(profile["desktopResolution"], "follow");
+                })
+            });
+            std::fs::remove_dir_all(root).unwrap();
         }
     }
 

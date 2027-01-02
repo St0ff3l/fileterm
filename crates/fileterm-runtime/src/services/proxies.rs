@@ -6,11 +6,12 @@ use std::time::Instant;
 use crate::runtime::AppHandle;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 use tokio::time::{timeout, Duration};
 
 use crate::AppError;
+
+mod probe;
 
 const PROXY_CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 
@@ -34,6 +35,8 @@ pub struct StoredProxyProfile {
 #[serde(rename_all = "camelCase")]
 pub struct SaveProxyInput {
     pub id: Option<String>,
+    #[serde(default)]
+    pub expected_updated_at: Option<u64>,
     pub name: String,
     #[serde(rename = "type")]
     pub proxy_type: String,
@@ -53,6 +56,7 @@ pub struct TestProxyInput {
     pub port: Option<u16>,
     pub username: Option<String>,
     pub password: Option<String>,
+    pub target: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, PartialEq, Eq)]
@@ -78,6 +82,12 @@ struct ProxyPaths {
 }
 
 impl ProxyPaths {
+    fn lock(&self) -> Result<fs::File, AppError> {
+        let guard = crate::storage::lock_store(&self.storage_root.join(".proxies.lock"))?;
+        crate::storage::recover_json_pair(&self.secrets_path, &self.proxies_path)?;
+        Ok(guard)
+    }
+
     fn for_app(app: &AppHandle) -> Result<Self, AppError> {
         let proxies_path = crate::storage::workspace_file(app, "proxies.json")?;
         let base_dir = proxies_path
@@ -100,18 +110,27 @@ impl ProxyPaths {
     }
 }
 
+pub(crate) fn lock_storage(root: &Path) -> Result<fs::File, AppError> {
+    ProxyPaths::for_root(root).lock()
+}
+
 pub(crate) fn names(app: &AppHandle) -> Result<HashMap<String, String>, AppError> {
-    Ok(read_proxies(&ProxyPaths::for_app(app)?)?
+    let paths = ProxyPaths::for_app(app)?;
+    let _store_guard = paths.lock()?;
+    Ok(read_proxies(&paths)?
         .into_iter()
         .map(|proxy| (proxy.id, proxy.name))
         .collect())
 }
 
 pub fn list(app: &AppHandle) -> Result<Vec<Value>, AppError> {
+    let (_profiles_guard, profiles, _) =
+        crate::services::profile_ops::read_profiles_for_update(app)?;
+    let usage = proxy_usage_info(&profiles);
     let paths = ProxyPaths::for_app(app)?;
+    let _store_guard = paths.lock()?;
     let proxies = read_proxies(&paths)?;
-    let secrets = read_secrets(&paths).unwrap_or_default();
-    let usage = proxy_usage_info(app)?;
+    let secrets = read_secrets(&paths)?;
 
     let list = proxies
         .into_iter()
@@ -145,16 +164,19 @@ pub fn get_internal(
     proxy_id: &str,
 ) -> Result<Option<StoredProxyProfile>, AppError> {
     let paths = ProxyPaths::for_root(storage_root);
+    if !storage_root
+        .try_exists()
+        .map_err(|e| AppError::Storage(e.to_string()))?
+    {
+        return Ok(None);
+    }
+    let _store_guard = paths.lock()?;
     let proxies = read_proxies(&paths)?;
     Ok(proxies.into_iter().find(|p| p.id == proxy_id))
 }
 
-pub fn get_secret_internal(
-    storage_root: &Path,
-    proxy_id: &str,
-) -> Result<Option<String>, AppError> {
-    let paths = ProxyPaths::for_root(storage_root);
-    let secrets = read_secrets(&paths)?;
+fn read_secret(paths: &ProxyPaths, proxy_id: &str) -> Result<Option<String>, AppError> {
+    let secrets = read_secrets(paths)?;
     let Some(stored_value) = secrets.passwords.get(proxy_id) else {
         return Ok(None);
     };
@@ -165,6 +187,42 @@ pub fn get_secret_internal(
         stored_value,
     )?;
     Ok(Some(value))
+}
+
+pub fn get_secret_internal(
+    storage_root: &Path,
+    proxy_id: &str,
+) -> Result<Option<String>, AppError> {
+    if !storage_root
+        .try_exists()
+        .map_err(|e| AppError::Storage(e.to_string()))?
+    {
+        return Ok(None);
+    }
+    let paths = ProxyPaths::for_root(storage_root);
+    let _guard = paths.lock()?;
+    read_secret(&paths, proxy_id)
+}
+
+pub(crate) fn get_with_secret_internal(
+    storage_root: &Path,
+    proxy_id: &str,
+) -> Result<Option<(StoredProxyProfile, Option<String>)>, AppError> {
+    if !storage_root
+        .try_exists()
+        .map_err(|e| AppError::Storage(e.to_string()))?
+    {
+        return Ok(None);
+    }
+    let paths = ProxyPaths::for_root(storage_root);
+    let _guard = paths.lock()?;
+    let Some(profile) = read_proxies(&paths)?
+        .into_iter()
+        .find(|profile| profile.id == proxy_id)
+    else {
+        return Ok(None);
+    };
+    Ok(Some((profile, read_secret(&paths, proxy_id)?)))
 }
 
 pub fn save(app: &AppHandle, input: SaveProxyInput) -> Result<Value, AppError> {
@@ -185,9 +243,13 @@ pub fn save(app: &AppHandle, input: SaveProxyInput) -> Result<Value, AppError> {
         ));
     }
 
+    let (_profiles_guard, profiles, _) =
+        crate::services::profile_ops::read_profiles_for_update(app)?;
+    let usage = proxy_usage_info(&profiles);
     let paths = ProxyPaths::for_app(app)?;
+    let _store_guard = paths.lock()?;
     let mut proxies = read_proxies(&paths)?;
-    let mut secrets = read_secrets(&paths).unwrap_or_default();
+    let mut secrets = read_secrets(&paths)?;
     let now = now_millis();
 
     let proxy_id = match input.id.filter(|s| !s.trim().is_empty()) {
@@ -197,12 +259,26 @@ pub fn save(app: &AppHandle, input: SaveProxyInput) -> Result<Value, AppError> {
                 .position(|p| p.id == id)
                 .ok_or_else(|| AppError::Command("找不到要修改的代理配置".to_string()))?;
             let existing = &mut proxies[pos];
+            if input
+                .expected_updated_at
+                .is_some_and(|expected| expected != existing.updated_at)
+            {
+                return Err(AppError::Command(
+                    "This configuration changed in another window. Reopen it before saving.".into(),
+                ));
+            }
+            let next_updated_at = existing
+                .updated_at
+                .checked_add(1)
+                .filter(|value| *value <= 9_007_199_254_740_991)
+                .ok_or_else(|| AppError::Command("Invalid configuration revision".into()))?
+                .max(now);
             existing.name = name.clone();
             existing.proxy_type = input.proxy_type.clone();
             existing.host = host.clone();
             existing.port = input.port;
             existing.username = input.username.filter(|u| !u.trim().is_empty());
-            existing.updated_at = now;
+            existing.updated_at = next_updated_at;
             id
         }
         None => {
@@ -222,6 +298,7 @@ pub fn save(app: &AppHandle, input: SaveProxyInput) -> Result<Value, AppError> {
         }
     };
 
+    let secrets_changed = input.password.is_some();
     if let Some(password) = input.password {
         let trimmed = password.trim();
         if trimmed.is_empty() {
@@ -232,13 +309,20 @@ pub fn save(app: &AppHandle, input: SaveProxyInput) -> Result<Value, AppError> {
                 crate::services::secret_crypto::encrypt(&paths.storage_root, &scope, trimmed)?;
             secrets.passwords.insert(proxy_id.clone(), encrypted);
         }
-        write_secrets(&paths, &secrets)?;
     }
 
-    write_proxies(&paths, &proxies)?;
+    if secrets_changed {
+        crate::storage::write_json_pair(
+            &paths.secrets_path,
+            &secrets,
+            &paths.proxies_path,
+            &proxies,
+        )?;
+    } else {
+        write_proxies(&paths, &proxies)?;
+    }
     let _ = app.emit("proxies:changed", ());
 
-    let usage = proxy_usage_info(app)?;
     let info = usage.get(&proxy_id);
     let usage_count = info.map(|(c, _)| *c).unwrap_or(0);
     let connection_names = info.map(|(_, names)| names.clone()).unwrap_or_default();
@@ -261,14 +345,17 @@ pub fn save(app: &AppHandle, input: SaveProxyInput) -> Result<Value, AppError> {
 }
 
 pub fn delete(app: &AppHandle, proxy_id: &str) -> Result<(), AppError> {
+    let (_profiles_guard, profiles, _) =
+        crate::services::profile_ops::read_profiles_for_update(app)?;
+    let usage = proxy_usage_info(&profiles);
     let paths = ProxyPaths::for_app(app)?;
+    let _store_guard = paths.lock()?;
     let mut proxies = read_proxies(&paths)?;
     let position = proxies
         .iter()
         .position(|p| p.id == proxy_id)
         .ok_or_else(|| AppError::Command("要删除的代理不存在".to_string()))?;
 
-    let usage = proxy_usage_info(app)?;
     if let Some((count, names)) = usage.get(proxy_id) {
         if *count > 0 {
             return Err(AppError::Command(format!(
@@ -279,48 +366,165 @@ pub fn delete(app: &AppHandle, proxy_id: &str) -> Result<(), AppError> {
         }
     }
 
+    let mut secrets = read_secrets(&paths)?;
     proxies.remove(position);
-    write_proxies(&paths, &proxies)?;
-
-    let mut secrets = read_secrets(&paths).unwrap_or_default();
     if secrets.passwords.remove(proxy_id).is_some() {
-        write_secrets(&paths, &secrets)?;
+        crate::storage::write_json_pair(
+            &paths.secrets_path,
+            &secrets,
+            &paths.proxies_path,
+            &proxies,
+        )?;
+    } else {
+        write_proxies(&paths, &proxies)?;
     }
     let _ = app.emit("proxies:changed", ());
 
     Ok(())
 }
 
+fn parse_probe_target(input: &str) -> Result<(&str, u16), AppError> {
+    let text = input.trim();
+    let invalid = || AppError::Command("测试目标须为主机:端口，IPv6 请使用 [地址]:端口".into());
+    let (host, port) = if let Some(rest) = text.strip_prefix('[') {
+        let (host, rest) = rest.split_once(']').ok_or_else(invalid)?;
+        host.parse::<std::net::Ipv6Addr>().map_err(|_| invalid())?;
+        (host, rest.strip_prefix(':').ok_or_else(invalid)?)
+    } else {
+        let (host, port) = text.rsplit_once(':').ok_or_else(invalid)?;
+        if host.contains(':') {
+            return Err(invalid());
+        }
+        (host, port)
+    };
+    if host.is_empty()
+        || host.len() > 255
+        || host.chars().any(|c| {
+            c.is_whitespace() || c.is_control() || matches!(c, '/' | '?' | '#' | '@' | '[' | ']')
+        })
+    {
+        return Err(invalid());
+    }
+    let port = port
+        .parse::<u16>()
+        .ok()
+        .filter(|port| *port > 0)
+        .ok_or_else(invalid)?;
+    Ok((host, port))
+}
+
 pub async fn test_proxy(
     app: &AppHandle,
     input: TestProxyInput,
 ) -> Result<ProxyTestResult, AppError> {
-    let (proxy_type, host, port) = if let Some(id) = input.id.filter(|s| !s.trim().is_empty()) {
-        let paths = ProxyPaths::for_app(app)?;
-        let proxies = read_proxies(&paths)?;
-        let stored = proxies
-            .into_iter()
-            .find(|p| p.id == id)
-            .ok_or_else(|| AppError::Command("找不到指定的代理配置".to_string()))?;
-        (stored.proxy_type, stored.host, stored.port)
-    } else {
-        let pt = input
-            .proxy_type
-            .filter(|s| !s.trim().is_empty())
-            .unwrap_or_else(|| "socks5".to_string());
-        let h = input
-            .host
-            .filter(|s| !s.trim().is_empty())
-            .ok_or_else(|| AppError::Command("请填写代理主机地址".to_string()))?;
-        let p = input
-            .port
-            .filter(|&p| p > 0)
-            .ok_or_else(|| AppError::Command("请填写有效的代理端口".to_string()))?;
-        (pt, h, p)
-    };
+    let target = input
+        .target
+        .as_deref()
+        .map(str::trim)
+        .filter(|target| !target.is_empty())
+        .map(parse_probe_target)
+        .transpose()?;
+    let (proxy_type, host, port, username, password) =
+        if let Some(id) = input.id.filter(|s| !s.trim().is_empty()) {
+            let paths = ProxyPaths::for_app(app)?;
+            let _guard = paths.lock()?;
+            let stored = read_proxies(&paths)?
+                .into_iter()
+                .find(|profile| profile.id == id)
+                .ok_or_else(|| AppError::Command("找不到指定的代理配置".to_string()))?;
+            let username = stored.username.unwrap_or_default();
+            if input
+                .proxy_type
+                .as_ref()
+                .is_some_and(|value| value != &stored.proxy_type)
+                || input
+                    .host
+                    .as_ref()
+                    .is_some_and(|value| value != &stored.host)
+                || input.port.is_some_and(|value| value != stored.port)
+                || input
+                    .username
+                    .as_ref()
+                    .is_some_and(|value| value != &username)
+            {
+                return Err(AppError::Command(
+                    "代理配置已更改，请重新打开后再测试".into(),
+                ));
+            }
+            let password =
+                if !username.is_empty() && (target.is_some() || stored.proxy_type == "socks5") {
+                    read_secret(&paths, &id)?.unwrap_or_default()
+                } else {
+                    String::new()
+                };
+            (
+                stored.proxy_type,
+                stored.host,
+                stored.port,
+                username,
+                password,
+            )
+        } else {
+            let pt = input
+                .proxy_type
+                .filter(|s| !s.trim().is_empty())
+                .unwrap_or_else(|| "socks5".to_string());
+            let h = input
+                .host
+                .filter(|s| !s.trim().is_empty())
+                .ok_or_else(|| AppError::Command("请填写代理主机地址".to_string()))?;
+            let p = input
+                .port
+                .filter(|&p| p > 0)
+                .ok_or_else(|| AppError::Command("请填写有效的代理端口".to_string()))?;
+            (
+                pt,
+                h,
+                p,
+                input.username.unwrap_or_default(),
+                input.password.unwrap_or_default(),
+            )
+        };
+    if !matches!(proxy_type.as_str(), "socks5" | "http") {
+        return Err(AppError::Command("不支持的代理类型".into()));
+    }
 
     let start = Instant::now();
-    let addr = format!("{}:{}", host, port);
+    if let Some((target_host, target_port)) = target {
+        let profile = serde_json::json!({"proxy": {
+            "type": proxy_type, "host": host, "port": port,
+            "username": username, "password": password
+        }});
+        return Ok(
+            match timeout(
+                PROXY_CONNECT_TIMEOUT * 3,
+                crate::sessions::ssh::probe_proxy_target(&profile, target_host, target_port),
+            )
+            .await
+            {
+                Ok(Ok(())) => ProxyTestResult {
+                    success: true,
+                    latency_ms: Some(start.elapsed().as_millis() as u64),
+                    error: None,
+                },
+                Ok(Err(error)) => ProxyTestResult {
+                    success: false,
+                    latency_ms: None,
+                    error: Some(error),
+                },
+                Err(_) => ProxyTestResult {
+                    success: false,
+                    latency_ms: None,
+                    error: Some("代理目标连接超时".into()),
+                },
+            },
+        );
+    }
+    let addr = if host.contains(':') && !host.starts_with('[') {
+        format!("[{host}]:{port}")
+    } else {
+        format!("{host}:{port}")
+    };
 
     let connect_result = timeout(PROXY_CONNECT_TIMEOUT, TcpStream::connect(&addr)).await;
     let mut stream = match connect_result {
@@ -344,62 +548,33 @@ pub async fn test_proxy(
         }
     };
 
-    let latency = start.elapsed().as_millis() as u64;
-
     if proxy_type == "socks5" {
-        // SOCKS5 握手测试: 发送 [VER 0x05, NMETHODS 1, METHOD 0x00 (NO AUTH)]
-        let greeting = [0x05, 0x01, 0x00];
-        if let Err(err) = timeout(Duration::from_secs(3), stream.write_all(&greeting)).await {
+        if let Err(error) = probe::socks5(&mut stream, &username, &password).await {
             return Ok(ProxyTestResult {
                 success: false,
                 latency_ms: None,
-                error: Some(format!("SOCKS5 握手写入失败: {err}")),
+                error: Some(error),
             });
-        }
-        let mut response = [0u8; 2];
-        match timeout(Duration::from_secs(3), stream.read_exact(&mut response)).await {
-            Ok(Ok(_)) => {
-                if response[0] != 0x05 {
-                    return Ok(ProxyTestResult {
-                        success: false,
-                        latency_ms: None,
-                        error: Some("目标端口响应但不是 SOCKS5 代理".to_string()),
-                    });
-                }
-            }
-            Ok(Err(err)) => {
-                return Ok(ProxyTestResult {
-                    success: false,
-                    latency_ms: None,
-                    error: Some(format!("SOCKS5 握手读取失败: {err}")),
-                });
-            }
-            Err(_) => {
-                return Ok(ProxyTestResult {
-                    success: false,
-                    latency_ms: None,
-                    error: Some("SOCKS5 握手读取超时".to_string()),
-                });
-            }
         }
     }
 
     Ok(ProxyTestResult {
         success: true,
-        latency_ms: Some(latency),
+        latency_ms: Some(start.elapsed().as_millis() as u64),
         error: None,
     })
 }
 
 fn read_proxies(paths: &ProxyPaths) -> Result<Vec<StoredProxyProfile>, AppError> {
-    if !paths.proxies_path.exists() {
+    if !paths
+        .proxies_path
+        .try_exists()
+        .map_err(|error| AppError::Storage(error.to_string()))?
+    {
         return Ok(Vec::new());
     }
     let content = fs::read_to_string(&paths.proxies_path)
         .map_err(|error| AppError::Storage(format!("无法读取代理配置文件: {error}")))?;
-    if content.trim().is_empty() {
-        return Ok(Vec::new());
-    }
     serde_json::from_str(&content)
         .map_err(|error| AppError::Storage(format!("代理配置 JSON 解析失败: {error}")))
 }
@@ -416,19 +591,21 @@ fn write_proxies(paths: &ProxyPaths, proxies: &[StoredProxyProfile]) -> Result<(
 }
 
 fn read_secrets(paths: &ProxyPaths) -> Result<StoredProxySecrets, AppError> {
-    if !paths.secrets_path.exists() {
+    if !paths
+        .secrets_path
+        .try_exists()
+        .map_err(|error| AppError::Storage(error.to_string()))?
+    {
         return Ok(StoredProxySecrets::default());
     }
     lock_down_file(&paths.secrets_path)?;
     let content = fs::read_to_string(&paths.secrets_path)
         .map_err(|error| AppError::Storage(format!("无法读取代理密码文件: {error}")))?;
-    if content.trim().is_empty() {
-        return Ok(StoredProxySecrets::default());
-    }
     serde_json::from_str(&content)
         .map_err(|error| AppError::Storage(format!("代理密码 JSON 解析失败: {error}")))
 }
 
+#[cfg(test)]
 fn write_secrets(paths: &ProxyPaths, secrets: &StoredProxySecrets) -> Result<(), AppError> {
     let content = serde_json::to_string_pretty(secrets)
         .map_err(|error| AppError::Serialization(error.to_string()))?;
@@ -441,9 +618,8 @@ fn write_secrets(paths: &ProxyPaths, secrets: &StoredProxySecrets) -> Result<(),
     lock_down_file(&paths.secrets_path)
 }
 
-fn proxy_usage_info(app: &AppHandle) -> Result<HashMap<String, (usize, Vec<String>)>, AppError> {
+fn proxy_usage_info(profiles: &[Value]) -> HashMap<String, (usize, Vec<String>)> {
     let mut usage = HashMap::new();
-    let profiles = crate::storage::read_json_array(app, "profiles.json")?;
     for profile in profiles {
         if let Some(proxy_id) = profile.get("proxyProfileId").and_then(|v| v.as_str()) {
             let name = profile
@@ -458,7 +634,7 @@ fn proxy_usage_info(app: &AppHandle) -> Result<HashMap<String, (usize, Vec<Strin
             entry.1.push(name);
         }
     }
-    Ok(usage)
+    usage
 }
 
 fn now_millis() -> u64 {

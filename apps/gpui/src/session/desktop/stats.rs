@@ -34,12 +34,13 @@ impl Stats {
     }
 
     pub(super) fn record(&mut self, bytes: u64, read: Duration, cx: &mut Context<Workspace>) {
-        self.frames += 1;
-        self.bytes += bytes;
         self.read = read;
         if self.timer.is_some() {
+            self.frames += 1;
+            self.bytes += bytes;
             return;
         }
+        // The frame that makes the canvas ready is the baseline for Tauri's first sample.
         let mut last = cx.background_executor().now();
         self.timer = Some(cx.spawn(async move |view, cx| {
             loop {
@@ -133,15 +134,16 @@ impl Workspace {
         };
         let color = if ready {
             p.success
-        } else if self
-            .sessions
-            .tabs
-            .iter()
-            .any(|t| t["id"] == id && t["status"] == "connecting")
+        } else if self.sessions.snapshot["sessions"][id]["connected"] == true
+            || self
+                .sessions
+                .tabs
+                .iter()
+                .any(|t| t["id"] == id && t["status"] == "connecting")
         {
             p.warning
         } else {
-            p.muted
+            p.faint
         };
         let tab = id.to_owned();
         let owner = cx.weak_entity();
@@ -155,15 +157,29 @@ impl Workspace {
         };
         gpui_kit::base::Popover::new("desktop-stats-popover")
             .anchor(Anchor::TopRight)
-            .offset(unit(4.))
-            .trigger_with(move |_, _, cx| {
-                p.action_button("desktop-stats")
+            .offset(unit(6.))
+            .trigger_with(move |open, _, cx| {
+                let button = p
+                    .action_button("desktop-stats")
                     .ghost()
                     .h(unit(24.))
                     .px(unit(8.))
                     .gap(unit(5.))
                     .rounded(unit(6.))
-                    .text_color(if ready { p.text } else { p.muted })
+                    .when(open, |b| {
+                        b.bg(if ready {
+                            p.success_surface
+                        } else {
+                            p.accent_muted
+                        })
+                    })
+                    .text_color(if open {
+                        p.highlight
+                    } else if ready {
+                        p.text
+                    } else {
+                        p.muted
+                    })
                     .child(bars(color))
                     .child(
                         div()
@@ -171,8 +187,14 @@ impl Workspace {
                             .text_size(text(11.))
                             .child(label),
                     )
-                    .map(crate::ui::button_tip(title))
-                    .into_any_element()
+                    .map(crate::ui::button_tip(title));
+                PopoverTrigger {
+                    key: "desktop-stats-focus",
+                    button,
+                    open,
+                    disabled: false,
+                }
+                .into_any_element()
             })
             .on_open_change(move |open, _, cx| {
                 let _ = owner.update(cx, |ws, _| {
@@ -181,7 +203,7 @@ impl Workspace {
                     }
                 });
             })
-            .content(move |_, _, _| {
+            .content(move |_, _, cx| {
                 let ms = |duration: Duration| format!("{:.1} ms", duration.as_secs_f64() * 1000.);
                 let item = |label: &'static str, value: Option<String>, accent| {
                     div()
@@ -189,11 +211,16 @@ impl Workspace {
                         .min_w_0()
                         .flex()
                         .flex_col()
-                        .gap(unit(3.))
-                        .text_color(p.muted)
+                        .gap(unit(2.))
+                        .text_size(text(11.))
+                        .line_height(unit(16.5))
+                        .text_color(p.faint)
                         .child(label)
                         .child(
                             div()
+                                .font(crate::ui::mono(cx))
+                                .text_size(text(12.))
+                                .line_height(unit(18.))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(if value.is_some() { accent } else { p.text })
                                 .child(value.unwrap_or_else(|| "—".into())),
@@ -203,11 +230,11 @@ impl Workspace {
                 div()
                     .id("desktop-stats-card")
                     .test_support()
-                    .w(unit(288.))
+                    .w(unit(266.))
                     .flex()
                     .flex_col()
                     .gap(unit(10.))
-                    .p(unit(12.))
+                    .p(unit(8.))
                     .text_size(text(12.))
                     .text_color(p.text)
                     .bg(p.context_menu)
@@ -219,18 +246,32 @@ impl Workspace {
                             .flex()
                             .items_center()
                             .gap(unit(6.))
-                            .child(bars(color))
+                            .pb(unit(8.))
+                            .border_b_1()
+                            .border_color(p.border)
+                            .child(bars(if ready { p.success } else { p.faint }))
                             .child(
                                 div()
                                     .flex_1()
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .child(title),
                             )
-                            .child(div().text_color(color).child(if ready {
-                                format!("{limit} FPS")
-                            } else {
-                                tr(zh, "未连接", "Offline").into()
-                            })),
+                            .child(
+                                div()
+                                    .font(crate::ui::mono(cx))
+                                    .text_size(text(11.))
+                                    .line_height(unit(16.5))
+                                    .px(unit(6.))
+                                    .py(unit(2.))
+                                    .rounded(unit(4.))
+                                    .bg(if ready { p.success_surface } else { p.chip })
+                                    .text_color(if ready { p.success } else { p.faint })
+                                    .child(if ready {
+                                        format!("{limit} FPS")
+                                    } else {
+                                        tr(zh, "未连接", "Offline").into()
+                                    }),
+                            ),
                     )
                     .child(
                         row()
@@ -250,7 +291,7 @@ impl Workspace {
                             .child(item(
                                 tr(zh, "本地画面数据量", "Local frame data"),
                                 sample.map(|s| rate(s.kib)),
-                                p.accent,
+                                p.info,
                             ))
                             .child(item(tr(zh, "本地缩放", "Local scaling"), scale, p.text)),
                     )
@@ -274,9 +315,32 @@ impl Workspace {
                             .border_t_1()
                             .border_color(p.border)
                             .pt(unit(8.))
-                            .text_color(p.muted)
+                            .text_size(text(11.))
+                            .line_height(unit(16.5))
+                            .text_color(p.faint)
                             .child(format!("{protocol} · {limit} FPS"))
-                            .child(security),
+                            .child(
+                                div()
+                                    .id("desktop-stats-security")
+                                    .when(rdp && !standard, |d| {
+                                        d.flex()
+                                            .items_center()
+                                            .gap(unit(4.))
+                                            .text_color(p.success)
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                            .child(icon("app-lock", 12., p.success))
+                                    })
+                                    .when(rdp && standard, |d| {
+                                        d.tooltip(move |w, cx| {
+                                            crate::ui::compact_tip(
+                                                crate::editor::rdp_standard_hint(zh),
+                                                w,
+                                                cx,
+                                            )
+                                        })
+                                    })
+                                    .child(security),
+                            ),
                     )
             })
     }
@@ -292,11 +356,9 @@ mod tests {
         super::super::toolbar::tests::ready_desktop(&view, cx);
         cx.update(|w, cx| {
             view.update(cx, |ws, cx| {
-                ws.sessions.desktop.as_mut().unwrap().stats.record(
-                    1024,
-                    Duration::from_millis(4),
-                    cx,
-                )
+                let stats = &mut ws.sessions.desktop.as_mut().unwrap().stats;
+                stats.record(4096, Duration::from_millis(9), cx);
+                stats.record(1024, Duration::from_millis(4), cx);
             });
             w.render_frame(cx);
             w.click("desktop-stats", cx);
@@ -310,9 +372,18 @@ mod tests {
             cx.update(|_, cx| {
                 let stats = &view.read(cx).sessions.desktop.as_ref().unwrap().stats;
                 assert!(stats.opened);
-                assert_eq!(stats.sample.unwrap().fps, fps);
+                let sample = stats.sample.unwrap();
+                assert_eq!(sample.fps, fps);
+                assert_eq!(sample.kib, fps);
+                assert_eq!(sample.read, Duration::from_millis(4));
             });
         }
+        cx.update(|w, cx| {
+            w.press("escape", cx);
+            w.render_frame(cx);
+            assert!(w.try_find("desktop-stats-card").is_none());
+            assert_eq!(w.find("desktop-stats").focused(), Some(true));
+        });
         std::fs::remove_dir_all(root).unwrap();
     }
     #[test]

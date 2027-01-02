@@ -1,3 +1,5 @@
+import { Input } from '../../../../components/common/input/input'
+import { InlineNotice } from '../../../../components/common/inline-notice/inline-notice'
 import { AlignedLabel } from '../../../../components/common/icon-label/icon-label'
 import type { Dispatch, SetStateAction } from 'react'
 import type {
@@ -109,7 +111,9 @@ export function AgentSettingsPanel() {
               value={mcpAgentPreferences.operationPolicy}
               onChange={(value) => saveMcpAgentPreferences({ operationPolicy: value })}
             />
-            <p
+            <InlineNotice
+              as="p"
+              tone={mcpAgentPreferences.operationPolicy === 'full-access' ? 'warning' : 'info'}
               className={`agent-mcp-policy-notice ${
                 mcpAgentPreferences.operationPolicy === 'full-access' ? 'is-warning' : ''
               }`}
@@ -124,7 +128,7 @@ export function AgentSettingsPanel() {
                   ? t.agentMcpExecutionFullWarning
                   : t.agentMcpExecutionBoundary}
               </span>
-            </p>
+            </InlineNotice>
             <div className="agent-mcp-capability">
               <h5>{t.agentMcpCapabilityTitle}</h5>
               <div aria-label={t.agentMcpCapabilityTitle} className="agent-mcp-capability-table" role="table">
@@ -183,7 +187,8 @@ export function AgentSettingsPanel() {
                 <div className="agent-mcp-selected-connections-heading">
                   <span>{t.agentMcpSelectedConnections}</span>
                 </div>
-                <input
+                <Input
+                  sizeVariant="embedded"
                   aria-label={t.agentMcpSelectedConnections}
                   className="agent-mcp-profile-search"
                   disabled={!desktopApi}

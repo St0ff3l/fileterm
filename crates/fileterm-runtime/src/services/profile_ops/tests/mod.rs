@@ -3,6 +3,118 @@ mod tests {
     use super::*;
     use serde_json::json;
 
+    #[test]
+    fn profile_save_rejects_new_missing_route_references() {
+        use crate::runtime::{AppHandle, StandaloneRuntime};
+        let root =
+            std::env::temp_dir().join(format!("fileterm-profile-route-{}", uuid::Uuid::new_v4()));
+        let app = AppHandle::from_web(StandaloneRuntime::new(
+            root.clone(),
+            root.clone(),
+            root.clone(),
+        ));
+        let input = json!({"name":"profile","type":"ssh","host":"example.test","port":22});
+        let mut invalid = input.clone();
+        invalid["proxyProfileId"] = json!("missing-proxy");
+        assert!(create_profile(&app, invalid).is_err());
+        let profile = create_profile(&app, input).unwrap();
+        let id = profile["id"].as_str().unwrap();
+        let mut invalid = profile.clone();
+        invalid["tunnelProfileId"] = json!("missing-tunnel");
+        assert!(update_profile(&app, id, invalid).is_err());
+        let (stored, _) = read_and_heal_profiles(&app).unwrap();
+        assert!(stored[0].get("tunnelProfileId").is_none());
+        let mut legacy = stored[0].clone();
+        legacy["proxyProfileId"] = json!("legacy-missing-proxy");
+        persist_profiles(&app, &[legacy.clone()]).unwrap();
+        legacy["name"] = json!("renamed");
+        assert_eq!(update_profile(&app, id, legacy).unwrap()["name"], "renamed");
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn profile_creation_and_route_deletion_cannot_leave_a_dangling_reference() {
+        use crate::runtime::{AppHandle, StandaloneRuntime};
+        let root = std::env::temp_dir().join(format!(
+            "fileterm-profile-route-race-{}",
+            uuid::Uuid::new_v4()
+        ));
+        let app = AppHandle::from_web(StandaloneRuntime::new(
+            root.clone(),
+            root.clone(),
+            root.clone(),
+        ));
+        let proxy = crate::services::proxies::save(
+            &app,
+            serde_json::from_value(
+                json!({"name":"proxy","type":"socks5","host":"example.test","port":1080}),
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        let id = proxy["id"].as_str().unwrap().to_string();
+        let barrier = std::sync::Barrier::new(2);
+        let (created, deleted) = std::thread::scope(|scope| {
+            let create = scope.spawn(|| {
+                barrier.wait();
+                create_profile(&app, json!({"name":"profile","type":"ssh","host":"example.test","port":22,"proxyProfileId":id}))
+            });
+            let delete = scope.spawn(|| {
+                barrier.wait();
+                crate::services::proxies::delete(&app, &id)
+            });
+            (create.join().unwrap(), delete.join().unwrap())
+        });
+        assert_ne!(created.is_ok(), deleted.is_ok());
+        assert_eq!(
+            crate::services::proxies::get_internal(&root, &id)
+                .unwrap()
+                .is_some(),
+            created.is_ok()
+        );
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn profile_creation_and_tunnel_deletion_cannot_leave_a_dangling_reference() {
+        use crate::runtime::{AppHandle, StandaloneRuntime};
+        let root = std::env::temp_dir().join(format!(
+            "fileterm-profile-tunnel-race-{}",
+            uuid::Uuid::new_v4()
+        ));
+        let app = AppHandle::from_web(StandaloneRuntime::new(
+            root.clone(),
+            root.clone(),
+            root.clone(),
+        ));
+        let tunnel = crate::services::tunnels::save(
+            &app,
+            serde_json::from_value(json!({"name":"tunnel","type":"ssh","forwards":[]})).unwrap(),
+        )
+        .unwrap();
+        let id = tunnel["id"].as_str().unwrap().to_string();
+        let barrier = std::sync::Barrier::new(2);
+        let (created, deleted) = std::thread::scope(|scope| {
+            let create = scope.spawn(|| {
+                barrier.wait();
+                create_profile(&app, json!({"name":"profile","type":"ssh","host":"example.test","port":22,"tunnelProfileId":id}))
+            });
+            let delete = scope.spawn(|| {
+                barrier.wait();
+                crate::services::tunnels::delete(&app, &id)
+            });
+            (create.join().unwrap(), delete.join().unwrap())
+        });
+        assert_ne!(created.is_ok(), deleted.is_ok());
+        assert_eq!(
+            crate::services::tunnels::get_internal(&root, &id)
+                .unwrap()
+                .is_some(),
+            created.is_ok()
+        );
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
     fn folder(id: &str, name: &str) -> Value {
         json!({ "id": id, "name": name, "type": "folder" })
     }

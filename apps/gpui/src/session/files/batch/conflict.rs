@@ -14,6 +14,42 @@ enum Choice {
     Replace,
 }
 
+fn plan_conflicts(
+    batch: &mut Batch,
+    source: &super::Pane,
+    dest: &super::Pane,
+) -> Vec<(usize, String)> {
+    let mut reserved: HashSet<_> = dest.items.iter().map(|e| e.name.clone()).collect();
+    // Keep both must not claim another dropped item's unchanged destination.
+    reserved.extend(batch.files.iter().filter_map(|file| {
+        file.name.clone().or_else(|| match batch.from {
+            Local => std::path::Path::new(&file.path)
+                .file_name()?
+                .to_str()
+                .map(str::to_owned),
+            Remote => file.path.rsplit('/').next().map(str::to_owned),
+        })
+    }));
+    let mut conflicts = Vec::new();
+    for (i, file) in batch.files.iter_mut().enumerate() {
+        let Some(entry) = source
+            .items
+            .iter()
+            .find(|e| e.path == file.path && e.regular())
+        else {
+            continue;
+        };
+        if entry.folder || !dest.items.iter().any(|d| d.name == entry.name && !d.folder) {
+            continue;
+        }
+        file.name.get_or_insert_with(|| {
+            super::super::actions::allocate_name(entry, false, &mut reserved)
+        });
+        conflicts.push((i, entry.name.clone()));
+    }
+    conflicts
+}
+
 impl Panel {
     pub(super) fn check_conflicts(&self, mut batch: Batch, w: &mut Window, cx: &mut Context<Self>) {
         let dest = if batch.from == Local {
@@ -28,25 +64,8 @@ impl Panel {
         {
             return self.confirm_batch(batch, w, cx);
         }
-        let mut reserved: HashSet<_> = dest.items.iter().map(|e| e.name.clone()).collect();
-        reserved.extend(batch.files.iter().filter_map(|f| f.name.clone()));
-        let mut conflicts = Vec::new();
-        for (i, file) in batch.files.iter_mut().enumerate() {
-            let Some(entry) = self[batch.from]
-                .items
-                .iter()
-                .find(|e| e.path == file.path && e.regular())
-            else {
-                continue;
-            };
-            if entry.folder || !dest.items.iter().any(|d| d.name == entry.name && !d.folder) {
-                continue;
-            }
-            file.name.get_or_insert_with(|| {
-                super::super::actions::allocate_name(entry, false, &mut reserved)
-            });
-            conflicts.push((i, entry.name.clone()));
-        }
+        let source = &self[batch.from];
+        let conflicts = plan_conflicts(&mut batch, source, dest);
         self.next_conflict(batch, conflicts, w, cx);
     }
 
@@ -162,6 +181,60 @@ impl Panel {
 #[cfg(test)]
 mod tests {
     use gpui_kit::component::WindowExt;
+
+    #[gpui_kit::test]
+    fn keep_both_reserves_other_drop_targets(cx: &mut gpui_kit::TestAppContext) {
+        use super::{Batch, Local, Remote, plan_conflicts};
+        use serde_json::json;
+        let (ws, cx, root) = crate::visual::open_workspace(cx);
+        cx.update(|w, cx| {
+            let panel = super::super::super::tests::fixture_panel(&ws, w, cx);
+            panel.update(cx, |panel, cx| {
+                for from in [Local, Remote] {
+                    let to = if from == Local { Remote } else { Local };
+                    let rows = ["a.txt", "a copy.txt", "a copy 2.txt"].map(
+                        |name| json!({"name":name,"type":"file","path":format!("/source/{name}")}),
+                    );
+                    panel[from].replace("/source".into(), &rows, false, w, cx);
+                    panel[to].replace(
+                        "/dest".into(),
+                        &[json!({"name":"a.txt","type":"file","path":"/dest/a.txt"})],
+                        false,
+                        w,
+                        cx,
+                    );
+                    for reverse in [false, true] {
+                        let mut paths: Vec<_> = rows
+                            .iter()
+                            .map(|r| r["path"].as_str().unwrap().to_owned())
+                            .collect();
+                        if reverse {
+                            paths.reverse();
+                        }
+                        let mut batch =
+                            Batch::from_paths(from, paths, &panel.remote, "/dest".into(), true)
+                                .unwrap();
+                        let conflicts = plan_conflicts(&mut batch, &panel[from], &panel[to]);
+                        let index = if reverse { 2 } else { 0 };
+                        assert_eq!(conflicts, vec![(index, "a.txt".into())]);
+                        assert_eq!(
+                            batch.options(&batch.files[index]),
+                            Some(json!({"targetName":"a copy 3.txt"}))
+                        );
+                        assert!(
+                            batch
+                                .files
+                                .iter()
+                                .enumerate()
+                                .all(|(i, file)| i == index || batch.options(file).is_none())
+                        );
+                    }
+                }
+            });
+        });
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
     #[gpui_kit::test]
     fn conflict_decisions_still_require_a_batch_confirmation(cx: &mut gpui_kit::TestAppContext) {
         use gpui_kit::test::TestWindowExt;

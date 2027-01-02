@@ -33,6 +33,20 @@ impl Change {
     }
 }
 
+struct ResetReply(Ticket, Option<&'static str>);
+impl EventEmitter<ResetReply> for Workspace {}
+
+#[derive(Default)]
+pub(super) struct Removal(std::sync::Arc<std::sync::Mutex<RemovalState>>);
+
+#[derive(Default)]
+enum RemovalState {
+    #[default]
+    Pending,
+    Cancelled,
+    Removed,
+}
+
 enum Mutation {
     Save(SecuritySettingsInput),
     ResetBackup,
@@ -156,16 +170,36 @@ fn mutation(
 
 fn message(raw: &str, zh: bool) -> &'static str {
     match raw.trim_start_matches("command error: ") {
-        "SECURITY_CURRENT_LOCK_PASSWORD_INVALID" | "SECURITY_CURRENT_BACKUP_PASSWORD_INVALID" => {
-            tr(zh, "当前密码不正确。", "The current password is incorrect.")
-        }
-        "SECURITY_CURRENT_LOCK_PASSWORD_REQUIRED" | "SECURITY_CURRENT_BACKUP_PASSWORD_REQUIRED" => {
-            tr(zh, "请输入当前密码。", "Enter the current password.")
-        }
-        "SECURITY_LOCK_PASSWORD_REQUIRED" => {
-            tr(zh, "请先设置主密码。", "Set a master password first.")
-        }
-        "SECURITY_IDLE_LOCK_MINUTES_INVALID" => tr(zh, "空闲时间无效。", "Invalid idle timeout."),
+        "SECURITY_CURRENT_LOCK_PASSWORD_INVALID" => tr(
+            zh,
+            "当前主密码不正确。",
+            "The current master password is incorrect.",
+        ),
+        "SECURITY_CURRENT_BACKUP_PASSWORD_INVALID" => tr(
+            zh,
+            "当前远程备份密码不正确。",
+            "The current backup password is incorrect.",
+        ),
+        "SECURITY_CURRENT_LOCK_PASSWORD_REQUIRED" => tr(
+            zh,
+            "更换或移除主密码前请输入当前主密码。",
+            "Enter the current master password before changing or removing it.",
+        ),
+        "SECURITY_CURRENT_BACKUP_PASSWORD_REQUIRED" => tr(
+            zh,
+            "更换远程备份密码前请输入当前密码。",
+            "Enter the current backup password before changing it.",
+        ),
+        "SECURITY_LOCK_PASSWORD_REQUIRED" => tr(
+            zh,
+            "请先设置主密码，再启用启动时或空闲自动锁定。",
+            "Set a master password before enabling startup or idle auto-lock.",
+        ),
+        "SECURITY_IDLE_LOCK_MINUTES_INVALID" => tr(
+            zh,
+            "请选择有效的自动锁屏时间。",
+            "Choose a valid automatic lock duration.",
+        ),
         _ => tr(
             zh,
             "无法保存安全设置，请重试。",
@@ -175,6 +209,7 @@ fn message(raw: &str, zh: bool) -> &'static str {
 }
 
 impl Workspace {
+    #[cfg(all(test, windows))]
     pub(crate) fn backup_setup(&self, s3: bool, w: &mut Window, cx: &mut Context<Self>) {
         use crate::ui::{confirm, form_input, text};
         if self.settings.draft["hasBackupPassword"] == true {
@@ -299,17 +334,43 @@ impl Workspace {
         if cfg!(test) {
             return;
         }
+        self.run_security(ticket, change, op, cx);
+    }
+
+    fn run_security(
+        &mut self,
+        ticket: Ticket,
+        change: Change,
+        op: Mutation,
+        cx: &mut Context<Self>,
+    ) {
         let app = self.store.app.clone();
         let started = std::time::Instant::now();
-        let job = self.store.runtime.spawn_blocking(move || match op {
-            Mutation::Save(input) => commands::app_set_security_settings(app, input),
-            Mutation::ResetBackup => commands::app_reset_security_backup_password(app),
-        });
+        let runtime = self.store.runtime.handle().clone();
+        let removal = (change == Change::Remove)
+            .then(|| self.settings.removal.insert(Removal::default()).0.clone());
         cx.spawn(async move |view, cx| {
-            let reply = job
+            let reply = runtime
+                .spawn_blocking(move || {
+                    let mut state = removal
+                        .as_ref()
+                        .map(|m| m.lock().unwrap_or_else(|e| e.into_inner()));
+                    if matches!(state.as_deref(), Some(RemovalState::Cancelled)) {
+                        return Err(String::new());
+                    }
+                    let result = match op {
+                        Mutation::Save(input) => commands::app_set_security_settings(app, input),
+                        Mutation::ResetBackup => commands::app_reset_security_backup_password(app),
+                    };
+                    if let Some(state) = state.as_mut()
+                        && result.as_ref().is_ok_and(|flags| !flags.has_lock_password)
+                    {
+                        **state = RemovalState::Removed;
+                    }
+                    result.map_err(|e| e.to_string())
+                })
                 .await
-                .map_err(|_| String::new())
-                .and_then(|r| r.map_err(|e| e.to_string()));
+                .unwrap_or_else(|_| Err(String::new()));
             if let Some(wait) = std::time::Duration::from_millis(360).checked_sub(started.elapsed())
             {
                 cx.background_executor().timer(wait).await;
@@ -318,6 +379,21 @@ impl Workspace {
         })
         .detach();
     }
+    // Only a concurrent local removal can invalidate the password before its UI reply.
+    pub(crate) fn password_removed_before_lock(&mut self) -> bool {
+        let Some(removal) = &self.settings.removal else {
+            return false;
+        };
+        let mut state = removal.0.lock().unwrap_or_else(|e| e.into_inner());
+        if matches!(*state, RemovalState::Removed) {
+            self.store.has_lock_password = false;
+            self.store.idle_lock_minutes = 0;
+            return true;
+        }
+        *state = RemovalState::Cancelled;
+        false
+    }
+
     fn security_reply(
         &mut self,
         ticket: Ticket,
@@ -329,6 +405,7 @@ impl Workspace {
         {
             return;
         }
+        self.settings.removal = None;
         let current = self.settings.release(ticket);
         cx.notify();
         if self.store.locked {
@@ -343,6 +420,23 @@ impl Workspace {
         }
         if !current || !self.settings_current(ticket.generation) {
             return;
+        }
+        if matches!(change, Change::Remove | Change::Reset) {
+            let error = reply.as_ref().err().map(|e| {
+                if change == Change::Reset {
+                    tr(
+                        self.zh,
+                        "无法重置本机备份密码，请重试。",
+                        "Unable to reset the local backup password. Try again.",
+                    )
+                } else {
+                    message(e, self.zh)
+                }
+            });
+            cx.emit(ResetReply(ticket, error));
+            if error.is_some() {
+                return;
+            }
         }
         match reply {
             Err(e) => self.settings.feedback = Some(message(&e, self.zh).into()),
@@ -364,13 +458,13 @@ impl Workspace {
                         Change::Backup => tr(self.zh, "备份密码已保存。", "Backup password saved."),
                         Change::Remove => tr(
                             self.zh,
-                            "主密码已移除，已关闭启动和空闲锁屏。",
-                            "Master password removed. Startup and idle locks are off.",
+                            "本机锁屏密码已移除。",
+                            "The local lock password was removed.",
                         ),
                         Change::Reset => tr(
                             self.zh,
-                            "已重置本机备份密码。",
-                            "Local backup password reset.",
+                            "本机备份密码已重置，请设置新的远程备份密码。",
+                            "The local backup password was reset. Set a new remote backup password.",
                         ),
                     }
                     .into(),
@@ -380,6 +474,12 @@ impl Workspace {
     }
 
     fn apply_security_flags(&mut self, flags: &SecuritySettings) {
+        // Changing the timeout starts a fresh idle period. Replayed settings do not.
+        if self.store.has_lock_password != flags.has_lock_password
+            || (flags.has_lock_password && self.store.idle_lock_minutes != flags.idle_lock_minutes)
+        {
+            self.last_input = std::time::Instant::now();
+        }
         self.store.has_lock_password = flags.has_lock_password;
         self.store.idle_lock_minutes = if flags.has_lock_password {
             flags.idle_lock_minutes
@@ -441,61 +541,155 @@ impl Workspace {
         let zh = self.zh;
         let owner = cx.weak_entity();
         let generation = self.settings.generation;
-        let input = (change == Change::Remove).then(|| {
+        use std::{cell::Cell, rc::Rc};
+        let removing = change == Change::Remove;
+        let flag = if removing {
+            "hasLockPassword"
+        } else {
+            "hasBackupPassword"
+        };
+        if self.settings.draft[flag] != true {
+            return;
+        }
+        let input = removing.then(|| {
             cx.new(|cx| {
                 InputState::new(w, cx).masked(true).placeholder(tr(
                     zh,
-                    "当前主密码",
-                    "Current master password",
+                    "输入当前主密码",
+                    "Enter the current master password",
                 ))
             })
         });
-        let (title, warning) = if change == Change::Remove {
+        let (title, warning, confirm) = if removing {
             (
-                tr(zh, "移除主密码", "Remove master password"),
+                tr(zh, "移除本机锁屏密码？", "Remove the local lock password?"),
                 tr(
                     zh,
-                    "请输入当前主密码。移除后会关闭启动和空闲锁屏。",
-                    "Enter the current master password. Removing it disables startup and idle locks.",
+                    "这会移除本机主密码并关闭启动时锁屏和空闲自动锁定；连接配置和远程备份密码不会改变。请输入当前主密码确认，此操作不可撤销。",
+                    "This removes the local master password and disables startup and idle auto-lock. Connection settings and the remote-backup password are unchanged. Enter the current master password to confirm. This cannot be undone.",
                 ),
+                tr(zh, "移除锁屏密码", "Remove lock password"),
             )
         } else {
             (
-                tr(zh, "重置备份密码", "Reset backup password"),
+                tr(zh, "重置本机备份密码？", "Reset the local backup password?"),
                 tr(
                     zh,
-                    "清除本机备份密码后，已有的加密备份仍需要原密码才能恢复。",
-                    "This clears the local backup password. Existing encrypted backups still require the original password.",
+                    "这会清除本机保存的远程备份密码。已有加密备份仍需原密码恢复；连接配置和主密码不会改变。此操作不可撤销。",
+                    "This clears the remote-backup password saved on this device. Existing encrypted backups still require their original password; connection settings and the master password are unchanged. This cannot be undone.",
                 ),
+                tr(zh, "重置备份密码", "Reset backup password"),
             )
         };
+        let error = Rc::new(Cell::new(None));
+        let pending = Rc::new(Cell::new(None));
+        let edits = input.as_ref().map(|field| {
+            let error = error.clone();
+            w.subscribe(field, cx, move |_, event: &InputEvent, w, _| {
+                if matches!(event, InputEvent::Change) {
+                    error.set(None);
+                    w.refresh();
+                }
+            })
+        });
+        let replies = {
+            let error = error.clone();
+            let pending = pending.clone();
+            w.subscribe(&cx.entity(), cx, move |_, reply: &ResetReply, w, cx| {
+                if pending.get() != Some(reply.0) {
+                    return;
+                }
+                pending.set(None);
+                error.set(reply.1);
+                if reply.1.is_none() {
+                    w.close_dialog(cx)
+                } else {
+                    w.refresh();
+                }
+            })
+        };
+        let focus = input.clone();
         w.open_alert_dialog(cx, move |d, w, cx| {
+            let _subscriptions = (&edits, &replies);
             let owner = owner.clone();
             let input = input.clone();
+            let pending = pending.clone();
+            let busy = pending.get().is_some();
+            let error = error.clone();
+            let palette = *cx.global::<Palette>();
             crate::ui::confirm::action(d, cx, title, Some(warning))
+                .in_window(w)
                 .when_some(input.as_ref(), |d, i| {
                     d.child(
-                        crate::ui::form_input(i, *cx.global::<Palette>(), w, cx)
-                            .id("remove-current")
-                            .accessibility_id("remove-current"),
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(unit(6.))
+                            .mt(unit(2.))
+                            .line_height(crate::ui::text(19.8))
+                            .text_color(palette.muted)
+                            .text_size(crate::ui::text(12.))
+                            .child(tr(zh, "当前主密码", "Current master password"))
+                            .child(
+                                crate::ui::form_input(i, palette, w, cx)
+                                    .id("remove-current")
+                                    .accessibility_id("remove-current")
+                                    .disabled(busy),
+                            ),
                     )
                 })
+                .when_some(error.get(), |d, e: &str| {
+                    d.child(
+                        div().id("security-reset-error").test_support().child(
+                            crate::interaction::modal_error(palette, e.to_owned())
+                                .mt(unit(10.))
+                                .aria_label(e.to_owned()),
+                        ),
+                    )
+                })
+                .ok_disabled(
+                    input
+                        .as_ref()
+                        .is_some_and(|f| f.read(cx).value().is_empty()),
+                )
+                .submitting(busy)
                 .ok_variant(ButtonVariant::Danger)
-                .ok_text(title)
+                .ok_text(confirm)
                 .cancel_text(tr(zh, "取消", "Cancel"))
-                .on_ok(move |_, _, cx| {
+                .on_cancel({
+                    let pending = pending.clone();
+                    move |_, _, _| pending.get().is_none()
+                })
+                .on_ok(move |_, w, cx| {
+                    if pending.get().is_some() {
+                        return false;
+                    }
                     let value = input.as_ref().map(|f| f.read(cx).value().to_string());
                     if value.as_deref() == Some("") {
                         return false;
                     }
-                    let _ = owner.update(cx, |ws, cx| {
-                        if ws.settings_current(generation) {
-                            ws.save_security(change, value, cx)
-                        }
-                    });
-                    true
+                    owner
+                        .update(cx, |ws, cx| {
+                            if !ws.settings_current(generation)
+                                || ws.settings.tab != "security"
+                                || ws.settings.draft[flag] != true
+                            {
+                                return true;
+                            }
+                            if !ws.settings.pending() {
+                                error.set(None);
+                                ws.save_security(change, value, cx);
+                                pending.set(ws.settings.pending.get("security").copied());
+                                w.refresh();
+                            }
+                            false
+                        })
+                        .unwrap_or(true)
                 })
         });
+        if let Some(field) = focus {
+            field.read(cx).focus_handle(cx).focus(w, cx);
+        }
     }
 }
 
