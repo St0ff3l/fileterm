@@ -29,7 +29,9 @@ window.pending = []
 window.listeners = new Set()
 window.fileterm = {
   listSshKeys: () => new Promise((resolve, reject) => window.pending.push({resolve, reject})),
-  onSshKeysChanged: (listener) => { window.listeners.add(listener); return () => window.listeners.delete(listener) }
+  onSshKeysChanged: (listener) => { window.listeners.add(listener); return () => window.listeners.delete(listener) },
+  selectSshKeyFile: async () => ({sourcePath:'/synthetic/id',fileName:'id'}),
+  importSshKey: () => new Promise((resolve, reject) => {window.resolveImport=resolve;window.rejectImport=reject})
 }
 function Fixture() {
   const {keys, loading, error, refresh} = useSshKeyLibrary()
@@ -44,7 +46,9 @@ window.mountKeyField = () => {
   const fieldRoot = createRoot(document.getElementById('root'))
   function Field() {
     const [value, setValue] = useState('')
-    return <><SshPrivateKeyField privateKeyId={value} onChange={setValue} /><output id="selected">{value}</output></>
+    const [visible, setVisible] = useState(true)
+    window.setFieldVisible = setVisible
+    return <>{visible && <SshPrivateKeyField privateKeyId={value} onChange={setValue} />}<output id="selected">{value}</output></>
   }
   flushSync(() => fieldRoot.render(<Field />))
 }
@@ -57,6 +61,7 @@ window.mountKeyField = () => {
   const engine = process.env.PLAYWRIGHT_ENGINE === 'webkit' ? webkit : chromium
   browser = await engine.launch({ headless: true })
   const page = await browser.newPage()
+  page.setDefaultTimeout(5000)
   const errors = []
   page.on('pageerror', (error) => errors.push(error.message))
   await page.goto(server.resolvedUrls.local[0])
@@ -100,6 +105,40 @@ window.mountKeyField = () => {
   await page.locator('#connection-private-key').click()
   await page.getByRole('menuitem', { name: /new-key/ }).click()
   assert.equal(await page.locator('#selected').innerText(), 'new-key')
+  await page.getByRole('button', { name: /导入新密钥|Import New Key/ }).click()
+  await page.getByPlaceholder(/例如：生产服务器部署密钥|Production deployment key/).fill('fixture')
+  await page.getByRole('button', { name: /选择文件|Choose File/ }).click()
+  await page.getByRole('button', { name: /^(保存|Save)$/ }).click()
+  await page.waitForFunction(() => typeof window.resolveImport === 'function')
+  await page.evaluate(() => window.setFieldVisible(false))
+  await page.waitForFunction(() => !document.querySelector('.ssh-private-key-field'))
+  await page.evaluate(() =>
+    window.resolveImport({ key: { id: 'late-key', name: 'late-key', fingerprint: 'SHA256:late' }, duplicate: false })
+  )
+  await page.waitForTimeout(100)
+  assert.equal(
+    await page.locator('#selected').innerText(),
+    'new-key',
+    'unmounted key field cannot select a late import'
+  )
+  await page.evaluate(() => {
+    window.setFieldVisible(true)
+    window.resolveImport = null
+  })
+  await page.waitForFunction(() => document.querySelector('.ssh-private-key-field') && window.listeners.size === 1)
+  await page.evaluate(() => window.emitKeys(['new-key']))
+  await page.getByRole('button', { name: /导入新密钥|Import New Key/ }).click()
+  await page.getByPlaceholder(/例如：生产服务器部署密钥|Production deployment key/).fill('fixture')
+  await page.getByRole('button', { name: /选择文件|Choose File/ }).click()
+  await page.getByRole('button', { name: /^(保存|Save)$/ }).click()
+  await page.waitForFunction(() => typeof window.resolveImport === 'function')
+  await page.evaluate(() =>
+    window.resolveImport({
+      key: { id: 'current-key', name: 'current-key', fingerprint: 'SHA256:current' },
+      duplicate: false
+    })
+  )
+  await page.waitForFunction(() => document.querySelector('#selected').textContent === 'current-key')
   assert.deepEqual(errors, [])
   console.log('SSH key event, concurrent refresh and unmount preserve the latest result.')
 } finally {

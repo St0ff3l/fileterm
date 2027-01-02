@@ -299,10 +299,15 @@ export function WorkingCopy({
       setLogState((prev) => {
         if (!prev) return prev
         const seen = new Set(prev.logs.map((entry) => entry.hash || entry.revision))
-        const appended = res.logs.filter((entry) => !seen.has(entry.hash || entry.revision))
+        const appended = res.logs.filter((entry) => {
+          const key = entry.hash || entry.revision
+          if (seen.has(key)) return false
+          seen.add(key)
+          return true
+        })
         return {
           logs: appended.length ? [...prev.logs, ...appended] : prev.logs,
-          hasMore: !!res.hasMore && res.logs.length > 0
+          hasMore: !!res.hasMore && appended.length > 0
         }
       })
     } catch (reason) {

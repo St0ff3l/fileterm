@@ -1,7 +1,7 @@
 import { InlineNotice } from '../../components/common/inline-notice/inline-notice'
 import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import type { SshKeyImportSource } from '@fileterm/core'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useSshKeyLibrary } from '../../hooks/use-ssh-key-library'
 import { DropdownSelect } from '../common/dropdown-select'
 import { StableButtonLabel } from '../common/stable-button-content'
@@ -18,6 +18,13 @@ export function SshPrivateKeyField({
   onChange(privateKeyId: string): void
 }) {
   const { keys, error, clearError, selectKeyFile, importKey } = useSshKeyLibrary()
+  const mounted = useRef(false)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   const [pendingImport, setPendingImport] = useState<{ sourcePath?: string } | null>(null)
@@ -38,6 +45,7 @@ export function SshPrivateKeyField({
     setNotice(null)
     try {
       const result = await importKey(note, source)
+      if (!mounted.current) return
       if (result) {
         onChange(result.key.id)
         setNotice(
@@ -50,7 +58,7 @@ export function SshPrivateKeyField({
     } catch {
       // useSshKeyLibrary 已将可展示错误写入 error 状态。
     } finally {
-      setBusy(false)
+      if (mounted.current) setBusy(false)
     }
   }
 

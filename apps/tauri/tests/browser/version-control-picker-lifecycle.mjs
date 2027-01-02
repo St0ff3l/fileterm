@@ -24,7 +24,7 @@ import {setLocale} from './apps/tauri/src/renderer/i18n'
 setLocale('enUS')
 window.calls=[];window.fileterm={platform:'darwin',isDesktop:true,
  selectLocalDirectory:()=>new Promise((resolve,reject)=>{window.resolvePicker=resolve;window.rejectPicker=reject}),
- versionControl:async(target,kind,request)=>{window.calls.push({target,kind,request});if(request.action==='locate')return {workingCopy:target.workingCopy,kind:'git'};if(request.action==='status')return {changes:[]};return {logs:[],hasMore:false}}}
+ versionControl:async(target,kind,request)=>{window.calls.push({target,kind,request});if(request.action==='locate')return {workingCopy:target.workingCopy,kind:'git'};if(request.action==='status')return {changes:[]};if(request.action==='log'){const entry={hash:'abc',revision:'abc',parents:[],refs:[],author:'fixture',date:'2027-01-01T00:00:00Z',message:'fixture commit'};const second={...entry,hash:'def',revision:'def',message:'second fixture commit'};return {logs:request.skip===1?[entry,second,second]:request.skip?[entry,second]:[entry],hasMore:true}};return {logs:[],hasMore:false}}}
 function App(){
  const [active,setActive]=React.useState(true);const [mounted,setMounted]=React.useState(true);const [remote,setRemote]=React.useState(false)
  window.active=active;window.remote=remote;window.setActive=setActive;window.setMounted=setMounted;window.setRemote=setRemote
@@ -126,8 +126,25 @@ createRoot(document.getElementById('root')).render(<App/>)
       ],
       'active tab opens chosen repository'
     )
+    await page.getByRole('button', { name: 'History', exact: true }).click()
+    const more = page.getByRole('button', { name: 'Load more commits' })
+    await more.waitFor()
+    await more.focus()
+    await more.press('Enter')
+    await page.waitForFunction(() => window.calls.filter((call) => call.request.action === 'log').length === 2)
+    await page.getByText('second fixture commit', { exact: true }).waitFor()
+    assert.equal(
+      await page.getByText('second fixture commit', { exact: true }).count(),
+      1,
+      'duplicates inside one page are removed'
+    )
+    await more.focus()
+    await more.press('Enter')
+    await page.waitForFunction(() => window.calls.filter((call) => call.request.action === 'log').length === 3)
+    await page.waitForTimeout(100)
+    assert.equal(await more.count(), 0, 'duplicate-only history page must stop pagination')
     assert.deepEqual(errors, [])
-    console.log('Passed: version-control picker visibility, source, close, errors and success.')
+    console.log('Passed: version-control picker lifecycle and duplicate history page.')
   } finally {
     await browser.close()
   }
