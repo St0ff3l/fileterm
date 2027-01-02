@@ -26,6 +26,8 @@ import { TerminalInteractionSettingsSection } from './apps/tauri/src/renderer/fe
 import { ShortcutSettingsPanel } from './apps/tauri/src/renderer/features/settings/settings-modal/panels/shortcut-settings-panel'
 import { FeedbackBubbleViewport } from './apps/tauri/src/renderer/components/common/feedback-bubble/feedback-bubble'
 import { TerminalView } from './apps/tauri/src/renderer/components/terminal-view'
+import {getTerminalZoomLockedPreference} from './apps/tauri/src/renderer/app/terminal-zoom-lock-preference'
+window.zoomLocked=getTerminalZoomLockedPreference
 import { SystemSidebarShell } from './apps/tauri/src/renderer/features/system/system-sidebar-shell'
 import { t } from './apps/tauri/src/renderer/i18n'
 import './apps/tauri/src/renderer/styles/index.css'
@@ -124,6 +126,14 @@ try {
   )
   await page.goto('http://localhost/')
   await page.evaluate(() => {
+    window.prefListeners = new Set()
+    window.persistedZoomLock = false
+    window.pendingZoomReads = []
+    window.holdZoomReads = false
+    window.completedZoomReads = 0
+    window.emitZoomPreference = (value) => {
+      for (const callback of window.prefListeners) callback({ terminalZoomLocked: value })
+    }
     window.writes = []
     window.clipboardReads = 0
     window.clipboardText = 'printf paste-fixture'
@@ -132,14 +142,22 @@ try {
       getSnapshot: async () => ({ profiles: [], sessions: {} }),
       onWorkspaceSnapshot: async () => () => {},
       getTerminalCommandHistory: async () => [],
-      getUiPreferences: async () => ({ terminalZoomLocked: false }),
+      getUiPreferences: async () => {
+        const value = window.persistedZoomLock
+        if (window.holdZoomReads) await new Promise((resolve) => window.pendingZoomReads.push(resolve))
+        window.completedZoomReads++
+        return { terminalZoomLocked: value }
+      },
       getUiStateItem: async () => null,
       setUiStateItem: async () => {},
       setUiPreferences: async (patch) => patch,
       writeClipboardText: async (value) => {
         window.copied = value
       },
-      onUiPreferencesChanged: () => () => {},
+      onUiPreferencesChanged: (callback) => {
+        window.prefListeners.add(callback)
+        return () => window.prefListeners.delete(callback)
+      },
       onTerminalData: () => () => {},
       onTerminalState: () => () => {},
       onTerminalZoomRequest: () => () => {},
@@ -158,6 +176,34 @@ try {
   await page.addScriptTag({ content: readFileSync(join(directory, 'bundle.js'), 'utf8') })
   const host = page.locator('.terminal-inner')
   await page.locator('.xterm-helper-textarea').waitFor({ state: 'attached' })
+  await page.evaluate(() => {
+    window.persistedZoomLock = true
+    window.emitZoomPreference(false)
+  })
+  await page.waitForTimeout(100)
+  assert.equal(await page.evaluate(() => window.zoomLocked()), true, 'stale events must not unlock terminal zoom')
+  await page.evaluate(() => {
+    window.persistedZoomLock = false
+    window.emitZoomPreference(true)
+  })
+  await page.waitForFunction(() => window.zoomLocked() === false)
+  await page.evaluate(() => {
+    window.holdZoomReads = true
+    window.persistedZoomLock = true
+    window.emitZoomPreference(true)
+  })
+  await page.waitForFunction(() => window.pendingZoomReads.length === 1)
+  const completedZoomReads = await page.evaluate(() => {
+    const before = window.completedZoomReads
+    window.holdZoomReads = false
+    window.persistedZoomLock = false
+    window.emitZoomPreference(false)
+    return before
+  })
+  await page.waitForFunction((count) => window.completedZoomReads > count, completedZoomReads)
+  await page.evaluate(() => window.pendingZoomReads.shift()())
+  await page.waitForTimeout(100)
+  assert.equal(await page.evaluate(() => window.zoomLocked()), false, 'old reads must not relock terminal zoom')
   const toggle = page.locator('.system-sidebar-toggle')
   const paste = await page.evaluate(() => window.labels.paste)
   // Connect and right-click immediately, before any paste/clipboard action.

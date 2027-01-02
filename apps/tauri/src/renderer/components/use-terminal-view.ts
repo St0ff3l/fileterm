@@ -231,30 +231,22 @@ export function useTerminalView({
     }
 
     let canceled = false
-    let receivedPreferenceChange = false
-    const unsubscribe = desktopApi.onUiPreferencesChanged((preferences) => {
-      if (!canceled) {
-        receivedPreferenceChange = true
-        setTerminalZoomLockedPreference(preferences.terminalZoomLocked)
-        terminalZoomLockedRef.current = preferences.terminalZoomLocked
-        setTerminalZoomLocked(preferences.terminalZoomLocked)
-      }
-    })
-
-    if (!hasTerminalZoomLockPreferenceLoaded()) {
+    let request = 0
+    const refresh = () => {
+      const current = ++request
       void desktopApi
         .getUiPreferences()
         .then((preferences) => {
-          if (!canceled && !receivedPreferenceChange) {
+          if (!canceled && current === request) {
             setTerminalZoomLockedPreference(preferences.terminalZoomLocked)
             terminalZoomLockedRef.current = preferences.terminalZoomLocked
             setTerminalZoomLocked(preferences.terminalZoomLocked)
           }
         })
-        .catch(() => {
-          // Keep the safe default (unlocked) when the preference cannot be read.
-        })
+        .catch(() => undefined)
     }
+    const unsubscribe = desktopApi.onUiPreferencesChanged(refresh)
+    if (!hasTerminalZoomLockPreferenceLoaded()) refresh()
 
     return () => {
       canceled = true
